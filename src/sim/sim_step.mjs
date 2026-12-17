@@ -10,6 +10,7 @@ import {
   BLEEDOUT_RESPAWN_SEC,
   ENEMY_ARCHETYPES,
   EXPEDITION_CONTRACTS,
+  EXPEDITION_OPERATIONS,
   EXTRACTION_WINCH_SEC,
   FIXED_DT,
   HARPOON_MAX_RANGE_M,
@@ -259,6 +260,7 @@ export function syncStreamedSectors(state) {
  */
 export function createMatchState({
   mode = 'coop_pve',
+  operationId = null,
   seed = 1337,
   roomCode = 'SOLO',
   localPlayerId = 'p1',
@@ -268,14 +270,32 @@ export function createMatchState({
   contractId = 'black_box_sweep',
   equippedMods = [],
 } = {}) {
+  const opSpec = operationId && EXPEDITION_OPERATIONS[operationId] ? EXPEDITION_OPERATIONS[operationId] : null;
+  const effectiveMode = opSpec ? opSpec.mode : mode;
   const numericSeed = typeof seed === 'number' ? seed >>> 0 : hashStringSeed(seed);
   const rng = mulberry32(numericSeed ^ 0x9e3779b9);
-  const modeSpec = MATCH_MODES[mode] || MATCH_MODES.coop_pve;
-  const contractSpec = EXPEDITION_CONTRACTS[contractId] || EXPEDITION_CONTRACTS.black_box_sweep;
+  const modeSpec = MATCH_MODES[effectiveMode] || MATCH_MODES.coop_pve;
+  const effectiveContractId = contractId || opSpec?.defaultContractId || 'black_box_sweep';
+  const contractSpec = EXPEDITION_CONTRACTS[effectiveContractId] || EXPEDITION_CONTRACTS.black_box_sweep;
+  const effectiveTargetSalvage = opSpec ? opSpec.targetSalvage : modeSpec.targetSalvage;
 
   const state = {
-    version: 2,
+    version: 3,
     mode: modeSpec.id,
+    operationId: opSpec ? opSpec.id : null,
+    operation: opSpec
+      ? {
+          id: opSpec.id,
+          code: opSpec.code,
+          label: opSpec.label,
+          zoneLabel: opSpec.zoneLabel,
+          bossRequired: !!opSpec.bossRequired,
+          endless: !!opSpec.endless,
+          threatScale: opSpec.threatScale || 1.0,
+          nextOperationId: opSpec.nextOperationId || null,
+        }
+      : null,
+    threatTier: 1,
     roomCode,
     seed: numericSeed,
     tick: 0,
@@ -289,7 +309,7 @@ export function createMatchState({
       alpha: SQUAD_REINFORCEMENTS_DEFAULT,
       bravo: SQUAD_REINFORCEMENTS_DEFAULT,
     },
-    targetSalvage: modeSpec.targetSalvage,
+    targetSalvage: effectiveTargetSalvage,
     contract: {
       id: contractSpec.id,
       label: contractSpec.label,
@@ -324,21 +344,29 @@ export function createMatchState({
       extractionsCount: 0,
       minesDetonatedCount: 0,
       alliesRebootedCount: 0,
+      vaultsCrackedCount: 0,
+      elitesSlainCount: 0,
+      leviathanSlain: false,
+      damageDealt: 0,
+      damageTaken: 0,
       codexUnlocked: [],
     },
     _rng: rng,
   };
 
   // Spawn 4 Diver-Mech slots (1 local human + 3 deterministic AI wingmen/rivals ready for remote hot-join)
+  // Place wingmen well behind/flanking the staging shelf (+Z) so Title/Mech Bay hero framing stays 100% clean.
   const frameCycle = [localFrameId || 'breaker', 'goliath', 'specter', 'breaker'];
   const totalSlots = clamp(playerCount, 1, 4);
+  const anchorX = opSpec?.spawnPos ? opSpec.spawnPos[0] - 14 : 0;
+  const anchorZ = opSpec?.spawnPos ? opSpec.spawnPos[2] : 0;
   for (let i = 0; i < totalSlots; i++) {
     const isBravo = modeSpec.id === 'pvpve_2v2' && i >= 2;
     const team = isBravo ? 'bravo' : 'alpha';
-    const baseAngle = isBravo ? Math.PI + (i - 2) * 0.45 : i * 0.45;
-    const radius = isBravo ? 210 : 14 + i * 8;
-    const sx = Math.cos(baseAngle) * radius;
-    const sz = Math.sin(baseAngle) * radius - (isBravo ? 160 : 0);
+    const baseAngle = isBravo ? Math.PI + (i - 2) * 0.45 : i === 0 ? 0 : Math.PI * 0.72 + (i - 1) * 0.36;
+    const radius = isBravo ? 210 : i === 0 ? 14 : 28 + i * 10;
+    const sx = anchorX + Math.cos(baseAngle) * radius;
+    const sz = anchorZ + Math.sin(baseAngle) * radius - (isBravo ? 160 : 0);
     const groundY = sampleSeabedHeight(sx, sz, numericSeed);
     const sy = Math.min(-12, groundY + 12.0);
     const yaw = isBravo ? 0 : Math.PI * 0.08;
@@ -550,6 +578,7 @@ function handleEnemyKilled(state, enemy, killerId, killerTeam) {
       // Automatic core bounty extraction on Leviathan kill!
       state.teamScores[killerTeam] = (state.teamScores[killerTeam] || 0) + totalReward;
       state.stats.extractionsCount++;
+      state.stats.leviathanSlain = true;
       pushEvent(state, {
         kind: 'extraction_complete',
         audio: true,
@@ -571,6 +600,7 @@ function handleEnemyKilled(state, enemy, killerId, killerTeam) {
         state.teamScores[killerTeam] += cargoShare;
       }
       if (enemy.isElite) {
+        state.stats.elitesSlainCount = (state.stats.elitesSlainCount || 0) + 1;
         advanceContract(state, 'graveyard_clear', 1, killerTeam);
       }
     }
@@ -580,6 +610,11 @@ function handleEnemyKilled(state, enemy, killerId, killerTeam) {
 function applyPostHitEffects(state, target, pr, res) {
   if (!res.applied) return;
   state.stats.hitImpactCount++;
+  if (target.kind === 'enemy') {
+    state.stats.damageDealt = (state.stats.damageDealt || 0) + (res.damage || 0);
+  } else if (target.kind === 'player' && target.slotIndex === 0) {
+    state.stats.damageTaken = (state.stats.damageTaken || 0) + (res.damage || 0);
+  }
   if (res.staggeredNow) state.stats.staggerBreaksCount++;
   if (res.hitStopMs > 0) {
     state.hitStopTimer = Math.max(state.hitStopTimer, res.hitStopMs / 1000);
@@ -696,7 +731,7 @@ function fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMul
     vel: [aimDir[0] * spec.primary.speedMps, aimDir[1] * spec.primary.speedMps, aimDir[2] * spec.primary.speedMps],
     damage: spec.primary.damage * dmgMult,
     resonance: spec.primary.resonance * resMult,
-    flankCritMult: 1.35,
+    flankCritMult: hasMod(p, 'specter_hunter_rail') ? 1.65 : 1.35,
     pierceShieldFactor: 0,
     age: 0,
     maxAge: spec.primary.rangeM / spec.primary.speedMps,
@@ -851,6 +886,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       ventScalded: env.ventScalded,
       colliders: buildActiveCollidersForMech(state, p),
       hasPhaseCloakMod: hasMod(p, 'specter_phase_cloak'),
+      hasAegisBulwarkMod: hasMod(p, 'goliath_aegis_bulwark'),
     });
 
     if (p.depthM > state.stats.maxDepthReachedM) {
@@ -906,7 +942,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
     // Lock-on target resolution
     const hostiles = getHostileTargetsFor(state, p);
-    const lockTarget = findBestLockTarget(p.pos, basis.forward, hostiles);
+    const lockRange = hasMod(p, 'specter_hunter_rail') ? 197 : 165;
+    const lockTarget = findBestLockTarget(p.pos, basis.forward, hostiles, lockRange);
     p.lockTargetId = lockTarget ? lockTarget.id : null;
 
     // Cooldowns
@@ -1015,6 +1052,11 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               if (rip.applied) {
                 state.stats.hitImpactCount++;
                 state.stats.breachRipsCount++;
+                state.stats.damageDealt = (state.stats.damageDealt || 0) + (rip.damage || 0);
+                if (hasMod(p, 'breaker_breach_siphon')) {
+                  p.hp = clamp(p.hp + 140, 1, p.maxHp);
+                  p.capacitor = clamp(p.capacitor + 35, 0, spec.maxCapacitor);
+                }
                 state.hitStopTimer = Math.max(state.hitStopTimer, rip.hitStopMs / 1000);
                 p.carriedSalvage += rip.salvageRipped;
                 state.teamScores[p.team] = (state.teamScores[p.team] || 0) + rip.salvageRipped;
@@ -1037,6 +1079,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
                   pos: [...tEntity.pos],
                   damage: rip.damage,
                   salvageRipped: rip.salvageRipped,
+                  siphonHeal: hasMod(p, 'breaker_breach_siphon') ? 140 : 0,
                 });
               }
               p.tether = null;
@@ -1379,9 +1422,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         if (vault.winchProgress >= 0.5 && !vault.ambush50Spawned) {
           vault.ambush50Spawned = true;
           spawnAmbushWave(state, vault.pos, 2, vault.biomeId === 'basalt_canyon' || vault.biomeId === 'hydrothermal_trench');
+          pushEvent(state, {
+            kind: 'vault_ambush',
+            audio: true,
+            vaultId: vault.id,
+            pos: [...vault.pos],
+            team: p.team,
+          });
         }
         if (vault.winchProgress >= 1.0) {
           vault.claimed = true;
+          state.stats.vaultsCrackedCount = (state.stats.vaultsCrackedCount || 0) + 1;
           const instantShare = Math.round(vault.salvageValue * 0.2);
           const cargoShare = vault.salvageValue - instantShare;
           state.teamScores[p.team] = (state.teamScores[p.team] || 0) + instantShare;
@@ -1456,6 +1507,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
             sourceTeam: pl.team,
             sourceId: pl.id,
             strength: 1.5,
+          });
+          pushEvent(state, {
+            kind: 'extraction_started',
+            audio: true,
+            zoneId: ex.id,
+            pos: [...ex.pos],
+            team: pl.team,
+            durationSec: ex.durationSec,
           });
           pushEvent(state, {
             kind: 'extraction_winch',
@@ -1863,7 +1922,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     if (hitEntity) {
       const vLen = Math.hypot(pr.vel[0], pr.vel[1], pr.vel[2]) || 1;
       const hitDir = [pr.vel[0] / vLen, pr.vel[1] / vLen, pr.vel[2] / vLen];
-      const frontShield = hitEntity.archetype === 'dredge_walker' ? ENEMY_ARCHETYPES.dredge_walker.frontShieldReduction : 0;
+      const frontShield =
+        hitEntity.archetype === 'dredge_walker'
+          ? ENEMY_ARCHETYPES.dredge_walker.frontShieldReduction
+          : hitEntity.kind === 'player' && hasMod(hitEntity, 'goliath_aegis_bulwark')
+            ? 0.25
+            : 0;
 
       // Weak-point node break processing on Charybdis spine
       let nodeBrokenNow = false;
@@ -1983,15 +2047,38 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   }
   state.acousticEvents = activeAcoustics;
 
-  // 5. Check match victory & Co-op squad-wipe defeat conditions
+  // 5. Endless Abyss threat escalation + match victory & Co-op squad-wipe defeat conditions
+  if (state.operation?.endless && state.matchStatus === 'active') {
+    const expectedTier = 1 + Math.floor((state.teamScores.alpha || 0) / 1500);
+    if (expectedTier > (state.threatTier || 1)) {
+      state.threatTier = expectedTier;
+      const lp = state.players[0];
+      if (lp && lp.alive) {
+        spawnAmbushWave(state, lp.pos, Math.min(4, 1 + expectedTier), expectedTier >= 2);
+        pushEvent(state, {
+          kind: 'threat_escalated',
+          audio: true,
+          threatTier: state.threatTier,
+          pos: [...lp.pos],
+        });
+      }
+    }
+  }
+
   if (state.matchStatus === 'active') {
-    if (state.teamScores.alpha >= state.targetSalvage) {
+    if (state.operation?.bossRequired) {
+      if (state.stats.leviathanSlain) {
+        state.matchStatus = 'victory';
+        state.winnerTeam = 'alpha';
+      }
+    } else if (!state.operation?.endless && state.teamScores.alpha >= state.targetSalvage) {
       state.matchStatus = 'victory';
       state.winnerTeam = 'alpha';
     } else if (state.mode === 'pvpve_2v2' && state.teamScores.bravo >= state.targetSalvage) {
       state.matchStatus = 'victory';
       state.winnerTeam = 'bravo';
-    } else if (state.mode === 'coop_pve') {
+    }
+    if (state.matchStatus === 'active' && state.mode === 'coop_pve') {
       const alphaPlayers = state.players.filter((pl) => pl.team === 'alpha');
       const allDown = alphaPlayers.length > 0 && alphaPlayers.every((pl) => !pl.alive);
       if (allDown && (state.reinforcements.alpha || 0) <= 0) {
@@ -2014,6 +2101,8 @@ export function encodeWorldSnapshot(state) {
     t: state.tick,
     s: Number(state.timeSec.toFixed(3)),
     m: state.mode,
+    op: state.operationId || null,
+    tt: state.threatTier || 1,
     sd: state.seed,
     sc: [state.teamScores.alpha, state.teamScores.bravo],
     rf: [state.reinforcements?.alpha ?? SQUAD_REINFORCEMENTS_DEFAULT, state.reinforcements?.bravo ?? SQUAD_REINFORCEMENTS_DEFAULT],
@@ -2113,6 +2202,8 @@ export function applyWorldSnapshot(state, snap, localPlayerId = null) {
   }
   state.matchStatus = snap.st || state.matchStatus;
   state.winnerTeam = snap.w ?? state.winnerTeam;
+  if (snap.op !== undefined) state.operationId = snap.op;
+  if (typeof snap.tt === 'number') state.threatTier = snap.tt;
 
   if (snap.ct && state.contract) {
     state.contract.id = snap.ct.id || state.contract.id;

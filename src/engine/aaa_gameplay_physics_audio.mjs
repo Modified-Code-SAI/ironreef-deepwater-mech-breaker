@@ -448,7 +448,7 @@ export class AAAProceduralAudioStudio {
     if (!AudioCtx) return false;
 
     this.ctx = new AudioCtx();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
 
     // Master Limiter/Compressor -> Destination
     const masterComp = this.ctx.createDynamicsCompressor();

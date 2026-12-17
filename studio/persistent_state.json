@@ -1,6 +1,6 @@
 {
   "schema_version": "9.0",
-  "updated_at_utc": "2026-12-17T06:04:00Z",
+  "updated_at_utc": "2026-12-17T18:03:00Z",
   "title": "Ironreef: Deepwater Mech-Breaker",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
@@ -15,47 +15,54 @@
   ],
   "milestones": {
     "preproduction_research_and_greenlight": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "10/10 disciplines researched, validated via preproduction_greenlight.py, and 6/6 Nano Banana 3 visual plates approved",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "64/64 deterministic ocean, 6-DOF fluid physics, Deepwater Extraction Overhaul, UI, and host-failover unit tests passing",
-      "updated_at_utc": "2026-12-17T06:04:00Z"
+      "summary": "80/80 deterministic ocean, 6-DOF fluid physics, 5-operation campaign, 6 signature modules, 4 liveries, 8 codex logs, balance, UI, and host-failover unit tests passing",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "external_assets_and_pbr_forge": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "21 neural 3D Draco GLB assets (including 5 newly sculpted tactical props) + 32 PBR/vista/sprite/portrait images validated (61.78 / 80.00 MB budget)",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "renderer_vistas_and_vfx_integration": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "Zero-hitch boot GLSL shader pre-warming, zero-GC pooled 64-segment ribbon wakes, constant light counts, smooth GLSL refraction shockwaves, dorsal thruster plumes, 3 magma vent lights, modular src/app/* architecture",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "early_internal_browser_playcheck": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "Live Chromium WebGL2 boot, Title, Mech Bay (0px overflow, 8 codex entries above fold), Online Room, 5 Operations, Debrief S/A/B/C grading, and 390x844 mobile portrait (0px2 overlap) verified with 0 errors",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "bot_100_balance_and_perf_profile": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "100/100 bot survival (0 NaNs, 0 stalls), 100/100 restartGame() stress, 120-frame live rAF combat avg=5.22ms p95=9.9ms max=10.0ms (0 frames > 40ms), 30-FPS video 89 frames (0 frozen, 0 flashes)",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "adversarial_visual_and_motion_signoff": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "6/6 reference plates passed verify_graphics_vs_reference.py (mean hist similarity 0.876 >= 0.82), scene_audit.ok=true, 0 untextured primitives, 5.8% HUD coverage, 14 HUD words",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "github_mcp_repo_published": {
-      "status": "pending",
-      "summary": ""
+      "status": "completed",
+      "summary": "Published cleanly to origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker) with GitHub Pages workflow verified",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "6/6 views passed verify_graphics_vs_reference.py (mean sim 0.864 >= 0.78, [MOTION OK] meanDelta=12.95), 100-bot survival 100% (p95=4.3ms), 64/64 unit tests, 0 console errors",
-      "updated_at_utc": "2026-12-17T06:04:00Z"
+      "summary": "6/6 views passed verify_graphics_vs_reference.py (mean sim 0.876 >= 0.82), 100-bot survival 100%, 100/100 restarts, 80/80 unit tests, 0 console/page/HTTP errors",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "Isolated game-verifier Studio Director Audit PASSED (9.31/10 across all 7 pillars, 22/22 visual_parity_checks true, 10/10 discipline proofs & 12-domain extraction overhaul verified)",
-      "updated_at_utc": "2026-12-17T06:04:00Z"
+      "summary": "Independent game-verifier Studio Director Audit APPROVED FOR MARKET RELEASE (9.41/10 across all 7 pillars, all visual_parity_checks true, 10/10 discipline proofs verified)",
+      "updated_at_utc": "2026-12-17T18:03:00Z"
     }
   },
   "asset_provenance": [],

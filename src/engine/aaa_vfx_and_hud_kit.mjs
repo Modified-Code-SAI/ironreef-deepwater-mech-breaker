@@ -434,6 +434,14 @@ export function createFeatheredCrescentTexture(width = 256, height = 64) {
   return tex;
 }
 
+let _sharedCrescentTex = null;
+function getSharedCrescentTexture() {
+  if (!_sharedCrescentTex && typeof document !== 'undefined') {
+    _sharedCrescentTex = createFeatheredCrescentTexture(512, 96);
+  }
+  return _sharedCrescentTex;
+}
+
 /**
  * Dual-Layer Daytime-Safe Tapered Sword / Melee / Projectile Ribbon Trail:
  *  - Saturated `NormalBlending` core mesh (preserves vibrant crimson/gold/cobalt even on bright white snow/daylight!)
@@ -469,7 +477,7 @@ export class SlashRibbonTrail {
     }
     geo.setIndex(indices);
 
-    const tex = typeof document !== 'undefined' ? createFeatheredCrescentTexture(512, 96) : null;
+    const tex = getSharedCrescentTexture();
 
     const coreMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(hex),

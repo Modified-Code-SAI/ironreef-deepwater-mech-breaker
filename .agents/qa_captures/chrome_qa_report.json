@@ -1,0 +1,146 @@
+{
+  "dom_composite_svg_ok": true,
+  "mech_bay_720p_metrics": {
+    "clientHeight": 476,
+    "scrollHeight": 476,
+    "overflowPx": 0
+  },
+  "codex_entries_rendered": 8,
+  "codex_visible_above_fold": true,
+  "online_roster_text": "YOU \u00b7 PELAGIC-01\nHUMAN\nWING-2\nAI\nWING-3\nAI\nWING-4\nAI",
+  "visual_fidelity_audit": {
+    "ok": true,
+    "uiClean": true,
+    "texturedMeshCount": 471,
+    "vistaLayerCount": 55,
+    "untexturedPrimitiveCount": 0,
+    "untexturedPrimitives": [],
+    "untexturedCharacterCount": 0,
+    "untexturedCharacters": [],
+    "emojiHudCount": 0,
+    "emojiHudFound": [],
+    "minRibbonSegments": 64,
+    "hudScreenCoverageRatio": 0.058,
+    "centerZoneBlocked": false,
+    "hudWordCount": 14,
+    "maxSingleHudElementWords": 4,
+    "verboseElements": [],
+    "overlappingHudPairs": 0,
+    "offscreenClippedElements": 0,
+    "rawUnstyledInputs": 0
+  },
+  "bot_playtest_100": {
+    "episodes": 100,
+    "survivalRatePct": 100,
+    "nanCount": 0,
+    "stallCount": 0,
+    "avgTeamScore": 410,
+    "clipsPlayed": [
+      "idle",
+      "boost",
+      "attack_primary",
+      "harpoon_cast",
+      "move",
+      "bank_l",
+      "bank_r"
+    ],
+    "sampleEpisodes": [
+      {
+        "seed": 1000,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 490
+      },
+      {
+        "seed": 1013,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 336
+      },
+      {
+        "seed": 1026,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 602
+      },
+      {
+        "seed": 1039,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 336
+      },
+      {
+        "seed": 1052,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 280
+      },
+      {
+        "seed": 1065,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 420
+      },
+      {
+        "seed": 1078,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 210
+      },
+      {
+        "seed": 1091,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 274
+      },
+      {
+        "seed": 1104,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 336
+      },
+      {
+        "seed": 1117,
+        "survived": true,
+        "stalled": false,
+        "nan": false,
+        "score": 287
+      }
+    ]
+  },
+  "restart_stress_100": {
+    "ok": true,
+    "restartsCompleted": 100,
+    "maxEntities": 36
+  },
+  "post_reload_ticks": {
+    "before": 88,
+    "after": 157,
+    "delta": 69
+  },
+  "steady_state_perf": {
+    "fps": 158,
+    "avgFrameMs": 6.34,
+    "p95FrameMs": 8.9,
+    "drawCalls": 339,
+    "triangles": 3041100
+  },
+  "video_bytes": 595269,
+  "mobile_touch_visible": true,
+  "mobile_overlap_audit": {
+    "promptVsActionsPx2": 0,
+    "stickVsVitalsPx2": 0
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "failed_requests": []
+}

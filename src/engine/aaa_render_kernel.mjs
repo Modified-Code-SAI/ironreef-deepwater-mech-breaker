@@ -297,7 +297,17 @@ export function createAAARenderPipeline({
     samples: 4,
   });
   const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  const lastSceneRenderStats = { calls: 0, triangles: 0, lines: 0, points: 0 };
+  const mainRenderPass = new RenderPass(scene, camera);
+  const origRenderPassRender = mainRenderPass.render.bind(mainRenderPass);
+  mainRenderPass.render = function (rdr, writeBuffer, readBuffer, deltaTime, maskActive) {
+    origRenderPassRender(rdr, writeBuffer, readBuffer, deltaTime, maskActive);
+    lastSceneRenderStats.calls = rdr.info.render.calls;
+    lastSceneRenderStats.triangles = rdr.info.render.triangles;
+    lastSceneRenderStats.lines = rdr.info.render.lines;
+    lastSceneRenderStats.points = rdr.info.render.points;
+  };
+  composer.addPass(mainRenderPass);
 
   let saoPass = null;
   if (enableSAO) {
@@ -426,6 +436,7 @@ export function createAAARenderPipeline({
     applyMood,
     setQualityTier,
     getQualityTier: () => ({ mode: qualityMode, tier: activeTier, emaFps: Math.round(1000 / Math.max(emaFrameMs, 1)) }),
+    getSceneRenderStats: () => ({ ...lastSceneRenderStats }),
     renderFrame(elapsedSec = 0, rawDtSec = 0.0166) {
       if (rawDtSec > 0.0 && rawDtSec < 0.25) {
         const ms = rawDtSec * 1000.0;
@@ -1233,14 +1244,14 @@ export function auditSceneVisualFidelity(scene, {
       return r.width > 2 && r.height > 2;
     };
 
-    // Check visible text leaves (ignoring full-screen menu blades when currently on TITLE/PAUSED if marked `.aaa-blade-screen`)
-    const activeMenuOpen = Array.from(domRoot.querySelectorAll('.aaa-blade-screen, .aaa-overlay')).some((el) => isVisibleForPlayer(el));
+    // Check visible text leaves (ignoring full-screen menu blades when currently on TITLE/PAUSED if marked `.aaa-blade-screen` or `.ir-blade-overlay`)
+    const activeMenuOpen = Array.from(domRoot.querySelectorAll('.aaa-blade-screen, .aaa-overlay, .ir-blade-overlay')).some((el) => isVisibleForPlayer(el));
     const hudPanels = [];
 
     domRoot.querySelectorAll('*').forEach((el) => {
       if (el.tagName === 'CANVAS' || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
       if (!isVisibleForPlayer(el)) return;
-      if (!activeMenuOpen && (el.closest?.('.aaa-blade-screen') || el.closest?.('.aaa-overlay'))) return;
+      if (!activeMenuOpen && (el.closest?.('.aaa-blade-screen') || el.closest?.('.aaa-overlay') || el.closest?.('.ir-blade-overlay'))) return;
 
       // 1. Emoji ban across all menus & HUDs
       const directText = Array.from(el.childNodes)
@@ -1270,10 +1281,28 @@ export function auditSceneVisualFidelity(scene, {
       }
 
       // 3. Collect top-level visible gameplay HUD containers for coverage/center-block/overlap checks
-      if (!activeMenuOpen && el.parentElement && (el.parentElement === document.body || el.parentElement.classList?.contains('aaa-ui-layer') || el.parentElement.classList?.contains('aaa-hud-root') || el.parentElement.id === 'aaa-live-hud')) {
+      if (
+        !activeMenuOpen &&
+        el.parentElement &&
+        (el.parentElement === document.body ||
+          el.parentElement.classList?.contains('aaa-ui-layer') ||
+          el.parentElement.classList?.contains('aaa-hud-root') ||
+          el.parentElement.id === 'aaa-live-hud' ||
+          el.parentElement.id === 'ironreef-hud')
+      ) {
         const r = el.getBoundingClientRect();
         if (r.width >= vw * 0.95 && r.height >= vh * 0.95) return; // wrapper layer
-        if (el.classList?.contains('aaa-reticle') || el.id === 'aaa-lock-reticle') return;
+        if (
+          el.classList?.contains('aaa-reticle') ||
+          el.id === 'aaa-lock-reticle' ||
+          el.id === 'ir-lock-reticle' ||
+          el.id === 'ir-aim-reticle' ||
+          el.id === 'ir-world-markers' ||
+          el.id === 'ir-dmg-layer' ||
+          el.id === 'ir-hit-vignette'
+        ) {
+          return;
+        }
         hudPanels.push({ id: el.id || el.className || el.tagName, r });
       }
     });
@@ -1374,6 +1403,8 @@ export function applyCharacterWarmRimShader(rootOrMat, {
     const uRim = new THREE.Color(rimHex);
 
     const prevCompile = mat.onBeforeCompile;
+    const prevKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : () => '';
+    mat.customProgramCacheKey = () => `${prevKey()}_aaa_warm_rim_v1`;
     mat.onBeforeCompile = (shader, renderer) => {
       if (typeof prevCompile === 'function') prevCompile(shader, renderer);
       shader.uniforms.uWrapAmt = { value: wrapAmount };
@@ -1612,7 +1643,7 @@ export function installInternalBrowserPlayBridge({
     } catch (_) {}
   };
 
-  const compositeDomUiOverWebglCanvas = () => {
+  const compositeDomUiOverWebglCanvas = async () => {
     const srcCanvas = renderer.domElement;
     const w = srcCanvas.width || window.innerWidth || 1280;
     const h = srcCanvas.height || window.innerHeight || 720;
@@ -1627,6 +1658,7 @@ export function installInternalBrowserPlayBridge({
     const sy = h / Math.max(1, window.innerHeight || h);
     const uiNodes = Array.from(document.body.querySelectorAll('*')).filter((el) => {
       if (el === srcCanvas || el.closest('#aaa-agent-play-dock')) return false;
+      if (el.namespaceURI === 'http://www.w3.org/2000/svg' && el.tagName.toLowerCase() !== 'svg') return false;
       const st = window.getComputedStyle(el);
       if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.05) return false;
       const r = el.getBoundingClientRect();
@@ -1655,6 +1687,27 @@ export function installInternalBrowserPlayBridge({
       if (el.tagName === 'IMG' && el.complete && el.naturalWidth > 0) {
         try { ctx.drawImage(el, x, y, rw, rh); } catch (_) {}
       }
+      if (el.tagName && el.tagName.toLowerCase() === 'svg') {
+        try {
+          const clone = el.cloneNode(true);
+          if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+          const resolvedCol = st.color || '#E2F1F8';
+          const serialized = new XMLSerializer()
+            .serializeToString(clone)
+            .replace(/currentColor/g, resolvedCol);
+          const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
+          await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              try { ctx.drawImage(img, x, y, rw, rh); } catch (_) {}
+              resolve();
+            };
+            img.onerror = () => resolve();
+            img.src = svgUrl;
+          });
+        } catch (_) {}
+        continue;
+      }
       const directText = Array.from(el.childNodes)
         .filter((n) => n.nodeType === 3)
         .map((n) => n.textContent.trim())
@@ -1679,7 +1732,7 @@ export function installInternalBrowserPlayBridge({
     const dbg = getGameDebug();
     if (dbg && typeof dbg.renderImmediate === 'function') dbg.renderImmediate();
     else renderer.render(scene, camera);
-    const dataUrl = compositeDom ? compositeDomUiOverWebglCanvas() : renderer.domElement.toDataURL('image/png');
+    const dataUrl = compositeDom ? await compositeDomUiOverWebglCanvas() : renderer.domElement.toDataURL('image/png');
     try {
       await fetch('/__telemetry/png', {
         method: 'POST',
@@ -1701,10 +1754,12 @@ export function installInternalBrowserPlayBridge({
     if (renderer?.domElement?.captureStream && typeof MediaRecorder !== 'undefined') {
       try {
         const stream = renderer.domElement.captureStream(30);
-        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-          ? 'video/webm;codecs=vp9'
-          : 'video/webm';
-        const rec = new MediaRecorder(stream, { mimeType: mime });
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
+          ? 'video/webm;codecs=vp8'
+          : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+            ? 'video/webm;codecs=vp9'
+            : 'video/webm';
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2600000 });
         const chunks = [];
         rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         recorderDone = new Promise((resolve) => {
@@ -1721,7 +1776,7 @@ export function installInternalBrowserPlayBridge({
             resolve();
           };
         });
-        rec.start();
+        rec.start(100);
         setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, 1350);
       } catch (_) {}
     }
@@ -1870,5 +1925,12 @@ export function installInternalBrowserPlayBridge({
     requestAnimationFrame(tick);
   });
 
-  return { captureMotionBurstAndClip, sweepLookDevAndAudits, measure90FrameProfile, captureCanvasPng, postJson };
+  return {
+    captureMotionBurstAndClip,
+    sweepLookDevAndAudits,
+    measure90FrameProfile,
+    captureCanvasPng,
+    compositeDomUiOverWebglCanvas,
+    postJson,
+  };
 }

@@ -201,10 +201,27 @@ export class OceanChunkManager {
 
     if (fallbackMap) fallbackMap.anisotropy = maxAniso;
 
+    const flatNormalData = new Uint8Array([128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255]);
+    const flatNormalTex = new THREE.DataTexture(flatNormalData, 2, 2, THREE.RGBAFormat);
+    flatNormalTex.colorSpace = THREE.NoColorSpace;
+    flatNormalTex.needsUpdate = true;
+    this._flatNormalTex = flatNormalTex;
+
+    const neutralOrmData = new Uint8Array([255, 224, 10, 255, 255, 224, 10, 255, 255, 224, 10, 255, 255, 224, 10, 255]);
+    const neutralOrmTex = new THREE.DataTexture(neutralOrmData, 2, 2, THREE.RGBAFormat);
+    neutralOrmTex.colorSpace = THREE.NoColorSpace;
+    neutralOrmTex.needsUpdate = true;
+    this._neutralOrmTex = neutralOrmTex;
+
     this.seabedMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: fallbackMap,
+      normalMap: flatNormalTex,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: neutralOrmTex,
+      aoMap: neutralOrmTex,
+      aoMapIntensity: 0.75,
       roughness: 0.88,
       metalness: 0.04,
     });
@@ -258,21 +275,18 @@ export class OceanChunkManager {
         );
       };
 
-      // Base sunlit coral sand layer
+      // Base sunlit coral sand layer (hot-swap textures in-place with zero shader recompile!)
       loadTile('./assets/textures/coral_sand_albedo.png', true, (tex) => {
         this.seabedMaterial.map = tex;
-        this.seabedMaterial.needsUpdate = true;
       });
       loadTile('./assets/textures/coral_sand_normal.png', false, (tex) => {
         this.seabedMaterial.normalMap = tex;
-        this.seabedMaterial.normalScale = new THREE.Vector2(1.15, 1.15);
-        this.seabedMaterial.needsUpdate = true;
+        this.seabedMaterial.normalScale.set(1.15, 1.15);
       });
       loadTile('./assets/textures/coral_sand_orm.png', false, (tex) => {
         this.seabedMaterial.roughnessMap = tex;
         this.seabedMaterial.aoMap = tex;
         this.seabedMaterial.aoMapIntensity = 0.75;
-        this.seabedMaterial.needsUpdate = true;
       });
 
       // Mid-depth kelp rock layer -> uBiomeTexReady.x
@@ -335,6 +349,10 @@ export class OceanChunkManager {
   }
 
   _streamSpriteTextures(mat, baseName, normalScale = 0.85) {
+    if (this._flatNormalTex && !mat.normalMap) {
+      mat.normalMap = this._flatNormalTex;
+      mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+    }
     if (typeof window === 'undefined') return;
     const loader = new THREE.TextureLoader();
     const maxAniso = this._getMaxAnisotropy();
@@ -345,7 +363,6 @@ export class OceanChunkManager {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = maxAniso;
         mat.map = tex;
-        mat.needsUpdate = true;
       },
       undefined,
       () => {}
@@ -356,8 +373,7 @@ export class OceanChunkManager {
         tex.colorSpace = THREE.NoColorSpace;
         tex.anisotropy = maxAniso;
         mat.normalMap = tex;
-        mat.normalScale = new THREE.Vector2(normalScale, normalScale);
-        mat.needsUpdate = true;
+        mat.normalScale.set(normalScale, normalScale);
       },
       undefined,
       () => {}

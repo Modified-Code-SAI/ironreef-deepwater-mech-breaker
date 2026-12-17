@@ -193,6 +193,8 @@ export class RoomNetcodeManager {
     this.role = 'offline'; // 'offline' | 'host' | 'client'
     this.roomCode = '';
     this.mode = 'coop_pve';
+    this.operationId = 'op_1_sunlit_shelf';
+    this.contractId = 'black_box_sweep';
     this.seed = 1337;
     this.localPlayerId = 'p1';
     this.localFrameId = 'breaker';
@@ -1051,6 +1053,8 @@ export class RoomNetcodeManager {
         case 'roster_sync': {
           this._lastHostPacketAt = nowMs;
           if (msg.mode) this.mode = msg.mode;
+          if (msg.operationId) this.operationId = msg.operationId;
+          if (msg.contractId) this.contractId = msg.contractId;
           if (msg.seed != null) this.seed = msg.seed;
           if (Array.isArray(msg.roster)) this._remoteRoster = msg.roster;
           this._emitRoster();
@@ -1197,17 +1201,21 @@ export class RoomNetcodeManager {
   }
 
   /**
-   * Host updates mode/seed in lobby and syncs immediately to all connected clients.
+   * Host updates mode/operationId/contractId/seed in lobby and syncs immediately to all connected clients.
    */
-  syncRoomConfig({ mode, seed } = {}) {
+  syncRoomConfig({ mode, seed, operationId, contractId } = {}) {
     if (this.role !== 'host') return;
     if (mode && MATCH_MODES[mode]) this.mode = mode;
+    if (operationId) this.operationId = String(operationId);
+    if (contractId) this.contractId = String(contractId);
     if (seed != null) this.seed = Number(seed) >>> 0;
     this._broadcastToClients(
       {
         type: 'roster_sync',
         senderId: this.clientId,
         mode: this.mode,
+        operationId: this.operationId,
+        contractId: this.contractId,
         seed: this.seed,
         roster: this.getRoster(),
       },
@@ -1526,6 +1534,8 @@ export class RoomNetcodeManager {
       role: this.role,
       roomCode: this.roomCode,
       mode: this.mode,
+      operationId: this.operationId,
+      contractId: this.contractId,
       seed: this.seed,
       connected: this.connected,
       transport: this._transport,

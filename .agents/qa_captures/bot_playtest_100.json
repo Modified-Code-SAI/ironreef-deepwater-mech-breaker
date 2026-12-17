@@ -1,0 +1,88 @@
+{
+  "episodes": 100,
+  "survivalRatePct": 100,
+  "nanCount": 0,
+  "stallCount": 0,
+  "avgTeamScore": 410,
+  "clipsPlayed": [
+    "idle",
+    "boost",
+    "attack_primary",
+    "harpoon_cast",
+    "move",
+    "bank_l",
+    "bank_r"
+  ],
+  "sampleEpisodes": [
+    {
+      "seed": 1000,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 490
+    },
+    {
+      "seed": 1013,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 336
+    },
+    {
+      "seed": 1026,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 602
+    },
+    {
+      "seed": 1039,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 336
+    },
+    {
+      "seed": 1052,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 280
+    },
+    {
+      "seed": 1065,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 420
+    },
+    {
+      "seed": 1078,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 210
+    },
+    {
+      "seed": 1091,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 274
+    },
+    {
+      "seed": 1104,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 336
+    },
+    {
+      "seed": 1117,
+      "survived": true,
+      "stalled": false,
+      "nan": false,
+      "score": 287
+    }
+  ]
+}

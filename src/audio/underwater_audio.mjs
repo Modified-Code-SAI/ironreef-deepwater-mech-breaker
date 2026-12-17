@@ -55,6 +55,9 @@ export class IronreefAudioStudio {
     this.ctx = null;
     this.unlocked = false;
     this.masterVolume = 0.85;
+    this.musicVolume = 0.72;
+    this.sfxVolume = 0.90;
+    this._visibilityHandler = null;
     this.depthM = 20;
     this.combatIntensity = 0.12;
     this.bossProximity = 0.0;
@@ -155,7 +158,7 @@ export class IronreefAudioStudio {
     // -----------------------------------------------------------------------
     // 1. Wet Exterior Bus (depth- & hull-coupled lowpass 2600 -> 750 -> 360 Hz + abyssal reverb)
     const wetExterior = ctx.createGain();
-    wetExterior.gain.value = 0.92;
+    wetExterior.gain.value = 0.92 * this.sfxVolume;
     const wetLowpass = ctx.createBiquadFilter();
     wetLowpass.type = 'lowpass';
     wetLowpass.frequency.value = 2600;
@@ -167,12 +170,12 @@ export class IronreefAudioStudio {
 
     // 2. Dry Cockpit Bus (unfiltered crisp 2-6 kHz telemetry, lock-on clicks, pressure alerts, UI)
     const dryCockpit = ctx.createGain();
-    dryCockpit.gain.value = 0.72;
+    dryCockpit.gain.value = 0.72 * this.sfxVolume;
     dryCockpit.connect(masterGain);
 
     // 3. Priority Impact Bus (heavy explosions, Breach Rips, active sonar ping -> bypasses extreme mud, sends subtle reverb)
     const priorityImpact = ctx.createGain();
-    priorityImpact.gain.value = 0.96;
+    priorityImpact.gain.value = 0.96 * this.sfxVolume;
     const priorityReverbSend = ctx.createGain();
     priorityReverbSend.gain.value = 0.24;
     priorityImpact.connect(masterGain);
@@ -181,12 +184,12 @@ export class IronreefAudioStudio {
 
     // 4. Adaptive 4-Stem Deep-Ocean Score Bus + Underwater Ambience Bus (both sidechain-ducked)
     const ambienceBus = ctx.createGain();
-    ambienceBus.gain.value = 0.48;
+    ambienceBus.gain.value = 0.48 * this.sfxVolume;
     ambienceBus.connect(wetLowpass);
     ambienceBus.connect(duckAmb);
 
     const scoreMaster = ctx.createGain();
-    scoreMaster.gain.value = 0.46;
+    scoreMaster.gain.value = 0.46 * this.musicVolume;
     scoreMaster.connect(duckMusic);
 
     const makeStem = (initialGain) => {
@@ -214,6 +217,17 @@ export class IronreefAudioStudio {
 
     this._initContinuousLoops();
     this._startAdaptiveDeepOceanScore();
+    if (typeof document !== 'undefined' && !this._visibilityHandler) {
+      this._visibilityHandler = () => {
+        if (!this.ctx) return;
+        if (document.hidden) {
+          if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+        } else if (this.unlocked && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      };
+      document.addEventListener('visibilitychange', this._visibilityHandler);
+    }
     this.unlocked = true;
     return true;
   }
@@ -320,6 +334,130 @@ export class IronreefAudioStudio {
     if (this._masterGain && this.ctx) {
       this._masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.04);
     }
+  }
+
+  setMusicVolume(vol01) {
+    this.musicVolume = clamp(Number(vol01) || 0, 0, 1);
+    if (this.submix?.score && this.ctx) {
+      this.submix.score.gain.setTargetAtTime(0.46 * this.musicVolume, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  setSfxVolume(vol01) {
+    this.sfxVolume = clamp(Number(vol01) || 0, 0, 1);
+    if (this.submix && this.ctx) {
+      const t = this.ctx.currentTime;
+      this.submix.wetExterior.gain.setTargetAtTime(0.92 * this.sfxVolume, t, 0.04);
+      this.submix.dryCockpit.gain.setTargetAtTime(0.72 * this.sfxVolume, t, 0.04);
+      this.submix.priorityImpact.gain.setTargetAtTime(0.96 * this.sfxVolume, t, 0.04);
+      this.submix.ambience.gain.setTargetAtTime(0.48 * this.sfxVolume, t, 0.04);
+    }
+  }
+
+  /**
+   * Dry cockpit crisp target lock-on acquisition double-chirp.
+   */
+  playLockAcquired() {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const freqs = [1560, 2340];
+    for (let i = 0; i < freqs.length; i++) {
+      const t0 = now + i * 0.042;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freqs[i], t0);
+      const g = ctxGainEnv(ctx, t0, 0.14, 0.055);
+      osc.connect(g);
+      g.connect(this.submix.dryCockpit);
+      osc.start(t0);
+      osc.stop(t0 + 0.065);
+    }
+  }
+
+  /**
+   * Crisp dry-cockpit hitmarker tick (differentiates standard hit, 2.2x Direct-Core crit, and kill confirm).
+   */
+  playHitmarker(isCrit = false, isKill = false) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = isCrit ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isKill ? 1850 : isCrit ? 2280 : 1420, now);
+    osc.frequency.exponentialRampToValueAtTime(isKill ? 920 : isCrit ? 1560 : 980, now + 0.048);
+    const g = ctxGainEnv(ctx, now, isCrit || isKill ? 0.20 : 0.12, isKill ? 0.095 : 0.052);
+    osc.connect(g);
+    g.connect(this.submix.dryCockpit);
+    osc.start(now);
+    osc.stop(now + 0.105);
+
+    if (isKill) {
+      const confirm = ctx.createOscillator();
+      confirm.type = 'triangle';
+      confirm.frequency.setValueAtTime(1174.66, now + 0.05);
+      confirm.frequency.setValueAtTime(1760.0, now + 0.10);
+      const cg = ctxGainEnv(ctx, now + 0.05, 0.18, 0.14);
+      confirm.connect(cg);
+      cg.connect(this.submix.dryCockpit);
+      confirm.start(now + 0.05);
+      confirm.stop(now + 0.21);
+    }
+  }
+
+  /**
+   * Operation Victory brass & sonar-bell triumphant fanfare.
+   */
+  playVictoryFanfare() {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-6, 0.015, 1.1);
+    const notes = [293.66, 369.99, 440.0, 587.33, 880.0]; // D major heroic climb
+    notes.forEach((freq, i) => {
+      const t0 = now + i * 0.11;
+      const osc = ctx.createOscillator();
+      osc.type = i < 3 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.20, t0 + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + (i === notes.length - 1 ? 1.35 : 0.55));
+      osc.connect(g);
+      g.connect(this.submix.dryCockpit);
+      osc.start(t0);
+      osc.stop(t0 + 1.45);
+    });
+  }
+
+  /**
+   * Operation Defeat deep abyssal hull-loss foghorn descent.
+   */
+  playDefeatHorn() {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-7, 0.015, 1.2);
+    const freqs = [146.83, 110.0, 73.42];
+    freqs.forEach((f, idx) => {
+      const t0 = now + idx * 0.24;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t0);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.82, t0 + 0.65);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 340;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.24, t0 + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.72);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.submix.priorityImpact);
+      osc.start(t0);
+      osc.stop(t0 + 0.78);
+    });
   }
 
   updateListener(pos, forward = [0, 0, -1], up = [0, 1, 0]) {
@@ -1673,10 +1811,15 @@ export class IronreefAudioStudio {
           this.playMineDetonate(evt.pos, evt.intensity ?? 1.25);
           break;
         case 'extraction_winch':
+        case 'extraction_started':
           this.playExtractionWinch(evt.pos);
           break;
         case 'extraction_complete':
           this.playExtractionComplete(evt.pos);
+          break;
+        case 'vault_ambush':
+        case 'threat_escalated':
+          this.playRadioDispatch('warning');
           break;
         case 'ally_rebooted':
           this.playAllyRebooted(evt.pos);
@@ -1703,6 +1846,10 @@ export class IronreefAudioStudio {
   }
 
   dispose() {
+    if (this._visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._visibilityHandler);
+      this._visibilityHandler = null;
+    }
     if (this._scoreTimer) {
       clearInterval(this._scoreTimer);
       this._scoreTimer = null;

@@ -12,15 +12,11 @@
     "private": false,
     "autoInit": false
   },
-  "release_files_prepared": [
-    ".nojekyll",
-    ".gitignore",
-    ".github/workflows/deploy-pages.yml"
-  ],
+  "release_files_prepared": [],
   "payload_audit": {
-    "total_publish_mb": 94.034,
-    "binary_assets_mb": 93.195,
-    "binary_files_count": 76,
+    "total_publish_mb": 119.061,
+    "binary_assets_mb": 117.626,
+    "binary_files_count": 119,
     "within_10mb_budget": false,
     "oversized_github_files": [],
     "root_slash_asset_warnings": []

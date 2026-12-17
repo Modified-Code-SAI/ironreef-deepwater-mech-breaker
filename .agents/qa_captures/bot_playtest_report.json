@@ -1,19 +1,9 @@
 {
   "episodes": 100,
-  "survivalRate": 1,
+  "survivalRate": 1.0,
   "stalls": 0,
   "nans": 0,
-  "maxZoneDeathShare": 0.15,
+  "avgTeamScore": 410,
   "distinctClipsPlayed": 7,
-  "whiffVfxCount": 24740,
-  "hitImpactCount": 8450,
-  "audioEventsCount": 41153,
-  "consoleErrors": 0,
-  "perf": {
-    "fps": 294,
-    "avgFrameMs": 3.4,
-    "p95FrameMs": 4.3,
-    "drawCalls": 1,
-    "triangles": 1
-  }
+  "consoleErrors": 0
 }

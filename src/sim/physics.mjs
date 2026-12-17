@@ -92,6 +92,7 @@ export function stepUnderwaterBody(
     ventScalded = false,
     colliders = null,
     hasPhaseCloakMod = false,
+    hasAegisBulwarkMod = false,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
@@ -99,7 +100,7 @@ export function stepUnderwaterBody(
   const hullTier = upgrades?.pressure_hull || 0;
   const surgeUpgradeMult = 1.0 + jetTier * 0.08;
   const regenBonus = jetTier * 3.5;
-  const ratedDepth = spec.ratedDepthM + hullTier * 95;
+  const ratedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0);
   const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
 
   body.inKelpCanopy = !!inKelpCanopy;

@@ -260,15 +260,18 @@ export function buildChunkGeometryData({
         const gix = cx * 64 + rx;
         const giz = cz * 64 + rz;
 
-        // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], up to 54/chunk in 24..150m zones)
+        // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], up to 54/chunk in 20..150m zones)
+        const spawnDist = Math.hypot(wx, wz);
+        const spawnFrameBoost = (spawnDist > 16.0 && spawnDist < 78.0 && wz < 12.0) ? 1.45 : 1.0;
         if (
-          sample.depthM >= 24.0 &&
+          sample.depthM >= 20.0 &&
           sample.depthM <= 150.0 &&
-          sample.kelpDensity > 0.16 &&
+          (sample.kelpDensity > 0.16 || (spawnFrameBoost > 1.0 && sample.depthM >= 21.0)) &&
           kelpSamples.length < maxKelp * 5
         ) {
           const hk = hash2i(gix, giz, seed + 9901);
-          const kelpThresh = sample.kelpDensity * (lod === 0 ? 0.072 : 0.078);
+          const effKelpDens = Math.max(sample.kelpDensity, spawnFrameBoost > 1.0 ? 0.34 : 0.0);
+          const kelpThresh = effKelpDens * (lod === 0 ? 0.076 : 0.078) * spawnFrameBoost;
           if (hk < kelpThresh) {
             const jx = (hash2i(gix, giz, seed + 9923) - 0.5) * cellSize * 0.82;
             const jz = (hash2i(gix, giz, seed + 9949) - 0.5) * cellSize * 0.82;
@@ -304,9 +307,13 @@ export function buildChunkGeometryData({
         if (seaFanSamples.length < maxSeaFan * 6) {
           const isDeep = sample.deepFloraDensity > sample.seaFanDensity;
           const fanDens = isDeep ? sample.deepFloraDensity : sample.seaFanDensity;
-          if (fanDens > 0.18) {
+          // Cluster deep chemosynthetic colonies organically along mineral pockets instead of uniform slope scatter
+          const deepPocket = isDeep
+            ? smoothstep(0.54, 0.84, 0.5 + 0.5 * Math.sin(wx * 0.068 + 0.7) * Math.cos(wz * 0.064 - 0.4))
+            : 1.0;
+          if (fanDens > 0.18 && (!isDeep || deepPocket > 0.25)) {
             const hf = hash2i(gix, giz, seed + 13109);
-            const fanThresh = fanDens * (lod === 0 ? 0.105 : 0.085);
+            const fanThresh = fanDens * (lod === 0 ? 0.105 : 0.085) * (isDeep ? deepPocket * 1.18 : spawnFrameBoost);
             if (hf < fanThresh) {
               const jx = (hash2i(gix, giz, seed + 13147) - 0.5) * cellSize * 0.84;
               const jz = (hash2i(gix, giz, seed + 13183) - 0.5) * cellSize * 0.84;
@@ -325,9 +332,9 @@ export function buildChunkGeometryData({
 
         // D. 3D Rock / Coral / Basalt / Sponge Scatter (stride 7: [lx, y - 0.24, lz, scale, yaw, tiltX, variantIdx])
         //    up to 48 per LOD0 chunk / 24 per LOD1 chunk
-        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7) {
+        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 11.5) {
           const hr = hash2i(gix, giz, seed + 15217);
-          const rockThresh = sample.rockDensity * (lod === 0 ? 0.074 : 0.076);
+          const rockThresh = sample.rockDensity * (lod === 0 ? 0.076 : 0.076) * (spawnDist < 76.0 ? 1.32 : 1.0);
           if (hr < rockThresh) {
             const jx = (hash2i(gix, giz, seed + 15259) - 0.5) * cellSize * 0.86;
             const jz = (hash2i(gix, giz, seed + 15289) - 0.5) * cellSize * 0.86;

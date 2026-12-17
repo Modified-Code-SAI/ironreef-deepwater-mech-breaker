@@ -26,6 +26,92 @@ export const HYDRO_GRAZE_WINDOW_SEC = 0.22;
 export const HYDRO_GRAZE_RADIUS_M = 4.5;
 export const HYDRO_GRAZE_CAPACITOR_BONUS = 12;
 
+export const EXPEDITION_OPERATIONS = Object.freeze({
+  op_1_sunlit_shelf: {
+    id: 'op_1_sunlit_shelf',
+    code: 'OP 01',
+    label: 'REEF RECLAMATION',
+    zoneLabel: 'CORAL SHELF & KELP',
+    mode: 'coop_pve',
+    seed: 1337,
+    targetSalvage: 1800,
+    spawnPos: [14, -16, 0],
+    defaultContractId: 'black_box_sweep',
+    bossRequired: false,
+    endless: false,
+    threatScale: 1.0,
+    nextOperationId: 'op_2_dreadnought_purge',
+  },
+  op_2_dreadnought_purge: {
+    id: 'op_2_dreadnought_purge',
+    code: 'OP 02',
+    label: 'GRAVEYARD PURGE',
+    zoneLabel: 'WRECKS & BASALT CANYON',
+    mode: 'coop_pve',
+    seed: 2409,
+    targetSalvage: 2600,
+    spawnPos: [36, -110, -148],
+    defaultContractId: 'graveyard_clear',
+    bossRequired: false,
+    endless: false,
+    threatScale: 1.18,
+    nextOperationId: 'op_3_charybdis_abyss',
+  },
+  op_3_charybdis_abyss: {
+    id: 'op_3_charybdis_abyss',
+    code: 'OP 03',
+    label: 'PROJECT CHARYBDIS',
+    zoneLabel: 'HADAL HYDROTHERMAL TRENCH',
+    mode: 'coop_pve',
+    seed: 3911,
+    targetSalvage: 3200,
+    spawnPos: [152, -268, -286],
+    defaultContractId: 'leviathan_bounty',
+    bossRequired: true,
+    endless: false,
+    threatScale: 1.32,
+    nextOperationId: 'endless_abyss',
+  },
+  endless_abyss: {
+    id: 'endless_abyss',
+    code: 'ENDLESS',
+    label: 'ENDLESS ABYSS',
+    zoneLabel: 'BOUNDLESS DEEP SECTORS',
+    mode: 'coop_pve',
+    seed: 7771,
+    targetSalvage: 999999,
+    spawnPos: [14, -16, 0],
+    defaultContractId: 'black_box_sweep',
+    bossRequired: false,
+    endless: true,
+    threatScale: 1.12,
+    nextOperationId: null,
+  },
+  pvpve_2v2: {
+    id: 'pvpve_2v2',
+    code: '2v2',
+    label: 'SYNDICATE CLASH',
+    zoneLabel: 'ALPHA VS BRAVO EXTRACTION',
+    mode: 'pvpve_2v2',
+    seed: 5150,
+    targetSalvage: 2500,
+    spawnPos: [14, -16, 0],
+    defaultContractId: 'black_box_sweep',
+    bossRequired: false,
+    endless: false,
+    threatScale: 1.1,
+    nextOperationId: null,
+  },
+});
+
+export const OPERATION_ORDER = Object.freeze([
+  'op_1_sunlit_shelf',
+  'op_2_dreadnought_purge',
+  'op_3_charybdis_abyss',
+  'endless_abyss',
+  'pvpve_2v2',
+]);
+
 export const EXPEDITION_CONTRACTS = Object.freeze({
   black_box_sweep: {
     id: 'black_box_sweep',
@@ -54,25 +140,146 @@ export const FRAME_MODULES = Object.freeze({
   breaker_twin_overclock: {
     id: 'breaker_twin_overclock',
     frameId: 'breaker',
+    slot: 'A',
     label: 'CAVITATION OVERCLOCK',
     desc: '+18% Fire Rate & 6.5s Sonar Tag',
     cost: 400,
   },
+  breaker_breach_siphon: {
+    id: 'breaker_breach_siphon',
+    frameId: 'breaker',
+    slot: 'B',
+    label: 'BREACH SIPHON WINCH',
+    desc: 'Breach Rip Restores +140 HP & +35 Cap',
+    cost: 520,
+  },
   goliath_slag_injector: {
     id: 'goliath_slag_injector',
     frameId: 'goliath',
+    slot: 'A',
     label: 'THERMAL SLAG CORES',
     desc: '+35% Burn DoT & 38m Shock-Pulse',
     cost: 450,
   },
+  goliath_aegis_bulwark: {
+    id: 'goliath_aegis_bulwark',
+    frameId: 'goliath',
+    slot: 'B',
+    label: 'AEGIS BULWARK PLATE',
+    desc: '-25% Front Damage & +120m Crush Depth',
+    cost: 560,
+  },
   specter_phase_cloak: {
     id: 'specter_phase_cloak',
     frameId: 'specter',
+    slot: 'A',
     label: 'PHASE DECOY CAPACITOR',
     desc: '+0.12s Graze & Wider EMP Jam',
     cost: 425,
   },
+  specter_hunter_rail: {
+    id: 'specter_hunter_rail',
+    frameId: 'specter',
+    slot: 'B',
+    label: 'HUNTER RAIL CAPACITOR',
+    desc: '1.65x Flank Crits & +32m Lock Range',
+    cost: 540,
+  },
 });
+
+export const MECH_LIVERIES = Object.freeze({
+  pelagic_standard: {
+    id: 'pelagic_standard',
+    label: 'PELAGIC TITANIUM',
+    tintHex: '#d8e4f0',
+    rimHex: '#67e8f9',
+    swatchHex: '#3b6a8c',
+    cost: 0,
+  },
+  hadal_hazard: {
+    id: 'hadal_hazard',
+    label: 'HADAL HAZARD',
+    tintHex: '#f5cfa0',
+    rimHex: '#fbbf24',
+    swatchHex: '#d97706',
+    cost: 300,
+  },
+  abyssal_stealth: {
+    id: 'abyssal_stealth',
+    label: 'ABYSSAL CARBON',
+    tintHex: '#8a9bb0',
+    rimHex: '#38bdf8',
+    swatchHex: '#1e293b',
+    cost: 450,
+  },
+  coral_vanguard: {
+    id: 'coral_vanguard',
+    label: 'CORAL VANGUARD',
+    tintHex: '#f8fafc',
+    rimHex: '#22d3ee',
+    swatchHex: '#e2e8f0',
+    cost: 600,
+  },
+});
+
+export const PILOT_RANKS = Object.freeze([
+  { rank: 1, title: 'CADET DIVER', minSalvage: 0 },
+  { rank: 2, title: 'REEF SCOUT', minSalvage: 1200 },
+  { rank: 3, title: 'SHELF BREAKER', minSalvage: 3000 },
+  { rank: 4, title: 'KELP RANGER', minSalvage: 5500 },
+  { rank: 5, title: 'WRECK SALVAGER', minSalvage: 9000 },
+  { rank: 6, title: 'CANYON VANGUARD', minSalvage: 13500 },
+  { rank: 7, title: 'HADAL WARDEN', minSalvage: 19000 },
+  { rank: 8, title: 'TRENCH CAPTAIN', minSalvage: 26000 },
+  { rank: 9, title: 'LEVIATHAN SLAYER', minSalvage: 35000 },
+  { rank: 10, title: 'ABYSSAL SOVEREIGN', minSalvage: 48000 },
+]);
+
+export function computePilotRank(totalSalvage = 0) {
+  const s = Math.max(0, Number(totalSalvage) || 0);
+  let cur = PILOT_RANKS[0];
+  let next = PILOT_RANKS[1] || null;
+  for (let i = 0; i < PILOT_RANKS.length; i++) {
+    if (s >= PILOT_RANKS[i].minSalvage) {
+      cur = PILOT_RANKS[i];
+      next = PILOT_RANKS[i + 1] || null;
+    }
+  }
+  const progress01 = next
+    ? Math.max(0, Math.min(1, (s - cur.minSalvage) / Math.max(1, next.minSalvage - cur.minSalvage)))
+    : 1.0;
+  return {
+    rank: cur.rank,
+    title: cur.title,
+    totalSalvage: Math.round(s),
+    nextRankSalvage: next ? next.minSalvage : null,
+    progress01,
+  };
+}
+
+export function computeOperationGrade({
+  victory = false,
+  salvageEarned = 0,
+  contractCompleted = false,
+  breachRips = 0,
+  hydroGrazes = 0,
+  leviathanSlain = false,
+  reinforcementsLeft = 3,
+} = {}) {
+  if (!victory) return 'C';
+  let score = 0;
+  if (salvageEarned >= 2200) score += 25;
+  else if (salvageEarned >= 1600) score += 18;
+  else score += 10;
+  if (contractCompleted) score += 25;
+  if (leviathanSlain) score += 25;
+  score += Math.min(20, (breachRips || 0) * 6 + (hydroGrazes || 0) * 5);
+  score += Math.min(15, Math.max(0, reinforcementsLeft || 0) * 5);
+  if (score >= 70) return 'S';
+  if (score >= 48) return 'A';
+  if (score >= 28) return 'B';
+  return 'C';
+}
 
 export const BLACK_BOX_CODEX = Object.freeze({
   log_armada: {
@@ -94,6 +301,26 @@ export const BLACK_BOX_CODEX = Object.freeze({
     id: 'log_charybdis',
     title: 'PROJECT CHARYBDIS',
     text: 'A biomechanical trench leviathan evolved around hydrothermal reactor leaks. Anchor harpoons to basalt arches when its phase-two maelstrom begins pulling.',
+  },
+  log_kelp_stealth: {
+    id: 'log_kelp_stealth',
+    title: 'KELP ACOUSTIC MASKING',
+    text: 'Giant Macrocystis fronds scatter active sonar returns. Slipping beneath dense kelp canopies cuts autonomous patrol lock-on range nearly in half.',
+  },
+  log_lift_bags: {
+    id: 'log_lift_bags',
+    title: 'PNEUMATIC LIFT-BAGS',
+    text: 'High-pressure salvage lift-bags multiply banked black-box value by 1.25x on surface ascent, but their 35-second winch pulse broadcasts across 640 meters of ocean.',
+  },
+  log_slipstreams: {
+    id: 'log_slipstreams',
+    title: 'BASALT SLIPSTREAMS',
+    text: 'Geothermal convection drives 18 m/s jet currents through fractured basalt canyons. Savvy pilots slingshot harpoons off arch ribs to outrun hunter swarms.',
+  },
+  log_vents: {
+    id: 'log_vents',
+    title: 'BLACK-SMOKER HARVEST',
+    text: 'Skirting the 28-meter thermal halo around obsidian vents recharges hydro-capacitors and stabilizes hull crush stress—but crossing the 6-meter superheated core melts titanium.',
   },
 });
 
