@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 import { EXPEDITION_OPERATIONS, MECH_FRAMES } from './sim/constants.mjs';
 import { createMatchState, stepMatchSimulation } from './sim/sim_step.mjs';
+import { sampleOceanWorld } from './sim/world_gen.mjs';
 
 import { createAAARenderPipeline } from './engine/aaa_render_kernel.mjs';
 import { CameraTraumaRig, FixedTimestepEngine } from './engine/aaa_gameplay_physics_audio.mjs';
@@ -23,6 +24,8 @@ import { OceanChunkManager } from './world/ocean_chunk_manager.mjs';
 import { RoomNetcodeManager } from './net/room_netcode.mjs';
 import { IronreefAudioStudio } from './audio/underwater_audio.mjs';
 import { createIronreefUI } from './ui/ironreef_ui.mjs';
+import { createV2TacticalOverlays } from './ui/v2_tactical_overlays.mjs';
+import { createV2OnboardingTour } from './ui/v2_onboarding_tour.mjs';
 
 import { createAssetLoader } from './app/asset_loader.mjs';
 import { createInputController } from './app/input_controller.mjs';
@@ -30,6 +33,7 @@ import { createCameraController, createOceanDome } from './app/camera_controller
 import { createVisualSync } from './app/visual_sync.mjs';
 import { createLookDevStage } from './app/lookdev_stage.mjs';
 import { installQABridge } from './app/qa_bridge.mjs';
+import { createV2RadioDirector } from './app/v2_radio_director.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. URL Parameters & Core Pipeline Initialization
@@ -49,10 +53,27 @@ const pipeline = createAAARenderPipeline({
 });
 const { renderer, scene, camera, sunLight, hemiLight, bounceLight, bloomPass } = pipeline;
 
-const targetDpr = Math.min(window.devicePixelRatio || 1, 1.5);
-renderer.setPixelRatio(targetDpr);
+const isMobileViewport = () =>
+  window.innerWidth <= 640 ||
+  (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+
+const maxDprForViewport = () =>
+  Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.25 : 1.5);
+
+let currentDpr = maxDprForViewport();
+const targetDpr = currentDpr;
+renderer.setPixelRatio(currentDpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 pipeline.composer.setSize(window.innerWidth, window.innerHeight);
+
+function setAdaptiveDpr(nextDpr) {
+  const clamped = Math.round(nextDpr * 100) / 100;
+  if (Math.abs(clamped - currentDpr) < 0.02) return;
+  currentDpr = clamped;
+  renderer.setPixelRatio(currentDpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  pipeline.composer.setSize(window.innerWidth, window.innerHeight);
+}
 
 camera.fov = 62;
 camera.near = 0.25;
@@ -132,12 +153,39 @@ let userFov = 62;
 let userScreenShake = 1.0;
 let userPointerLock = false;
 let userRadioComms = true;
+let userSubtitles = true;
+let userColorblindMode = 'default';
+let userMotionBlur = 0.5;
+let userHudScale = 1.0;
 let userMouseSensitivity = 1.0;
 let userInvertPitch = false;
 let userLiveryId = 'pelagic_standard';
+let activeQualityTier = isMobileViewport() ? 'mobile' : 'auto';
 let isPaused = false;
 let inTitleMode = true;
 let demoAction = { timer: 0, type: null };
+let currentRadioCaption = null;
+let biolumHazardsRig = null;
+let v2Overlays = null;
+let onboardingTour = null;
+let lastStreamedDepthBucket = -1;
+let lastStreamedOpId = '';
+let lastIcePollSec = 0;
+let dprFrameCounter = 0;
+let dprFastWindows = 0;
+
+const radioDirector = createV2RadioDirector({ audioStudio });
+
+// Dynamically wire v2_biolum_hazards when present (safe guard while world-vfx finalizes)
+import('./rendering/v2_biolum_hazards.mjs')
+  .then((mod) => {
+    if (typeof mod?.createV2BiolumHazardsRig === 'function') {
+      biolumHazardsRig = mod.createV2BiolumHazardsRig(scene, sharedUniforms);
+      biolumHazardsRig?.setFogRelief?.(highVisibilityMode);
+      biolumHazardsRig?.setMotionBlurAmount?.(userMotionBlur);
+    }
+  })
+  .catch(() => {});
 
 const frameTimesMs = [];
 let lastFrameStamp = performance.now();
@@ -177,6 +225,27 @@ const netcode = new RoomNetcodeManager({
     if (evtType === 'sonar_ping' && payload?.origin) {
       sharedUniforms.triggerSonarPulse(payload.origin, payload.radiusM || 420, 3.6);
       audioStudio.playSonarPing(payload.origin, payload.echoes || []);
+    } else if (evtType === 'quick_ping' && payload && matchState) {
+      const pType = String(payload.pingType || payload.type || 'attack');
+      const pPos = Array.isArray(payload.pos) && payload.pos.length === 3 ? [...payload.pos] : getLocalPlayer()?.pos ? [...getLocalPlayer().pos] : [0, -18, 0];
+      matchState.activePings = matchState.activePings || [];
+      matchState.activePings.push({
+        id: `net_ping_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+        type: pType,
+        team: payload.team || 'alpha',
+        ownerId: payload.playerId || 'remote',
+        pos: pPos,
+        age: 0,
+        maxAge: 14.0,
+      });
+      if (matchState.activePings.length > 8) matchState.activePings.shift();
+      audioStudio.playQuickPing?.(pType, pPos);
+      ui?.flashContextualPrompt?.(`PING: ${pType.toUpperCase()}`, 1400);
+    } else if (evtType === 'parry_event' && payload) {
+      audioStudio.playCounterParry?.(payload.pos || null, payload.success !== false);
+      biolumHazardsRig?.triggerParryFlash?.(payload.pos || null, payload.success !== false);
+    } else if (evtType === 'augment_pick') {
+      audioStudio.playAugmentPick?.('common');
     } else if (evtType === 'room_config' && payload?.seed && matchState) {
       if (matchState.seed !== payload.seed || matchState.mode !== payload.mode || matchState.operationId !== payload.operationId) {
         startNewMatch({
@@ -202,11 +271,29 @@ const inputCtrl = createInputController({
     userScreenShake,
     userMouseSensitivity,
     userInvertPitch,
+    pingWheelOpen: !!v2Overlays?.isPingWheelOpen?.(),
   }),
   onCycleMood: () => {
     moodPresetIndex = (moodPresetIndex + 1) % UNDERWATER_MOOD_PRESETS.length;
     const moodLabel = UNDERWATER_MOOD_PRESETS[moodPresetIndex]?.label || 'OCEAN MOOD';
     ui?.flashContextualPrompt(moodLabel.toUpperCase(), 1800);
+  },
+  onQuickPingToggle: () => {
+    if (!v2Overlays) return;
+    if (v2Overlays.isPingWheelOpen()) v2Overlays.closePingWheel();
+    else v2Overlays.openPingWheel();
+  },
+  onQuickPingSelect: (type) => {
+    v2Overlays?.closePingWheel?.();
+    const lpNow = getLocalPlayer();
+    audioStudio.playQuickPing?.(type, lpNow?.pos || null);
+    if (netcode.roomCode) netcode.sendQuickPing({ type, pos: lpNow?.pos || null });
+  },
+  onAugmentQuickPick: (idx) => {
+    if (v2Overlays?.hasPendingDraft?.()) {
+      return v2Overlays.pickDraftIndex(idx);
+    }
+    return false;
   },
 });
 
@@ -226,6 +313,9 @@ const getRuntimeContext = () => ({
   userScreenShake,
   userRadioComms,
   userLiveryId,
+  activeQualityTier,
+  onboardingTour,
+  currentRadioCaption,
   sessionClipsPlayed: visualSync.sessionClipsPlayed,
 });
 
@@ -284,7 +374,7 @@ function startNewMatch({
     operationId: currentOperationId,
     seed,
     roomCode,
-    localPlayerId,
+    localPlayerId: netcode.role === 'client' ? 'p1' : localPlayerId,
     localFrameId: chosenFrame,
     upgrades: profile.upgrades,
     contractId: contractId || profile.selectedContractId || 'black_box_sweep',
@@ -295,6 +385,11 @@ function startNewMatch({
   if (chunkManager.seed !== matchState.seed) {
     chunkManager.seed = matchState.seed;
   }
+  radioDirector.reset();
+  currentRadioCaption = null;
+  inputCtrl.resetToggles?.();
+  lastStreamedDepthBucket = -1;
+  lastStreamedOpId = '';
   netcode.attachMatchState(matchState);
 
   for (const p of matchState.players) visualSync.ensurePlayerVisual(p);
@@ -367,9 +462,37 @@ const ui = createIronreefUI({
       contractId,
       equippedMods,
     });
+    if (netcode.role === 'client') {
+      netcode.applyPendingCatchup();
+    } else if (netcode.isHost && netcode.roomCode) {
+      netcode.syncRoomConfig({ mode: currentMode, operationId: currentOperationId, contractId, seed: matchState.seed });
+      netcode.broadcastWorldSnapshot(matchState, performance.now(), true);
+    }
     ui.setScreen('PLAYING');
+    if (onboardingTour?.shouldAutoRun?.()) {
+      onboardingTour.start({ force: false, simState: matchState, localPlayerId });
+    }
     const opMeta = EXPEDITION_OPERATIONS[currentOperationId];
     ui.flashContextualPrompt(opMeta ? `${opMeta.code}: ${opMeta.label}` : '[Q] SONAR SCAN', 2400);
+  },
+  onStartTrainingDive: ({ frameId, liveryId, contractId, equippedMods }) => {
+    audioStudio.unlock();
+    inTitleMode = false;
+    isPaused = false;
+    lookdevStage.clearActivePreset();
+    startNewMatch({
+      mode: 'coop_pve',
+      operationId: 'op_1_sunlit_shelf',
+      seed: 1337,
+      roomCode: 'SOLO',
+      frameId,
+      liveryId,
+      contractId,
+      equippedMods,
+    });
+    ui.setScreen('PLAYING');
+    onboardingTour?.start?.({ force: true, simState: matchState, localPlayerId });
+    ui.flashContextualPrompt('60S REEF TRAINING', 2200);
   },
   onSelectMech: (frameId) => {
     const lp = getLocalPlayer();
@@ -443,12 +566,16 @@ const ui = createIronreefUI({
         roomCode: res.roomCode,
         frameId,
       });
+      netcode.applyPendingCatchup();
     }
     return res;
   },
   onLeaveRoom: () => {
     netcode.leaveRoom();
     localPlayerId = 'p1';
+  },
+  onTurnConfigChange: (cfg) => {
+    netcode.setTurnConfig(cfg);
   },
   onModeChange: (mode) => {
     currentMode = mode;
@@ -459,15 +586,17 @@ const ui = createIronreefUI({
     }
   },
   onQualityChange: (q) => {
-    pipeline.setQualityTier(q);
-    chunkManager.setQualityTier(q);
-    vfx.setQualityTier(q);
+    activeQualityTier = q === 'auto' && isMobileViewport() ? 'mobile' : q;
+    pipeline.setQualityTier(activeQualityTier);
+    chunkManager.setQualityTier(activeQualityTier);
+    vfx.setQualityTier(activeQualityTier);
   },
   onVolumeChange: (v) => audioStudio.setMasterVolume(v),
   onMusicVolumeChange: (v) => audioStudio.setMusicVolume?.(v),
   onSfxVolumeChange: (v) => audioStudio.setSfxVolume?.(v),
   onHighVisibilityChange: (on) => {
     highVisibilityMode = !!on;
+    biolumHazardsRig?.setFogRelief?.(highVisibilityMode);
   },
   onSettingsChange: (prof) => {
     if (!prof) return;
@@ -475,10 +604,21 @@ const ui = createIronreefUI({
     userScreenShake = Number.isFinite(prof.screenShake) ? prof.screenShake : 1.0;
     userPointerLock = !!prof.pointerLock;
     userRadioComms = prof.radioComms !== false;
+    userSubtitles = prof.subtitles !== false;
+    userColorblindMode = prof.colorblindMode || 'default';
+    userMotionBlur = Number.isFinite(prof.motionBlur) ? prof.motionBlur : 0.5;
+    userHudScale = Number.isFinite(prof.hudScale) ? prof.hudScale : 1.0;
     userMouseSensitivity = Number(prof.mouseSensitivity) || 1.0;
     userInvertPitch = !!prof.invertPitch;
     userLiveryId = prof.selectedLiveryId || userLiveryId;
     highVisibilityMode = !!prof.highVisibility;
+    cameraCtrl.setFovBase?.(userFov);
+    cameraCtrl.setShakeScale?.(userScreenShake);
+    cameraCtrl.setMotionBlurScale?.(userMotionBlur);
+    biolumHazardsRig?.setFogRelief?.(highVisibilityMode);
+    biolumHazardsRig?.setMotionBlurAmount?.(userMotionBlur);
+    v2Overlays?.setColorblindMode?.(userColorblindMode);
+    v2Overlays?.setHudScale?.(userHudScale);
     if (!userPointerLock && document.pointerLockElement === renderer.domElement) {
       document.exitPointerLock?.();
     }
@@ -516,6 +656,10 @@ const ui = createIronreefUI({
   userScreenShake = Number.isFinite(initProf.screenShake) ? initProf.screenShake : 1.0;
   userPointerLock = !!initProf.pointerLock;
   userRadioComms = initProf.radioComms !== false;
+  userSubtitles = initProf.subtitles !== false;
+  userColorblindMode = initProf.colorblindMode || 'default';
+  userMotionBlur = Number.isFinite(initProf.motionBlur) ? initProf.motionBlur : 0.5;
+  userHudScale = Number.isFinite(initProf.hudScale) ? initProf.hudScale : 1.0;
   userMouseSensitivity = Number(initProf.mouseSensitivity) || 1.0;
   userInvertPitch = !!initProf.invertPitch;
   userLiveryId = initProf.selectedLiveryId || 'pelagic_standard';
@@ -524,10 +668,51 @@ const ui = createIronreefUI({
   audioStudio.setMasterVolume(initProf.volume ?? 0.85);
   audioStudio.setMusicVolume?.(initProf.musicVolume ?? 0.72);
   audioStudio.setSfxVolume?.(initProf.sfxVolume ?? 0.90);
-  const initialQ = initProf.quality || 'auto';
-  pipeline.setQualityTier(initialQ);
-  chunkManager.setQualityTier(initialQ);
-  vfx.setQualityTier(initialQ);
+  const rawQ = initProf.quality || 'auto';
+  activeQualityTier = rawQ === 'auto' && isMobileViewport() ? 'mobile' : rawQ;
+  pipeline.setQualityTier(activeQualityTier);
+  chunkManager.setQualityTier(activeQualityTier);
+  vfx.setQualityTier(activeQualityTier);
+  cameraCtrl.setFovBase?.(userFov);
+  cameraCtrl.setShakeScale?.(userScreenShake);
+  cameraCtrl.setMotionBlurScale?.(userMotionBlur);
+
+  v2Overlays = createV2TacticalOverlays({
+    hudEl: ui.getHudElement(),
+    rootEl: ui.getRootElement(),
+    onChooseAugment: (idx, aug) => {
+      inputCtrl.queueAugmentPick?.(idx);
+      audioStudio.playAugmentPick?.(aug?.rarity || 'common');
+      ui.flashContextualPrompt(aug?.name || 'AUGMENT EQUIPPED', 1600);
+      if (netcode.roomCode) netcode.sendAugmentPick(idx);
+    },
+    onQuickPing: ({ type }) => {
+      const lpNow = getLocalPlayer();
+      inputCtrl.queueQuickPing?.({ type, pos: lpNow?.pos ? [...lpNow.pos] : null });
+      audioStudio.playQuickPing?.(type, lpNow?.pos || null);
+      ui.flashContextualPrompt(`PING: ${String(type).toUpperCase()}`, 1300);
+      if (netcode.roomCode) netcode.sendQuickPing({ type, pos: lpNow?.pos || null });
+    },
+    onUiSound: (kind) => {
+      if (kind === 'hover') audioStudio.playUiHover();
+      else if (kind === 'back') audioStudio.playUiBack();
+      else audioStudio.playUiConfirm();
+    },
+  });
+  v2Overlays.setColorblindMode(userColorblindMode);
+  v2Overlays.setHudScale(userHudScale);
+
+  onboardingTour = createV2OnboardingTour({
+    isAgentMode,
+    onStepComplete: (step) => {
+      audioStudio.playUiConfirm?.();
+      ui.flashContextualPrompt(`${step.label.split('[')[0].trim()} OK`, 1200);
+    },
+    onTourFinish: ({ completed }) => {
+      if (completed) audioStudio.playVictoryFanfare?.();
+    },
+  });
+  onboardingTour.mount(ui.getHudElement());
 }
 
 // ---------------------------------------------------------------------------
@@ -593,6 +778,7 @@ function animate(nowMs) {
   if (matchState && !isPaused && !activePreset) {
     const lp = getLocalPlayer();
 
+    const frameEvents = [];
     if (!inTitleMode) {
       const localCtrl = inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
       if (netcode.roomCode && !netcode.isHost) {
@@ -603,13 +789,45 @@ function animate(nowMs) {
 
       fixedEngine.step(rawDt, (stepDt) => {
         stepMatchSimulation(matchState, allInputs, stepDt);
+        if (matchState.recentEvents?.length) {
+          for (let ei = 0; ei < matchState.recentEvents.length; ei++) {
+            const ev = matchState.recentEvents[ei];
+            frameEvents.push(ev);
+            if (ev.kind === 'parry_success' || ev.kind === 'parry_activate') {
+              const isOk = ev.kind === 'parry_success';
+              if (ev.playerId === localPlayerId) {
+                v2Overlays?.triggerParryFlash?.(isOk);
+                if (isOk) {
+                  ui?.flashContextualPrompt?.('COUNTER-PARRY!', 1400);
+                  if (netcode.roomCode) netcode.sendParryEvent({ pos: ev.pos, success: true });
+                }
+              }
+              biolumHazardsRig?.triggerParryFlash?.(ev.pos, isOk);
+            } else if (ev.kind === 'overdrive_start') {
+              biolumHazardsRig?.triggerOverdriveBurst?.(ev.pos, ev.frameId);
+              if (ev.playerId === localPlayerId) ui?.flashContextualPrompt?.('OVERDRIVE SURGE', 1600);
+            } else if (ev.kind === 'sos_scanned' && ev.codexId) {
+              ui?.unlockCodex?.(ev.codexId);
+              ui?.flashContextualPrompt?.('SOS LOG DECRYPTED', 1600);
+            } else if (ev.kind === 'mag_lock_toggle' && ev.playerId === localPlayerId) {
+              ui?.flashContextualPrompt?.(ev.locked ? 'MAG-LOCK ENGAGED' : 'MAG-LOCK RELEASED', 1100);
+            }
+          }
+        }
         visualSync.processSimFeedbackEvents(matchState.recentEvents);
+        if (netcode.isHost && netcode.roomCode) {
+          netcode.recordLagCompFrame(matchState, nowMs);
+        }
       });
 
       if (netcode.isHost && netcode.roomCode) {
         netcode.broadcastWorldSnapshot(matchState, nowMs);
       }
       netcode.tick(nowMs);
+      if (netcode.roomCode && elapsedSec - lastIcePollSec >= 3.0) {
+        lastIcePollSec = elapsedSec;
+        netcode.pollIceTransportStatus?.().catch(() => {});
+      }
     } else if (lp) {
       lp.animPhase += rawDt * 1.4;
       lp.animState = 'idle';
@@ -624,6 +842,7 @@ function animate(nowMs) {
       sharedUniforms.setFocusMechState(lp.pos, lp.vel);
       sharedUniforms.uEnableSightlineFade.value = 1.0;
       chunkManager.update(lp.pos, elapsedSec);
+      chunkManager.syncHeroLandmarks?.(matchState, rawDt);
     }
 
     visualSync.syncAllVisuals(rawDt);
@@ -635,6 +854,7 @@ function animate(nowMs) {
       uiScreen: ui.getScreen(),
       userFov,
       userScreenShake,
+      occluderMeshes: !inTitleMode ? chunkManager.getOccluderMeshes?.() : null,
     });
 
     // Keep Title / Mech Bay hero key-fill illuminating the camera-facing armor & visor crisply
@@ -672,6 +892,53 @@ function animate(nowMs) {
     vfx.syncHydrothermalVentPlumes(chunkManager.getActiveHydrothermalVents(), floatingOrigin, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     visualSync.updateHudAndAudio(rawDt, qaBridge.getPerfMetrics());
+
+    if (lp && !inTitleMode) {
+      // Depth-proximity & operation-triggered lazy asset streaming (keeps boot < 12 MB!)
+      const depthBucket = Math.floor((lp.depthM || 0) / 40);
+      if (depthBucket !== lastStreamedDepthBucket || currentOperationId !== lastStreamedOpId) {
+        lastStreamedDepthBucket = depthBucket;
+        lastStreamedOpId = currentOperationId;
+        assetLoader.streamBiomeAssetsForDepth?.(lp.depthM || 0, currentOperationId);
+      }
+
+      // v2 Acoustic Ecology & 5th Adaptive Music Stem
+      const oceanHere = sampleOceanWorld(lp.pos[0], lp.pos[2], matchState.seed);
+      const extractionActive = !!(matchState.extractions && matchState.extractions.some((ex) => ex.status === 'active'));
+      const activeBoss = matchState.enemies?.find(
+        (e) => e.alive && (e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan')
+      );
+      audioStudio.updateBiomeEcology?.({
+        biomeId: oceanHere?.biomeId || 'coral_shelf',
+        depthM: lp.depthM || 0,
+        crushStress: lp.crushStress || 0,
+        inBrinePool: !!lp.inBrinePool,
+        inThermocline: !!lp.inThermocline,
+        extractionActive,
+        relicTier: (lp.depthM || 0) >= 310 ? 5.0 : (lp.depthM || 0) >= 125 ? 2.5 : 1.0,
+        bossPhase: activeBoss?.phase || 0,
+        escalationStage: matchState.escalation?.stage || 1,
+      });
+
+      biolumHazardsRig?.update?.(matchState, frameEvents, lp.pos, elapsedSec, rawDt);
+      currentRadioCaption = radioDirector.update(matchState, frameEvents, rawDt, {
+        radioEnabled: userRadioComms,
+        subtitlesEnabled: userSubtitles,
+        localPlayerId,
+        audioStudio,
+      });
+      onboardingTour?.update?.(matchState, frameEvents, rawDt, { screen: ui.getScreen(), localPlayerId });
+    }
+    v2Overlays?.update?.({
+      player: lp,
+      state: matchState,
+      screen: ui.getScreen(),
+      inLookDevMode: !!activePreset,
+      dt: rawDt,
+      radioCaption: currentRadioCaption,
+      radioEnabled: userRadioComms,
+      subtitlesEnabled: userSubtitles,
+    });
   } else if (
     activePreset === 'overall_gameplay' ||
     activePreset === 'environment_vista' ||
@@ -692,6 +959,26 @@ function animate(nowMs) {
     frameTimesMs.push(Math.max(0.5, frameWorkMs));
     if (frameTimesMs.length > 90) frameTimesMs.shift();
   }
+
+  // Adaptive DPR controller: mobile max 1.25; desktop 0.85..1.5 targeting <= 16.5ms frame time
+  if (!activePreset && !isPaused && !inTitleMode && ++dprFrameCounter >= 45 && frameTimesMs.length >= 30) {
+    dprFrameCounter = 0;
+    const recent = frameTimesMs.slice(-30);
+    const avgMs = recent.reduce((a, b) => a + b, 0) / recent.length;
+    const minDpr = isMobileViewport() ? 0.75 : 0.85;
+    const maxDpr = maxDprForViewport();
+    if (avgMs > 16.5 && currentDpr > minDpr) {
+      dprFastWindows = 0;
+      setAdaptiveDpr(Math.max(minDpr, currentDpr - 0.1));
+    } else if (avgMs < 11.5 && currentDpr < maxDpr) {
+      if (++dprFastWindows >= 2) {
+        dprFastWindows = 0;
+        setAdaptiveDpr(Math.min(maxDpr, currentDpr + 0.05));
+      }
+    } else {
+      dprFastWindows = 0;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -709,19 +996,20 @@ async function boot() {
     currentMode = EXPEDITION_OPERATIONS[urlOp].mode || urlMode;
   }
 
-  if (isAgentMode || urlScene) {
+  const needsFullLookDevPreload = Boolean(urlScene || urlParams.has('lookdev') || urlParams.has('capture_all'));
+  if (needsFullLookDevPreload) {
     await assetLoader.preloadAllModels();
   } else {
+    // STRICT < 12 MB critical boot transfer — do NOT eagerly stream all remaining assets on boot!
     await assetLoader.preloadCriticalBootAssets(ui.getProfile().selectedFrameId || 'breaker');
-    assetLoader.streamRemainingAssetsInBackground();
   }
 
-  startNewMatch({
-    mode: urlMode,
-    operationId: currentOperationId,
-    seed: 1337,
-    roomCode: urlRoom || 'SOLO',
-  });
+  // Graceful <3s host handoff on tab close / reload
+  const handleTabUnload = () => {
+    if (netcode.roomCode) netcode.leaveRoom();
+  };
+  window.addEventListener('pagehide', handleTabUnload);
+  window.addEventListener('beforeunload', handleTabUnload);
 
   if (urlRoom && urlRole === 'host') {
     const res = await netcode.hostRoom({
@@ -738,7 +1026,7 @@ async function boot() {
     ui.setScreen('PLAYING');
     ui.flashContextualPrompt(`ROOM ${res.roomCode} HOST`, 3000);
   } else if (urlRoom && (urlRole === 'join' || !urlRole)) {
-    // Support 1-click shared Invite Links (?room=XXXX&mode=...&op=...)
+    // Support 1-click shared Invite Links (?room=XXXX&mode=...&op=...) without wiping mid-dive catch-up
     ui.setInviteRoomParams?.({ roomCode: urlRoom, mode: urlMode, operationId: currentOperationId });
     const res = await netcode.joinRoom(urlRoom, {
       frameId: ui.getProfile().selectedFrameId || 'specter',
@@ -752,22 +1040,37 @@ async function boot() {
         seed: res.seed || 1337,
         roomCode: res.roomCode,
       });
+      netcode.applyPendingCatchup();
       inTitleMode = false;
       ui.setScreen('PLAYING');
       ui.flashContextualPrompt(`ROOM ${res.roomCode} SYNC`, 3000);
     } else {
+      startNewMatch({
+        mode: urlMode,
+        operationId: currentOperationId,
+        seed: 1337,
+        roomCode: urlRoom || 'SOLO',
+      });
       inTitleMode = true;
       ui.setScreen('ONLINE');
       ui.flashContextualPrompt(`ROOM ${urlRoom} READY`, 2400);
     }
-  } else if (urlScene) {
-    lookdevStage.loadBookmarkScene(urlScene);
-  } else if (isAgentMode && !urlParams.has('title')) {
-    inTitleMode = false;
-    ui.startImmediateForAgent(urlMode);
   } else {
-    inTitleMode = true;
-    ui.setScreen('TITLE');
+    startNewMatch({
+      mode: urlMode,
+      operationId: currentOperationId,
+      seed: 1337,
+      roomCode: 'SOLO',
+    });
+    if (urlScene) {
+      lookdevStage.loadBookmarkScene(urlScene);
+    } else if (isAgentMode && !urlParams.has('title')) {
+      inTitleMode = false;
+      ui.startImmediateForAgent(urlMode);
+    } else {
+      inTitleMode = true;
+      ui.setScreen('TITLE');
+    }
   }
 
   // Pre-warm all pooled VFX, projectile, tactical, skinned actor & shadow-map GLSL shaders once at boot

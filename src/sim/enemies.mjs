@@ -5,6 +5,12 @@ import { ENEMY_ARCHETYPES, MECH_CEILING_Y, MECH_FRAMES } from './constants.mjs';
 import { clamp } from './prng.mjs';
 import { sampleOceanWorld } from './world_gen.mjs';
 import { stepStaggerTimers } from './combat.mjs';
+import {
+  initV2EnemyFields,
+  stepKrakenCore,
+  stepLeechSwarmer,
+  stepShieldTender,
+} from './v2_boss_kraken.mjs';
 
 export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = false } = {}) {
   const spec = ENEMY_ARCHETYPES[archetypeId] || ENEMY_ARCHETYPES.manta_drone;
@@ -83,6 +89,8 @@ export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = fa
     ];
   }
 
+  initV2EnemyFields(entity, spec.id);
+
   return entity;
 }
 
@@ -125,13 +133,17 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
 
   // Find closest target: Siren Anglers and Manta Drones prioritize active acoustic decoys!
   let target = null;
-  const baseAggro = enemy.archetype === 'charybdis_leviathan' ? 320 : 175;
+  const baseAggro =
+    enemy.archetype === 'charybdis_leviathan' || enemy.archetype === 'kraken_core' ? 320 : 175;
   let bestDist = baseAggro;
 
   if (
     Array.isArray(extraCtx.decoys) &&
     extraCtx.decoys.length > 0 &&
-    (enemy.archetype === 'siren_angler' || enemy.archetype === 'manta_drone' || enemy.archetype === 'dredge_walker')
+    (enemy.archetype === 'siren_angler' ||
+      enemy.archetype === 'manta_drone' ||
+      enemy.archetype === 'dredge_walker' ||
+      enemy.archetype === 'leech_swarmer')
   ) {
     let bestDecoyDist = baseAggro + 25;
     for (let i = 0; i < extraCtx.decoys.length; i++) {
@@ -169,11 +181,31 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     enemy.pos[0] += enemy.vel[0] * dt;
     enemy.pos[1] += enemy.vel[1] * dt;
     enemy.pos[2] += enemy.vel[2] * dt;
+    enemy.telegraphType = null;
     enemy.animState = 'stagger';
     return;
   }
 
   const world = sampleOceanWorld(enemy.pos[0], enemy.pos[2], worldSeed);
+
+  // Dispatch v2.0 enemy archetypes & AEGIS KRAKEN-CORE boss
+  if (enemy.archetype === 'leech_swarmer') {
+    stepLeechSwarmer(enemy, target, world, dt, extraCtx);
+    enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
+    return;
+  }
+  if (enemy.archetype === 'shield_tender') {
+    stepShieldTender(enemy, extraCtx.allEnemies, target, world, dt, spawnProjectileFn);
+    enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
+    return;
+  }
+  if (enemy.archetype === 'kraken_core') {
+    stepKrakenCore(enemy, target, world, dt, spawnProjectileFn, emitAcousticFn, extraCtx);
+    enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
+    return;
+  }
+
+  enemy.telegraphType = null;
   let desiredVel = [0, 0, 0];
   let ramBurstActive = false;
 
@@ -201,16 +233,23 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         enemy.ramTelegraphTimer = Math.max(0, enemy.ramTelegraphTimer - dt);
         enemy.ramDir = [dirX, dirY, dirZ];
         desiredVel = [-dirX * 3.5, dirY * 2.0, -dirZ * 3.5];
+        enemy.telegraphType = 'parryable';
         enemy.animState = 'ram_telegraph';
         if (enemy.ramTelegraphTimer <= 0) {
           enemy.ramActiveTimer = 0.45;
+          enemy._ramHitDealt = false;
         }
       } else if (enemy.ramActiveTimer > 0) {
         enemy.ramActiveTimer = Math.max(0, enemy.ramActiveTimer - dt);
         const rd = enemy.ramDir || [dirX, dirY, dirZ];
         desiredVel = [rd[0] * 28.0, rd[1] * 28.0, rd[2] * 28.0];
         ramBurstActive = true;
+        enemy.telegraphType = 'parryable';
         enemy.animState = 'ram_attack';
+        if (!enemy._ramHitDealt && dist <= enemy.radiusM + (target.radiusM || 1.7) + 2.0 && typeof extraCtx.onEnemyRamHit === 'function') {
+          enemy._ramHitDealt = true;
+          extraCtx.onEnemyRamHit({ enemy, target, telegraphType: 'parryable' });
+        }
         if (enemy.ramActiveTimer <= 0) {
           enemy.ramCooldown = 5.5;
         }
@@ -218,6 +257,7 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         enemy.ramTelegraphTimer = 0.7;
         enemy.ramDir = [dirX, dirY, dirZ];
         desiredVel = [-dirX * 3.5, dirY * 2.0, -dirZ * 3.5];
+        enemy.telegraphType = 'parryable';
         enemy.animState = 'ram_telegraph';
       } else {
         enemy.patrolAngle += dt * 1.45;
@@ -265,13 +305,14 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       if ((enemy.phase || 1) >= 2) {
         if (enemy.vortexTimer > 0) {
           enemy.vortexTimer = Math.max(0, enemy.vortexTimer - dt);
+          enemy.telegraphType = 'unblockable';
           desiredVel[0] *= 0.45;
           desiredVel[1] *= 0.45;
           desiredVel[2] *= 0.45;
           if (enemy.vortexTimer <= 0 && spawnProjectileFn && !(enemy.jammedTimer > 0)) {
             for (let k = 0; k < 6; k++) {
               const ang = (k / 6) * Math.PI * 2;
-              spawnProjectileFn(enemy, [Math.cos(ang), 0, Math.sin(ang)], 'plasma_orb');
+              spawnProjectileFn(enemy, [Math.cos(ang), 0, Math.sin(ang)], 'plasma_orb', 'parryable');
             }
           }
         } else {
@@ -279,6 +320,7 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
           if (enemy.vortexCooldown <= 0) {
             enemy.vortexTimer = 5.0;
             enemy.vortexCooldown = 14.0;
+            enemy.telegraphType = 'unblockable';
             if (emitAcousticFn) {
               emitAcousticFn({
                 type: 'leviathan_vortex',
@@ -320,25 +362,30 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       if (enemy.archetype === 'siren_angler') {
         if (enemy.telegraphTimer > 0) {
           enemy.telegraphDir = [dirX, dirY, dirZ];
+          enemy.telegraphType = 'parryable';
           enemy.telegraphTimer -= dt;
           if (enemy.telegraphTimer <= 0) {
-            if (spawnProjectileFn) spawnProjectileFn(enemy, [...enemy.telegraphDir], 'shock_lance');
+            if (spawnProjectileFn) spawnProjectileFn(enemy, [...enemy.telegraphDir], 'shock_lance', 'parryable');
             enemy.fireCooldown = spec.fireCooldownSec;
           }
         } else if (enemy.fireCooldown <= 0) {
           enemy.telegraphTimer = spec.telegraphSec;
           enemy.telegraphDir = [dirX, dirY, dirZ];
+          enemy.telegraphType = 'parryable';
         }
       } else if (enemy.archetype === 'dredge_walker') {
         if (enemy.fireCooldown <= 0) {
           enemy.mortarCounter = (enemy.mortarCounter || 0) + 1;
           const projType = enemy.mortarCounter % 2 === 0 ? 'enemy_mortar' : 'enemy_bolt';
-          if (spawnProjectileFn) spawnProjectileFn(enemy, [dirX, dirY, dirZ], projType);
+          const tType = projType === 'enemy_mortar' ? 'unblockable' : 'parryable';
+          enemy.telegraphType = tType;
+          if (spawnProjectileFn) spawnProjectileFn(enemy, [dirX, dirY, dirZ], projType, tType);
           enemy.fireCooldown = spec.fireCooldownSec;
         }
       } else if (enemy.fireCooldown <= 0) {
+        const pType = enemy.archetype === 'charybdis_leviathan' ? 'plasma_orb' : 'enemy_bolt';
         if (spawnProjectileFn) {
-          spawnProjectileFn(enemy, [dirX, dirY, dirZ], enemy.archetype === 'charybdis_leviathan' ? 'plasma_orb' : 'enemy_bolt');
+          spawnProjectileFn(enemy, [dirX, dirY, dirZ], pType, 'parryable');
         }
         enemy.fireCooldown = spec.fireCooldownSec;
       }
@@ -423,8 +470,29 @@ export function computeAIMechControl(mech, state, dt) {
     fireSonar: false,
     reelIn: false,
     interactBeacon: false,
+    parry: false,
+    magLock: false,
+    overdrive: false,
+    chooseAugment: null,
   };
   if (!mech.alive) return control;
+
+  // Auto-select pending Field Augment draft card for AI wingmen
+  if (Array.isArray(mech.pendingAugmentDraft) && mech.pendingAugmentDraft.length > 0) {
+    control.chooseAugment = 0;
+  }
+
+  // Check active squad Quick-Ping command ({ type: 'attack'|'extract'|'regroup'|'relic', pos })
+  let activePing = null;
+  if (Array.isArray(state.activePings)) {
+    for (let i = state.activePings.length - 1; i >= 0; i--) {
+      const pg = state.activePings[i];
+      if (pg && pg.team === mech.team && (pg.age || 0) < (pg.maxAge || 14)) {
+        activePing = pg;
+        break;
+      }
+    }
+  }
 
   // Priority 0: Rescue nearby downed squadmates (< 45m, hold interactBeacon within 18m)
   let rescueTarget = null;
@@ -439,26 +507,59 @@ export function computeAIMechControl(mech, state, dt) {
     }
   }
 
-  // Detect immediate telegraph / vortex threat for Quick-Boost evasion
+  // Detect immediate parryable or unblockable threats for Counter-Pulse Parry / Quick-Boost / Mag-Lock
   let threatEvade = false;
+  let shouldParry = false;
+  let vortexNear = false;
   for (let i = 0; i < state.enemies.length; i++) {
     const e = state.enemies[i];
     if (!e.alive) continue;
     const d = Math.hypot(e.pos[0] - mech.pos[0], e.pos[1] - mech.pos[1], e.pos[2] - mech.pos[2]);
+    if (e.archetype === 'leech_swarmer' && (e.latchedTargetId === mech.id || d < 8.0)) {
+      shouldParry = true;
+    }
+    if (e.telegraphType === 'parryable' && ((e.telegraphTimer > 0 && e.telegraphTimer <= 0.24 && d < 105) || (e.ramActiveTimer > 0 && d < 24))) {
+      shouldParry = true;
+    }
     if (
       (e.telegraphTimer > 0 && d < 95) ||
       (e.ramTelegraphTimer > 0 && d < 65) ||
-      (e.archetype === 'charybdis_leviathan' && e.vortexTimer > 0 && d < 110)
+      (e.archetype === 'charybdis_leviathan' && e.vortexTimer > 0 && d < 110) ||
+      (e.archetype === 'kraken_core' && e.laserActiveTimer > 0 && d < 95)
     ) {
       threatEvade = true;
-      break;
+      if (e.archetype === 'charybdis_leviathan' && e.vortexTimer > 0 && d < 115) vortexNear = true;
     }
   }
+  if (!shouldParry && Array.isArray(state.projectiles)) {
+    for (let i = 0; i < state.projectiles.length; i++) {
+      const pr = state.projectiles[i];
+      if (!pr || pr.team === mech.team || pr.telegraphType === 'unblockable') continue;
+      const dx = mech.pos[0] - pr.pos[0];
+      const dy = mech.pos[1] - pr.pos[1];
+      const dz = mech.pos[2] - pr.pos[2];
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 22 && d > 0.5) {
+        const approach = (dx * pr.vel[0] + dy * pr.vel[1] + dz * pr.vel[2]) / d;
+        if (approach > 12) {
+          shouldParry = true;
+          break;
+        }
+      }
+    }
+  }
+  if (shouldParry && mech.parryBuffer && mech.parryBuffer.isReady) {
+    control.parry = true;
+  }
+  if ((mech.inThermocline || vortexNear) && mech.isGroundedNearSeabed) {
+    control.magLock = true;
+  }
 
-  // Choose highest-priority objective: rescue downed ally -> active/ready Lift-Bag extraction -> hostile -> vault -> patrol
+  // Choose highest-priority objective: rescue downed ally -> quick-ping order -> active/ready Lift-Bag extraction -> hostile -> relic/vault -> patrol
   let targetPos = null;
   let combatTarget = null;
   let extractionTarget = null;
+  let relicTarget = null;
   let bestScore = -1e9;
 
   if (rescueTarget) {
@@ -485,16 +586,53 @@ export function computeAIMechControl(mech, state, dt) {
       const e = state.enemies[i];
       if (!e.alive) continue;
       const d = Math.hypot(e.pos[0] - mech.pos[0], e.pos[1] - mech.pos[1], e.pos[2] - mech.pos[2]);
-      const score = 200 - d + (e.staggerTimer > 0 ? 45 : 0);
-      if (d < 160 && score > bestScore) {
+      let priorityBonus = e.staggerTimer > 0 ? 45 : 0;
+      if (e.archetype === 'shield_tender') priorityBonus += 125; // Break +40% DR tether first!
+      if (e.archetype === 'leech_swarmer' && e.latchedTargetId) priorityBonus += 90;
+      if (activePing && activePing.type === 'attack' && Array.isArray(activePing.pos)) {
+        const dp = Math.hypot(e.pos[0] - activePing.pos[0], e.pos[1] - activePing.pos[1], e.pos[2] - activePing.pos[2]);
+        if (dp < 95) priorityBonus += 140;
+      }
+      const score = 200 - d + priorityBonus;
+      if (d < 165 && score > bestScore) {
         bestScore = score;
         combatTarget = e;
         targetPos = e.pos;
       }
     }
 
+    // Quick-Ping squad orders: regroup / extract / relic / attack fallback
+    if (activePing && Array.isArray(activePing.pos)) {
+      const pingDist = Math.hypot(activePing.pos[0] - mech.pos[0], activePing.pos[1] - mech.pos[1], activePing.pos[2] - mech.pos[2]);
+      if (activePing.type === 'regroup' && pingDist > 18) {
+        combatTarget = null;
+        targetPos = [...activePing.pos];
+      } else if (activePing.type === 'extract') {
+        combatTarget = null;
+        targetPos = extractionTarget ? [extractionTarget.pos[0], extractionTarget.pos[1] + 5.0, extractionTarget.pos[2]] : [...activePing.pos];
+      } else if (activePing.type === 'relic') {
+        let bestRelic = null;
+        let bestRelicD = 120;
+        const relics = state.depthRelics || [];
+        for (let r = 0; r < relics.length; r++) {
+          const rl = relics[r];
+          if (!rl || rl.collected) continue;
+          const dr = Math.hypot(rl.pos[0] - activePing.pos[0], rl.pos[1] - activePing.pos[1], rl.pos[2] - activePing.pos[2]);
+          if (dr < bestRelicD) {
+            bestRelicD = dr;
+            bestRelic = rl;
+          }
+        }
+        combatTarget = null;
+        relicTarget = bestRelic;
+        targetPos = bestRelic ? [...bestRelic.pos] : [...activePing.pos];
+      } else if (activePing.type === 'attack' && !combatTarget) {
+        targetPos = [...activePing.pos];
+      }
+    }
+
     // In 2v2 PvPvE, also engage rival squad diver-mechs
-    if (state.mode === 'pvpve_2v2') {
+    if (state.mode === 'pvpve_2v2' && (!activePing || activePing.type === 'attack')) {
       for (let i = 0; i < state.players.length; i++) {
         const other = state.players[i];
         if (!other.alive || other.team === mech.team || other.id === mech.id) continue;
@@ -508,8 +646,33 @@ export function computeAIMechControl(mech, state, dt) {
       }
     }
 
+    // Opportunistic nearby Depth-Tier Relic grab when within 75m and no lethal close-quarters enemy (< 24m)
+    if (!activePing && (!combatTarget || Math.hypot(combatTarget.pos[0] - mech.pos[0], combatTarget.pos[1] - mech.pos[1], combatTarget.pos[2] - mech.pos[2]) > 24)) {
+      const relics = state.depthRelics || [];
+      let nearRelic = null;
+      let nearRelicD = 78;
+      for (let r = 0; r < relics.length; r++) {
+        const rl = relics[r];
+        if (!rl || rl.collected) continue;
+        const dr = Math.hypot(rl.pos[0] - mech.pos[0], rl.pos[1] - mech.pos[1], rl.pos[2] - mech.pos[2]);
+        if (dr < nearRelicD) {
+          nearRelicD = dr;
+          nearRelic = rl;
+        }
+      }
+      if (nearRelic && (!combatTarget || nearRelicD < 60)) {
+        combatTarget = null;
+        relicTarget = nearRelic;
+        targetPos = [...nearRelic.pos];
+      }
+    }
+
     // Prioritize moving to idle extraction zone with heavy cargo if no immediate close threat (< 65m)
-    if (extractionTarget && (!combatTarget || bestExtDist < 36 || (extractionTarget.status === 'idle' && (mech.carriedSalvage || 0) >= 450))) {
+    if (
+      !activePing &&
+      extractionTarget &&
+      (!combatTarget || bestExtDist < 36 || (extractionTarget.status === 'idle' && (mech.carriedSalvage || 0) >= 450))
+    ) {
       const threatNear = combatTarget
         ? Math.hypot(combatTarget.pos[0] - mech.pos[0], combatTarget.pos[1] - mech.pos[1], combatTarget.pos[2] - mech.pos[2]) < 55
         : false;
@@ -520,15 +683,27 @@ export function computeAIMechControl(mech, state, dt) {
     }
   }
 
-  // Otherwise navigate toward active salvage vault
+  // Otherwise navigate toward nearest uncollected Depth-Tier Relic or active salvage vault
   if (!targetPos) {
-    let bestVaultDist = 1e9;
+    let bestObjDist = 1e9;
+    const relics = state.depthRelics || [];
+    for (let i = 0; i < relics.length; i++) {
+      const rl = relics[i];
+      if (!rl || rl.collected) continue;
+      const d = Math.hypot(rl.pos[0] - mech.pos[0], rl.pos[1] - mech.pos[1], rl.pos[2] - mech.pos[2]);
+      if (d < bestObjDist) {
+        bestObjDist = d;
+        relicTarget = rl;
+        targetPos = [...rl.pos];
+      }
+    }
     for (let i = 0; i < state.salvageVaults.length; i++) {
       const v = state.salvageVaults[i];
       if (v.claimed) continue;
       const d = Math.hypot(v.pos[0] - mech.pos[0], v.pos[1] - mech.pos[1], v.pos[2] - mech.pos[2]);
-      if (d < bestVaultDist) {
-        bestVaultDist = d;
+      if (d < bestObjDist) {
+        bestObjDist = d;
+        relicTarget = null;
         targetPos = [v.pos[0], v.pos[1] + 8.0, v.pos[2]];
       }
     }
@@ -560,7 +735,7 @@ export function computeAIMechControl(mech, state, dt) {
   if (mech.crushStress > 0.25 && mech.hp < mech.maxHp * 0.55) {
     control.heave = 1.0;
   } else {
-    control.heave = clamp(dy * 0.08, -0.75, 0.75);
+    control.heave = clamp(dy * (relicTarget ? 0.22 : 0.08), -0.95, 0.95);
   }
 
   if (rescueTarget) {
@@ -583,6 +758,14 @@ export function computeAIMechControl(mech, state, dt) {
     }
     if (Math.abs(yawErr) < 0.38 && dist < 110 && mech.torpedoCooldown <= 0 && mech.capacitor > 40) {
       control.fireTorpedo = true;
+    }
+    if ((mech.overdriveCharge || 0) >= 100 && !(mech.overdriveTimer > 0) && dist < 120) {
+      control.overdrive = true;
+    }
+  } else if (relicTarget) {
+    control.surge = dist > 3.5 ? 0.98 : 0.45;
+    if (dist > 35 && mech.capacitor > 45 && mech.boostCooldown <= 0) {
+      control.boost = true;
     }
   } else {
     control.surge = dist > 14 ? 0.92 : 0.15;

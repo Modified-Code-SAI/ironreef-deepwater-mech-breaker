@@ -11,10 +11,26 @@ try {
 }
 
 export const QUALITY_SCATTER_TIERS = Object.freeze({
-  ultra: Object.freeze({ floraMult: 1.35, rockMult: 1.30, fishCount: 280, jellyCount: 48, lod1Scatter: true }),
-  high: Object.freeze({ floraMult: 1.0, rockMult: 1.0, fishCount: 220, jellyCount: 34, lod1Scatter: true }),
-  auto: Object.freeze({ floraMult: 1.0, rockMult: 1.0, fishCount: 220, jellyCount: 34, lod1Scatter: true }),
-  balanced: Object.freeze({ floraMult: 0.55, rockMult: 0.60, fishCount: 120, jellyCount: 16, lod1Scatter: false }),
+  ultra: Object.freeze({
+    floraMult: 1.15, rockMult: 0.62, fishCount: 220, jellyCount: 34, lod1Scatter: true,
+    rockCullDistM: 132, floraCullDistM: 205, landmarkCullDistM: 310, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+  }),
+  high: Object.freeze({
+    floraMult: 0.85, rockMult: 0.38, fishCount: 160, jellyCount: 24, lod1Scatter: true,
+    rockCullDistM: 102, floraCullDistM: 165, landmarkCullDistM: 255, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+  }),
+  auto: Object.freeze({
+    floraMult: 0.85, rockMult: 0.38, fishCount: 160, jellyCount: 24, lod1Scatter: true,
+    rockCullDistM: 102, floraCullDistM: 165, landmarkCullDistM: 255, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+  }),
+  balanced: Object.freeze({
+    floraMult: 0.50, rockMult: 0.26, fishCount: 96, jellyCount: 14, lod1Scatter: false,
+    rockCullDistM: 88, floraCullDistM: 132, landmarkCullDistM: 215, sectorRadius: 1, shadowLandmarks: false, terrainLodProfile: 'balanced',
+  }),
+  mobile: Object.freeze({
+    floraMult: 0.36, rockMult: 0.16, fishCount: 56, jellyCount: 10, lod1Scatter: false,
+    rockCullDistM: 70, floraCullDistM: 106, landmarkCullDistM: 175, sectorRadius: 1, shadowLandmarks: false, terrainLodProfile: 'mobile',
+  }),
 });
 
 function clamp(v, lo, hi) {
@@ -173,7 +189,7 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
   };
 
   // A. Slender crossed central stipe from seabed holdfast (y=0, r<=0.18, uv.y=0) to canopy crown
-  const stipeSegY = 12;
+  const stipeSegY = 8;
   const stipeAngles = [0.2, 0.2 + Math.PI * 0.5];
   for (let sa = 0; sa < stipeAngles.length; sa++) {
     const baseAng = stipeAngles[sa];
@@ -218,8 +234,8 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
     { y0: 0.76, y1: 1.00, halfW: 1.58, reach: 2.25, az: 3.45, isCrown: true },
   ];
 
-  const cardSegX = 2;
-  const cardSegY = 4;
+  const cardSegX = 1;
+  const cardSegY = 3;
   for (let t = 0; t < frondTiers.length; t++) {
     const tier = frondTiers[t];
     const dirX = Math.cos(tier.az);
@@ -291,8 +307,8 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
  */
 export function createSeagrassTuftGeometry(threeLib = _THREE) {
   const cardAngles = [0.0, Math.PI / 3, (2 * Math.PI) / 3];
-  const segX = 4;
-  const segY = 5;
+  const segX = 2;
+  const segY = 3;
   const positions = [];
   const normals = [];
   const uvs = [];
@@ -361,8 +377,8 @@ export function createSeagrassTuftGeometry(threeLib = _THREE) {
 export function createSeaFanGeometry(threeLib = _THREE) {
   const crossRad = (35 * Math.PI) / 180;
   const fanAngles = [-crossRad * 0.5, crossRad * 0.5];
-  const segX = 4;
-  const segY = 5;
+  const segX = 2;
+  const segY = 3;
   const positions = [];
   const normals = [];
   const uvs = [];
@@ -561,8 +577,8 @@ export function createMedusaJellyfishGeometry(threeLib = _THREE) {
   const indices = [];
 
   // A. Scalloped dome bell (radial rings from apex down to scalloped rim)
-  const radSegs = 16;
-  const ringSegs = 6;
+  const radSegs = 12;
+  const ringSegs = 4;
   const bellHeight = 0.62;
   const bellBaseRadius = 0.56;
 
@@ -608,7 +624,7 @@ export function createMedusaJellyfishGeometry(threeLib = _THREE) {
 
   // B. 4 trailing undulating oral-arm ribbons (uv.y = 0.48 at mount -> 0.0 at trailing tips)
   const armCount = 4;
-  const armSegs = 8;
+  const armSegs = 5;
   const armLength = 1.65;
 
   for (let aIdx = 0; aIdx < armCount; aIdx++) {

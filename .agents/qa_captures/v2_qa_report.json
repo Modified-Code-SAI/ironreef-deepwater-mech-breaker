@@ -1,0 +1,996 @@
+{
+  "timestamp": "2026-12-17T21:12:29.799Z",
+  "gates": {
+    "gate1_static_manifest": {
+      "pass": true,
+      "checks": {
+        "unitTestsPass": true,
+        "manifestRcZero": true,
+        "glbCount24": true,
+        "assetsUnderBudget": true,
+        "zeroBlendFiles": true
+      },
+      "unitTests": {
+        "rc": 0,
+        "total": 132,
+        "passed": 132,
+        "failed": 0
+      },
+      "manifest": {
+        "rc": 0,
+        "glbCount": 24,
+        "output": "[OK] Validated 24 GLB and 32 image asset(s) (65.71 MB / 80.00 MB budget).\r\n\nC:\\Users\\austi\\.gemini\\config\\skills\\aaa-game\\scripts\\validate_blender_manifest.py:151: SyntaxWarning: invalid escape sequence '\\G'\r\n  \"multiview neural PBR maps via C:\\GameDev Hunyuan3D / texture_from_views.py or wire bake_pbr_from_albedo.py PNGs via make_textured_gltf_pbr_material().\""
+      },
+      "assetsDisk": {
+        "bytes": 83540791,
+        "mb": 79.671,
+        "fileCount": 81,
+        "budgetMb": 85
+      },
+      "blendFiles": []
+    },
+    "gate2_balance_bots": {
+      "pass": true,
+      "checks": {
+        "skilledWinRateGe60": true,
+        "skilledZeroNaN": true,
+        "skilledZeroStalls": true,
+        "masherWinRateLe20": true,
+        "masherZeroNaN": true,
+        "restarts100Clean": true
+      },
+      "elapsedSec": 65.34,
+      "skilled": {
+        "strategy": "skilled",
+        "episodes": 100,
+        "wins": 91,
+        "defeats": 4,
+        "timeouts": 5,
+        "winRatePct": 91,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 2193,
+        "avgTicks": 3947,
+        "totals": {
+          "parries": 708,
+          "augmentsPicked": 115,
+          "extractions": 92,
+          "overdrives": 205,
+          "harpoonSlams": 5,
+          "magLockTicks": 2177
+        },
+        "sampleEpisodes": [
+          {
+            "ep": 0,
+            "seed": 5000,
+            "frameId": "breaker",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 4413,
+            "score": 2650,
+            "carried": 2148,
+            "augments": 2,
+            "parries": 9,
+            "augmentsPicked": 2,
+            "extractions": 1,
+            "overdrives": 3,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 1,
+            "seed": 5037,
+            "frameId": "goliath",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 3948,
+            "score": 1852,
+            "carried": 960,
+            "augments": 2,
+            "parries": 10,
+            "augmentsPicked": 2,
+            "extractions": 1,
+            "overdrives": 2,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 2,
+            "seed": 5074,
+            "frameId": "specter",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 4297,
+            "score": 2671,
+            "carried": 1577,
+            "augments": 1,
+            "parries": 1,
+            "augmentsPicked": 1,
+            "extractions": 1,
+            "overdrives": 1,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 3,
+            "seed": 5111,
+            "frameId": "breaker",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 3373,
+            "score": 1947,
+            "carried": 908,
+            "augments": 1,
+            "parries": 6,
+            "augmentsPicked": 1,
+            "extractions": 1,
+            "overdrives": 2,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 4,
+            "seed": 5148,
+            "frameId": "goliath",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 2238,
+            "score": 2055,
+            "carried": 1250,
+            "augments": 1,
+            "parries": 16,
+            "augmentsPicked": 1,
+            "extractions": 1,
+            "overdrives": 2,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 5,
+            "seed": 5185,
+            "frameId": "specter",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 1541,
+            "score": 1896,
+            "carried": 834,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 1,
+            "overdrives": 1,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 6,
+            "seed": 5222,
+            "frameId": "breaker",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 5734,
+            "score": 2505,
+            "carried": 1785,
+            "augments": 2,
+            "parries": 7,
+            "augmentsPicked": 2,
+            "extractions": 1,
+            "overdrives": 3,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 7,
+            "seed": 5259,
+            "frameId": "goliath",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 2911,
+            "score": 2214,
+            "carried": 1766,
+            "augments": 2,
+            "parries": 9,
+            "augmentsPicked": 2,
+            "extractions": 1,
+            "overdrives": 2,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 8,
+            "seed": 5296,
+            "frameId": "specter",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 2011,
+            "score": 1872,
+            "carried": 1128,
+            "augments": 1,
+            "parries": 2,
+            "augmentsPicked": 1,
+            "extractions": 1,
+            "overdrives": 1,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 9,
+            "seed": 5333,
+            "frameId": "breaker",
+            "status": "victory",
+            "won": true,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 2720,
+            "score": 2153,
+            "carried": 844,
+            "augments": 1,
+            "parries": 7,
+            "augmentsPicked": 1,
+            "extractions": 1,
+            "overdrives": 2,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          }
+        ]
+      },
+      "masher": {
+        "strategy": "masher",
+        "episodes": 100,
+        "wins": 0,
+        "defeats": 4,
+        "timeouts": 96,
+        "winRatePct": 0,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 230,
+        "avgTicks": 7794,
+        "totals": {
+          "parries": 0,
+          "augmentsPicked": 0,
+          "extractions": 0,
+          "overdrives": 0,
+          "harpoonSlams": 0,
+          "magLockTicks": 0
+        },
+        "sampleEpisodes": [
+          {
+            "ep": 0,
+            "seed": 5000,
+            "frameId": "breaker",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 203,
+            "carried": 169,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 1,
+            "seed": 5037,
+            "frameId": "goliath",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 227,
+            "carried": 242,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 2,
+            "seed": 5074,
+            "frameId": "specter",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 84,
+            "carried": 78,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 3,
+            "seed": 5111,
+            "frameId": "breaker",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 84,
+            "carried": 156,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 4,
+            "seed": 5148,
+            "frameId": "goliath",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 42,
+            "carried": 39,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 5,
+            "seed": 5185,
+            "frameId": "specter",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 302,
+            "carried": 281,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 6,
+            "seed": 5222,
+            "frameId": "breaker",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 218,
+            "carried": 407,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 7,
+            "seed": 5259,
+            "frameId": "goliath",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 353,
+            "carried": 328,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": false
+          },
+          {
+            "ep": 8,
+            "seed": 5296,
+            "frameId": "specter",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 42,
+            "carried": 39,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": true
+          },
+          {
+            "ep": 9,
+            "seed": 5333,
+            "frameId": "breaker",
+            "status": "active",
+            "won": false,
+            "defeated": false,
+            "nan": false,
+            "stalled": false,
+            "ticks": 7800,
+            "score": 245,
+            "carried": 227,
+            "augments": 0,
+            "parries": 0,
+            "augmentsPicked": 0,
+            "extractions": 0,
+            "overdrives": 0,
+            "harpoonSlams": 0,
+            "magLockTicks": 0,
+            "alive": false
+          }
+        ]
+      },
+      "restart100": {
+        "ok": true,
+        "restartsCompleted": 100,
+        "maxEnemies": 36,
+        "leakFound": false
+      }
+    },
+    "gate3_visual_perf": {
+      "pass": true,
+      "checks": {
+        "bootBytesUnder12MB": true,
+        "zeroConsoleErrors": true,
+        "zeroPageErrors": true,
+        "zeroHttpErrors": true,
+        "desktopTrianglesLe1_2M": true,
+        "desktopP95Le16_8ms": true,
+        "hudCoverageLe18Pct": true,
+        "hudWordsLe28": true,
+        "desktopUiClean": true,
+        "desktopCenterClear": true,
+        "zeroEmojis": true,
+        "codex16EntriesZeroOverflow": true,
+        "liveRestart100Clean": true,
+        "postReloadTickDeltaPos": true,
+        "mobileQualityTier": true,
+        "mobileTrianglesLe450K": true,
+        "mobileTouchVisible": true,
+        "mobileZeroOverlap": true,
+        "videoDurationGe2_5s": true,
+        "videoZeroFrozen": true,
+        "videoZeroFlashes": true
+      },
+      "webglRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "bootAudit": {
+        "totalBytes": 11934273,
+        "totalMb": 11.381,
+        "sameOriginBytes": 11563618,
+        "sameOriginMb": 11.028,
+        "localAssetBytes": 10096676,
+        "localAssetMb": 9.629,
+        "externalCdnBytes": 370655,
+        "externalCdnMb": 0.353,
+        "budgetBytes": 12582912,
+        "budgetMb": 12,
+        "requestCount": 85,
+        "underBudget": true,
+        "topTransfers": [
+          {
+            "url": "/assets/models/mech_pelagic_breaker.glb",
+            "kb": 2907.8,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/models/prop_coral_outcrop.glb",
+            "kb": 2212.9,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/models/prop_salvage_beacon.glb",
+            "kb": 1424.2,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/textures/coral_sand_albedo.png",
+            "kb": 1009.8,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/models/prop_scatter_reef_boulder.glb",
+            "kb": 578.2,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/sprites/gorgonian_seafan_albedo.png",
+            "kb": 385.8,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/textures/coral_sand_orm.png",
+            "kb": 373.9,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/sprites/seagrass_eelgrass_albedo.png",
+            "kb": 219.1,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/sprites/kelp_giant_frond_albedo.png",
+            "kb": 211.8,
+            "sameOrigin": true
+          },
+          {
+            "url": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "kb": 203.1,
+            "sameOrigin": false
+          },
+          {
+            "url": "/assets/sprites/reef_fish_atlas_albedo.png",
+            "kb": 162.9,
+            "sameOrigin": true
+          },
+          {
+            "url": "/src/ui/ironreef_ui.mjs",
+            "kb": 147,
+            "sameOrigin": true
+          },
+          {
+            "url": "/src/rendering/ocean_vfx.mjs",
+            "kb": 142.1,
+            "sameOrigin": true
+          },
+          {
+            "url": "/assets/portraits/mech_goliath.png",
+            "kb": 126.9,
+            "sameOrigin": true
+          },
+          {
+            "url": "/src/sim/sim_step.mjs",
+            "kb": 125.4,
+            "sameOrigin": true
+          }
+        ]
+      },
+      "onboarding": {
+        "start": {
+          "active": true,
+          "completed": false,
+          "skipped": false,
+          "stepIndex": 0,
+          "totalSteps": 5,
+          "currentStep": {
+            "id": "boost_dive",
+            "label": "BOOST & DIVE [SHIFT]",
+            "keyHint": "SHIFT"
+          },
+          "completedSteps": [],
+          "elapsedSec": 0.4
+        },
+        "afterSkip": {
+          "active": false,
+          "completed": true,
+          "skipped": true,
+          "stepIndex": 0,
+          "totalSteps": 5,
+          "currentStep": null,
+          "completedSteps": [],
+          "elapsedSec": 0.85
+        }
+      },
+      "desktopGameplay": {
+        "triangles": 371556,
+        "drawCalls": 183,
+        "perf": {
+          "fps": 175,
+          "avgFrameMs": 5.73,
+          "p95FrameMs": 8.8,
+          "drawCalls": 183,
+          "triangles": 371556
+        },
+        "qualityTier": "auto",
+        "fidelity": {
+          "ok": true,
+          "uiClean": true,
+          "texturedMeshCount": 335,
+          "vistaLayerCount": 34,
+          "untexturedPrimitiveCount": 0,
+          "untexturedPrimitives": [],
+          "untexturedCharacterCount": 0,
+          "untexturedCharacters": [],
+          "emojiHudCount": 0,
+          "emojiHudFound": [],
+          "minRibbonSegments": 64,
+          "hudScreenCoverageRatio": 0.055,
+          "centerZoneBlocked": false,
+          "hudWordCount": 12,
+          "maxSingleHudElementWords": 4,
+          "verboseElements": [],
+          "overlappingHudPairs": 0,
+          "offscreenClippedElements": 0,
+          "rawUnstyledInputs": 0
+        },
+        "chunks": {
+          "activeChunks": 85,
+          "inFlightChunks": 0,
+          "queuedUploads": 0,
+          "lastUploadMs": 0,
+          "activeSectors": 25,
+          "loadedPropTemplates": [
+            "coral_outcrop",
+            "salvage_vault",
+            "basalt_arch",
+            "sunken_wreck"
+          ],
+          "loadedScatterTemplates": [
+            "reef_boulder"
+          ],
+          "qualityTier": "auto",
+          "requestedQualityTier": "auto",
+          "activeVents": 6,
+          "workerCount": 2,
+          "totalWorldTriangles": 1012414,
+          "triangleStats": {
+            "terrainTriangles": 46936,
+            "floraTriangles": 21806,
+            "rockScatterTriangles": 249400,
+            "landmarkTriangles": 495800,
+            "heroLandmarkTriangles": 190472,
+            "faunaTriangles": 8000,
+            "totalWorldTriangles": 1012414,
+            "activeChunks": 85,
+            "visibleRockInstances": 43,
+            "qualityTier": "auto",
+            "requestedQualityTier": "auto"
+          }
+        }
+      },
+      "landmarkPrep": {
+        "landmark": {
+          "id": "lm_hadal_caldera_core",
+          "type": "hadal_caldera_ring",
+          "pos": [
+            198,
+            -466.27194410866764,
+            -352
+          ]
+        },
+        "brinePool": {
+          "id": "brine_0_-2_caldera",
+          "pos": [
+            182,
+            -468.79244568548415,
+            -372
+          ],
+          "haloclineY": -463.59244568548417
+        },
+        "playerPos": [
+          167.00731885869382,
+          -452.59244568548417,
+          -390.74085142663273
+        ]
+      },
+      "krakenSetup": {
+        "id": "boss_kraken_1",
+        "phase": 2,
+        "hp": 1836,
+        "maxHp": 3400,
+        "pylons": 3
+      },
+      "krakenBoss": {
+        "activeAugmentsAfterPick": [
+          "twin_harpoon_capacitor"
+        ],
+        "radioCaption": {
+          "speaker": "HANDLER VANE",
+          "callsign": "VALKYRIE-ACTUAL",
+          "tone": "pelagic",
+          "text": "Breached Dreadnought Reactor Bay. Hot cores inside, and Cartel mines on the bulkhead.",
+          "progress01": 0.6304130434782609
+        },
+        "parryState": {
+          "active": false,
+          "ward": false,
+          "ready": true,
+          "cooldownSec": 0,
+          "streak": 0
+        }
+      },
+      "quickPingWheel": {
+        "visible": true,
+        "buttonCount": 4,
+        "labels": [
+          "ATTACK",
+          "RELIC",
+          "REGROUP",
+          "EXTRACT"
+        ],
+        "hasEmoji": false,
+        "pingsAfterClick": [
+          {
+            "id": "ping_187",
+            "type": "attack",
+            "team": "alpha",
+            "pos": [
+              73.59182396424295,
+              -115.9966854510702,
+              -226.02967925443858
+            ]
+          }
+        ]
+      },
+      "codexAudit": {
+        "pagerText": "LOGS 1-4 / 16",
+        "entriesVisible": 4,
+        "totalEntries": 16,
+        "colOverflowPx": 0,
+        "scrollOverflowPx": 0,
+        "clippedBottomPx": 0,
+        "btnClippedPx": 0,
+        "overflowPx": 0,
+        "pagesVisited": [
+          "LOGS 1-4 / 16",
+          "LOGS 5-8 / 16",
+          "LOGS 9-12 / 16",
+          "LOGS 13-16 / 16"
+        ]
+      },
+      "liveRestart100": {
+        "ok": true,
+        "restartsCompleted": 100,
+        "maxEntities": 40
+      },
+      "postReloadTickDelta": 47,
+      "mobileAudit": {
+        "qualityTier": "mobile",
+        "triangles": 200350,
+        "touchVisible": true,
+        "touchBtnsCount": 12,
+        "initialOverlapPx2": 0,
+        "initialOverlaps": [],
+        "steadyOverlapPx2": 0,
+        "steadyOverlaps": [],
+        "offscreen": []
+      },
+      "videoAudit": {
+        "rc": 0,
+        "stdout": "[OK] High-FPS (30 FPS) temporal QA complete: frames=90, peakTransient=0.333s, flashes=0 -> .agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png",
+        "stderr": "",
+        "report": {
+          "ok": true,
+          "sampled_fps": 30,
+          "frames_analyzed": 90,
+          "duration_sec": 3,
+          "peak_transient_frame": 10,
+          "peak_transient_time_sec": 0.333,
+          "max_consecutive_frozen_frames": 0,
+          "subsecond_flash_or_jump_events": [],
+          "autozoom_contact_sheet": ".agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png"
+        }
+      },
+      "screenshots": {
+        "title": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_01_title_reef.png",
+        "onboarding": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_01b_onboarding_60s.png",
+        "landmarkBrine": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_02_landmark_brine_biolum.png",
+        "krakenBoss": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_03_kraken_boss_combat.png",
+        "pingWheel": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_04_quick_ping_wheel.png",
+        "mechBayCodex": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_05_mech_bay_codex.png",
+        "mobile": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v2_06_mobile_390x844.png",
+        "videoAutozoom": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png",
+        "copiedShowcase": [
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_01_title_reef.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_01b_onboarding_60s.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_02_landmark_brine_biolum.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_03_kraken_boss_combat.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_04_quick_ping_wheel.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_05_mech_bay_codex.png",
+          "C:\\Users\\austi\\.gemini\\antigravity\\brain\\eddb49f9-026d-48fe-92e9-edd7162368f8\\v2_06_mobile_390x844.png"
+        ]
+      },
+      "errors": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "httpErrors": []
+      }
+    },
+    "gate4_multi_tab_sync": {
+      "pass": true,
+      "checks": {
+        "roomCode4Chars": true,
+        "hostIceLocalTab": true,
+        "clientJoinedPlaying": true,
+        "clientIceLocalTab": true,
+        "midDiveSalvageSynced": true,
+        "midDiveRelicSynced": true,
+        "midDiveBossSynced": true,
+        "positionSyncedRealtime": true,
+        "quickPingSynced": true,
+        "hostFailoverPromoted": true,
+        "postFailoverSimRunning": true,
+        "postFailoverStatePreserved": true,
+        "zeroConsoleErrors": true,
+        "zeroPageErrors": true,
+        "zeroHttpErrors": true
+      },
+      "hostLobbyState": {
+        "code": "KCQX",
+        "icePill": "LOCAL TAB",
+        "inspectIce": "LOCAL TAB",
+        "net": {
+          "role": "host",
+          "roomCode": "KCQX",
+          "mode": "coop_pve",
+          "operationId": "op_4_apex_boss_raid",
+          "contractId": "black_box_sweep",
+          "seed": 42635,
+          "connected": true,
+          "transport": "broadcast",
+          "iceStatus": "LOCAL TAB",
+          "lagCompFrames": 0,
+          "lastMigrationReason": null,
+          "peerCount": 1,
+          "pingMs": 0,
+          "localPlayerId": "p1",
+          "localTeam": "alpha"
+        }
+      },
+      "preJoinMutations": {
+        "salvage": 775,
+        "relic0Id": "brine_-1_-2_rim_relic_0",
+        "krakenPhase": 2,
+        "krakenHp": 1768,
+        "pylon0Alive": false
+      },
+      "tab2JoinCheck": {
+        "screen": "PLAYING",
+        "operationId": "op_4_apex_boss_raid",
+        "iceStatus": "LOCAL TAB",
+        "net": {
+          "role": "client",
+          "roomCode": "KCQX",
+          "mode": "coop_pve",
+          "operationId": "op_4_apex_boss_raid",
+          "contractId": "black_box_sweep",
+          "seed": 42635,
+          "connected": true,
+          "transport": "hybrid",
+          "iceStatus": "LOCAL TAB",
+          "lagCompFrames": 0,
+          "lastMigrationReason": null,
+          "peerCount": 2,
+          "pingMs": 12,
+          "localPlayerId": "slot_2",
+          "localTeam": "alpha"
+        },
+        "salvage": 775,
+        "relicCollected": true,
+        "krakenPhase": 2,
+        "krakenHp": 1715,
+        "pylon0Alive": false
+      },
+      "positionSync": {
+        "hostMovedDist": 10.8,
+        "posSyncErrorM": 0.01,
+        "clientMovedOnHostDist": 23.81,
+        "hostP1PosAfter": [
+          61.16585807891125,
+          -168.54700015302495,
+          -220.71204963497684
+        ],
+        "clientViewOfP1": [
+          61.17,
+          -168.55,
+          -220.71
+        ]
+      },
+      "pingSync": {
+        "tab1HasRelicPing": true,
+        "tab2HasRelicPing": true
+      },
+      "failover": {
+        "promoted": true,
+        "failoverMs": 7522,
+        "postPromoTickDelta": 18,
+        "preFailoverState": {
+          "tick": 199,
+          "salvage": 849,
+          "krakenPhase": 2,
+          "krakenHp": 1617,
+          "relicCollected": true
+        },
+        "postFailoverState": {
+          "role": "host",
+          "migrationReason": "timeout",
+          "iceStatus": "LOCAL TAB",
+          "tick": 669,
+          "salvage": 849,
+          "krakenPhase": 2,
+          "krakenHp": 1519,
+          "relicCollected": true
+        }
+      },
+      "errors": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "httpErrors": []
+      }
+    }
+  },
+  "allExecutedPass": true
+}

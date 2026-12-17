@@ -10,6 +10,13 @@
 
 import { AAAProceduralAudioStudio } from '../engine/aaa_gameplay_physics_audio.mjs';
 import { SPEED_OF_SOUND_WATER } from '../sim/constants.mjs';
+import {
+  V2AcousticEcology,
+  computeExtractionStemGain,
+  resolveBiomeAcousticWeights,
+} from './v2_acoustic_ecology.mjs';
+
+export { computeExtractionStemGain, resolveBiomeAcousticWeights };
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -65,6 +72,14 @@ export class IronreefAudioStudio {
     this.staggered = false;
     this.crushStress = 0;
     this.speedMps = 0;
+    this.biomeId = null;
+    this.relicTier = 1.0;
+    this.bossPhase = 0;
+    this.inBrinePool = false;
+    this.inThermocline = false;
+    this.thermoclineSpeedMps = 0;
+    this.escalationStage = 0;
+    this.ecology = new V2AcousticEcology(this);
 
     // 4 submix buses + ducking + wet filter
     this.submix = null;
@@ -215,6 +230,7 @@ export class IronreefAudioStudio {
       stems,
     };
 
+    this.ecology.attach(ctx, this.submix, this.base._noiseBuf);
     this._initContinuousLoops();
     this._startAdaptiveDeepOceanScore();
     if (typeof document !== 'undefined' && !this._visibilityHandler) {
@@ -483,6 +499,14 @@ export class IronreefAudioStudio {
     combatIntensity = 0.15,
     bossProximity = 0.0,
     extractionActive = false,
+    biomeId = null,
+    relicTier = 1.0,
+    bossPhase = 0,
+    inBrinePool = false,
+    brineIntensity = 0,
+    inThermocline = false,
+    thermoclineSpeedMps = 0,
+    escalationStage = 0,
   } = {}) {
     this.depthM = Math.max(0, depthM);
     this.speedMps = Math.max(0, speedMps);
@@ -491,6 +515,29 @@ export class IronreefAudioStudio {
     this.combatIntensity = clamp(combatIntensity, 0, 1);
     this.bossProximity = clamp(bossProximity, 0, 1);
     this.extractionActive = Boolean(extractionActive);
+    if (biomeId !== null && biomeId !== undefined) this.biomeId = biomeId;
+    this.relicTier = Math.max(1.0, Number(relicTier) || 1.0);
+    this.bossPhase = Math.max(0, Number(bossPhase) || 0);
+    this.inBrinePool = Boolean(inBrinePool);
+    this.inThermocline = Boolean(inThermocline);
+    this.thermoclineSpeedMps = Math.max(0, Number(thermoclineSpeedMps) || 0);
+    this.escalationStage = Math.max(0, Number(escalationStage) || 0);
+
+    // Always update pure v2 ecology weights & 5th-stem target gain (safe no-op for audio nodes when headless)
+    this.updateBiomeEcology({
+      biomeId,
+      depthM: this.depthM,
+      crushStress: this.crushStress,
+      inBrinePool: this.inBrinePool,
+      brineIntensity,
+      inThermocline: this.inThermocline,
+      thermoclineSpeedMps: this.thermoclineSpeedMps,
+      extractionActive: this.extractionActive,
+      relicTier: this.relicTier,
+      bossPhase: this.bossPhase,
+      combatIntensity: this.combatIntensity,
+      escalationStage: this.escalationStage,
+    });
 
     if (!this.unlocked || !this.ctx || !this.submix) return;
     const now = this.ctx.currentTime;
@@ -534,6 +581,73 @@ export class IronreefAudioStudio {
         this._nextPressureAlertTime = now + (1.6 - this.crushStress * 0.7);
       }
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // v2.0 Procedural Acoustic Ecology, 5th Stem Mixing & Tactile Combat/UX Cues
+  // -------------------------------------------------------------------------
+
+  updateBiomeEcology(params = {}) {
+    const merged = {
+      biomeId: params.biomeId ?? null,
+      depthM: params.depthM ?? this.depthM,
+      crushStress: params.crushStress ?? this.crushStress,
+      inBrinePool: params.inBrinePool ?? this.inBrinePool,
+      brineIntensity: params.brineIntensity ?? 0,
+      inThermocline: params.inThermocline ?? this.inThermocline,
+      thermoclineSpeedMps: params.thermoclineSpeedMps ?? this.thermoclineSpeedMps,
+      extractionActive: params.extractionActive ?? this.extractionActive,
+      relicTier: params.relicTier ?? this.relicTier,
+      bossPhase: params.bossPhase ?? this.bossPhase,
+      combatIntensity: params.combatIntensity ?? this.combatIntensity,
+      escalationStage: params.escalationStage ?? this.escalationStage,
+    };
+    if (params.biomeId) this.biomeId = params.biomeId;
+    this.ecology.updateBiomeEcology(merged);
+    return {
+      weights: this.ecology.weights,
+      extractionStemGain: this.ecology.extractionStemGain,
+    };
+  }
+
+  playCounterParry(worldPos = null, isDeflect = true) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playCounterParry(worldPos, isDeflect);
+  }
+
+  playOverdrive(frameId = 'breaker', worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playOverdrive(frameId, worldPos);
+  }
+
+  playMagLock(engaged = true, worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playMagLock(engaged, worldPos);
+  }
+
+  playHarpoonSlam(worldPos = null, isMine = false, intensity = 1.0) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playHarpoonSlam(worldPos, isMine, intensity);
+  }
+
+  playRelicChime(tier = 1.0, worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playRelicChime(tier, worldPos);
+  }
+
+  playAugmentPick(rarity = 'common') {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playAugmentPick(rarity);
+  }
+
+  playQuickPing(type = 'attack', worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playQuickPing(type, worldPos);
+  }
+
+  playRadioSquelch(phase = 'open', tone = 'pelagic') {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    this.ecology.playRadioSquelch(phase, tone);
   }
 
   _makeSpatialPanner(worldPos, targetBus, maxDist = 240) {
@@ -1753,6 +1867,9 @@ export class IronreefAudioStudio {
           br.stop(now + 2.1);
         }
       }
+
+      // Stem 5: Extraction Panic / Relic Resonance tension ostinato
+      this.ecology.stepExtractionStem(step, now);
     }, 340);
   }
 
@@ -1771,7 +1888,7 @@ export class IronreefAudioStudio {
       const evt = recentEvents[i];
       if (!evt || evt.audio === false) continue;
 
-      switch (evt.kind) {
+      switch (evt.kind || evt.type) {
         case 'sonar_echoes': {
           const enriched = (evt.echoes || []).map((ec) => {
             const en = enemyMap.get(ec.targetId);
@@ -1839,6 +1956,42 @@ export class IronreefAudioStudio {
         case 'radio_dispatch':
           this.playRadioDispatch(evt.urgency || 'info');
           break;
+        case 'parry_success':
+          this.playCounterParry(evt.pos, true);
+          break;
+        case 'parry_activate':
+          this.playCounterParry(evt.pos, false);
+          break;
+        case 'overdrive_start':
+          this.playOverdrive(evt.frameId || 'breaker', evt.pos);
+          break;
+        case 'mag_lock_toggle':
+          this.playMagLock(evt.engaged ?? evt.active ?? true, evt.pos);
+          break;
+        case 'harpoon_slam':
+          this.playHarpoonSlam(evt.pos, Boolean(evt.isMine || evt.mineHit), evt.intensity ?? 1.1);
+          break;
+        case 'relic_collected': {
+          const rTier = evt.tier ?? evt.multiplier ?? (evt.relicType === 'hadal_artifact' ? 5.0 : evt.relicType === 'twilight_relic' ? 2.5 : 1.0);
+          this.playRelicChime(rTier, evt.pos);
+          break;
+        }
+        case 'augment_picked':
+          this.playAugmentPick(evt.rarity || 'common');
+          break;
+        case 'quick_ping':
+          this.playQuickPing(evt.pingType || evt.pingKind || (evt.kind ? evt.type : 'attack') || 'attack', evt.pos);
+          break;
+        case 'brine_damage':
+          this.ecology.playBrineSizzleBurst(evt.pos);
+          break;
+        case 'sos_scanned':
+          this.playQuickPing('relic', evt.pos);
+          break;
+        case 'kraken_phase':
+          if ((evt.phase || 1) >= 3) this.playLeviathanPhase3(evt.pos || evt.origin);
+          else if ((evt.phase || 1) === 2) this.playLeviathanNodeBreak(evt.pos || evt.origin);
+          break;
         default:
           break;
       }
@@ -1856,6 +2009,7 @@ export class IronreefAudioStudio {
     }
     for (const id of this._activeEchoTimeouts) clearTimeout(id);
     this._activeEchoTimeouts.clear();
+    this.ecology.dispose();
     if (this.ctx) {
       try { this.ctx.close(); } catch (_) {}
       this.ctx = null;

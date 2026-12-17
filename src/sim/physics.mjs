@@ -6,6 +6,9 @@
 import {
   GRAVITY,
   HYDRO_GRAZE_WINDOW_SEC,
+  MAG_LOCK_CURRENT_RESIST,
+  MAG_LOCK_MAX_RANGE_M,
+  MAG_LOCK_RECOIL_REDUCTION,
   MECH_CEILING_Y,
   MECH_FRAMES,
   WATER_DENSITY,
@@ -60,7 +63,11 @@ export function createMechPhysicsState(frameId = 'breaker', spawnPos = [0, -18, 
     boostActiveTimer: 0,
     isGroundedNearSeabed: false,
     groundSkimming: false,
+    magLocked: false,
+    recoilSpreadMult: 1.0,
     inSlipstream: false,
+    inThermocline: false,
+    inBrinePool: false,
     inKelpCanopy: false,
     ventScalded: false,
     grazeWindowTimer: 0,
@@ -88,23 +95,50 @@ export function stepUnderwaterBody(
     upgrades = null,
     ventHeated = false,
     slipstreamVec = null,
+    thermoclineVec = null,
+    inBrinePool = false,
+    brineDps = 0,
+    brineSinkAccel = 0,
     inKelpCanopy = false,
     ventScalded = false,
     colliders = null,
     hasPhaseCloakMod = false,
     hasAegisBulwarkMod = false,
+    augMods = null,
+    overdriveEffects = null,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
   const jetTier = upgrades?.cavitation_jets || 0;
   const hullTier = upgrades?.pressure_hull || 0;
-  const surgeUpgradeMult = 1.0 + jetTier * 0.08;
+  const surgeUpgradeMult = (1.0 + jetTier * 0.08) * (augMods?.thrustMult || 1.0) * (overdriveEffects?.speedMult || 1.0);
   const regenBonus = jetTier * 3.5;
-  const ratedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0);
+  const maxCap = spec.maxCapacitor + (augMods?.maxCapBonus || 0);
+  const ratedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
   const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
 
   body.inKelpCanopy = !!inKelpCanopy;
   body.ventScalded = !!ventScalded;
+  body.inBrinePool = !!inBrinePool;
+
+  // Seabed / Landmark Surface Mag-Lock Anchor check (<= 6.5m + augment bonus)
+  const magRange = MAG_LOCK_MAX_RANGE_M + (augMods?.magLockRangeBonus || 0);
+  let nearAnchorSurface = (body.pos[1] - clearanceY) <= magRange;
+  if (!nearAnchorSurface && Array.isArray(colliders)) {
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (!col || !col.pos) continue;
+      const surfDist = Math.hypot(body.pos[0] - col.pos[0], body.pos[1] - col.pos[1], body.pos[2] - col.pos[2]) - ((col.radiusM || 0) + spec.radiusM);
+      if (surfDist <= magRange) {
+        nearAnchorSurface = true;
+        break;
+      }
+    }
+  }
+  const prevMagLocked = !!body.magLocked;
+  body.magLocked = !!(alive && !staggered && control.magLock && !control.boost && nearAnchorSurface);
+  body.recoilSpreadMult = body.magLocked ? 1.0 - MAG_LOCK_RECOIL_REDUCTION : 1.0;
+  const magLockChanged = body.magLocked !== prevMagLocked;
 
   // 1. Angular steering with hydrodynamic rotational damping + COB-above-COG righting torque
   const inputYaw = alive && !staggered ? clamp(control.yawDelta || 0, -1.5, 1.5) : 0;
@@ -123,17 +157,30 @@ export function stepUnderwaterBody(
   const basis = buildBasisFromEuler(body.yaw, body.pitch, body.roll);
 
   // 2. Relative fluid velocity in body-local frame (sway X, heave Y, surge forward)
+  const currentResist = body.magLocked
+    ? clamp(MAG_LOCK_CURRENT_RESIST + (augMods?.currentResistBonus || 0) * 0.25, 0, 0.94)
+    : clamp(augMods?.currentResistBonus || 0, 0, 0.75);
+  const currScale = 1.0 - currentResist;
+
   const baseCurr = worldSample?.currentVec || [0, 0, 0];
-  let currX = baseCurr[0];
-  let currY = baseCurr[1];
-  let currZ = baseCurr[2];
+  let currX = baseCurr[0] * currScale;
+  let currY = baseCurr[1] * currScale;
+  let currZ = baseCurr[2] * currScale;
   if (slipstreamVec && Math.hypot(slipstreamVec[0], slipstreamVec[1], slipstreamVec[2]) > 0.1) {
-    currX += slipstreamVec[0];
-    currY += slipstreamVec[1];
-    currZ += slipstreamVec[2];
+    currX += slipstreamVec[0] * currScale;
+    currY += slipstreamVec[1] * currScale;
+    currZ += slipstreamVec[2] * currScale;
     body.inSlipstream = true;
   } else {
     body.inSlipstream = false;
+  }
+  if (thermoclineVec && Math.hypot(thermoclineVec[0], thermoclineVec[1], thermoclineVec[2]) > 0.1) {
+    currX += thermoclineVec[0] * currScale;
+    currY += thermoclineVec[1] * currScale;
+    currZ += thermoclineVec[2] * currScale;
+    body.inThermocline = true;
+  } else {
+    body.inThermocline = false;
   }
   const relW = [
     body.vel[0] - currX,
@@ -153,10 +200,11 @@ export function stepUnderwaterBody(
   body.rollRate += (rollError * 11.0 + cobRollRighting - body.rollRate * 5.6) * dt;
   body.roll = clamp(body.roll + body.rollRate * dt, -spec.maxBankRad * 1.15, spec.maxBankRad * 1.15);
 
-  // 3. Thruster propulsion forces in local frame
-  const surgeIn = alive && !staggered ? clamp(control.surge || 0, -1, 1) : 0;
-  const strafeIn = alive && !staggered ? clamp(control.strafe || 0, -1, 1) : 0;
-  const heaveIn = alive && !staggered ? clamp(control.heave || 0, -1, 1) : 0;
+  // 3. Thruster propulsion forces in local frame (braced when Mag-Lock anchored)
+  const anchorThrustScale = body.magLocked ? 0.22 : 1.0;
+  const surgeIn = alive && !staggered ? clamp(control.surge || 0, -1, 1) * anchorThrustScale : 0;
+  const strafeIn = alive && !staggered ? clamp(control.strafe || 0, -1, 1) * anchorThrustScale : 0;
+  const heaveIn = alive && !staggered ? clamp(control.heave || 0, -1, 1) * anchorThrustScale : 0;
 
   let forceLocalX = strafeIn * spec.thrustStrafeN * surgeUpgradeMult;
   let forceLocalY = heaveIn * spec.thrustHeaveN * surgeUpgradeMult;
@@ -211,7 +259,7 @@ export function stepUnderwaterBody(
   let boostTriggered = false;
   if (alive && !staggered && control.boost && body.boostCooldown <= 0 && body.capacitor >= spec.boostCost) {
     body.capacitor -= spec.boostCost;
-    body.boostCooldown = spec.boostCooldownSec;
+    body.boostCooldown = spec.boostCooldownSec * (overdriveEffects?.boostCdMult || 1.0);
     body.boostActiveTimer = 0.42;
     body.grazeWindowTimer = HYDRO_GRAZE_WINDOW_SEC + (hasPhaseCloakMod ? 0.12 : 0);
     boostTriggered = true;
@@ -235,13 +283,13 @@ export function stepUnderwaterBody(
     body.vel[2] += (basis.right[2] * bx + basis.up[2] * by + basis.forward[2] * bf) * imp;
   }
 
-  // Capacitor regeneration (boosted near warm hydrothermal vents!)
+  // Capacitor regeneration (boosted near warm hydrothermal vents & Field Augments)
   const ventBonus = ventHeated ? 14.0 : 0;
   body.nearThermalVent = !!ventHeated;
   body.capacitor = clamp(
-    body.capacitor + (spec.capacitorRegenPerSec + regenBonus + ventBonus) * dt,
+    body.capacitor + (spec.capacitorRegenPerSec * (augMods?.capRegenMult || 1.0) + regenBonus + ventBonus) * dt,
     0,
-    spec.maxCapacitor
+    maxCap
   );
 
   // 5. Anisotropic local-space quadratic fluid drag + linear skin damping
@@ -264,9 +312,19 @@ export function stepUnderwaterBody(
   let ay = basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF;
   let az = basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
 
-  // Neutral buoyancy equilibrium (W = B when alive; slight negative buoyancy sink if KO'd)
+  // Neutral buoyancy equilibrium (W = B when alive; negative sink in Brine Pools or if KO'd)
   if (!alive) {
     ay -= GRAVITY * 0.42;
+  } else if (inBrinePool && brineSinkAccel > 0) {
+    ay -= brineSinkAccel * (body.magLocked ? 0.15 : 1.0);
+  }
+
+  // Mag-Lock electromagnetic brake clamps drift sharply against seafloor/hull
+  if (body.magLocked) {
+    const lockDamp = clamp(dt * 9.5, 0, 0.85);
+    body.vel[0] *= 1 - lockDamp;
+    body.vel[1] *= 1 - lockDamp;
+    body.vel[2] *= 1 - lockDamp;
   }
 
   // 7. Cabled Harpoon Spring-Tether Constraint (terrain slingshot or target reel-in)
@@ -381,6 +439,7 @@ export function stepUnderwaterBody(
   body.pressureAtm = hydro.atm;
   body.crushStress = ventHeated ? hydro.crushStress * 0.25 : hydro.crushStress;
 
+  const hazardResist = clamp(augMods?.hazardResist || 0, 0, 0.85);
   return {
     boostTriggered,
     speed: Math.hypot(body.vel[0], body.vel[1], body.vel[2]),
@@ -388,6 +447,12 @@ export function stepUnderwaterBody(
     crushDamagePerSec: hydro.isCrushing ? hydro.crushStress * 24.0 : 0,
     hullScraped,
     scrapePos,
-    ventScaldDamagePerSec: ventScalded ? 38.0 : 0,
+    ventScaldDamagePerSec: ventScalded ? 38.0 * (1 - hazardResist) : 0,
+    brineDamagePerSec: inBrinePool ? (brineDps || 18.0) * (1 - hazardResist) : 0,
+    magLocked: body.magLocked,
+    magLockChanged,
+    recoilSpreadMult: body.recoilSpreadMult,
+    inThermocline: body.inThermocline,
+    inBrinePool: body.inBrinePool,
   };
 }

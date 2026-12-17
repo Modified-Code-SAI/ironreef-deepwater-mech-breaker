@@ -380,6 +380,12 @@ const VFX_QUALITY_TIERS = Object.freeze({
     marineSnowRatio: 0.48,
     ventEmissionRate: 0.55,
   }),
+  mobile: Object.freeze({
+    tier: 'mobile',
+    godRayCount: 4,
+    marineSnowRatio: 0.30,
+    ventEmissionRate: 0.45,
+  }),
 });
 
 /**
@@ -1233,7 +1239,17 @@ export class OceanVFXSystem {
    */
   setQualityTier(tier = 'auto') {
     const raw = String(tier || 'auto').trim().toLowerCase();
-    const key = raw === 'performance' ? 'balanced' : (VFX_QUALITY_TIERS[raw] ? raw : 'auto');
+    const isNarrowMobile =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 768 || (window.matchMedia?.('(pointer: coarse)')?.matches && window.innerWidth <= 960));
+    const key =
+      raw === 'performance'
+        ? 'balanced'
+        : raw === 'auto' && isNarrowMobile
+          ? 'mobile'
+          : VFX_QUALITY_TIERS[raw]
+            ? raw
+            : 'auto';
     const cfg = VFX_QUALITY_TIERS[key];
     this.qualityTier = cfg.tier;
 
@@ -1884,6 +1900,10 @@ export class OceanVFXSystem {
       rec.mode = mode;
       if (mode === 'stagger') {
         rec.aura.setColors(0xfef08a, 0xf97316);
+      } else if (mode === 'parryable') {
+        rec.aura.setColors(0xfef9c3, 0xfbbf24);
+      } else if (mode === 'unblockable') {
+        rec.aura.setColors(0xfecdd3, 0xef4444);
       } else {
         rec.aura.setColors(0xe0f2fe, 0x22d3ee);
       }
@@ -2172,6 +2192,8 @@ export class OceanVFXSystem {
       shockSheath: makeFresnelGlowMat({ coreHex: '#f0abfc', rimHex: '#d946ef', pulseFreq: 22.0, pulseAmp: 0.26, opacity: 0.72 }),
       orbCore: makeFresnelGlowMat({ coreHex: '#fda4af', rimHex: '#e11d48', pulseFreq: 12.0, pulseAmp: 0.22, opacity: 0.95 }),
       orbHalo: makeFresnelGlowMat({ coreHex: '#c084fc', rimHex: '#9333ea', pulseFreq: 16.0, pulseAmp: 0.28, opacity: 0.46 }),
+      parryGoldCore: makeFresnelGlowMat({ coreHex: '#fef9c3', rimHex: '#f59e0b', pulseFreq: 28.0, pulseAmp: 0.28, opacity: 0.96 }),
+      parryGoldSheath: makeFresnelGlowMat({ coreHex: '#fde047', rimHex: '#d97706', pulseFreq: 24.0, pulseAmp: 0.30, opacity: 0.72 }),
     };
 
     this._projAssetCache = {
@@ -2238,6 +2260,9 @@ export class OceanVFXSystem {
     } else if (type === 'shock_lance') {
       addPart(geos.lanceCoreGeo, mats.shockCore);
       addPart(geos.lanceSheathGeo, mats.shockSheath);
+    } else if (type === 'kraken_lance' || type === 'enemy_bolt') {
+      addPart(geos.lanceCoreGeo, mats.parryGoldCore);
+      addPart(geos.lanceSheathGeo, mats.parryGoldSheath);
     } else if (type === 'plasma_orb') {
       addPart(geos.plasmaOrbGeo, mats.orbCore);
       addPart(geos.plasmaOrbHaloGeo, mats.orbHalo);
@@ -2347,6 +2372,15 @@ export class OceanVFXSystem {
     const vortexFunnelGeo = new THREE.CylinderGeometry(28.0, 4.5, 34.0, 32, 4, true);
     const vortexRingGeo = new THREE.RingGeometry(0.70, 1.0, 48);
     vortexRingGeo.rotateX(-Math.PI * 0.5);
+
+    const telegraphPlaneGeo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
+    const shieldTetherCoreGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8, 1, true);
+    shieldTetherCoreGeo.translate(0, 0.5, 0);
+    shieldTetherCoreGeo.rotateX(Math.PI * 0.5);
+    const shieldTetherOuterGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.0, 10, 1, true);
+    shieldTetherOuterGeo.translate(0, 0.5, 0);
+    shieldTetherOuterGeo.rotateX(Math.PI * 0.5);
+    const shieldHaloGeo = new THREE.SphereGeometry(1.0, 18, 12);
 
     // 1. Extraction Lift-Bag Rigs (pool 8)
     const extractions = [];
@@ -2694,6 +2728,113 @@ export class OceanVFXSystem {
       vortexes.push({ group, funnel, funnelMat, ringA, ringB, ringAMat });
     }
 
+    // 8. v2.0 Gold Parryable vs Crimson Unblockable Telegraph Rings (pool 10)
+    const telegraphRings = [];
+    for (let i = 0; i < 10; i++) {
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime,
+          uColor: { value: new THREE.Color('#fbbf24') },
+          uOpacity: { value: 0.78 },
+          uParryable: { value: 1.0 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform float uParryable;
+          varying vec2 vUv;
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            float r = length(p);
+            if (r > 1.0 || r < 0.48) discard;
+            float ang = atan(p.y, p.x);
+            float outer = exp(-pow((r - 0.86) / 0.055, 2.0));
+            float inner = exp(-pow((r - 0.66) / 0.045, 2.0)) * 0.55;
+            // Parryable = gold 4-chevron counter-pulse crosshair; Unblockable = rapid crimson hazard teeth
+            float segFreq = mix(10.0, 4.0, uParryable);
+            float spin = mix(-6.2, 3.8, uParryable);
+            float pattern = 0.58 + 0.42 * smoothstep(-0.1, 0.5, sin(ang * segFreq + uTime * spin));
+            float flash = 0.80 + 0.20 * sin(uTime * mix(16.0, 11.0, uParryable));
+            vec3 col = mix(uColor * 1.45, vec3(1.0, 0.98, 0.88), outer * 0.42) * flash;
+            float alpha = clamp((outer + inner) * pattern * uOpacity, 0.0, 0.88);
+            if (alpha < 0.008) discard;
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.0)), alpha);
+          }
+        `,
+      });
+      const mesh = markVfx(new THREE.Mesh(telegraphPlaneGeo, mat));
+      mesh.name = `Ironreef_TelegraphRing_${i}`;
+      mesh.visible = false;
+      this.tacticalGroup.add(mesh);
+      telegraphRings.push({ mesh, mat });
+    }
+
+    // 9. v2.0 Shield-Tender Energy Tether Beam + Buff Halo Pool (pool 8)
+    const shieldTethers = [];
+    for (let i = 0; i < 8; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_ShieldTenderTether_${i}`;
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const outerMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime,
+          uColorA: { value: new THREE.Color('#38bdf8') },
+          uColorB: { value: new THREE.Color('#fbbf24') },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
+          varying vec2 vUv;
+          void main() {
+            float flow = 0.5 + 0.5 * sin(vUv.y * 28.0 - uTime * 11.5);
+            float pulse = smoothstep(0.22, 0.95, flow);
+            vec3 col = mix(uColorA, uColorB, pulse * 0.45) * (1.25 + pulse * 0.9);
+            float alpha = clamp(0.24 + pulse * 0.52, 0.0, 0.80);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.5)), alpha);
+          }
+        `,
+      });
+      const haloMat = makeWeakOrganMat('#67e8f9', '#fbbf24', 0.34, 2.8);
+      const core = markVfx(new THREE.Mesh(shieldTetherCoreGeo, coreMat));
+      const outer = markVfx(new THREE.Mesh(shieldTetherOuterGeo, outerMat));
+      const halo = markVfx(new THREE.Mesh(shieldHaloGeo, haloMat));
+      group.add(core, outer);
+      group.visible = false;
+      halo.visible = false;
+      this.tacticalGroup.add(group, halo);
+      shieldTethers.push({ group, core, outer, halo, coreMat, outerMat, haloMat });
+    }
+
     this._tacticalPools = {
       sharedGeos: [
         buoyGeo, collarGeo, beaconColGeo, zoneRingGeo, zoneDiscGeo,
@@ -2703,6 +2844,7 @@ export class OceanVFXSystem {
         sightCoreGeo, sightOuterGeo,
         weakNodeGeo, weakNodeRingGeo,
         vortexFunnelGeo, vortexRingGeo,
+        telegraphPlaneGeo, shieldTetherCoreGeo, shieldTetherOuterGeo, shieldHaloGeo,
       ],
       sharedMats: [mineBodyMat, mineTetherMat, canisterBodyMat, decoyCoreMat],
       extractions,
@@ -2712,6 +2854,8 @@ export class OceanVFXSystem {
       sightlines,
       weakNodes,
       vortexes,
+      telegraphRings,
+      shieldTethers,
     };
   }
 
@@ -2943,13 +3087,17 @@ export class OceanVFXSystem {
         const e = enemies[i];
         if (!e || !e.alive || !e.pos) continue;
 
-        // Siren Angler Sightline
-        if (e.archetype === 'siren_angler' && (Number(e.telegraphTimer) || 0) > 0 && sightUsed < pools.sightlines.length) {
+        // Siren Angler & Kraken-Core Targeting Sightline (gold parryable vs crimson unblockable)
+        if (
+          (e.archetype === 'siren_angler' || e.archetype === 'kraken_core') &&
+          (Number(e.telegraphTimer) || 0) > 0 &&
+          sightUsed < pools.sightlines.length
+        ) {
           const slot = pools.sightlines[sightUsed++];
           this._worldPosToScene(e.pos, floatingOrigin, _vA);
           const dir = Array.isArray(e.telegraphDir) ? e.telegraphDir : [0, 0, -1];
           const dLen = Math.hypot(dir[0] || 0, dir[1] || 0, dir[2] || 0) || 1;
-          const beamLen = 78.0;
+          const beamLen = e.archetype === 'kraken_core' ? 115.0 : 78.0;
           _vB.set(
             _vA.x + (dir[0] / dLen) * beamLen,
             _vA.y + (dir[1] / dLen) * beamLen,
@@ -2959,12 +3107,19 @@ export class OceanVFXSystem {
           slot.group.lookAt(_vB);
           slot.group.visible = true;
 
+          const isParryable = e.telegraphType === 'parryable';
           const flicker = 0.68 + 0.32 * Math.sin(t * 28.0 + i);
-          slot.core.scale.set(flicker, flicker, beamLen);
-          slot.outer.scale.set(1.0 + 0.25 * flicker, 1.0 + 0.25 * flicker, beamLen);
-          slot.coreMat.uniforms.uColor.value.setHex(e.telegraphTimer < 0.35 ? 0xffffff : 0x67e8f9);
-          slot.outerMat.uniforms.uColor.value.setHex(e.telegraphTimer < 0.35 ? 0xff1e42 : 0xf43f5e);
-          slot.outerMat.uniforms.uOpacity.value = 0.24 + 0.22 * flicker;
+          const widthMult = e.archetype === 'kraken_core' ? 1.55 : 1.0;
+          slot.core.scale.set(flicker * widthMult, flicker * widthMult, beamLen);
+          slot.outer.scale.set((1.0 + 0.25 * flicker) * widthMult, (1.0 + 0.25 * flicker) * widthMult, beamLen);
+          if (isParryable) {
+            slot.coreMat.uniforms.uColor.value.setHex(e.telegraphTimer < 0.35 ? 0xffffff : 0xfef08a);
+            slot.outerMat.uniforms.uColor.value.setHex(0xfbbf24);
+          } else {
+            slot.coreMat.uniforms.uColor.value.setHex(e.telegraphTimer < 0.35 ? 0xffffff : 0xfda4af);
+            slot.outerMat.uniforms.uColor.value.setHex(0xef4444);
+          }
+          slot.outerMat.uniforms.uOpacity.value = 0.26 + 0.24 * flicker;
         }
 
         // Charybdis Leviathan Multi-Segment Weak Nodes & Maelstrom Vortex
@@ -3026,6 +3181,95 @@ export class OceanVFXSystem {
           this._stepHullLeakEmitter(`pl:${p.id}`, p.pos, floatingOrigin, safeDt, '#38bdf8');
         }
       }
+    }
+
+    // 8 & 9. Gold Parryable vs Crimson Unblockable Telegraph Rings + Shield-Tender Energy Tethers
+    this.syncTelegraphRings(enemies, floatingOrigin, t);
+    this.syncShieldTenderTethers(enemies, floatingOrigin, t);
+  }
+
+  /**
+   * Sync gold parryable (#fbbf24) vs crimson unblockable (#ef4444) telegraph rings around active enemies.
+   */
+  syncTelegraphRings(enemies = [], floatingOrigin = null, elapsedSec = this._elapsedSec) {
+    const rings = this._tacticalPools?.telegraphRings;
+    if (!rings) return;
+    let used = 0;
+    const camW = this.sharedUniforms?.uCameraWorldPos?.value;
+    const ox = this.sharedUniforms?.uOriginOffset?.value?.x || 0;
+    const oy = this.sharedUniforms?.uOriginOffset?.value?.y || 0;
+    const oz = this.sharedUniforms?.uOriginOffset?.value?.z || 0;
+    const camSceneX = camW ? camW.x - ox : 0;
+    const camSceneY = camW ? camW.y - oy : -18;
+    const camSceneZ = camW ? camW.z - oz : 10;
+
+    if (Array.isArray(enemies)) {
+      for (let i = 0; i < enemies.length && used < rings.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || !e.pos) continue;
+        const activeTelegraph =
+          e.telegraphType === 'parryable' ||
+          e.telegraphType === 'unblockable' ||
+          e.telegraphTimer > 0 ||
+          e.ramTelegraphTimer > 0 ||
+          e.vortexTimer > 0 ||
+          e.laserActiveTimer > 0;
+        if (!activeTelegraph) continue;
+        const isParryable =
+          e.telegraphType === 'parryable' ||
+          (!e.telegraphType && (e.ramTelegraphTimer > 0 || e.drainActive));
+        const slot = rings[used++];
+        this._worldPosToScene(e.pos, floatingOrigin, _vA);
+        slot.mesh.position.set(_vA.x, _vA.y + (e.radiusM || 2.0) * 0.45, _vA.z);
+        slot.mesh.lookAt(camSceneX, camSceneY, camSceneZ);
+        const pulse = 1.0 + 0.14 * Math.sin(elapsedSec * (isParryable ? 12.0 : 18.0) + i);
+        const sc = Math.max(2.4, (e.radiusM || 2.2) * 1.65) * pulse;
+        slot.mesh.scale.setScalar(sc);
+        slot.mat.uniforms.uColor.value.setHex(isParryable ? 0xfbbf24 : 0xef4444);
+        slot.mat.uniforms.uParryable.value = isParryable ? 1.0 : 0.0;
+        slot.mat.uniforms.uOpacity.value = isParryable ? 0.84 : 0.88;
+        slot.mesh.visible = true;
+      }
+    }
+    for (let i = used; i < rings.length; i++) {
+      rings[i].mesh.visible = false;
+    }
+  }
+
+  /**
+   * Sync Shield-Tender Drone energy tether beams and protective buff halos to tethered allies.
+   */
+  syncShieldTenderTethers(enemies = [], floatingOrigin = null, elapsedSec = this._elapsedSec) {
+    const tethers = this._tacticalPools?.shieldTethers;
+    if (!tethers) return;
+    let used = 0;
+    if (Array.isArray(enemies)) {
+      for (let i = 0; i < enemies.length && used < tethers.length; i++) {
+        const tender = enemies[i];
+        if (!tender || !tender.alive || tender.archetype !== 'shield_tender' || !tender.tetherTargetId) continue;
+        const ally = enemies.find((o) => o && o.alive && o.id === tender.tetherTargetId);
+        if (!ally || !ally.pos) continue;
+        const slot = tethers[used++];
+        this._worldPosToScene(tender.pos, floatingOrigin, _vA);
+        this._worldPosToScene(ally.pos, floatingOrigin, _vB);
+        _vA.y += 1.0;
+        _vB.y += (ally.radiusM || 2.2) * 0.5;
+        const dist = Math.max(0.25, _vA.distanceTo(_vB));
+        slot.group.position.copy(_vA);
+        slot.group.lookAt(_vB);
+        slot.core.scale.set(1.0, 1.0, dist);
+        const pulse = 1.0 + 0.18 * Math.sin(elapsedSec * 9.5 + i);
+        slot.outer.scale.set(pulse, pulse, dist);
+        slot.group.visible = true;
+
+        slot.halo.position.copy(_vB);
+        slot.halo.scale.setScalar(Math.max(1.8, (ally.radiusM || 2.4) * 1.28) * (0.96 + 0.06 * pulse));
+        slot.halo.visible = true;
+      }
+    }
+    for (let i = used; i < tethers.length; i++) {
+      tethers[i].group.visible = false;
+      tethers[i].halo.visible = false;
     }
   }
 
@@ -3183,6 +3427,9 @@ export class OceanVFXSystem {
       showTemp(tp.sightlines?.[0]?.group);
       showTemp(tp.weakNodes?.[0]?.group);
       showTemp(tp.vortexes?.[0]?.group);
+      showTemp(tp.telegraphRings?.[0]?.mesh);
+      showTemp(tp.shieldTethers?.[0]?.group);
+      showTemp(tp.shieldTethers?.[0]?.halo);
     }
     for (const rec of this._auras.values()) {
       showTemp(rec.aura?.group);
@@ -3385,6 +3632,14 @@ export class OceanVFXSystem {
       for (const s of this._tacticalPools.vortexes) {
         s.funnelMat.dispose();
         s.ringAMat.dispose();
+      }
+      for (const s of this._tacticalPools.telegraphRings || []) {
+        s.mat.dispose();
+      }
+      for (const s of this._tacticalPools.shieldTethers || []) {
+        s.coreMat.dispose();
+        s.outerMat.dispose();
+        s.haloMat.dispose();
       }
       this._tacticalPools = null;
     }

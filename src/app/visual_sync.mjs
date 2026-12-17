@@ -6,6 +6,7 @@ import { ENEMY_ARCHETYPES, MECH_FRAMES } from '../sim/constants.mjs';
 import { sampleOceanWorld, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { buildBasisFromEuler } from '../sim/physics.mjs';
 import { createMechContactShadow, triggerMechHitFlash } from '../rendering/ocean_vfx.mjs';
+import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
 
 const _tmpScenePos = new THREE.Vector3();
 const _tmpFwd = new THREE.Vector3();
@@ -14,6 +15,25 @@ const _tmpProj = new THREE.Vector3();
 const _tmpTetherStart = new THREE.Vector3();
 const _tmpTetherEnd = new THREE.Vector3();
 const _tmpFxPos = new THREE.Vector3();
+
+const RELIC_TIER_HEX = Object.freeze({
+  shallow_core: 0x22d3ee,
+  twilight_relic: 0xf59e0b,
+  hadal_artifact: 0xf43f5e,
+});
+
+const PING_TYPE_HEX = Object.freeze({
+  attack: 0xef4444,
+  extract: 0x22d3ee,
+  regroup: 0x10b981,
+  relic: 0xfbbf24,
+});
+
+const OVERDRIVE_FRAME_HEX = Object.freeze({
+  breaker: '#22d3ee',
+  goliath: '#f59e0b',
+  specter: '#c084fc',
+});
 
 export function createVisualSync({
   camera,
@@ -29,6 +49,8 @@ export function createVisualSync({
   cameraRig,
   fixedEngine,
   inputCtrl,
+  biolumRig = null,
+  chunkManager = null,
   getContext,
 } = {}) {
   const playerVisuals = new Map();
@@ -36,15 +58,231 @@ export function createVisualSync({
   const projectileVisuals = new Map();
   const vaultVisuals = new Map();
   const sessionClipsPlayed = new Set();
+  const pendingModelKeys = new Set();
+  const prevKrakenPylonAlive = new Map();
 
   let lastLockTargetId = null;
   let matchResultShown = false;
   let newlyUnlockedCodex = [];
 
+  // Pre-allocated v2.0 World Visual Pools (Kraken pylons/lasers/core, Depth Relics, Quick-Pings, Mag-Lock clamps)
+  const v2Group = new THREE.Group();
+  v2Group.name = 'Ironreef_V2VisualSyncOverlays';
+  const v2Parent = actorsGroup?.parent || vaultsGroup?.parent || actorsGroup;
+  if (v2Parent) v2Parent.add(v2Group);
+
+  const markVfxObj = (o) => {
+    o.userData.isVFX = true;
+    o.castShadow = false;
+    o.receiveShadow = false;
+    return o;
+  };
+
+  // A. Kraken-Core 3 Sculpted Industrial Thermal Cooling Pylon Pods + Conduit Links + Crimson Laser Grid + Exposed Core
+  const pylonHaloGeo = new THREE.SphereGeometry(2.35, 16, 12);
+  const pylonConduitGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8, 1, true);
+  pylonConduitGeo.translate(0, 0.5, 0);
+  pylonConduitGeo.rotateX(Math.PI * 0.5);
+  const makePylonThermalHaloMat = () =>
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: sharedUniforms?.uTime || { value: 0.0 },
+        uHeat: { value: 0.45 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vec3 n = normalMatrix * normal;
+          vN = n / max(length(n), 0.0001);
+          vV = (-mv.xyz) / max(length(mv.xyz), 0.0001);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uHeat;
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          float ndotv = clamp(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001)), 0.0, 1.0);
+          float core = pow(max(ndotv, 0.0001), 2.6);
+          float pulse = 0.84 + 0.16 * sin(uTime * 7.5);
+          vec3 col = mix(vec3(1.0, 0.34, 0.06), vec3(1.0, 0.85, 0.42), core * uHeat) * (1.05 + uHeat * 0.9) * pulse;
+          float a = clamp(core * (0.24 + 0.28 * uHeat), 0.0, 0.56);
+          if (a < 0.008) discard;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.2)), a);
+        }
+      `,
+    });
+
+  const krakenPylons = Array.from({ length: 3 }, (_, idx) => {
+    const grp = new THREE.Group();
+    grp.name = `Ironreef_KrakenPylon_${idx}`;
+    const haloMat = makePylonThermalHaloMat();
+    const halo = markVfxObj(new THREE.Mesh(pylonHaloGeo, haloMat));
+    const conduitMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c, transparent: true, opacity: 0.48, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const conduit = markVfxObj(new THREE.Mesh(pylonConduitGeo, conduitMat));
+    conduit.visible = false;
+    grp.add(halo);
+    grp.visible = false;
+    v2Group.add(grp, conduit);
+    return { grp, halo, haloMat, conduit, conduitMat, glbRoot: null, emissiveMats: [] };
+  });
+
+  function ensureKrakenPylonGlb(slot) {
+    if (slot.glbRoot) return true;
+    if (!requestModelLazily('prop_salvage_beacon', true)) return false;
+    const inst = assetLoader.instantiateModel('prop_salvage_beacon', {
+      isActor: true,
+      rimHex: '#fb923c',
+      applyUnderwater: true,
+    });
+    if (!inst?.root) return false;
+    const pod = inst.root;
+    pod.scale.set(1.22, 1.48, 1.22);
+    pod.position.set(0, -1.78, 0);
+    const darkTitanium = new THREE.Color(0x4b5563);
+    const thermalAmber = new THREE.Color('#ff6b14');
+    pod.traverse((o) => {
+      if (!o.isMesh || o.userData?.isCollider || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (let m = 0; m < mats.length; m++) {
+        const mat = mats[m];
+        if (!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) continue;
+        if (mat.color) mat.color.multiply(darkTitanium);
+        mat.metalness = Math.max(mat.metalness ?? 0.4, 0.55);
+        mat.roughness = Math.min(Math.max(mat.roughness ?? 0.5, 0.38), 0.52);
+        if (mat.emissive) {
+          mat.emissive.copy(thermalAmber);
+          mat.emissiveIntensity = 0.52;
+          slot.emissiveMats.push(mat);
+        }
+      }
+    });
+    slot.grp.add(pod);
+    slot.glbRoot = pod;
+    return true;
+  }
+
+  const laserBeamGeo = new THREE.CylinderGeometry(0.24, 0.24, 184.0, 10, 1, true);
+  laserBeamGeo.rotateZ(Math.PI * 0.5); // spans -92m..+92m along local X
+  const laserOuterGeo = new THREE.CylinderGeometry(0.76, 0.76, 184.0, 10, 1, true);
+  laserOuterGeo.rotateZ(Math.PI * 0.5);
+  const krakenLaserGroup = markVfxObj(new THREE.Group());
+  krakenLaserGroup.name = 'Ironreef_KrakenLaserGrid';
+  const krakenLaserCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffd1dc, transparent: true, opacity: 0.84, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const krakenLaserOuterMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  krakenLaserGroup.add(
+    markVfxObj(new THREE.Mesh(laserBeamGeo, krakenLaserCoreMat)),
+    markVfxObj(new THREE.Mesh(laserOuterGeo, krakenLaserOuterMat))
+  );
+  krakenLaserGroup.visible = false;
+  v2Group.add(krakenLaserGroup);
+
+  const krakenCoreGeo = new THREE.SphereGeometry(3.2, 18, 12);
+  const krakenCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xff5a1f, transparent: true, opacity: 0.68, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const krakenCoreGlow = markVfxObj(new THREE.Mesh(krakenCoreGeo, krakenCoreMat));
+  krakenCoreGlow.name = 'Ironreef_KrakenExposedCore';
+  krakenCoreGlow.visible = false;
+  v2Group.add(krakenCoreGlow);
+
+  // B. Depth-Tier Relics Pool (16 beacon crystals)
+  const relicCoreGeo = new THREE.OctahedronGeometry(0.95, 0);
+  const relicRingGeo = new THREE.TorusGeometry(1.45, 0.08, 8, 20);
+  const relicSpireGeo = new THREE.CylinderGeometry(0.14, 0.55, 22.0, 10, 1, true);
+  relicSpireGeo.translate(0, 11.0, 0);
+  const relicSlots = Array.from({ length: 16 }, (_, idx) => {
+    const grp = markVfxObj(new THREE.Group());
+    grp.name = `Ironreef_DepthRelic_${idx}`;
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const spireMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const core = markVfxObj(new THREE.Mesh(relicCoreGeo, coreMat));
+    const ring = markVfxObj(new THREE.Mesh(relicRingGeo, coreMat));
+    const spire = markVfxObj(new THREE.Mesh(relicSpireGeo, spireMat));
+    grp.add(core, ring, spire);
+    grp.visible = false;
+    v2Group.add(grp);
+    return { grp, core, ring, spire, coreMat, spireMat };
+  });
+
+  // C. Tactical Quick-Ping 3D World Pillars (8 slots)
+  const pingPillarGeo = new THREE.CylinderGeometry(0.32, 0.72, 42.0, 10, 1, true);
+  pingPillarGeo.translate(0, 21.0, 0);
+  const pingRingGeo = new THREE.RingGeometry(2.2, 2.85, 24);
+  pingRingGeo.rotateX(-Math.PI * 0.5);
+  const pingSlots = Array.from({ length: 8 }, (_, idx) => {
+    const grp = markVfxObj(new THREE.Group());
+    grp.name = `Ironreef_QuickPing_${idx}`;
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pillar = markVfxObj(new THREE.Mesh(pingPillarGeo, mat));
+    const ring = markVfxObj(new THREE.Mesh(pingRingGeo, mat));
+    grp.add(pillar, ring);
+    grp.visible = false;
+    v2Group.add(grp);
+    return { grp, pillar, ring, mat };
+  });
+
+  // D. Seabed Mag-Lock Ground Clamps Pool (4 slots — 1 per diver-mech)
+  const magRingGeo = new THREE.RingGeometry(1.8, 2.35, 24);
+  magRingGeo.rotateX(-Math.PI * 0.5);
+  const magStrutGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.0, 6, 1, true);
+  magStrutGeo.translate(0, 0.5, 0);
+  const magClampSlots = Array.from({ length: 4 }, (_, idx) => {
+    const grp = markVfxObj(new THREE.Group());
+    grp.name = `Ironreef_MagLockClamp_${idx}`;
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ring = markVfxObj(new THREE.Mesh(magRingGeo, mat));
+    const struts = [];
+    for (let s = 0; s < 3; s++) {
+      const ang = (s / 3) * Math.PI * 2;
+      const st = markVfxObj(new THREE.Mesh(magStrutGeo, mat));
+      st.position.set(Math.cos(ang) * 1.45, 0, Math.sin(ang) * 1.45);
+      grp.add(st);
+      struts.push(st);
+    }
+    grp.add(ring);
+    grp.visible = false;
+    v2Group.add(grp);
+    return { grp, ring, struts, mat };
+  });
+
+  function requestModelLazily(key, allowFetch) {
+    if (!assetLoader || !key) return false;
+    if (assetLoader.modelCache?.has(key)) return true;
+    if (allowFetch && !pendingModelKeys.has(key) && typeof assetLoader.ensureModelLoaded === 'function') {
+      pendingModelKeys.add(key);
+      assetLoader.ensureModelLoaded(key).finally(() => pendingModelKeys.delete(key));
+    }
+    return false;
+  }
+
   function resetMatchTracking() {
     lastLockTargetId = null;
     matchResultShown = false;
     newlyUnlockedCodex = [];
+    prevKrakenPylonAlive.clear();
   }
 
   function clearVisualRegistries() {
@@ -73,6 +311,16 @@ export function createVisualSync({
       vaultsGroup.remove(v.root);
     }
     vaultVisuals.clear();
+
+    for (let i = 0; i < krakenPylons.length; i++) {
+      krakenPylons[i].grp.visible = false;
+      krakenPylons[i].conduit.visible = false;
+    }
+    krakenLaserGroup.visible = false;
+    krakenCoreGlow.visible = false;
+    for (let i = 0; i < relicSlots.length; i++) relicSlots[i].grp.visible = false;
+    for (let i = 0; i < pingSlots.length; i++) pingSlots[i].grp.visible = false;
+    for (let i = 0; i < magClampSlots.length; i++) magClampSlots[i].grp.visible = false;
   }
 
   function ensurePlayerVisual(p) {
@@ -89,6 +337,8 @@ export function createVisualSync({
 
     const teamHex = p.team === 'bravo' ? '#f59e0b' : '#22d3ee';
     const isLocal = p.id === ctx.localPlayerId;
+    const allowFetch = !ctx.inTitleMode || isLocal;
+    if (!requestModelLazily(p.frameId, allowFetch)) return null;
     const liveryId = isLocal ? ctx.userLiveryId || 'pelagic_standard' : null;
     const inst = assetLoader.instantiateModel(p.frameId, {
       isActor: true,
@@ -143,24 +393,53 @@ export function createVisualSync({
   function ensureEnemyVisual(e) {
     let rec = enemyVisuals.get(e.id);
     if (rec) return rec;
+    const ctx = getContext();
+    const lp = ctx.lp;
+    const isBoss = e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan';
+    const distToPlayer =
+      lp?.pos && e.pos ? Math.hypot(e.pos[0] - lp.pos[0], e.pos[1] - lp.pos[1], e.pos[2] - lp.pos[2]) : 0;
+    const allowFetch = !ctx.inTitleMode && (isBoss || distToPlayer <= 220);
+    if (!requestModelLazily(e.archetype, allowFetch)) return null;
+    const rimHex =
+      e.archetype === 'kraken_core'
+        ? '#fb923c'
+        : e.archetype === 'shield_tender'
+          ? '#67e8f9'
+          : e.archetype === 'leech_swarmer'
+            ? '#38bdf8'
+            : e.isElite
+              ? '#f43f5e'
+              : e.archetype === 'charybdis_leviathan'
+                ? '#fb7185'
+                : '#f59e0b';
     const inst = assetLoader.instantiateModel(e.archetype, {
       isActor: true,
-      rimHex: e.isElite ? '#f43f5e' : e.archetype === 'charybdis_leviathan' ? '#fb7185' : '#f59e0b',
+      rimHex,
       applyUnderwater: true,
     });
     if (!inst) return null;
     inst.root.name = `Enemy_${e.id}_${e.archetype}`;
-    if (e.isElite && e.archetype !== 'charybdis_leviathan') {
+    if (e.isElite && e.archetype !== 'charybdis_leviathan' && e.archetype !== 'kraken_core') {
       inst.root.scale.setScalar(1.18);
     }
     actorsGroup.add(inst.root);
 
-    const shadow = createMechContactShadow(e.archetype === 'charybdis_leviathan' ? 5.4 : 2.6);
+    const shadowR =
+      e.archetype === 'kraken_core'
+        ? 6.4
+        : e.archetype === 'charybdis_leviathan'
+          ? 5.4
+          : e.archetype === 'leech_swarmer'
+            ? 1.3
+            : e.archetype === 'shield_tender'
+              ? 2.0
+              : 2.6;
+    const shadow = createMechContactShadow(shadowR);
     if (shadow?.mesh) actorsGroup.add(shadow.mesh);
 
     vfx.attachOverdriveAura(e.id, inst.root, {
-      radius: e.radiusM * 0.95,
-      height: e.radiusM * 1.9,
+      radius: (e.radiusM || 2.0) * 0.95,
+      height: (e.radiusM || 2.0) * 1.9,
       mode: 'stagger',
     });
 
@@ -178,6 +457,8 @@ export function createVisualSync({
   function ensureVaultVisual(vault) {
     let rec = vaultVisuals.get(vault.id);
     if (rec) return rec;
+    const ctx = getContext();
+    if (!requestModelLazily('prop_salvage_beacon', !ctx.inTitleMode)) return null;
     const inst = assetLoader.instantiateModel('prop_salvage_beacon', {
       isActor: false,
       applyUnderwater: true,
@@ -194,6 +475,8 @@ export function createVisualSync({
 
   function getTorpedoTemplate() {
     if (!cachedTorpedoTemplate) {
+      const ctx = getContext();
+      if (!requestModelLazily('prop_harpoon_torpedo', !ctx.inTitleMode)) return null;
       const inst = assetLoader.instantiateModel('prop_harpoon_torpedo', {
         isActor: false,
         applyUnderwater: true,
@@ -365,9 +648,26 @@ export function createVisualSync({
       );
       vfx.setOverdriveAuraState(
         p.id,
-        !inTitleMode && (p.staggerTimer > 0 || p.boostActiveTimer > 0.15),
-        p.staggerTimer > 0 ? 'stagger' : 'overdrive'
+        !inTitleMode && (p.staggerTimer > 0 || p.boostActiveTimer > 0.15 || (p.overdriveTimer || 0) > 0),
+        p.staggerTimer > 0 ? 'stagger' : (p.overdriveTimer || 0) > 0 ? 'parryable' : 'overdrive'
       );
+
+      // Seabed Mag-Lock Ground Clamps
+      const magSlot = magClampSlots[i];
+      if (magSlot) {
+        if (!inTitleMode && p.alive && p.magLocked) {
+          const clampH = Math.max(0.8, _tmpScenePos.y - seabedSceneY + 0.35);
+          magSlot.grp.position.set(_tmpScenePos.x, seabedSceneY + 0.12, _tmpScenePos.z);
+          magSlot.ring.rotation.z = elapsedSec * 2.2;
+          for (let s = 0; s < magSlot.struts.length; s++) {
+            magSlot.struts[s].scale.set(1.0, clampH, 1.0);
+          }
+          magSlot.mat.opacity = 0.56 + 0.22 * Math.sin(elapsedSec * 9.0 + i);
+          magSlot.grp.visible = true;
+        } else {
+          magSlot.grp.visible = false;
+        }
+      }
 
       if (p.tether && p.tether.active) {
         _tmpTetherStart.copy(_tmpScenePos).addScaledVector(_tmpRight, -1.25);
@@ -406,12 +706,18 @@ export function createVisualSync({
         const clipMap = {
           stagger: 'hit_stagger',
           telegraph: 'harpoon_cast',
+          lance_telegraph: 'harpoon_cast',
+          laser_grid: 'harpoon_cast',
+          tether_shield: 'harpoon_cast',
+          latch_drain: 'boost',
+          swarm_rush: 'boost',
           charge: 'boost',
           vortex: 'harpoon_cast',
           flank: 'bank_l',
           march: 'move',
           prowl: 'move',
           stalk: 'move',
+          escort: 'move',
           patrol: 'idle',
         };
         const clipName = clipMap[e.animState] || 'move';
@@ -423,10 +729,24 @@ export function createVisualSync({
       if (e.hitFlashTimer > 0.12) {
         triggerMechHitFlash(rec.root);
       }
+      const auraMode =
+        e.staggerTimer > 0
+          ? 'stagger'
+          : e.telegraphType === 'parryable'
+            ? 'parryable'
+            : e.telegraphType === 'unblockable'
+              ? 'unblockable'
+              : 'overdrive';
       vfx.setOverdriveAuraState(
         e.id,
-        e.staggerTimer > 0 || e.telegraphTimer > 0 || e.ramTelegraphTimer > 0 || e.vortexTimer > 0,
-        e.staggerTimer > 0 ? 'stagger' : 'overdrive'
+        e.staggerTimer > 0 ||
+          e.telegraphTimer > 0 ||
+          e.ramTelegraphTimer > 0 ||
+          e.vortexTimer > 0 ||
+          e.laserActiveTimer > 0 ||
+          Boolean(e.drainActive) ||
+          Boolean(e.tetherTargetId),
+        auraMode
       );
     }
     for (const [id, rec] of enemyVisuals.entries()) {
@@ -491,6 +811,131 @@ export function createVisualSync({
     }
 
     const showTactical = !activeLookDevPreset && !inTitleMode;
+    v2Group.visible = showTactical;
+    if (showTactical) {
+      // 1. Sync AEGIS KRAKEN-CORE breakable Thermal Cooling Pylons, Rotating Crimson Containment Laser Grid & Exposed Core
+      const kraken = matchState.enemies.find((e) => e.alive && e.archetype === 'kraken_core');
+      if (kraken) {
+        floatingOrigin.worldToSceneVec(kraken.pos, _tmpScenePos);
+        const pylons = Array.isArray(kraken.coolingPylons) ? kraken.coolingPylons : [];
+        for (let i = 0; i < krakenPylons.length; i++) {
+          const slot = krakenPylons[i];
+          const py = pylons[i];
+          const pyKey = py?.id || `py_${i}`;
+          const wasAlive = prevKrakenPylonAlive.get(pyKey);
+          if (py && py.alive && py.pos) {
+            const hydrated = ensureKrakenPylonGlb(slot);
+            floatingOrigin.worldToSceneVec(py.pos, _tmpFxPos);
+            slot.grp.position.copy(_tmpFxPos);
+            slot.grp.rotation.y = elapsedSec * 1.15 + i * 2.09;
+            const hp01 = Math.max(0.05, (py.hp || 0) / Math.max(1, py.maxHp || 320));
+            const heat = 0.38 + (1.0 - hp01) * 0.62;
+            slot.haloMat.uniforms.uHeat.value = heat;
+            slot.halo.scale.setScalar(0.95 + heat * 0.28 + 0.08 * Math.sin(elapsedSec * 7.0 + i));
+            const emInt = 0.38 + (1.0 - hp01) * 0.95 + 0.14 * Math.sin(elapsedSec * 7.5 + i);
+            for (let em = 0; em < slot.emissiveMats.length; em++) {
+              slot.emissiveMats[em].emissiveIntensity = emInt;
+            }
+            slot.grp.visible = hydrated;
+            // Energy cooling conduit beam linking sculpted pylon pod to Kraken-Core central reactor
+            const cDist = Math.max(0.25, _tmpFxPos.distanceTo(_tmpScenePos));
+            slot.conduit.position.copy(_tmpFxPos);
+            slot.conduit.lookAt(_tmpScenePos);
+            slot.conduit.scale.set(1.0, 1.0, cDist);
+            slot.conduitMat.opacity = 0.30 + 0.18 * Math.sin(elapsedSec * 9.0 + i);
+            slot.conduit.visible = hydrated;
+            prevKrakenPylonAlive.set(pyKey, true);
+          } else {
+            if (wasAlive === true && py?.pos) {
+              floatingOrigin.worldToSceneVec(py.pos, _tmpFxPos);
+              vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#fb923c', scale: 2.5, sparkCount: 22 });
+              cameraRig?.addTrauma?.(0.45 * (ctx.userScreenShake ?? 1));
+            }
+            prevKrakenPylonAlive.set(pyKey, false);
+            slot.grp.visible = false;
+            slot.conduit.visible = false;
+          }
+        }
+        if ((kraken.laserActiveTimer || 0) > 0) {
+          krakenLaserGroup.position.copy(_tmpScenePos);
+          // Match sim checkKrakenLaserGridHit: -dx * sin(ang) + dz * cos(ang) => beam direction (cos(ang), 0, sin(ang))
+          krakenLaserGroup.rotation.set(0, -(kraken.laserAngle || 0), 0);
+          const pulse = 0.82 + 0.18 * Math.sin(elapsedSec * 24.0);
+          krakenLaserCoreMat.opacity = 0.78 * pulse;
+          krakenLaserOuterMat.opacity = 0.24 + 0.12 * pulse;
+          krakenLaserGroup.visible = true;
+        } else {
+          krakenLaserGroup.visible = false;
+        }
+        if (kraken.coreExposed) {
+          krakenCoreGlow.position.copy(_tmpScenePos);
+          const corePulse = 1.0 + 0.22 * Math.sin(elapsedSec * 10.5);
+          krakenCoreGlow.scale.setScalar(corePulse);
+          krakenCoreMat.opacity = 0.55 + 0.25 * Math.sin(elapsedSec * 12.0);
+          krakenCoreGlow.visible = true;
+        } else {
+          krakenCoreGlow.visible = false;
+        }
+      } else {
+        for (let i = 0; i < krakenPylons.length; i++) {
+          krakenPylons[i].grp.visible = false;
+          krakenPylons[i].conduit.visible = false;
+        }
+        krakenLaserGroup.visible = false;
+        krakenCoreGlow.visible = false;
+      }
+
+      // 2. Sync Depth-Tier Relics (1x Cyan / 2.5x Amber / 5x Hadal Crimson Beacon Crystals)
+      const relics = Array.isArray(matchState.depthRelics) ? matchState.depthRelics : [];
+      let relUsed = 0;
+      for (let i = 0; i < relics.length && relUsed < relicSlots.length; i++) {
+        const rl = relics[i];
+        if (!rl || rl.collected || !rl.pos) continue;
+        const slot = relicSlots[relUsed++];
+        floatingOrigin.worldToSceneVec(rl.pos, _tmpFxPos);
+        const bob = Math.sin(elapsedSec * 2.6 + i * 1.1) * 0.45;
+        slot.grp.position.set(_tmpFxPos.x, _tmpFxPos.y + bob, _tmpFxPos.z);
+        slot.core.rotation.y = elapsedSec * 1.9 + i;
+        slot.core.rotation.x = Math.sin(elapsedSec * 1.3 + i) * 0.35;
+        slot.ring.rotation.x = elapsedSec * 2.1;
+        slot.ring.rotation.y = elapsedSec * 1.5;
+        const hex = RELIC_TIER_HEX[rl.tierId] || 0x22d3ee;
+        slot.coreMat.color.setHex(hex);
+        slot.spireMat.color.setHex(hex);
+        slot.spireMat.opacity = 0.18 + 0.08 * Math.sin(elapsedSec * 3.8 + i);
+        slot.grp.visible = true;
+      }
+      for (let i = relUsed; i < relicSlots.length; i++) relicSlots[i].grp.visible = false;
+
+      // 3. Sync Tactical Quick-Ping 3D World Pillars (attack / extract / regroup / relic)
+      const pings = Array.isArray(matchState.activePings) ? matchState.activePings : [];
+      let pingUsed = 0;
+      for (let i = 0; i < pings.length && pingUsed < pingSlots.length; i++) {
+        const pg = pings[i];
+        if (!pg || !pg.pos) continue;
+        const life01 = 1.0 - Math.min(1, (pg.age || 0) / Math.max(1, pg.maxAge || 14));
+        if (life01 <= 0.01) continue;
+        const slot = pingSlots[pingUsed++];
+        floatingOrigin.worldToSceneVec(pg.pos, _tmpFxPos);
+        slot.grp.position.copy(_tmpFxPos);
+        const hex = PING_TYPE_HEX[pg.type] || 0x22d3ee;
+        slot.mat.color.setHex(hex);
+        slot.mat.opacity = Math.min(0.75, life01 * (0.48 + 0.24 * Math.sin(elapsedSec * 8.0 + i)));
+        const rPulse = 1.0 + 0.35 * ((elapsedSec * 1.5 + i * 0.3) % 1.0);
+        slot.ring.scale.setScalar(rPulse);
+        slot.grp.visible = true;
+      }
+      for (let i = pingUsed; i < pingSlots.length; i++) pingSlots[i].grp.visible = false;
+
+      // Sync Hero Landmarks & Wreck SOS Beacons when chunkManager is linked
+      const cm = chunkManager || ctx.chunkManager || getSharedChunkManager();
+      if (cm && typeof cm.syncHeroLandmarks === 'function') {
+        cm.syncHeroLandmarks(matchState, dt);
+      }
+    } else {
+      for (let i = 0; i < magClampSlots.length; i++) magClampSlots[i].grp.visible = false;
+    }
+
     vfx.setTacticalVfxVisible?.(showTactical);
     if (showTactical && typeof vfx.syncTacticalWorldVFX === 'function') {
       vfx.syncTacticalWorldVFX(
@@ -675,6 +1120,78 @@ export function createVisualSync({
       } else if (ev.kind === 'codex_unlocked' && ev.codexId) {
         const added = ui?.unlockCodex?.(ev.codexId);
         if (added) newlyUnlockedCodex.push(ev.codexId);
+      } else if (ev.kind === 'parry_activate' && ev.pos) {
+        biolumRig?.triggerParryFlash?.(ev.pos, false);
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 0.72, '#38bdf8');
+      } else if (ev.kind === 'parry_success' && ev.pos) {
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#fbbf24', scale: 2.8, sparkCount: 26 });
+        biolumRig?.triggerParryFlash?.(ev.pos, true);
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.5, '#fbbf24');
+        if (ev.playerId === localPlayerId) {
+          cameraRig.addTrauma(0.48 * userScreenShake);
+          inputCtrl.triggerGamepadRumble(0.85, 0.45, 165);
+          fixedEngine.triggerHitStop(ev.hitStopMs || 75);
+          ui?.flashHitmarker?.({ isCrit: true, isKill: false });
+          ui?.flashContextualPrompt('COUNTER-PULSE PARRY!', 1700);
+          const sc = projectWorldToScreen(ev.pos, 2.8);
+          if (sc) ui?.spawnDamageNumber?.({ x: sc.x, y: sc.y, label: `PARRY +${Math.round(ev.resonanceBurst || 55)}`, isCrit: true, color: '#FBBF24' });
+        }
+      } else if (ev.kind === 'overdrive_start' && ev.pos) {
+        const odHex = OVERDRIVE_FRAME_HEX[ev.frameId] || '#22d3ee';
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        vfx.spawnShockPulseDome?.(_tmpFxPos, camera, { colorHex: odHex, radius: 20 });
+        biolumRig?.triggerOverdriveBurst?.(ev.pos, ev.frameId || 'breaker');
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.6, odHex);
+        if (ev.playerId === localPlayerId) {
+          cameraRig.addTrauma(0.44 * userScreenShake);
+          inputCtrl.triggerGamepadRumble(0.9, 0.6, 220);
+          ui?.flashContextualPrompt('OVERDRIVE SURGE', 1900);
+        }
+      } else if (ev.kind === 'harpoon_slam' && ev.pos) {
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        vfx.spawnCavitationImpact(_tmpFxPos, camera, { colorHex: '#f59e0b', isCrit: true, scale: 2.5 });
+        if (ev.attackerId === localPlayerId) {
+          cameraRig.addTrauma(0.52 * userScreenShake);
+          inputCtrl.triggerGamepadRumble(0.8, 0.5, 175);
+          fixedEngine.triggerHitStop(65);
+          ui?.flashContextualPrompt('HARPOON SLAM!', 1600);
+          const sc = projectWorldToScreen(ev.pos, 2.2);
+          if (sc) ui?.spawnDamageNumber?.({ x: sc.x, y: sc.y, label: `SLAM ${Math.round(ev.damage || 120)}`, isCrit: true, color: '#F59E0B' });
+        }
+      } else if (ev.kind === 'relic_collected' && ev.pos) {
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        const tierHex = ev.tierId === 'hadal_artifact' ? '#f43f5e' : ev.tierId === 'twilight_relic' ? '#f59e0b' : '#22d3ee';
+        vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: tierHex, scale: 1.9, sparkCount: 16 });
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.25, tierHex);
+        if (ev.playerId === localPlayerId) {
+          ui?.flashContextualPrompt(`RELIC +${Math.round(ev.value || 220)}`, 1800);
+        }
+      } else if (ev.kind === 'sos_scanned' && ev.pos) {
+        sharedUniforms?.triggerSonarPulse?.(ev.pos, 140, 2.2);
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.15, '#22d3ee');
+        if (ev.playerId === localPlayerId) {
+          ui?.flashContextualPrompt('SOS DECODED', 1900);
+        }
+      } else if (ev.kind === 'kraken_phase' && ev.pos) {
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#ef4444', scale: 3.4, sparkCount: 28 });
+        cameraRig.addTrauma(0.58 * userScreenShake);
+        ui?.flashContextualPrompt(`KRAKEN-CORE PHASE ${ev.phase || 2}`, 2400);
+      } else if (ev.kind === 'mag_lock_toggle' && ev.playerId === localPlayerId) {
+        if (ev.pos) {
+          floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+          vfx.spawnHarpoonLatchSparks?.(_tmpFxPos, true);
+        }
+        ui?.flashContextualPrompt(ev.magLocked ? 'MAG-LOCK ANCHORED' : 'MAG-LOCK RELEASED', 1100);
+      } else if (ev.kind === 'landmark_entered' && ev.playerId === localPlayerId && ev.name) {
+        ui?.flashContextualPrompt(String(ev.name).toUpperCase(), 2400);
+      } else if (ev.kind === 'brine_damage' && ev.playerId === localPlayerId) {
+        ui?.flashHitVignette?.(0.32);
+      } else if (ev.kind === 'quick_ping' && ev.pos) {
+        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+        const pingHex = ev.pingType === 'attack' ? '#ef4444' : ev.pingType === 'regroup' ? '#10b981' : ev.pingType === 'relic' ? '#fbbf24' : '#22d3ee';
+        vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: pingHex, scale: 1.8, sparkCount: 10 });
       }
     }
   }
@@ -733,7 +1250,15 @@ export function createVisualSync({
       }
     }
     for (const e of matchState.enemies) {
-      if (e.alive && e.archetype === 'charybdis_leviathan') pushBlip(e.pos, 'leviathan', 1.2);
+      if (e.alive && (e.archetype === 'charybdis_leviathan' || e.archetype === 'kraken_core')) {
+        pushBlip(e.pos, 'leviathan', 1.25);
+      }
+    }
+    for (const rl of matchState.depthRelics || []) {
+      if (!rl.collected && rl.pos) pushBlip(rl.pos, 'salvage', rl.tierId === 'hadal_artifact' ? 1.2 : 0.9);
+    }
+    for (const pg of matchState.activePings || []) {
+      if (pg.pos) pushBlip(pg.pos, pg.type === 'attack' ? 'bravo' : 'salvage', 1.15);
     }
     for (const v of matchState.salvageVaults) {
       if (!v.claimed) pushBlip(v.pos, 'salvage', 0.85);
@@ -746,10 +1271,17 @@ export function createVisualSync({
 
     const basis = buildBasisFromEuler(lp.yaw, lp.pitch, 0);
     audioStudio.updateListener(lp.pos, basis.forward, basis.up);
-    const boss = matchState.enemies.find((e) => e.alive && e.archetype === 'charybdis_leviathan');
-    const bossDist = boss
-      ? Math.hypot(boss.pos[0] - lp.pos[0], boss.pos[1] - lp.pos[1], boss.pos[2] - lp.pos[2])
-      : 999;
+    let boss = null;
+    let bossDist = 999;
+    for (let i = 0; i < matchState.enemies.length; i++) {
+      const e = matchState.enemies[i];
+      if (!e.alive || (e.archetype !== 'charybdis_leviathan' && e.archetype !== 'kraken_core')) continue;
+      const d = Math.hypot(e.pos[0] - lp.pos[0], e.pos[1] - lp.pos[1], e.pos[2] - lp.pos[2]);
+      if (d < bossDist) {
+        bossDist = d;
+        boss = e;
+      }
+    }
     const extractionActive = !!(matchState.extractions && matchState.extractions.some((ex) => ex.status === 'active'));
     audioStudio.updateEnvironment({
       depthM: lp.depthM,
@@ -758,21 +1290,27 @@ export function createVisualSync({
       crushStress: lp.crushStress,
       staggered: lp.staggerTimer > 0,
       combatIntensity: Math.min(1, matchState.projectiles.length * 0.12 + (lp.lockTargetId ? 0.35 : 0.08)),
-      bossProximity: Math.max(0, Math.min(1, 1.0 - bossDist / 260)),
+      bossProximity: Math.max(0, Math.min(1, 1.0 - bossDist / 180)),
       extractionActive,
     });
 
     const inLookDevMode = !!activeLookDevPreset;
     let bossHud = null;
-    if (boss && bossDist <= 260 && !inTitleMode && !inLookDevMode) {
+    const bossEngaged = Boolean(boss && (bossDist <= 165 || (boss.hp < boss.maxHp && bossDist <= 280)));
+    if (boss && bossEngaged && !inTitleMode && !inLookDevMode) {
+      const isKraken = boss.archetype === 'kraken_core';
       bossHud = {
         visible: true,
-        name: 'CHARYBDIS',
+        name: isKraken ? 'AEGIS KRAKEN-CORE' : 'CHARYBDIS',
+        archetype: boss.archetype,
         hp: boss.hp,
         maxHp: boss.maxHp,
         hpRatio: boss.hp / Math.max(1, boss.maxHp),
         phase: boss.phase || 1,
         vortexActive: (boss.vortexTimer || 0) > 0,
+        laserActive: (boss.laserActiveTimer || 0) > 0,
+        coreExposed: Boolean(boss.coreExposed),
+        pylonsAlive: Array.isArray(boss.coolingPylons) ? boss.coolingPylons.filter((p) => p.alive).length : 0,
       };
     }
 
@@ -874,6 +1412,43 @@ export function createVisualSync({
             projectMarker(dr.pos, 2.4, 'drop', `DROP +${Math.round(dr.value || 0)}`, 1.0);
             break;
           }
+        }
+      }
+      if (Array.isArray(matchState.depthRelics)) {
+        let bestRel = null;
+        let bestRelD = 150;
+        for (let i = 0; i < matchState.depthRelics.length; i++) {
+          const rl = matchState.depthRelics[i];
+          if (rl.collected || !rl.pos) continue;
+          const d = Math.hypot(rl.pos[0] - lp.pos[0], rl.pos[2] - lp.pos[2]);
+          if (d < bestRelD) {
+            bestRelD = d;
+            bestRel = rl;
+          }
+        }
+        if (bestRel) {
+          const mult = bestRel.multiplier || 1;
+          projectMarker(bestRel.pos, 3.0, 'relic', `RELIC ${mult}X`, 1.0);
+        }
+      }
+      if (Array.isArray(matchState.sosBeacons)) {
+        for (let i = 0; i < matchState.sosBeacons.length; i++) {
+          const sb = matchState.sosBeacons[i];
+          if (sb.scanned || !sb.pos) continue;
+          const d = Math.hypot(sb.pos[0] - lp.pos[0], sb.pos[2] - lp.pos[2]);
+          if (d < 130) {
+            const pct = Math.round((sb.scanProgress || 0) * 100);
+            projectMarker(sb.pos, 3.2, 'sos', pct > 5 ? `SOS ${pct}%` : 'SOS BEACON', sb.scanProgress || 0);
+            break;
+          }
+        }
+      }
+      if (Array.isArray(matchState.activePings)) {
+        for (let i = matchState.activePings.length - 1; i >= 0; i--) {
+          const pg = matchState.activePings[i];
+          if (!pg?.pos) continue;
+          projectMarker(pg.pos, 4.0, 'ping', String(pg.type || 'PING').toUpperCase(), 1.0);
+          break;
         }
       }
     }

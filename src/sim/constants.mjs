@@ -1,6 +1,22 @@
 // Pure deterministic constants & balance tables for Ironreef: Deepwater Mech-Breaker
 // Zero DOM / Zero Three.js dependencies.
 
+import { OP_4_APEX_BOSS_RAID } from './v2_augments.mjs';
+import {
+  OVERDRIVE_BASE_DURATION_SEC,
+  OVERDRIVE_MAX_CHARGE,
+  OVERDRIVE_SURGES,
+  PARRY_ACTIVE_SEC,
+  PARRY_BASE_COOLDOWN_SEC,
+  PARRY_CAPACITOR_REFUND,
+  PARRY_DEFLECT_COOLDOWN_SEC,
+  PARRY_HITSTOP_MS,
+  PARRY_OVERDRIVE_GAIN,
+  PARRY_RESONANCE_BURST,
+  PARRY_WARD_GRACE_SEC,
+} from './v2_parry_combos.mjs';
+import { V2_ENEMY_SPECS } from './v2_boss_kraken.mjs';
+
 export const FIXED_DT = 1 / 60;
 export const WATER_DENSITY = 1025.0; // kg/m^3 seawater
 export const GRAVITY = 9.81; // m/s^2
@@ -25,6 +41,24 @@ export const VAULT_CRACK_SEC = 10.0;
 export const HYDRO_GRAZE_WINDOW_SEC = 0.22;
 export const HYDRO_GRAZE_RADIUS_M = 4.5;
 export const HYDRO_GRAZE_CAPACITOR_BONUS = 12;
+
+// v2.0 Seabed Mag-Lock Anchor, Counter-Pulse Parry & Overdrive Surge constants
+export const MAG_LOCK_MAX_RANGE_M = 6.5;
+export const MAG_LOCK_CURRENT_RESIST = 0.85;
+export const MAG_LOCK_RECOIL_REDUCTION = 0.45;
+export {
+  OVERDRIVE_BASE_DURATION_SEC,
+  OVERDRIVE_MAX_CHARGE,
+  OVERDRIVE_SURGES,
+  PARRY_ACTIVE_SEC,
+  PARRY_BASE_COOLDOWN_SEC,
+  PARRY_CAPACITOR_REFUND,
+  PARRY_DEFLECT_COOLDOWN_SEC,
+  PARRY_HITSTOP_MS,
+  PARRY_OVERDRIVE_GAIN,
+  PARRY_RESONANCE_BURST,
+  PARRY_WARD_GRACE_SEC,
+};
 
 export const EXPEDITION_OPERATIONS = Object.freeze({
   op_1_sunlit_shelf: {
@@ -70,8 +104,9 @@ export const EXPEDITION_OPERATIONS = Object.freeze({
     bossRequired: true,
     endless: false,
     threatScale: 1.32,
-    nextOperationId: 'endless_abyss',
+    nextOperationId: 'op_4_apex_boss_raid',
   },
+  op_4_apex_boss_raid: OP_4_APEX_BOSS_RAID,
   endless_abyss: {
     id: 'endless_abyss',
     code: 'ENDLESS',
@@ -108,6 +143,7 @@ export const OPERATION_ORDER = Object.freeze([
   'op_1_sunlit_shelf',
   'op_2_dreadnought_purge',
   'op_3_charybdis_abyss',
+  'op_4_apex_boss_raid',
   'endless_abyss',
   'pvpve_2v2',
 ]);
@@ -133,6 +169,13 @@ export const EXPEDITION_CONTRACTS = Object.freeze({
     targetDesc: 'BREAK LEVIATHAN',
     goalCount: 1,
     bonusSalvage: 1100,
+  },
+  apex_raid_bounty: {
+    id: 'apex_raid_bounty',
+    label: 'APEX RAID BOUNTY',
+    targetDesc: 'BREAK KRAKEN & CHARYBDIS',
+    goalCount: 2,
+    bonusSalvage: 1600,
   },
 });
 
@@ -321,6 +364,46 @@ export const BLACK_BOX_CODEX = Object.freeze({
     id: 'log_vents',
     title: 'BLACK-SMOKER HARVEST',
     text: 'Skirting the 28-meter thermal halo around obsidian vents recharges hydro-capacitors and stabilizes hull crush stress—but crossing the 6-meter superheated core melts titanium.',
+  },
+  log_sos_kelp_arch: {
+    id: 'log_sos_kelp_arch',
+    title: 'SOS-01: KELP CATHEDRAL ARCH',
+    text: 'Beacon recovered beneath the vaulted kelp ribs. Pelagic survey crew logged strange acoustic lensing inside the alcoves before their comms vanished.',
+  },
+  log_sos_reactor_bay: {
+    id: 'log_sos_reactor_bay',
+    title: 'SOS-02: REACTOR BAY BREACH',
+    text: 'Emergency bulkhead telemetry from Aegis Carrier IX. Coolant canisters ruptured into the split bay as autonomous turret protocols locked the crew out.',
+  },
+  log_sos_kraken_ai: {
+    id: 'log_sos_kraken_ai',
+    title: 'SOS-03: AEGIS KRAKEN-CORE',
+    text: 'The carrier central defense AI rewired three thermal cooling pylons into an active siege chassis. Shatter the pylons before its containment lasers spin up.',
+  },
+  log_sos_thermocline: {
+    id: 'log_sos_thermocline',
+    title: 'SOS-04: THERMOCLINE SHEAR',
+    text: 'Dense saline boundaries rip across canyon drops at 20 meters per second. Engage Seabed Mag-Lock anchors before crossing or ride the slipstream blind.',
+  },
+  log_sos_brine_pool: {
+    id: 'log_sos_brine_pool',
+    title: 'SOS-05: TOXIC BRINE HALOCLINE',
+    text: 'Hypersaline lakes pool inside abyssal basins, eating titanium hulls at 18 DPS while dragging unboosted frames under—yet 5x Hadal Artifacts glitter along their rims.',
+  },
+  log_sos_hadal_caldera: {
+    id: 'log_sos_hadal_caldera',
+    title: 'SOS-06: HADAL CALDERA RING',
+    text: 'Basalt terraces ring a boiling geothermal crater at 400 meters. Both Charybdis migration tracks and Hadal Cartel salvage buoys converge on the rim.',
+  },
+  log_sos_leech_packs: {
+    id: 'log_sos_leech_packs',
+    title: 'SOS-07: LEECH-SWARMER PARASITES',
+    text: 'Maintenance siphon drones mutated into capacitor-draining pack hunters. A single timed Counter-Pulse Hydro-Parry shatters latched leeches instantly.',
+  },
+  log_sos_cartel_signal: {
+    id: 'log_sos_cartel_signal',
+    title: 'SOS-08: HADAL CARTEL INTERCEPT',
+    text: 'Encrypted Cartel freight manifest proving rival pilots are stripping Kraken-Core relays to weaponize deep-tier Field Augments across the trench.',
   },
 });
 
@@ -683,6 +766,9 @@ export const ENEMY_ARCHETYPES = Object.freeze({
     salvageReward: 1200,
     acousticSignature: 1.8,
   },
+  leech_swarmer: V2_ENEMY_SPECS.leech_swarmer,
+  shield_tender: V2_ENEMY_SPECS.shield_tender,
+  kraken_core: V2_ENEMY_SPECS.kraken_core,
 });
 
 export const SALVAGE_UPGRADES = Object.freeze({

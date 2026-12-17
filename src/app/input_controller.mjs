@@ -1,4 +1,6 @@
 // Ironreef: Unified KB/M, Opt-In Pointer Lock, HTML5 Dual-Stick Gamepad + Rumble & Touch Input Controller.
+// v2.0 adds Counter-Pulse Parry (X / MB4 / LB+RB), Seabed Mag-Lock (Z / L3), Overdrive Surge (V / R3),
+// 4-Way Quick-Ping Wheel (G / MMB / D-Pad / mobile Ping), and Field Augment Quick-Pick (1 / 2 / 3).
 
 export function createInputController({
   renderer,
@@ -6,6 +8,9 @@ export function createInputController({
   isAgentMode = false,
   getFlags = () => ({}),
   onCycleMood = () => {},
+  onQuickPingToggle = () => {},
+  onQuickPingSelect = () => {},
+  onAugmentQuickPick = () => {},
 } = {}) {
   const keys = new Set();
   const mouseState = {
@@ -27,7 +32,15 @@ export function createInputController({
   let oneShotInteract = false;
   let oneShotReleaseTether = false;
   let oneShotFloodlight = false;
+  let oneShotParry = false;
+  let oneShotOverdrive = false;
+  let magLockToggled = false;
+  let queuedAugmentPick = null;
+  let queuedQuickPing = null;
+  let lastLbTapMs = 0;
+
   const prevGamepadButtons = new Set();
+  const prevTouchState = { parry: false, overdrive: false, magLock: false, ping: false };
 
   function triggerGamepadRumble(strong = 0.45, weak = 0.25, durationMs = 140) {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
@@ -66,6 +79,10 @@ export function createInputController({
       fireTorpedo: false,
       fireSonar: false,
       interactBeacon: false,
+      parry: false,
+      overdrive: false,
+      toggleMagLock: false,
+      pingType: null,
     };
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return out;
     try {
@@ -96,11 +113,38 @@ export function createInputController({
       out.heave = (pressed(3) ? 1 : 0) - (pressed(1) ? 1 : 0);
       out.boost = edgePressed(0); // A
       out.interactBeacon = pressed(2); // X
-      out.fireSonar = edgePressed(4); // LB
-      out.fireTorpedo = edgePressed(5); // RB
+
+      const lbEdge = edgePressed(4); // LB / L1
+      const rbEdge = edgePressed(5); // RB / R1
+      const lbDown = pressed(4);
+      const rbDown = pressed(5);
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if ((lbDown && rbDown) && (lbEdge || rbEdge)) {
+        out.parry = true;
+      } else {
+        if (lbEdge) {
+          if (nowMs - lastLbTapMs <= 260) {
+            out.parry = true;
+            lastLbTapMs = 0;
+          } else {
+            lastLbTapMs = nowMs;
+            out.fireSonar = true;
+          }
+        }
+        if (rbEdge) out.fireTorpedo = true;
+      }
+
       out.fireHarpoon = edgePressed(6); // LT
       out.reelIn = pressed(6);
       out.firePrimary = pressed(7); // RT
+      out.toggleMagLock = edgePressed(10); // L3
+      out.overdrive = edgePressed(11); // R3
+
+      // D-Pad 4-way Tactical Quick-Ping
+      if (edgePressed(12)) out.pingType = 'attack';
+      else if (edgePressed(15)) out.pingType = 'relic';
+      else if (edgePressed(13)) out.pingType = 'regroup';
+      else if (edgePressed(14)) out.pingType = 'extract';
     } catch (_) {}
     return out;
   }
@@ -108,15 +152,42 @@ export function createInputController({
   window.addEventListener('keydown', (e) => {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     const code = e.code;
+    const isRepeat = !!e.repeat;
     keys.add(code);
 
-    if (code === 'ShiftLeft' || code === 'ShiftRight') oneShotBoost = true;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') {
+      oneShotBoost = true;
+      magLockToggled = false;
+    }
     if (code === 'KeyQ') oneShotSonar = true;
     if (code === 'KeyE') oneShotTorpedo = true;
     if (code === 'KeyF') oneShotInteract = true;
     if (code === 'KeyR') oneShotReleaseTether = true;
     if (code === 'KeyL') oneShotFloodlight = true;
-    if (code === 'KeyT') onCycleMood();
+    if (code === 'KeyX' && !isRepeat) oneShotParry = true;
+    if (code === 'KeyV' && !isRepeat) oneShotOverdrive = true;
+    if (code === 'KeyZ' && !isRepeat) magLockToggled = !magLockToggled;
+    if (code === 'KeyG' && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode && !flags.isPaused) onQuickPingToggle();
+    }
+    if (!isRepeat && (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')) {
+      const flags = getFlags();
+      if (!flags.inTitleMode && !flags.isPaused) {
+        const idx = Number(code.slice(-1)) - 1;
+        if (flags.pingWheelOpen) {
+          const pingMap = ['attack', 'relic', 'regroup', 'extract'];
+          if (pingMap[idx]) {
+            queuedQuickPing = { type: pingMap[idx] };
+            onQuickPingSelect(pingMap[idx]);
+          }
+        } else if (idx <= 2) {
+          const handled = onAugmentQuickPick(idx);
+          if (handled) queuedAugmentPick = idx;
+        }
+      }
+    }
+    if (code === 'KeyT' && !isRepeat) onCycleMood();
   });
 
   window.addEventListener('keyup', (e) => {
@@ -132,6 +203,7 @@ export function createInputController({
       mouseState.dragging = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
+      // Strictly opt-in Pointer Lock — NEVER activated in ?agent=1 mode!
       if (
         !isAgentMode &&
         flags.userPointerLock &&
@@ -144,14 +216,19 @@ export function createInputController({
         } catch (_) {}
       }
     } else if (e.button === 1) {
+      e.preventDefault();
       mouseState.downMiddle = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
+      onQuickPingToggle();
     } else if (e.button === 2) {
       mouseState.downRight = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
       oneShotHarpoon = true;
+    } else if (e.button === 3) {
+      e.preventDefault();
+      oneShotParry = true;
     }
   });
 
@@ -203,6 +280,23 @@ export function createInputController({
     const flags = getFlags();
     const pitchSign = flags.userInvertPitch ? -1 : 1;
 
+    // Edge-detect mobile v2 action taps
+    const touchParryEdge = !!touch.parry && !prevTouchState.parry;
+    const touchOverdriveEdge = !!touch.overdrive && !prevTouchState.overdrive;
+    const touchMagLockEdge = !!touch.magLock && !prevTouchState.magLock;
+    const touchPingEdge = !!touch.ping && !prevTouchState.ping;
+    prevTouchState.parry = !!touch.parry;
+    prevTouchState.overdrive = !!touch.overdrive;
+    prevTouchState.magLock = !!touch.magLock;
+    prevTouchState.ping = !!touch.ping;
+
+    if (pad.toggleMagLock || touchMagLockEdge) magLockToggled = !magLockToggled;
+    if (touchPingEdge) onQuickPingToggle();
+    if (pad.pingType) {
+      queuedQuickPing = { type: pad.pingType };
+      onQuickPingSelect(pad.pingType);
+    }
+
     let surge = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     let strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
     let heave = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyC') ? 1 : 0);
@@ -238,13 +332,18 @@ export function createInputController({
         oneShotHarpoon = true;
         oneShotTorpedo = true;
         oneShotSonar = true;
+        oneShotParry = true;
       } else if (demo.type === 'combo_showcase') {
         surge = 1.0;
         yawDelta = Math.sin(elapsedSec * 2.5) * 0.6;
         oneShotBoost = demo.timer > 1.25;
         oneShotSonar = demo.timer > 1.3;
+        oneShotParry = demo.timer > 0.9 && demo.timer < 0.98;
       }
     }
+
+    const boostNow = oneShotBoost || !!touch.boost || pad.boost;
+    if (boostNow) magLockToggled = false;
 
     const ctrl = {
       surge: Math.max(-1, Math.min(1, surge)),
@@ -252,7 +351,7 @@ export function createInputController({
       heave: Math.max(-1, Math.min(1, heave)),
       yawDelta: Math.max(-1.4, Math.min(1.4, yawDelta)),
       pitchDelta: Math.max(-1.4, Math.min(1.4, pitchDelta)),
-      boost: oneShotBoost || !!touch.boost || pad.boost,
+      boost: boostNow,
       firePrimary:
         mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || (demo?.timer || 0) > 0,
       fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon || pad.fireHarpoon,
@@ -262,6 +361,11 @@ export function createInputController({
       fireSonar: oneShotSonar || !!touch.fireSonar || pad.fireSonar,
       interactBeacon: oneShotInteract || keys.has('KeyF') || !!touch.interact || pad.interactBeacon,
       toggleFloodlight: oneShotFloodlight,
+      parry: oneShotParry || pad.parry || touchParryEdge,
+      magLock: magLockToggled || keys.has('KeyZ'),
+      overdrive: oneShotOverdrive || pad.overdrive || touchOverdriveEdge,
+      chooseAugment: queuedAugmentPick,
+      ping: queuedQuickPing,
     };
 
     oneShotBoost = false;
@@ -271,11 +375,18 @@ export function createInputController({
     oneShotInteract = false;
     oneShotReleaseTether = false;
     oneShotFloodlight = false;
+    oneShotParry = false;
+    oneShotOverdrive = false;
+    queuedAugmentPick = null;
+    queuedQuickPing = null;
     return ctrl;
   }
 
   return {
     readLocalControlInput,
     triggerGamepadRumble,
+    queueAugmentPick: (idxOrId) => { queuedAugmentPick = idxOrId; },
+    queueQuickPing: (pingObj) => { queuedQuickPing = pingObj; },
+    resetToggles: () => { magLockToggled = false; queuedAugmentPick = null; queuedQuickPing = null; },
   };
 }

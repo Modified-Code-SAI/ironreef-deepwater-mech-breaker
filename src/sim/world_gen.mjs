@@ -11,6 +11,11 @@ import {
   getBiomeForDepth,
 } from './constants.mjs';
 import { clamp, fbm2D, hash2i, mulberry32, ridge2D, smoothstep, worley2D } from './prng.mjs';
+import {
+  getSectorDynamicHazards,
+  getSectorHeroLandmarks,
+  sampleDynamicHazardsAt,
+} from './v2_landmarks_hazards.mjs';
 
 /**
  * Compute ambient hydrostatic pressure (Pa) and crush-depth stress ratio.
@@ -579,18 +584,69 @@ export function getSectorTacticalEntities(sectorX, sectorZ, seed = 1337) {
         biomeId: ps.biomeId,
       });
     }
+
+    // v2.0 Leech-Swarmer & Shield-Tender support spawns in mid/deep sectors
+    if (centerSample.depthM >= 95 && rng() < 0.65) {
+      const sx2 = originX + (0.2 + rng() * 0.6) * SECTOR_SIZE;
+      const sz2 = originZ + (0.2 + rng() * 0.6) * SECTOR_SIZE;
+      const s2 = sampleOceanWorld(sx2, sz2, seed);
+      const arch2 = s2.depthM >= 170 && rng() < 0.5 ? 'shield_tender' : 'leech_swarmer';
+      enemySpawns.push({
+        id: `sec_${sectorX}_${sectorZ}_v2_e0`,
+        archetype: arch2,
+        pos: [sx2, Math.min(-14, s2.seabedY + 10), sz2],
+        isElite: s2.depthM > 280,
+        biomeId: s2.biomeId,
+      });
+    }
   }
 
-  return { extractionZones, seaMines, enemySpawns, colliders, vents };
+  // 5. v2.0 Colossal Hero Landmarks, Dynamic Hazards (Thermoclines & Brine Pools), Depth Relics & SOS Beacons
+  const heroLandmarks = getSectorHeroLandmarks(sectorX, sectorZ, seed, sampleSeabedHeight);
+  const towableCanisters = [];
+  for (let i = 0; i < heroLandmarks.length; i++) {
+    const lm = heroLandmarks[i];
+    if (Array.isArray(lm.colliders)) {
+      for (let c = 0; c < lm.colliders.length; c++) {
+        colliders.push(lm.colliders[c]);
+      }
+    }
+    if (Array.isArray(lm.canisters)) {
+      for (let k = 0; k < lm.canisters.length; k++) {
+        towableCanisters.push(lm.canisters[k]);
+      }
+    }
+  }
+  const { thermoclines, brinePools, depthRelics, sosBeacons } = getSectorDynamicHazards(
+    sectorX,
+    sectorZ,
+    seed,
+    sampleOceanWorld
+  );
+
+  return {
+    extractionZones,
+    seaMines,
+    enemySpawns,
+    colliders,
+    vents,
+    heroLandmarks,
+    thermoclines,
+    brinePools,
+    depthRelics,
+    sosBeacons,
+    towableCanisters,
+  };
 }
 
 /**
  * Sample 3D tactical underwater environment cues without mutating sampleOceanWorld's
- * backward-compatible return schema.
+ * backward-compatible return schema. Exposes v2 Hero Landmarks, Thermocline Shear Currents,
+ * and Toxic Brine Pools deterministically.
  */
-export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents = []) {
+export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents = [], dynamicCtx = null) {
   const world = sampleOceanWorld(wx, wz, seed);
-  const inKelpCanopy = world.kelpDensity > 0.35 && (wy - world.seabedY) < 22;
+  let inKelpCanopy = world.kelpDensity > 0.35 && (wy - world.seabedY) < 22;
 
   let inSlipstream = false;
   let slipstreamVec = [0, 0, 0];
@@ -622,6 +678,18 @@ export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents =
     }
   }
 
+  let dynSource = dynamicCtx;
+  if (!dynSource) {
+    const { sx, sz } = getSectorCoords(wx, wz);
+    const heroLandmarks = getSectorHeroLandmarks(sx, sz, seed, sampleSeabedHeight);
+    const { thermoclines, brinePools } = getSectorDynamicHazards(sx, sz, seed, sampleOceanWorld);
+    dynSource = { heroLandmarks, thermoclines, brinePools };
+  }
+  const hazards = sampleDynamicHazardsAt(wx, wy, wz, dynSource);
+  if (hazards.inLandmarkAlcove) {
+    inKelpCanopy = true;
+  }
+
   return {
     world,
     inKelpCanopy,
@@ -629,6 +697,15 @@ export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents =
     slipstreamVec,
     ventHeated,
     ventScalded,
+    inThermocline: hazards.inThermocline,
+    thermoclineVec: hazards.thermoclineVec,
+    thermoclineId: hazards.thermoclineId,
+    inBrinePool: hazards.inBrinePool,
+    brineDps: hazards.brineDps,
+    brineSinkAccel: hazards.brineSinkAccel,
+    brinePoolId: hazards.brinePoolId,
+    insideLandmark: hazards.insideLandmark,
+    inLandmarkAlcove: hazards.inLandmarkAlcove,
   };
 }
 

@@ -1,8 +1,10 @@
-// Ironreef: Seamless Depth-Graded Ocean Dome, Title/Mech-Bay Showcase Camera & 3P Gameplay Camera Rig.
+// Ironreef: Seamless Depth-Graded Ocean Dome, Title/Mech-Bay Showcase Camera & 3P Gameplay Camera Rig
+// with Camera Obstruction Dithering/Fade, Smooth Velocity/Boost/Slipstream FOV Surge, and Mag-Lock Stabilization.
 
 import * as THREE from 'three';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { buildBasisFromEuler } from '../sim/physics.mjs';
+import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
 
 const _domeZenithTint = new THREE.Color('#5be3ee');
 const _domeAbyssTint = new THREE.Color('#031024');
@@ -10,6 +12,8 @@ const _tmpScenePos = new THREE.Vector3();
 const _tmpCamDesired = new THREE.Vector3();
 const _tmpCamLook = new THREE.Vector3();
 const _tmpCamWorld = [0, 0, 0];
+const _tmpRayTarget = new THREE.Vector3();
+const _tmpRayDir = new THREE.Vector3();
 
 export function createOceanDome(scene, sharedUniforms) {
   const oceanDomeUniforms = {
@@ -42,7 +46,7 @@ export function createOceanDome(scene, sharedUniforms) {
     oceanDomeUniforms.uDeepCol.value.copy(fogCol).multiplyScalar(0.46).lerp(_domeAbyssTint, 0.36);
   }
 
-  const oceanDomeGeo = new THREE.SphereGeometry(520, 40, 24);
+  const oceanDomeGeo = new THREE.SphereGeometry(520, 32, 20);
   const oceanDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -103,19 +107,152 @@ export function createOceanDome(scene, sharedUniforms) {
   };
 }
 
-export function createCameraController({ camera, cameraRig, floatingOrigin }) {
+export function createCameraController({
+  camera,
+  cameraRig,
+  floatingOrigin,
+  enableCameraObstructionDither = true,
+  getOccluderMeshes = null,
+} = {}) {
   let titleCameraSnapped = false;
+  let fovBase = 62;
+  let shakeScale = 1.0;
+  let motionBlurScale = 0.35;
+  let obstructionDitherEnabled = Boolean(enableCameraObstructionDither);
+  let smoothedFovDelta = 0;
+
+  // Zero-allocation raycaster & material fade tracker for camera obstruction dithering
+  const raycaster = new THREE.Raycaster();
+  const rayHits = [];
+  const currentlyOccluding = new Set();
+  const fadedMaterials = new Map(); // material -> { origTransparent, origOpacity, origDepthWrite }
+
+  function restoreMaterial(mat, rec) {
+    if (!mat || !rec) return;
+    mat.opacity = rec.origOpacity;
+    mat.transparent = rec.origTransparent;
+    mat.depthWrite = rec.origDepthWrite;
+    fadedMaterials.delete(mat);
+  }
+
+  function clearAllObstructionFades() {
+    for (const [mat, rec] of Array.from(fadedMaterials.entries())) {
+      restoreMaterial(mat, rec);
+    }
+    currentlyOccluding.clear();
+  }
+
+  function updateObstructionDither(dt, mechScenePos, explicitOccluders = null) {
+    if (!obstructionDitherEnabled || !camera) {
+      if (fadedMaterials.size > 0) clearAllObstructionFades();
+      return;
+    }
+
+    const candidates = Array.isArray(explicitOccluders)
+      ? explicitOccluders
+      : typeof getOccluderMeshes === 'function'
+        ? getOccluderMeshes()
+        : getSharedChunkManager()?.getOccluderMeshes?.() || null;
+
+    currentlyOccluding.clear();
+
+    if (candidates && candidates.length > 0) {
+      _tmpRayTarget.set(mechScenePos.x, mechScenePos.y + 2.2, mechScenePos.z);
+      _tmpRayDir.subVectors(_tmpRayTarget, camera.position);
+      const dist = _tmpRayDir.length();
+      if (dist > 1.8) {
+        _tmpRayDir.multiplyScalar(1.0 / dist);
+        raycaster.set(camera.position, _tmpRayDir);
+        raycaster.near = 0.2;
+        raycaster.far = Math.max(0.5, dist - 1.35);
+        rayHits.length = 0;
+        raycaster.intersectObjects(candidates, false, rayHits);
+
+        for (let i = 0; i < rayHits.length; i++) {
+          const obj = rayHits[i].object;
+          if (!obj || !obj.isMesh || obj.isSkinnedMesh || obj.userData?.isVFX || obj.userData?.isCollider) continue;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (let m = 0; m < mats.length; m++) {
+            const mat = mats[m];
+            if (!mat || typeof mat.opacity !== 'number') continue;
+            currentlyOccluding.add(mat);
+            if (!fadedMaterials.has(mat)) {
+              fadedMaterials.set(mat, {
+                origTransparent: Boolean(mat.transparent),
+                origOpacity: mat.opacity,
+                origDepthWrite: Boolean(mat.depthWrite),
+              });
+            }
+            mat.transparent = true;
+            mat.depthWrite = false;
+            mat.opacity += (0.26 - mat.opacity) * Math.min(1, dt * 12.0);
+          }
+        }
+      }
+    }
+
+    // Smoothly restore materials that are no longer obstructing the camera sightline
+    for (const [mat, rec] of Array.from(fadedMaterials.entries())) {
+      if (currentlyOccluding.has(mat)) continue;
+      mat.opacity += (rec.origOpacity - mat.opacity) * Math.min(1, dt * 9.5);
+      if (Math.abs(mat.opacity - rec.origOpacity) <= 0.015) {
+        restoreMaterial(mat, rec);
+      }
+    }
+  }
 
   function resetTitleSnap() {
     titleCameraSnapped = false;
+    clearAllObstructionFades();
   }
 
-  function updateGameplayCamera(dt, { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake }) {
+  function setFovBase(deg) {
+    const val = Number(deg);
+    if (Number.isFinite(val)) {
+      fovBase = THREE.MathUtils.clamp(val, 48, 92);
+    }
+    return fovBase;
+  }
+
+  function setShakeScale(scale) {
+    const val = Number(scale);
+    if (Number.isFinite(val)) {
+      shakeScale = THREE.MathUtils.clamp(val, 0, 2.0);
+    }
+    return shakeScale;
+  }
+
+  function setMotionBlurScale(scale) {
+    const val = Number(scale);
+    if (Number.isFinite(val)) {
+      motionBlurScale = THREE.MathUtils.clamp(val, 0, 1.0);
+    }
+    return motionBlurScale;
+  }
+
+  function setObstructionDitherEnabled(enabled) {
+    obstructionDitherEnabled = Boolean(enabled);
+    if (!obstructionDitherEnabled) clearAllObstructionFades();
+    return obstructionDitherEnabled;
+  }
+
+  function updateGameplayCamera(
+    dt,
+    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null } = {}
+  ) {
     if (!lp || !matchState) return;
+
+    const effectiveFovBase = Number.isFinite(userFov) ? THREE.MathUtils.clamp(userFov, 48, 92) : fovBase;
+    const effectiveShake = Number.isFinite(userScreenShake)
+      ? THREE.MathUtils.clamp(userScreenShake, 0, 2.0)
+      : shakeScale;
+    fovBase = effectiveFovBase;
+    shakeScale = effectiveShake;
 
     floatingOrigin.worldToSceneVec(lp.pos, _tmpScenePos);
 
     if (inTitleMode) {
+      if (fadedMaterials.size > 0) clearAllObstructionFades();
       const reefFloorY = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed) - floatingOrigin.originY;
       const mechDisplayY = reefFloorY + 3.2 + Math.sin(elapsedSec * 1.35) * 0.22;
       const isMechBay = uiScreen === 'MECH_BAY';
@@ -147,15 +284,31 @@ export function createCameraController({ camera, cameraRig, floatingOrigin }) {
     }
 
     const basis = buildBasisFromEuler(lp.yaw, lp.pitch, 0);
-    const boostFovAdd = lp.boostActiveTimer > 0 ? 7.5 : lp.tether?.reeling ? 4.5 : 0;
-    camera.fov += (userFov + boostFovAdd - camera.fov) * Math.min(1, dt * 7.5);
+    const magLocked = Boolean(lp.magLocked);
+    const speedMps = Array.isArray(lp.vel) ? Math.hypot(lp.vel[0] || 0, lp.vel[1] || 0, lp.vel[2] || 0) : 0;
+
+    // Smooth velocity / boost / slipstream / thermocline FOV surge (up to +8 deg, respects comfort toggles)
+    let rawSurge = THREE.MathUtils.clamp((speedMps - 8.5) * 0.24, 0, 4.2);
+    if (lp.tether?.reeling) rawSurge = Math.max(rawSurge, 4.5);
+    if ((lp.overdriveTimer || 0) > 0) rawSurge = Math.max(rawSurge, 5.4);
+    if (lp.inSlipstream || lp.inThermocline) rawSurge = Math.max(rawSurge, 6.4);
+    if ((lp.boostActiveTimer || 0) > 0) rawSurge = 8.0;
+    const comfortFovMult = effectiveShake <= 0.05 ? 0.35 : 0.72 + motionBlurScale * 0.28;
+    const targetFovDelta = magLocked ? -3.0 : Math.min(8.0, rawSurge * comfortFovMult);
+    smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * Math.min(1, dt * 6.8);
+
+    const targetFov = THREE.MathUtils.clamp(effectiveFovBase + smoothedFovDelta, 46, 100);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7.5);
     camera.updateProjectionMatrix();
 
-    const trailDist = 9.2 + (lp.boostActiveTimer > 0 ? 1.8 : 0);
+    // Mag-Lock tightens shoulder framing and dampens recoil jitter cleanly
+    const trailDist = (magLocked ? 8.15 : 9.2) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
+    const shoulderRight = magLocked ? 1.55 : 1.4;
+    const heightOff = magLocked ? 2.85 : 3.2;
     _tmpCamDesired.set(
-      _tmpScenePos.x - basis.forward[0] * trailDist + basis.right[0] * 1.4,
-      _tmpScenePos.y - basis.forward[1] * trailDist + 3.2,
-      _tmpScenePos.z - basis.forward[2] * trailDist + basis.right[2] * 1.4
+      _tmpScenePos.x - basis.forward[0] * trailDist + basis.right[0] * shoulderRight,
+      _tmpScenePos.y - basis.forward[1] * trailDist + heightOff,
+      _tmpScenePos.z - basis.forward[2] * trailDist + basis.right[2] * shoulderRight
     );
 
     const camWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
@@ -182,10 +335,12 @@ export function createCameraController({ camera, cameraRig, floatingOrigin }) {
     if (_tmpCamDesired.y < camGroundY) _tmpCamDesired.y = camGroundY;
     if (_tmpCamDesired.y > -1.2) _tmpCamDesired.y = -1.2;
 
-    camera.position.lerp(_tmpCamDesired, Math.min(1, dt * 9.5));
+    const followRate = magLocked ? 13.0 : 9.5;
+    camera.position.lerp(_tmpCamDesired, Math.min(1, dt * followRate));
 
-    cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * 1.6);
-    const shake = cameraRig.trauma * cameraRig.trauma * 0.42 * userScreenShake;
+    cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * (magLocked ? 2.4 : 1.6));
+    const magStabilize = magLocked ? 0.45 : 1.0;
+    const shake = cameraRig.trauma * cameraRig.trauma * 0.42 * effectiveShake * magStabilize;
     if (shake > 0.002) {
       camera.position.x += Math.sin(elapsedSec * 47.0) * shake;
       camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
@@ -197,10 +352,26 @@ export function createCameraController({ camera, cameraRig, floatingOrigin }) {
       _tmpScenePos.z + basis.forward[2] * 18.0
     );
     camera.lookAt(_tmpCamLook);
+
+    updateObstructionDither(dt, _tmpScenePos, occluderMeshes);
   }
 
   return {
     resetTitleSnap,
     updateGameplayCamera,
+    setFovBase,
+    setShakeScale,
+    setMotionBlurScale,
+    setObstructionDitherEnabled,
+    getCameraState: () => ({
+      fov: camera?.fov ?? fovBase,
+      fovBase,
+      fovSurgeDelta: +smoothedFovDelta.toFixed(2),
+      shakeScale,
+      motionBlurScale,
+      obstructionDitherEnabled,
+      occludedCount: currentlyOccluding.size,
+    }),
+    dispose: clearAllObstructionFades,
   };
 }

@@ -60,7 +60,7 @@ test('E01. New constants, contracts, frame modules, codex, and updated match tar
   assert.equal(FRAME_MODULES.breaker_twin_overclock.frameId, 'breaker');
   assert.equal(FRAME_MODULES.goliath_slag_injector.frameId, 'goliath');
   assert.equal(FRAME_MODULES.specter_phase_cloak.frameId, 'specter');
-  assert.equal(Object.keys(BLACK_BOX_CODEX).length, 8);
+  assert.equal(Object.keys(BLACK_BOX_CODEX).length, 16);
 });
 
 test('E02. getSectorFeatures attaches exact colliderRadiusM & scaldRadiusM deterministically', () => {

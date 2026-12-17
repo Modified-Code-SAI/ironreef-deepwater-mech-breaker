@@ -126,6 +126,8 @@ export function installQABridge({
     const lp = ctx.lp;
     const st = ctx.matchState;
     const perf = getPerfMetrics();
+    const pb = lp?.parryBuffer;
+    const netStatus = netcode?.getStatus?.() || {};
     return {
       screen: ctx.ui?.getScreen?.() || 'UNKNOWN',
       mode: ctx.currentMode,
@@ -135,6 +137,30 @@ export function installQABridge({
       matchStatus: st?.matchStatus || 'idle',
       teamScores: st?.teamScores ? { ...st.teamScores } : { alpha: 0, bravo: 0 },
       reinforcements: st?.reinforcements ? { ...st.reinforcements } : { alpha: 3, bravo: 3 },
+      triangles: perf.triangles,
+      drawCalls: perf.drawCalls,
+      qualityTier: ctx.activeQualityTier || ctx.ui?.getProfile?.()?.quality || 'auto',
+      activeAugments: Array.isArray(lp?.augments) ? [...lp.augments] : [],
+      pendingDraft: Array.isArray(lp?.pendingAugmentDraft) ? lp.pendingAugmentDraft.map((a) => a.id) : null,
+      parryState: {
+        active: !!pb?.isActive,
+        ward: !!pb?.isWardGrace,
+        ready: pb ? !!pb.isReady : true,
+        cooldownSec: +(pb?.cooldownTimer || 0).toFixed(2),
+        streak: pb?.parryStreak || 0,
+      },
+      overdriveCharge: Math.round(lp?.overdriveCharge || 0),
+      magLocked: !!lp?.magLocked,
+      activePings: Array.isArray(st?.activePings)
+        ? st.activePings.map((g) => ({ id: g.id, type: g.type, team: g.team, pos: [...g.pos] }))
+        : [],
+      discoveredLandmarks: Array.isArray(st?.discoveredLandmarks) ? [...st.discoveredLandmarks] : [],
+      sosScannedCount:
+        st?.stats?.sosScannedCount ??
+        (Array.isArray(st?.sosBeacons) ? st.sosBeacons.filter((b) => b.scanned).length : 0),
+      iceStatus: netStatus.iceStatus || 'OFFLINE',
+      onboardingStep: ctx.onboardingTour?.getState?.() || null,
+      radioCaption: ctx.currentRadioCaption || null,
       player: lp
         ? {
             id: lp.id,

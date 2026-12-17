@@ -11,13 +11,31 @@
 
 import { MATCH_MODES, MECH_FRAMES } from '../sim/constants.mjs';
 import { applyWorldSnapshot, encodeWorldSnapshot } from '../sim/sim_step.mjs';
+import {
+  DEFAULT_HARDENED_STUN_SERVERS,
+  LagCompHistoryBuffer,
+  MAX_LAG_COMP_REWIND_MS,
+  applyMidDiveCatchup,
+  buildHardenedIceServers,
+  classifyIceTransport,
+  loadSavedTurnConfig,
+  saveTurnConfig,
+  serializeMidDiveCatchup,
+} from './v2_lag_comp_ice.mjs';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no O/0/I/1
 export const PEER_ID_PREFIX = 'ironreef-dwmb-v1-';
-export const DEFAULT_ICE_SERVERS = Object.freeze([
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-]);
+export const DEFAULT_ICE_SERVERS = DEFAULT_HARDENED_STUN_SERVERS;
+export {
+  LagCompHistoryBuffer,
+  MAX_LAG_COMP_REWIND_MS,
+  applyMidDiveCatchup,
+  buildHardenedIceServers,
+  classifyIceTransport,
+  loadSavedTurnConfig,
+  saveTurnConfig,
+  serializeMidDiveCatchup,
+};
 
 const SNAPSHOT_INTERVAL_MS = 50; // 20 Hz host state snapshots
 const HEARTBEAT_INTERVAL_MS = 1500;
@@ -188,6 +206,9 @@ export class RoomNetcodeManager {
     onPeerLeft = null,
     onStatusChange = null,
     onHostMigrated = null,
+    onIceStatusChange = null,
+    onCatchupApplied = null,
+    turnConfig = null,
   } = {}) {
     this.clientId = makeClientUid();
     this.role = 'offline'; // 'offline' | 'host' | 'client'
@@ -207,6 +228,7 @@ export class RoomNetcodeManager {
     this.enablePeerJS = enablePeerJS;
     this._peerJsLoader = peerJsLoader;
     this._channelFactory = channelFactory;
+    this._turnConfig = turnConfig || null;
 
     this.callbacks = {
       onRosterChange,
@@ -216,14 +238,23 @@ export class RoomNetcodeManager {
       onPeerLeft,
       onStatusChange,
       onHostMigrated,
+      onIceStatusChange,
+      onCatchupApplied,
     };
 
-    // Transports
+    // Transports & v2 ICE / Lag-Comp
     this._bc = null;
     this._peer = null;
     this._peerReady = false;
     this._peerError = null;
     this._transport = 'offline'; // 'offline' | 'broadcast' | 'webrtc' | 'hybrid'
+    this._iceStatus = 'OFFLINE'; // 'OFFLINE' | 'LOCAL TAB' | 'DIRECT P2P' | 'RELAYED TURN' | 'CONNECTING'
+    this._peerReconnectAttempt = 0;
+    this._peerReconnectTimer = null;
+    this._handoffRejoinTimer = null;
+    this._pendingCatchup = null;
+    this.lastMigrationReason = null;
+    this.lagCompBuffer = new LagCompHistoryBuffer(10);
 
     // Connected peers map: peerClientId -> { clientId, playerId, slotIndex, team, name, frameId, transport, reliableConn, unreliableConn, lastSeenMs, pingMs, latestControl, lastSeq }
     this.peers = new Map();
@@ -247,17 +278,55 @@ export class RoomNetcodeManager {
     this._inputSeq = 0;
   }
 
-  attachMatchState(state) {
+  get isHost() {
+    return this.role === 'host';
+  }
+
+  attachMatchState(state, { applyCatchup = false } = {}) {
     this.matchState = state || null;
     if (state) {
       this.mode = state.mode || this.mode;
       this.seed = state.seed ?? this.seed;
+      if (state.operationId) this.operationId = state.operationId;
       if (this.role === 'host' && state.players?.[0]) {
         this.localPlayerId = state.players[0].id;
         this.localSlotIndex = 0;
         this.localTeam = state.players[0].team;
       }
+      if (this._pendingCatchup && (applyCatchup || (this._pendingCatchup.tick || 0) > 0)) {
+        applyMidDiveCatchup(state, this._pendingCatchup, this.localPlayerId);
+        this._pendingCatchup = null;
+        if (typeof this.callbacks.onCatchupApplied === 'function') {
+          this.callbacks.onCatchupApplied(state);
+        }
+      }
     }
+  }
+
+  setTurnConfig({ url = '', username = '', credential = '', persist = true } = {}) {
+    this._turnConfig = url ? { customTurnUrl: url, customTurnUser: username, customTurnCredential: credential } : null;
+    if (persist) saveTurnConfig({ url, username, credential });
+    return this.getIceServers();
+  }
+
+  getIceServers() {
+    return buildHardenedIceServers(this._turnConfig || {});
+  }
+
+  applyPendingCatchup() {
+    if (!this.matchState || !this._pendingCatchup) return false;
+    applyMidDiveCatchup(this.matchState, this._pendingCatchup, this.localPlayerId);
+    this._pendingCatchup = null;
+    if (typeof this.callbacks.onCatchupApplied === 'function') {
+      this.callbacks.onCatchupApplied(this.matchState);
+    }
+    return true;
+  }
+
+  requestMidDiveCatchup() {
+    if (this.role !== 'client' || !this.connected) return false;
+    this._sendToHost({ type: 'catchup_request', senderId: this.clientId, clientId: this.clientId }, true);
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -324,7 +393,7 @@ export class RoomNetcodeManager {
       const peer = new PeerCtor(peerIdOrUndefined, {
         debug: 0,
         config: {
-          iceServers: DEFAULT_ICE_SERVERS.map((s) => ({ ...s })),
+          iceServers: this.getIceServers(),
         },
       });
       this._peer = peer;
@@ -333,10 +402,24 @@ export class RoomNetcodeManager {
         // Swallow non-fatal signaling/offline errors cleanly; BroadcastChannel stays live
         this._peerError = err?.type || err?.message || 'peer_error';
         this._peerReady = false;
+        const t = String(err?.type || '');
+        if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'disconnected') {
+          this._schedulePeerReconnect();
+        }
+      });
+
+      peer.on('disconnected', () => {
+        this._peerReady = false;
+        this._schedulePeerReconnect();
       });
 
       peer.on('open', () => {
         this._peerReady = true;
+        this._peerReconnectAttempt = 0;
+        if (this._peerReconnectTimer) {
+          clearTimeout(this._peerReconnectTimer);
+          this._peerReconnectTimer = null;
+        }
         this._updateTransportLabel();
       });
 
@@ -353,7 +436,71 @@ export class RoomNetcodeManager {
     }
   }
 
+  _schedulePeerReconnect() {
+    if (!this.enablePeerJS || this.role === 'offline' || !this.roomCode) return;
+    if (this._peerReconnectTimer || this._peerReconnectAttempt >= 6) return;
+    const delayMs = Math.min(15000, 1000 * Math.pow(2, this._peerReconnectAttempt));
+    this._peerReconnectAttempt++;
+    this._peerReconnectTimer = setTimeout(() => {
+      this._peerReconnectTimer = null;
+      if (this.role === 'offline' || !this.roomCode) return;
+      try {
+        if (this._peer && !this._peer.destroyed && typeof this._peer.reconnect === 'function') {
+          this._peer.reconnect();
+        } else {
+          this._initPeerJS(this.role === 'host' ? this._hostPeerId : undefined).catch(() => {});
+        }
+      } catch (_) {}
+    }, delayMs);
+  }
+
+  async pollIceTransportStatus() {
+    if (this.role === 'offline') {
+      this._setIceStatus('OFFLINE');
+      return this._iceStatus;
+    }
+    const conns = [];
+    if (this._hostReliableConn?.peerConnection) conns.push(this._hostReliableConn.peerConnection);
+    for (const p of this.peers.values()) {
+      if (p.reliableConn?.peerConnection) conns.push(p.reliableConn.peerConnection);
+    }
+    for (let i = 0; i < conns.length; i++) {
+      const pc = conns[i];
+      if (pc && typeof pc.getStats === 'function') {
+        try {
+          const stats = await pc.getStats();
+          const classified = classifyIceTransport(stats);
+          if (classified !== 'CONNECTING') {
+            this._setIceStatus(classified);
+            return classified;
+          }
+        } catch (_) {}
+      }
+    }
+    const anyOpen =
+      !!this._hostReliableConn?.open ||
+      Array.from(this.peers.values()).some((p) => p.reliableConn?.open || p.unreliableConn?.open);
+    if (anyOpen) this._setIceStatus('DIRECT P2P');
+    else if (this._bc) this._setIceStatus('LOCAL TAB');
+    else if (this._transport === 'webrtc') this._setIceStatus('CONNECTING');
+    return this._iceStatus;
+  }
+
+  _setIceStatus(next) {
+    if (this._iceStatus === next) return;
+    this._iceStatus = next;
+    if (typeof this.callbacks.onIceStatusChange === 'function') {
+      this.callbacks.onIceStatusChange(next);
+    }
+    this._emitStatus();
+  }
+
   _closePeerJS() {
+    if (this._peerReconnectTimer) {
+      clearTimeout(this._peerReconnectTimer);
+      this._peerReconnectTimer = null;
+    }
+    this._peerReconnectAttempt = 0;
     if (this._hostReliableConn) {
       try { this._hostReliableConn.close(); } catch (_) {}
       this._hostReliableConn = null;
@@ -466,6 +613,19 @@ export class RoomNetcodeManager {
     else if (hasRtc) this._transport = 'webrtc';
     else if (hasBc) this._transport = 'broadcast';
     else this._transport = 'offline';
+
+    const anyOpen =
+      !!this._hostReliableConn?.open ||
+      Array.from(this.peers.values()).some((p) => p.reliableConn?.open || p.unreliableConn?.open);
+    if (this.role === 'offline' || this._transport === 'offline') {
+      this._iceStatus = 'OFFLINE';
+    } else if (!anyOpen && hasBc) {
+      this._iceStatus = 'LOCAL TAB';
+    } else if (anyOpen && this._iceStatus !== 'RELAYED TURN') {
+      this._iceStatus = 'DIRECT P2P';
+    } else if (!hasBc && !anyOpen) {
+      this._iceStatus = 'CONNECTING';
+    }
     this._emitStatus();
   }
 
@@ -624,11 +784,31 @@ export class RoomNetcodeManager {
     });
   }
 
-  leaveRoom() {
+  leaveRoom({ closeRoom = false } = {}) {
     if (this.role === 'client' && this.connected) {
       this._sendToHost({ type: 'leave', senderId: this.clientId, clientId: this.clientId }, true);
     } else if (this.role === 'host' && this.roomCode) {
-      this._broadcastToClients({ type: 'host_closed', senderId: this.clientId }, true);
+      if (!closeRoom && this.peers.size > 0) {
+        const sortedPeers = Array.from(this.peers.values()).sort((a, b) => (a.slotIndex ?? 99) - (b.slotIndex ?? 99));
+        const successor = sortedPeers[0];
+        this._broadcastToClients(
+          {
+            type: 'host_handoff',
+            senderId: this.clientId,
+            designatedClientId: successor.clientId,
+            designatedPlayerId: successor.playerId,
+            roomCode: this.roomCode,
+            mode: this.mode,
+            operationId: this.operationId,
+            contractId: this.contractId,
+            seed: this.seed,
+            catchup: this.matchState ? serializeMidDiveCatchup(this.matchState) : null,
+          },
+          true
+        );
+      } else {
+        this._broadcastToClients({ type: 'host_closed', senderId: this.clientId }, true);
+      }
     }
 
     if (this._joinRetryTimer) {
@@ -638,6 +818,10 @@ export class RoomNetcodeManager {
     if (this._heartbeatTimer) {
       clearInterval(this._heartbeatTimer);
       this._heartbeatTimer = null;
+    }
+    if (this._handoffRejoinTimer) {
+      clearTimeout(this._handoffRejoinTimer);
+      this._handoffRejoinTimer = null;
     }
     if (this._joinResolver) {
       const r = this._joinResolver;
@@ -657,12 +841,15 @@ export class RoomNetcodeManager {
     this.peers.clear();
     this.pendingInputs.length = 0;
     this.interpBuffers.clear();
+    this.lagCompBuffer.clear();
+    this._pendingCatchup = null;
     this.role = 'offline';
     this.roomCode = '';
     this.connected = false;
     this._lastHostPacketAt = 0;
     this.pingMs = 0;
     this._transport = 'offline';
+    this._iceStatus = 'OFFLINE';
     this._emitRoster();
     this._emitStatus();
   }
@@ -898,12 +1085,15 @@ export class RoomNetcodeManager {
             targetId: cid,
             roomCode: this.roomCode,
             mode: this.mode,
+            operationId: this.operationId,
+            contractId: this.contractId,
             seed: this.seed,
             assignedPlayerId: peerInfo.playerId,
             slotIndex: peerInfo.slotIndex,
             team: peerInfo.team,
             roster: this.getRoster(),
             snapshot: this.matchState ? encodeWorldSnapshot(this.matchState) : null,
+            catchup: this.matchState ? serializeMidDiveCatchup(this.matchState) : null,
             echoSentAt: msg.sentAt || nowMs,
           };
           this._sendToPeer(peerInfo, ack, true);
@@ -984,6 +1174,24 @@ export class RoomNetcodeManager {
           break;
         }
 
+        case 'catchup_request': {
+          const peerInfo = this.peers.get(msg.clientId || msg.senderId);
+          if (peerInfo && this.matchState) {
+            peerInfo.lastSeenMs = nowMs;
+            this._sendToPeer(
+              peerInfo,
+              {
+                type: 'catchup_sync',
+                senderId: this.clientId,
+                targetId: peerInfo.clientId,
+                catchup: serializeMidDiveCatchup(this.matchState),
+              },
+              true
+            );
+          }
+          break;
+        }
+
         case 'leave': {
           this._removePeer(msg.clientId || msg.senderId);
           break;
@@ -998,6 +1206,8 @@ export class RoomNetcodeManager {
           this.connected = true;
           this._lastHostPacketAt = nowMs;
           this.mode = msg.mode || this.mode;
+          if (msg.operationId) this.operationId = msg.operationId;
+          if (msg.contractId) this.contractId = msg.contractId;
           this.seed = msg.seed ?? this.seed;
           this.localPlayerId = msg.assignedPlayerId || 'slot_2';
           this.localSlotIndex = msg.slotIndex ?? 1;
@@ -1006,6 +1216,16 @@ export class RoomNetcodeManager {
             this.pingMs = Math.max(1, Math.round(nowMs - msg.echoSentAt));
           }
           this._remoteRoster = Array.isArray(msg.roster) ? msg.roster : [];
+          if (msg.catchup) {
+            // Always retain catchup so post-join startNewMatch() + applyPendingCatchup() never drops it
+            this._pendingCatchup = msg.catchup;
+            if (this.matchState) {
+              applyMidDiveCatchup(this.matchState, msg.catchup, this.localPlayerId);
+              if (typeof this.callbacks.onCatchupApplied === 'function') {
+                this.callbacks.onCatchupApplied(this.matchState);
+              }
+            }
+          }
           if (msg.snapshot) {
             this._ingestSnapshot(msg.snapshot, nowMs);
           }
@@ -1088,6 +1308,75 @@ export class RoomNetcodeManager {
           break;
         }
 
+        case 'catchup_sync': {
+          this._lastHostPacketAt = nowMs;
+          if (msg.catchup) {
+            // Always retain catchup so post-join startNewMatch() + applyPendingCatchup() never drops it
+            this._pendingCatchup = msg.catchup;
+            if (this.matchState) {
+              applyMidDiveCatchup(this.matchState, msg.catchup, this.localPlayerId);
+              if (typeof this.callbacks.onCatchupApplied === 'function') {
+                this.callbacks.onCatchupApplied(this.matchState);
+              }
+            }
+          }
+          break;
+        }
+
+        case 'host_handoff': {
+          this._lastHostPacketAt = nowMs;
+          if (msg.operationId) this.operationId = msg.operationId;
+          if (msg.contractId) this.contractId = msg.contractId;
+          if (msg.mode) this.mode = msg.mode;
+          if (msg.catchup) {
+            if (this.matchState) {
+              applyMidDiveCatchup(this.matchState, msg.catchup, this.localPlayerId);
+            } else {
+              this._pendingCatchup = msg.catchup;
+            }
+          }
+          const isSuccessor =
+            msg.designatedClientId === this.clientId ||
+            (msg.designatedPlayerId && msg.designatedPlayerId === this.localPlayerId);
+          if (isSuccessor) {
+            this._promoteAfterHostTimeout(nowMs, { reason: 'graceful_handoff', allowLobby: true });
+            if (this.enablePeerJS) {
+              this._initPeerJS(this._hostPeerId).catch(() => {});
+            }
+            this._broadcastToClients(
+              {
+                type: 'roster_sync',
+                senderId: this.clientId,
+                mode: this.mode,
+                operationId: this.operationId,
+                contractId: this.contractId,
+                seed: this.seed,
+                roster: this.getRoster(),
+              },
+              true
+            );
+          } else {
+            // Re-attach cleanly to the newly promoted host
+            if (this._handoffRejoinTimer) clearTimeout(this._handoffRejoinTimer);
+            this._handoffRejoinTimer = setTimeout(() => {
+              this._handoffRejoinTimer = null;
+              if (this.role !== 'client' || !this.roomCode) return;
+              this._sendToHost(
+                {
+                  type: 'join_request',
+                  senderId: this.clientId,
+                  clientId: this.clientId,
+                  frameId: this.localFrameId,
+                  playerName: this.localPlayerName,
+                  sentAt: nowClockMs(),
+                },
+                true
+              );
+            }, 60);
+          }
+          break;
+        }
+
         case 'host_closed': {
           this.leaveRoom();
           break;
@@ -1105,6 +1394,7 @@ export class RoomNetcodeManager {
    */
   broadcastWorldSnapshot(state, nowMs = nowClockMs(), force = false) {
     if (this.role !== 'host' || !state) return false;
+    this.lagCompBuffer.record(state, nowMs);
     if (!force && nowMs - this.lastSnapshotSentMs < SNAPSHOT_INTERVAL_MS) return false;
     this.lastSnapshotSentMs = nowMs;
     const snapshot = encodeWorldSnapshot(state);
@@ -1118,6 +1408,29 @@ export class RoomNetcodeManager {
       false
     );
     return true;
+  }
+
+  recordLagCompFrame(state, nowMs = nowClockMs()) {
+    return this.lagCompBuffer.record(state, nowMs);
+  }
+
+  getPeerHalfRttMs(playerIdOrClientId) {
+    for (const peer of this.peers.values()) {
+      if (peer.playerId === playerIdOrClientId || peer.clientId === playerIdOrClientId) {
+        return Math.min(MAX_LAG_COMP_REWIND_MS, Math.max(0, Math.round((peer.pingMs || 0) * 0.5)));
+      }
+    }
+    return 0;
+  }
+
+  rewindEntitiesForPeer(playerIdOrClientId, nowMs = null) {
+    const halfRttMs = this.getPeerHalfRttMs(playerIdOrClientId);
+    return this.lagCompBuffer.rewindEntityPositions(halfRttMs, { nowMs, mode: 'ms' });
+  }
+
+  validateLagCompHit(playerIdOrClientId, { origin, dir, maxDist = 200, targetId, radiusPadding = 0.65 } = {}) {
+    const halfRttMs = this.getPeerHalfRttMs(playerIdOrClientId);
+    return this.lagCompBuffer.validateRayHit(origin, dir, maxDist, targetId, halfRttMs, radiusPadding);
   }
 
   /**
@@ -1138,8 +1451,21 @@ export class RoomNetcodeManager {
       fireTorpedo: !!control?.fireTorpedo,
       fireSonar: !!control?.fireSonar,
       reelIn: !!control?.reelIn,
+      releaseTether: !!control?.releaseTether,
       interactBeacon: !!control?.interactBeacon,
       toggleFloodlight: !!control?.toggleFloodlight,
+      parry: !!control?.parry,
+      magLock: !!control?.magLock,
+      overdrive: !!control?.overdrive,
+      chooseAugment: control?.chooseAugment !== undefined && control?.chooseAugment !== null ? control.chooseAugment : null,
+      ping: control?.ping
+        ? typeof control.ping === 'string'
+          ? { type: control.ping }
+          : {
+              type: String(control.ping.type || 'attack'),
+              pos: Array.isArray(control.ping.pos) ? control.ping.pos.slice(0, 3) : null,
+            }
+        : null,
     };
 
     this.pendingInputs.push({ seq: useSeq, control: compactControl, timeMs: nowMs });
@@ -1171,9 +1497,15 @@ export class RoomNetcodeManager {
     for (const peerInfo of this.peers.values()) {
       if (peerInfo.playerId && peerInfo.latestControl) {
         out[peerInfo.playerId] = { ...peerInfo.latestControl };
-        // Consume one-shot edge triggers so a missed packet doesn't repeat sonar/floodlight toggle
+        // Consume one-shot edge triggers so a missed packet doesn't repeat sonar/parry/ping/augment
         peerInfo.latestControl.toggleFloodlight = false;
         peerInfo.latestControl.boost = false;
+        peerInfo.latestControl.fireSonar = false;
+        peerInfo.latestControl.releaseTether = false;
+        peerInfo.latestControl.parry = false;
+        peerInfo.latestControl.overdrive = false;
+        peerInfo.latestControl.chooseAugment = null;
+        peerInfo.latestControl.ping = null;
       }
     }
     return out;
@@ -1198,6 +1530,31 @@ export class RoomNetcodeManager {
       this._sendToHost(msg, true);
     }
     return true;
+  }
+
+  sendQuickPing(pingPayload) {
+    if (!pingPayload) return false;
+    return this.sendReliableEvent('quick_ping', {
+      playerId: this.localPlayerId,
+      team: this.localTeam,
+      pingType: typeof pingPayload === 'string' ? pingPayload : pingPayload.type || pingPayload.pingType || 'attack',
+      pos: Array.isArray(pingPayload.pos) ? pingPayload.pos.slice(0, 3) : null,
+    });
+  }
+
+  sendAugmentPick(choice) {
+    if (choice === null || choice === undefined) return false;
+    return this.sendReliableEvent('augment_pick', {
+      playerId: this.localPlayerId,
+      choice,
+    });
+  }
+
+  sendParryEvent(payload = {}) {
+    return this.sendReliableEvent('parry_event', {
+      playerId: this.localPlayerId,
+      ...payload,
+    });
   }
 
   /**
@@ -1399,8 +1756,8 @@ export class RoomNetcodeManager {
     }, HEARTBEAT_INTERVAL_MS);
   }
 
-  _promoteAfterHostTimeout(nowMs = nowClockMs()) {
-    if (this.role !== 'client' || !this.connected || !this.matchState) return false;
+  _promoteAfterHostTimeout(nowMs = nowClockMs(), { reason = 'timeout', allowLobby = false } = {}) {
+    if (this.role !== 'client' || !this.connected || (!this.matchState && !allowLobby)) return false;
 
     // Close stale host RTC channels if present
     if (this._hostReliableConn) {
@@ -1413,6 +1770,7 @@ export class RoomNetcodeManager {
     }
 
     this.role = 'host';
+    this.lastMigrationReason = reason;
     this._hostPeerId = `${PEER_ID_PREFIX}${this.roomCode}`;
     this.pingMs = 0;
     this._remoteRoster = [];
@@ -1422,8 +1780,8 @@ export class RoomNetcodeManager {
     this.lastSnapshotSentMs = 0;
 
     // Hand any dropped remote human slots (including old host) seamlessly to deterministic AI
-    // while preserving carriedSalvage, extractions, reinforcements, seaMines, and world state.
-    if (Array.isArray(this.matchState.players)) {
+    // while preserving carriedSalvage, relics, augments, boss phases, pings, and world state.
+    if (Array.isArray(this.matchState?.players)) {
       for (let i = 0; i < this.matchState.players.length; i++) {
         const p = this.matchState.players[i];
         if (!p) continue;
@@ -1539,6 +1897,9 @@ export class RoomNetcodeManager {
       seed: this.seed,
       connected: this.connected,
       transport: this._transport,
+      iceStatus: this._iceStatus,
+      lagCompFrames: this.lagCompBuffer.frames.length,
+      lastMigrationReason: this.lastMigrationReason,
       peerCount: this.role === 'host' ? this.peers.size + 1 : (this._remoteRoster?.filter((r) => r.isHuman).length || (this.connected ? 2 : 1)),
       pingMs: this.role === 'host' ? 0 : this.pingMs,
       localPlayerId: this.localPlayerId,

@@ -292,6 +292,10 @@ function bindSharedUnderwaterUniforms(shader, sharedUniforms) {
   shader.uniforms.uFocusMechWorldPos = sharedUniforms.uFocusMechWorldPos;
   shader.uniforms.uFocusMechVelocity = sharedUniforms.uFocusMechVelocity;
   shader.uniforms.uEnableSightlineFade = sharedUniforms.uEnableSightlineFade;
+  shader.uniforms.uBiolumPulse = sharedUniforms.uBiolumPulse || { value: 0.0 };
+  shader.uniforms.uBiolumOrigin = sharedUniforms.uBiolumOrigin || { value: new THREE.Vector3(0, -24, 0) };
+  shader.uniforms.uBiolumPulseColor = sharedUniforms.uBiolumPulseColor || { value: new THREE.Color('#22D3EE') };
+  shader.uniforms.uFogRelief = sharedUniforms.uFogRelief || { value: 0.0 };
 }
 
 /**
@@ -357,6 +361,11 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
     uEnableSightlineFade: { value: 1.0 },
     // Accessibility & A/B effect switches
     uHighVisibility: { value: 0.0 },
+    uFogRelief: { value: 0.0 },
+    // v2.0 Reactive Bioluminescence wave state (sonar / parry / boost pulses)
+    uBiolumPulse: { value: 0.0 },
+    uBiolumOrigin: { value: new THREE.Vector3(0, -24, 0) },
+    uBiolumPulseColor: { value: new THREE.Color('#22D3EE') },
     uEnableCaustics: { value: ab.caustics ? 1.0 : 0.0 },
     uEnableBeerLambert: { value: ab.beer_lambert ? 1.0 : 0.0 },
     uEnableGodRays: { value: ab.god_rays ? 1.0 : 0.0 },
@@ -470,6 +479,27 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
     const sy = Number.isFinite(oy) ? oy : 0;
     const sz = Number.isFinite(oz) ? oz : 0;
     uniforms.uOriginOffset.value.set(sx, sy, sz);
+  };
+
+  uniforms.setFogRelief = (enabled) => {
+    uniforms.uFogRelief.value = enabled ? 1.0 : 0.0;
+  };
+
+  uniforms.triggerBiolumPulse = (originWorldPos, strength = 1.0, colorHex = '#22D3EE') => {
+    if (Array.isArray(originWorldPos)) {
+      const ox = Number.isFinite(originWorldPos[0]) ? originWorldPos[0] : 0;
+      const oy = Number.isFinite(originWorldPos[1]) ? originWorldPos[1] : -24;
+      const oz = Number.isFinite(originWorldPos[2]) ? originWorldPos[2] : 0;
+      uniforms.uBiolumOrigin.value.set(ox, oy, oz);
+    } else if (originWorldPos && typeof originWorldPos.x === 'number') {
+      uniforms.uBiolumOrigin.value.set(
+        Number.isFinite(originWorldPos.x) ? originWorldPos.x : 0,
+        Number.isFinite(originWorldPos.y) ? originWorldPos.y : -24,
+        Number.isFinite(originWorldPos.z) ? originWorldPos.z : 0
+      );
+    }
+    uniforms.uBiolumPulse.value = Math.max(uniforms.uBiolumPulse.value, THREE.MathUtils.clamp(Number(strength) || 1.0, 0, 2.0));
+    if (colorHex) uniforms.uBiolumPulseColor.value.set(colorHex);
   };
 
   return uniforms;
@@ -617,6 +647,10 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
        uniform float uSonarAlpha;
        uniform vec3 uSonarColor;
        uniform float uHighVisibility;
+       uniform float uFogRelief;
+       uniform float uBiolumPulse;
+       uniform vec3 uBiolumOrigin;
+       uniform vec3 uBiolumPulseColor;
        uniform float uEnableCaustics;
        uniform float uEnableBeerLambert;
        uniform float uEnableSonarWave;
@@ -780,9 +814,10 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
         vec3 camToFragDir = camToFrag / max(uwCamDist, 0.0001);
 
         // 1. Physically based Beer-Lambert spectral RGB absorption (depth-attenuated sunlight)
+        float visRelief = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
         vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
         // Preserve deep visibility floor so floodlights, bioluminescence & high-vis stay crisp
-        vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), uHighVisibility);
+        vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), visRelief);
         vec3 blTint = max(blExt, blFloor);
         if (uEnableBeerLambert > 0.5) {
           outgoingLight *= mix(vec3(1.0), blTint, 0.72);
@@ -820,7 +855,7 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
 
         // 4. Camera-distance water scattering + directional Mie forward sun-scattering
         if (uEnableBeerLambert > 0.5 && uUwReceiveScatter > 0.5) {
-          float effDensity = uFogDensity * mix(1.0, 0.55, uHighVisibility);
+          float effDensity = uFogDensity * mix(1.0, 0.50, visRelief);
           float scatterDist = max(0.0, uwCamDist - 12.0);
           float scatterT = 1.0 - exp(-clamp(scatterDist * effDensity, 0.0, 6.0));
           float miePhase = pow(clamp(dot(camToFragDir, uwSun), 0.0001, 1.0), 5.0);
@@ -828,6 +863,17 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           vec3 mieGlow = uSunColor * blExt * miePhase * mieDepthAtten * (0.24 + 0.32 * clamp(uCausticStrength, 0.0, 1.2));
           vec3 scatterCol = mix(uWaterColor * 0.58, uFogColor, clamp(scatterDist / 120.0, 0.25, 1.0)) + mieGlow;
           outgoingLight = mix(outgoingLight, scatterCol, clamp(scatterT * 0.52, 0.0, 0.68));
+        }
+
+        // 4b. v2.0 Reactive Bioluminescence Sweep (sonar, parry, hydro-boost emissive response)
+        if (uBiolumPulse > 0.005) {
+          float bioDist = length(vUwWorldPos - uBiolumOrigin);
+          float bioRange = 1.0 - smoothstep(6.0, 58.0, bioDist);
+          float bioWave = 0.55 + 0.45 * sin(bioDist * 0.36 - uTime * 7.5);
+          float bioCrevice = 0.35 + 0.65 * (1.0 - abs(uwN.y));
+          float bioVein = smoothstep(0.42, 0.86, uwValueNoise2(vUwWorldPos.xz * 0.28 + vec2(uTime * 0.12)));
+          float bioAmount = uBiolumPulse * bioRange * bioWave * (0.25 + 0.75 * bioVein * bioCrevice);
+          outgoingLight += uBiolumPulseColor * clamp(bioAmount * 0.55, 0.0, 0.95);
         }
 
         // 5. Radial 3D SDF Active Sonar Scan Ring + Bathymetric Contour Gridlines
@@ -1040,6 +1086,10 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
          uniform float uSonarAlpha;
          uniform vec3 uSonarColor;
          uniform float uHighVisibility;
+         uniform float uFogRelief;
+         uniform float uBiolumPulse;
+         uniform vec3 uBiolumOrigin;
+         uniform vec3 uBiolumPulseColor;
          uniform float uEnableCaustics;
          uniform float uEnableBeerLambert;
          uniform float uEnableSonarWave;
@@ -1091,14 +1141,15 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
           vec3 viewToFrag = camToFrag / max(uwCamDist, 0.0001);
 
           // 1. Physically based Beer-Lambert spectral RGB absorption
+          float visRelief = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
           vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
-          vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), uHighVisibility);
+          vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), visRelief);
           vec3 blTint = max(blExt, blFloor);
           if (uEnableBeerLambert > 0.5) {
             outgoingLight *= mix(vec3(1.0), blTint, 0.72);
           }
 
-          // 3. Backlit Subsurface Sunlight Glow + subtle deep-water bioluminescent tip accent
+          // 3. Backlit Subsurface Sunlight Glow + subtle deep-water & reactive bioluminescent tip accent
           float sssPhase = pow(clamp(dot(viewToFrag, uwSun), 0.0001, 1.0), 2.4);
           vec3 sssGlow = uFoliageSubsurfaceCol * sssPhase * uFoliageSubsurfaceStrength * blExt
                        * (0.38 + 0.62 * diffuseColor.rgb);
@@ -1107,6 +1158,13 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
           float tipMask = smoothstep(0.55, 1.0, clamp(vFoliageHeight01, 0.0, 1.0));
           float deepTip = 0.18 + 0.62 * smoothstep(55.0, 240.0, uwDepth);
           outgoingLight += uBiolumColor * uBiolumIntensity * tipMask * deepTip;
+          if (uBiolumPulse > 0.005) {
+            float bioDist = length(vUwWorldPos - uBiolumOrigin);
+            float bioRange = 1.0 - smoothstep(4.0, 56.0, bioDist);
+            float bioShimmer = 0.5 + 0.5 * sin(bioDist * 0.42 - uTime * 8.2 + vFoliageHeight01 * 4.5);
+            float reactiveTip = smoothstep(0.22, 1.0, clamp(vFoliageHeight01, 0.0, 1.0));
+            outgoingLight += uBiolumPulseColor * clamp(uBiolumPulse * bioRange * bioShimmer * reactiveTip * 1.15, 0.0, 1.45);
+          }
 
           // 4. Organic domain-warped Voronoi caustics dancing on swaying blades
           if (uEnableCaustics > 0.5 && uCausticStrength > 0.001) {
@@ -1124,7 +1182,7 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
 
           // 5. Camera-distance water scattering + directional Mie forward sun-scattering
           if (uEnableBeerLambert > 0.5) {
-            float effDensity = uFogDensity * mix(1.0, 0.55, uHighVisibility);
+            float effDensity = uFogDensity * mix(1.0, 0.50, visRelief);
             float scatterDist = max(0.0, uwCamDist - 10.0);
             float scatterT = 1.0 - exp(-clamp(scatterDist * effDensity, 0.0, 6.0));
             float miePhase = pow(clamp(dot(viewToFrag, uwSun), 0.0001, 1.0), 5.0);
@@ -1239,7 +1297,7 @@ export function updateUnderwaterAtmosphere(
   let sunFactor = THREE.MathUtils.lerp(lower.sunFactor, upper.sunFactor, t) * mood.sunIntensityMult;
   let biolumIntensity = THREE.MathUtils.lerp(lower.biolum, upper.biolum, t) * mood.biolumBoost;
 
-  const hiVis = Boolean(highVisibilityMode);
+  const hiVis = Boolean(highVisibilityMode) || Boolean(sharedUniforms?.uFogRelief?.value > 0.5);
   if (hiVis) {
     // Thalassophobia Relief / High-Visibility: lift abyssal blackness & open viewing range
     _tmpWater.lerp(new THREE.Color('#134e6f'), 0.34);

@@ -14,9 +14,13 @@ import {
   PROP_GLB_PATHS,
   SCATTER_GLB_PATHS,
   SCATTER_VARIANT_KEYS,
+  TERRAIN_LOD_PROFILES,
   buildChunkGeometryData,
   computeDesiredChunkList,
+  getLodSpecsForQualityTier,
 } from './ocean_chunk_worker.mjs';
+import { createV2HeroLandmarkManager } from './v2_hero_landmarks.mjs';
+import { getSharedAssetLoader, onSharedAssetLoaderReady } from '../app/asset_loader.mjs';
 import {
   QUALITY_SCATTER_TIERS,
   createDeepFloraFallbackTexture,
@@ -37,17 +41,86 @@ export {
   PROP_GLB_PATHS,
   QUALITY_SCATTER_TIERS,
   SCATTER_GLB_PATHS,
+  TERRAIN_LOD_PROFILES,
   computeDesiredChunkList,
+  getLodSpecsForQualityTier,
 };
 
-const MAX_FLORA_MULT = QUALITY_SCATTER_TIERS.ultra.floraMult; // 1.35
-const MAX_ROCK_MULT = QUALITY_SCATTER_TIERS.ultra.rockMult;   // 1.30
+const MAX_FLORA_MULT = QUALITY_SCATTER_TIERS.ultra.floraMult;
+const MAX_ROCK_MULT = QUALITY_SCATTER_TIERS.ultra.rockMult;
 const SLIPSTREAM_TIER_COUNTS = Object.freeze({
-  ultra: 96,
-  high: 72,
-  auto: 72,
-  balanced: 36,
+  ultra: 72,
+  high: 48,
+  auto: 48,
+  balanced: 28,
+  mobile: 16,
 });
+
+const PROP_KEY_TO_TYPE = Object.freeze({
+  prop_basalt_arch: 'basalt_arch',
+  prop_coral_outcrop: 'coral_outcrop',
+  prop_sunken_wreck: 'sunken_wreck',
+  prop_hydrothermal_vent: 'hydrothermal_vent',
+  prop_salvage_beacon: 'salvage_vault',
+});
+
+const SCATTER_MODEL_KEY_TO_IDX = Object.freeze({
+  prop_scatter_reef_boulder: 0,
+  prop_scatter_coral_cluster: 1,
+  prop_scatter_basalt_slab: 2,
+  prop_scatter_sponge_rubble: 3,
+});
+
+let _sharedChunkManager = null;
+export function getSharedChunkManager() {
+  return _sharedChunkManager;
+}
+
+function detectMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  const narrow = window.innerWidth <= 768;
+  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) && window.innerWidth <= 960;
+  return narrow || coarse;
+}
+
+function resolveEffectiveQualityTier(tier = 'auto') {
+  const key = String(tier || 'auto').trim().toLowerCase();
+  if (key === 'performance') return 'balanced';
+  if (key === 'auto') return detectMobileViewport() ? 'mobile' : 'auto';
+  return QUALITY_SCATTER_TIERS[key] ? key : 'auto';
+}
+
+function countGeoTriangles(geo) {
+  if (!geo) return 0;
+  if (geo.index) return Math.floor(geo.index.count / 3);
+  if (geo.attributes?.position) return Math.floor(geo.attributes.position.count / 3);
+  return 0;
+}
+
+function createProceduralSeabedNormalTexture(size = 256) {
+  if (typeof document === 'undefined') return null;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const dx = Math.cos(u * 4.0 + Math.sin(v * 2.0) * 1.4) * 0.42 + Math.sin(v * 6.0 - u * 2.0) * 0.16;
+      const dz = Math.cos(v * 2.0) * Math.cos(u * 4.0) * 0.28 - Math.sin(v * 6.0 - u * 2.0) * 0.24;
+      const len = Math.hypot(dx, dz, 1.0) || 1.0;
+      const idx = (y * size + x) * 4;
+      data[idx + 0] = Math.round(((dx / len) * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round(((dz / len) * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 /**
  * Create a crisp 512x512 procedural seabed micro-detail CanvasTexture used as an immediate
@@ -111,8 +184,15 @@ export class OceanChunkManager {
     this.rootRadius = rootRadius;
     this.sectorRadius = sectorRadius;
 
-    this._qualityTier = QUALITY_SCATTER_TIERS[qualityTier] ? qualityTier : 'auto';
+    this._requestedQualityTier = String(qualityTier || 'auto').trim().toLowerCase();
+    this._qualityTier = resolveEffectiveQualityTier(this._requestedQualityTier);
     this._qualityConfig = QUALITY_SCATTER_TIERS[this._qualityTier];
+    this._lodSpecs = getLodSpecsForQualityTier(this._qualityConfig.terrainLodProfile || 'desktop');
+    this.sectorRadius = this._qualityConfig.sectorRadius ?? sectorRadius;
+    this._linkedAssetLoader = null;
+    this._unsubAssetLoader = null;
+    this._unsubModelLoaded = null;
+    this._unsubTextureLoaded = null;
 
     this.root = new THREE.Group();
     this.root.name = 'Ironreef_OceanWorld';
@@ -180,13 +260,21 @@ export class OceanChunkManager {
     this._slipstreamState = null;
     this._initBasaltSlipstreams(SLIPSTREAM_TIER_COUNTS.ultra);
 
-    // Initialize Draco + GLTFLoader & kick off async landmark + 3D rock scatter template loading
+    // Wire v2.0 Hero Landmarks manager cleanly inside OceanChunkManager
+    this.heroLandmarkManager = createV2HeroLandmarkManager(this.root, getSharedAssetLoader(), this.sharedUniforms, {
+      floatingOrigin: this.floatingOrigin,
+    });
+    this.heroLandmarkManager.setQualityTier(this._qualityTier);
+
+    // Initialize Draco + GLTFLoader & bind shared assetLoader (zero duplicate downloads & strict <12MB boot!)
     this._initPropLoaders(dracoDecoderPath);
+    this._bindSharedAssetLoader();
 
     // Initialize ES Module Web Worker pool (with safe fallback if Worker unavailable)
     this._workers = [];
     this._workerCursor = 0;
     this._initWorkers(workerCount);
+    _sharedChunkManager = this;
   }
 
   _getMaxAnisotropy() {
@@ -213,11 +301,14 @@ export class OceanChunkManager {
     neutralOrmTex.needsUpdate = true;
     this._neutralOrmTex = neutralOrmTex;
 
+    const procNormalTex = createProceduralSeabedNormalTexture(256) || flatNormalTex;
+    this._procSeabedNormalTex = procNormalTex;
+
     this.seabedMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: fallbackMap,
-      normalMap: flatNormalTex,
+      normalMap: procNormalTex,
       normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: neutralOrmTex,
       aoMap: neutralOrmTex,
@@ -251,80 +342,118 @@ export class OceanChunkManager {
         biomeTextures,
       });
     }
+    // Seabed textures are hot-swapped zero-duplicate via `_onSharedTextureLoaded` from asset_loader.mjs
+  }
 
-    // Stream baked 1024x1024 multi-biome seabed PBR textures asynchronously from ./assets/textures/
-    if (typeof window !== 'undefined') {
-      const loader = new THREE.TextureLoader();
-      const configureTile = (tex, isSrgb) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = maxAniso;
-        tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-        return tex;
-      };
+  _configureSharedTileTex(baseTex, isSrgb) {
+    const tex = baseTex.clone();
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = this._getMaxAnisotropy();
+    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
 
-      const loadTile = (url, isSrgb, onLoaded) => {
-        loader.load(
-          url,
-          (tex) => {
-            configureTile(tex, isSrgb);
-            onLoaded(tex);
-          },
-          undefined,
-          () => {}
-        );
-      };
+  _configureSharedSpriteTex(baseTex, isSrgb) {
+    const tex = baseTex.clone();
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = this._getMaxAnisotropy();
+    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
 
-      // Base sunlit coral sand layer (hot-swap textures in-place with zero shader recompile!)
-      loadTile('./assets/textures/coral_sand_albedo.png', true, (tex) => {
-        this.seabedMaterial.map = tex;
-      });
-      loadTile('./assets/textures/coral_sand_normal.png', false, (tex) => {
-        this.seabedMaterial.normalMap = tex;
-        this.seabedMaterial.normalScale.set(1.15, 1.15);
-      });
-      loadTile('./assets/textures/coral_sand_orm.png', false, (tex) => {
-        this.seabedMaterial.roughnessMap = tex;
-        this.seabedMaterial.aoMap = tex;
-        this.seabedMaterial.aoMapIntensity = 0.75;
-      });
-
-      // Mid-depth kelp rock layer -> uBiomeTexReady.x
-      loadTile('./assets/textures/kelp_rock_albedo.png', true, (tex) => {
-        biomeTextures.tKelpRockMap.value = tex;
-        biomeTextures.uBiomeTexReady.value.x = 1.0;
-      });
-      loadTile('./assets/textures/kelp_rock_normal.png', false, (tex) => {
-        biomeTextures.tKelpRockNormal.value = tex;
-      });
-      loadTile('./assets/textures/kelp_rock_orm.png', false, (tex) => {
-        biomeTextures.tKelpRockOrm.value = tex;
-      });
-
-      // Steep cliff & canyon triplanar basalt layer -> uBiomeTexReady.y
-      loadTile('./assets/textures/basalt_cliff_albedo.png', true, (tex) => {
-        biomeTextures.tBasaltMap.value = tex;
-        biomeTextures.uBiomeTexReady.value.y = 1.0;
-      });
-      loadTile('./assets/textures/basalt_cliff_normal.png', false, (tex) => {
-        biomeTextures.tBasaltNormal.value = tex;
-      });
-      loadTile('./assets/textures/basalt_cliff_orm.png', false, (tex) => {
-        biomeTextures.tBasaltOrm.value = tex;
-      });
-
-      // Abyssal hydrothermal vent obsidian layer -> uBiomeTexReady.z
-      loadTile('./assets/textures/vent_obsidian_albedo.png', true, (tex) => {
-        biomeTextures.tObsidianMap.value = tex;
-        biomeTextures.uBiomeTexReady.value.z = 1.0;
-      });
-      loadTile('./assets/textures/vent_obsidian_normal.png', false, (tex) => {
-        biomeTextures.tObsidianNormal.value = tex;
-      });
-      loadTile('./assets/textures/vent_obsidian_orm.png', false, (tex) => {
-        biomeTextures.tObsidianOrm.value = tex;
-      });
+  _onSharedTextureLoaded(url, baseTex) {
+    if (!url || !baseTex) return;
+    const bt = this._biomeTextures;
+    if (url.endsWith('/coral_sand_albedo.png')) {
+      this.seabedMaterial.map = this._configureSharedTileTex(baseTex, true);
+    } else if (url.endsWith('/coral_sand_normal.png')) {
+      this.seabedMaterial.normalMap = this._configureSharedTileTex(baseTex, false);
+      this.seabedMaterial.normalScale.set(1.15, 1.15);
+    } else if (url.endsWith('/coral_sand_orm.png')) {
+      const orm = this._configureSharedTileTex(baseTex, false);
+      this.seabedMaterial.roughnessMap = orm;
+      this.seabedMaterial.aoMap = orm;
+      this.seabedMaterial.aoMapIntensity = 0.75;
+    } else if (bt && url.endsWith('/kelp_rock_albedo.png')) {
+      bt.tKelpRockMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.uBiomeTexReady.value.x = 1.0;
+    } else if (bt && url.endsWith('/kelp_rock_normal.png')) {
+      bt.tKelpRockNormal.value = this._configureSharedTileTex(baseTex, false);
+    } else if (bt && url.endsWith('/kelp_rock_orm.png')) {
+      bt.tKelpRockOrm.value = this._configureSharedTileTex(baseTex, false);
+    } else if (bt && url.endsWith('/basalt_cliff_albedo.png')) {
+      bt.tBasaltMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.uBiomeTexReady.value.y = 1.0;
+    } else if (bt && url.endsWith('/basalt_cliff_normal.png')) {
+      bt.tBasaltNormal.value = this._configureSharedTileTex(baseTex, false);
+    } else if (bt && url.endsWith('/basalt_cliff_orm.png')) {
+      bt.tBasaltOrm.value = this._configureSharedTileTex(baseTex, false);
+    } else if (bt && url.endsWith('/vent_obsidian_albedo.png')) {
+      bt.tObsidianMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.uBiomeTexReady.value.z = 1.0;
+    } else if (bt && url.endsWith('/vent_obsidian_normal.png')) {
+      bt.tObsidianNormal.value = this._configureSharedTileTex(baseTex, false);
+    } else if (bt && url.endsWith('/vent_obsidian_orm.png')) {
+      bt.tObsidianOrm.value = this._configureSharedTileTex(baseTex, false);
+    } else if (url.endsWith('/kelp_giant_frond_albedo.png') && this._kelpMat) {
+      this._kelpMat.map = this._configureSharedSpriteTex(baseTex, true);
+    } else if (url.endsWith('/kelp_giant_frond_normal.png') && this._kelpMat) {
+      this._kelpMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+    } else if (url.endsWith('/seagrass_eelgrass_albedo.png') && this._seagrassMat) {
+      this._seagrassMat.map = this._configureSharedSpriteTex(baseTex, true);
+    } else if (url.endsWith('/seagrass_eelgrass_normal.png') && this._seagrassMat) {
+      this._seagrassMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+    } else if (url.endsWith('/gorgonian_seafan_albedo.png') && this._seaFanMat) {
+      this._seaFanMat.map = this._configureSharedSpriteTex(baseTex, true);
+    } else if (url.endsWith('/gorgonian_seafan_normal.png') && this._seaFanMat) {
+      this._seaFanMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+    } else if (url.endsWith('/deep_whip_tubeworm_albedo.png') && this._deepFloraMat) {
+      this._deepFloraMat.map = this._configureSharedSpriteTex(baseTex, true);
+    } else if (url.endsWith('/deep_whip_tubeworm_normal.png') && this._deepFloraMat) {
+      this._deepFloraMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+    } else if (url.endsWith('/reef_fish_atlas_albedo.png') && this._fishState?.mesh?.material) {
+      this._fishState.mesh.material.map = this._configureSharedSpriteTex(baseTex, true);
+      this._fishState.mesh.material.needsUpdate = true;
+    } else if (url.endsWith('/abyssal_jellyfish_albedo.png') && this._jellyState?.mesh?.material) {
+      this._jellyState.mesh.material.map = this._configureSharedSpriteTex(baseTex, true);
+      this._jellyState.mesh.material.needsUpdate = true;
     }
+  }
+
+  _onSharedModelLoaded(modelKey, entry) {
+    if (!modelKey || !entry?.scene) return;
+    const propType = PROP_KEY_TO_TYPE[modelKey];
+    if (propType && !this._propTemplates.has(propType)) {
+      this._ingestPropTemplate(propType, entry.scene.clone(true));
+    }
+    const scatterIdx = SCATTER_MODEL_KEY_TO_IDX[modelKey];
+    if (scatterIdx !== undefined && !this._scatterTemplates[scatterIdx]) {
+      this._ingestScatterTemplate(scatterIdx, SCATTER_VARIANT_KEYS[scatterIdx], entry.scene);
+    }
+  }
+
+  _bindSharedAssetLoader() {
+    this._unsubAssetLoader = onSharedAssetLoaderReady((loader) => {
+      if (!loader || this._linkedAssetLoader === loader) return;
+      this._linkedAssetLoader = loader;
+      if (this.heroLandmarkManager) this.heroLandmarkManager.setAssetLoader(loader);
+      if (loader.baseTextureCache) {
+        for (const [url, tex] of loader.baseTextureCache.entries()) {
+          this._onSharedTextureLoaded(url, tex);
+        }
+      }
+      if (loader.modelCache) {
+        for (const [k, entry] of loader.modelCache.entries()) {
+          this._onSharedModelLoaded(k, entry);
+        }
+      }
+      this._unsubTextureLoaded = loader.onTextureLoaded?.((url, tex) => this._onSharedTextureLoaded(url, tex)) || null;
+      this._unsubModelLoaded = loader.onModelLoaded?.((k, entry) => this._onSharedModelLoaded(k, entry)) || null;
+    });
   }
 
   _applyFoliageShader(mat, opts) {
@@ -353,31 +482,8 @@ export class OceanChunkManager {
       mat.normalMap = this._flatNormalTex;
       mat.normalScale = new THREE.Vector2(normalScale, normalScale);
     }
-    if (typeof window === 'undefined') return;
-    const loader = new THREE.TextureLoader();
-    const maxAniso = this._getMaxAnisotropy();
-
-    loader.load(
-      `./assets/sprites/${baseName}_albedo.png`,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = maxAniso;
-        mat.map = tex;
-      },
-      undefined,
-      () => {}
-    );
-    loader.load(
-      `./assets/sprites/${baseName}_normal.png`,
-      (tex) => {
-        tex.colorSpace = THREE.NoColorSpace;
-        tex.anisotropy = maxAniso;
-        mat.normalMap = tex;
-        mat.normalScale.set(normalScale, normalScale);
-      },
-      undefined,
-      () => {}
-    );
+    // Zero-duplicate sprite texture hydration happens via `_onSharedTextureLoaded` from asset_loader.mjs
+    void baseName;
   }
 
   _initBotanicalAssets() {
@@ -492,20 +598,7 @@ export class OceanChunkManager {
       emissiveIntensity: 0.16,
     });
 
-    if (typeof window !== 'undefined') {
-      const loader = new THREE.TextureLoader();
-      loader.load(
-        './assets/sprites/reef_fish_atlas_albedo.png',
-        (loadedTex) => {
-          loadedTex.colorSpace = THREE.SRGBColorSpace;
-          loadedTex.anisotropy = this._getMaxAnisotropy();
-          mat.map = loadedTex;
-          mat.needsUpdate = true;
-        },
-        undefined,
-        () => {}
-      );
-    }
+    // Fish atlas texture hydrates zero-duplicate via `_onSharedTextureLoaded` from asset_loader.mjs
 
     // Inject GPU tail-swim undulation into fish vertex shader
     const fishTimeUniform = { value: 0.0 };
@@ -614,20 +707,7 @@ export class OceanChunkManager {
       metalness: 0.05,
     });
 
-    if (typeof window !== 'undefined') {
-      const loader = new THREE.TextureLoader();
-      loader.load(
-        './assets/sprites/abyssal_jellyfish_albedo.png',
-        (loadedTex) => {
-          loadedTex.colorSpace = THREE.SRGBColorSpace;
-          loadedTex.anisotropy = this._getMaxAnisotropy();
-          mat.map = loadedTex;
-          mat.needsUpdate = true;
-        },
-        undefined,
-        () => {}
-      );
-    }
+    // Jellyfish albedo hydrates lazily at depth > 80m via `_onSharedTextureLoaded` from asset_loader.mjs
 
     // Inject GPU bell-contraction & tentacle-propulsion undulation (using uv.y encoding)
     const jellyTimeUniform = { value: 0.0 };
@@ -935,120 +1015,124 @@ export class OceanChunkManager {
 
   _initPropLoaders(dracoDecoderPath) {
     if (typeof window === 'undefined') return;
+    // Lazy Draco/GLTF loader kept ONLY as standalone fallback when asset_loader.mjs is not mounted.
+    this._dracoDecoderPath = dracoDecoderPath;
+    this._gltfLoader = null;
+    this._dracoLoader = null;
+  }
+
+  _ensureFallbackGltfLoader() {
+    if (this._gltfLoader || typeof window === 'undefined') return this._gltfLoader;
     this._gltfLoader = new GLTFLoader();
     this._dracoLoader = new DRACOLoader();
-    this._dracoLoader.setDecoderPath(dracoDecoderPath);
+    this._dracoLoader.setDecoderPath(this._dracoDecoderPath || 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
     this._gltfLoader.setDRACOLoader(this._dracoLoader);
+    return this._gltfLoader;
+  }
 
-    for (const [propType, url] of Object.entries(PROP_GLB_PATHS)) {
-      this._loadPropTemplate(propType, url);
-    }
-
-    for (let vIdx = 0; vIdx < SCATTER_VARIANT_KEYS.length; vIdx++) {
-      const key = SCATTER_VARIANT_KEYS[vIdx];
-      const url = SCATTER_GLB_PATHS[key];
-      if (url) {
-        this._loadScatterTemplate(vIdx, key, url);
+  _ingestPropTemplate(propType, templateRoot) {
+    if (!templateRoot || this._propTemplates.has(propType)) return;
+    const template = templateRoot;
+    template.name = `Template_${propType}`;
+    template.traverse((obj) => {
+      if (!obj.isMesh) return;
+      if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) {
+        obj.visible = false;
+        obj.userData.isCollider = true;
+        return;
       }
+      obj.castShadow = Boolean(this._qualityConfig.shadowLandmarks);
+      obj.receiveShadow = true;
+    });
+    if (this.sharedUniforms) {
+      UwShader.applyUnderwaterObjectShader(template, this.sharedUniforms, {
+        causticIntensity: 0.62,
+        sonarBoost: propType === 'salvage_vault' ? 1.8 : 1.25,
+        sandSkirtHeight: 0.72,
+      });
     }
+    this._propTemplates.set(propType, template);
+    this._hydratePendingProps(propType);
   }
 
   _loadPropTemplate(propType, url) {
-    if (this._propTemplates.has(propType) || this._propLoading.has(propType) || !this._gltfLoader) return;
+    if (this._propTemplates.has(propType) || this._propLoading.has(propType)) return;
+    if (this._linkedAssetLoader) {
+      const modelKey = Object.keys(PROP_KEY_TO_TYPE).find((k) => PROP_KEY_TO_TYPE[k] === propType);
+      if (modelKey) {
+        this._propLoading.add(propType);
+        this._linkedAssetLoader.ensureModelLoaded(modelKey).finally(() => this._propLoading.delete(propType));
+      }
+      return;
+    }
+    const loader = this._ensureFallbackGltfLoader();
+    if (!loader) return;
     this._propLoading.add(propType);
-
-    this._gltfLoader.load(
+    loader.load(
       url,
       (gltf) => {
         this._propLoading.delete(propType);
-        const template = gltf.scene || new THREE.Group();
-        template.name = `Template_${propType}`;
-
-        // Strip visible UCX_ collision hulls & attach shared underwater shader with seabed sand skirt
-        template.traverse((obj) => {
-          if (!obj.isMesh) return;
-          if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) {
-            obj.visible = false;
-            obj.userData.isCollider = true;
-            return;
-          }
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        });
-
-        if (this.sharedUniforms) {
-          UwShader.applyUnderwaterObjectShader(template, this.sharedUniforms, {
-            causticIntensity: 0.62,
-            sonarBoost: propType === 'salvage_vault' ? 1.8 : 1.25,
-            sandSkirtHeight: 0.72,
-          });
-        }
-
-        this._propTemplates.set(propType, template);
-        this._hydratePendingProps(propType);
+        this._ingestPropTemplate(propType, gltf.scene || new THREE.Group());
       },
       undefined,
-      () => {
-        // Graceful: if a .glb is missing or still being forged, keep clean empty slot (NEVER spawn untextured BoxGeometry!)
-        this._propLoading.delete(propType);
-      }
+      () => { this._propLoading.delete(propType); }
     );
   }
 
-  _loadScatterTemplate(variantIdx, scatterKey, url) {
-    if (this._scatterTemplates[variantIdx] || this._scatterLoading.has(scatterKey) || !this._gltfLoader) return;
-    this._scatterLoading.add(scatterKey);
+  _ingestScatterTemplate(variantIdx, scatterKey, root) {
+    if (!root || this._scatterTemplates[variantIdx]) return;
+    root.updateMatrixWorld(true);
+    let extractedMesh = null;
+    root.traverse((obj) => {
+      if (extractedMesh || !obj.isMesh || !obj.geometry || !obj.material) return;
+      if (!obj.visible || /^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) return;
+      extractedMesh = obj;
+    });
+    if (!extractedMesh) return;
 
-    this._gltfLoader.load(
+    const geometry = extractedMesh.geometry.clone();
+    if (extractedMesh.matrixWorld) geometry.applyMatrix4(extractedMesh.matrixWorld);
+    geometry.computeBoundingSphere();
+
+    const rawMat = Array.isArray(extractedMesh.material) ? extractedMesh.material[0] : extractedMesh.material;
+    const material = rawMat.clone();
+    if (this.sharedUniforms) {
+      UwShader.applyUnderwaterObjectShader(material, this.sharedUniforms, {
+        causticIntensity: 0.60,
+        sonarBoost: 1.12,
+        sandSkirtHeight: 0.72,
+      });
+    }
+    this._scatterTemplates[variantIdx] = {
+      key: scatterKey,
+      geometry,
+      material,
+      triCount: countGeoTriangles(geometry),
+    };
+    this._hydrateScatterVariant(variantIdx);
+  }
+
+  _loadScatterTemplate(variantIdx, scatterKey, url) {
+    if (this._scatterTemplates[variantIdx] || this._scatterLoading.has(scatterKey)) return;
+    if (this._linkedAssetLoader) {
+      const modelKey = Object.keys(SCATTER_MODEL_KEY_TO_IDX).find((k) => SCATTER_MODEL_KEY_TO_IDX[k] === variantIdx);
+      if (modelKey) {
+        this._scatterLoading.add(scatterKey);
+        this._linkedAssetLoader.ensureModelLoaded(modelKey).finally(() => this._scatterLoading.delete(scatterKey));
+      }
+      return;
+    }
+    const loader = this._ensureFallbackGltfLoader();
+    if (!loader) return;
+    this._scatterLoading.add(scatterKey);
+    loader.load(
       url,
       (gltf) => {
         this._scatterLoading.delete(scatterKey);
-        const root = gltf.scene;
-        if (!root) return;
-        root.updateMatrixWorld(true);
-
-        // Extract first visible non-UCX mesh { geometry, material }
-        let extractedMesh = null;
-        root.traverse((obj) => {
-          if (extractedMesh || !obj.isMesh || !obj.geometry || !obj.material) return;
-          if (!obj.visible) return;
-          if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) return;
-          extractedMesh = obj;
-        });
-        if (!extractedMesh) return;
-
-        // Bake mesh's local node transform relative to GLB root so InstancedMesh matrices stay canonical
-        const geometry = extractedMesh.geometry.clone();
-        if (extractedMesh.matrixWorld) {
-          geometry.applyMatrix4(extractedMesh.matrixWorld);
-        }
-        geometry.computeBoundingSphere();
-
-        const rawMat = Array.isArray(extractedMesh.material)
-          ? extractedMesh.material[0]
-          : extractedMesh.material;
-        const material = rawMat.clone();
-        if (this.sharedUniforms) {
-          UwShader.applyUnderwaterObjectShader(material, this.sharedUniforms, {
-            causticIntensity: 0.60,
-            sonarBoost: 1.12,
-            sandSkirtHeight: 0.72,
-          });
-        }
-
-        this._scatterTemplates[variantIdx] = {
-          key: scatterKey,
-          geometry,
-          material,
-        };
-
-        // Auto-hydrate all already-loaded chunks with this newly arrived 3D scatter GLB
-        this._hydrateScatterVariant(variantIdx);
+        if (gltf.scene) this._ingestScatterTemplate(variantIdx, scatterKey, gltf.scene);
       },
       undefined,
-      () => {
-        this._scatterLoading.delete(scatterKey);
-      }
+      () => { this._scatterLoading.delete(scatterKey); }
     );
   }
 
@@ -1076,12 +1160,15 @@ export class OceanChunkManager {
     const fullCount = items.length;
     const inst = new THREE.InstancedMesh(tpl.geometry, tpl.material, fullCount);
     inst.name = `RockScatter_${tpl.key}_${rec.key}`;
-    inst.castShadow = rec.lod === 0;
+    // Disable shadow-map projection on small seabed scatter rocks (already contact-grounded via sandSkirt AO; saves ~450K tris!)
+    inst.castShadow = false;
     inst.receiveShadow = true;
 
     const dummy = this._tmpDummy;
+    let sumY = 0;
     for (let i = 0; i < fullCount; i++) {
       const it = items[i];
+      sumY += it.y;
       dummy.position.set(it.lx, it.y, it.lz);
       dummy.rotation.set(it.tiltX, it.yaw, 0);
       dummy.scale.setScalar(it.scale);
@@ -1090,7 +1177,11 @@ export class OceanChunkManager {
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.position.set(rec.worldCenterX - ox, -oy, rec.worldCenterZ - oz);
+    // Compute accurate chunk-sized boundingSphere for crisp camera frustum culling
+    const chunkHalf = (rec.size || 64) * 0.62;
+    inst.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, sumY / Math.max(1, fullCount), 0), chunkHalf + 14.0);
     inst.userData.fullCount = fullCount;
+    inst.userData.triPerInstance = tpl.triCount || countGeoTriangles(tpl.geometry);
 
     this._applyRockTierToMesh(inst, rec.lod);
     return inst;
@@ -1118,21 +1209,37 @@ export class OceanChunkManager {
       instMesh.visible = false;
       return;
     }
-    const ratio = Math.min(1.0, this._qualityConfig.rockMult / MAX_ROCK_MULT);
+    const lodMult = lod >= 1 ? 0.35 : 1.0;
+    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
   }
 
   /**
-   * Dynamically adjust flora density, 3D rock scatter counts, LOD1 scatter toggle,
-   * schooling reef fish count, and deep-sea jellyfish count without stalling the frame.
+   * Dynamically adjust terrain LOD profile, flora density, 3D rock scatter counts, LOD1 scatter toggle,
+   * sector radius, Hero Landmarks cull distance, fish count, and jellyfish count.
+   * Auto-selects `'mobile'` on narrow/touch viewports when `tier === 'auto'`.
    */
   setQualityTier(tier = 'auto') {
-    const key = String(tier || 'auto').trim().toLowerCase();
-    const resolved = QUALITY_SCATTER_TIERS[key] ? key : 'auto';
+    const requested = String(tier || 'auto').trim().toLowerCase();
+    const resolved = resolveEffectiveQualityTier(requested);
+    const prevLodProfile = this._qualityConfig?.terrainLodProfile || 'desktop';
+    this._requestedQualityTier = requested;
     this._qualityTier = resolved;
     this._qualityConfig = QUALITY_SCATTER_TIERS[resolved];
+    const nextLodProfile = this._qualityConfig.terrainLodProfile || 'desktop';
+    this._lodSpecs = getLodSpecsForQualityTier(nextLodProfile);
+    this.sectorRadius = this._qualityConfig.sectorRadius ?? 2;
+
+    // Rebuild terrain chunks cleanly when terrain LOD subdivision profile changes (e.g., desktop <-> mobile)
+    if (nextLodProfile !== prevLodProfile && this._chunks.size > 0) {
+      for (const key of Array.from(this._chunks.keys())) {
+        this._disposeChunk(key);
+      }
+      this._uploadQueue.length = 0;
+      this._inFlightKeys.clear();
+    }
 
     for (const rec of this._chunks.values()) {
       this._applyFloraTierToMesh(rec.kelpMesh, rec.lod);
@@ -1153,11 +1260,14 @@ export class OceanChunkManager {
       this._jellyState.mesh.count = Math.min(this._jellyState.maxJellies, this._qualityConfig.jellyCount);
     }
     if (this._slipstreamState) {
-      this._slipstreamState.tierCap = SLIPSTREAM_TIER_COUNTS[resolved] ?? 72;
-      this._slipstreamState.lastCellX = NaN; // force clean recount on next update
+      this._slipstreamState.tierCap = SLIPSTREAM_TIER_COUNTS[resolved] ?? 48;
+      this._slipstreamState.lastCellX = NaN;
+    }
+    if (this.heroLandmarkManager) {
+      this.heroLandmarkManager.setQualityTier(resolved);
     }
 
-    return { tier: this._qualityTier, config: this._qualityConfig };
+    return { tier: this._qualityTier, requestedTier: this._requestedQualityTier, config: this._qualityConfig };
   }
 
   /**
@@ -1322,8 +1432,10 @@ export class OceanChunkManager {
     inst.userData.fullCount = count;
 
     const dummy = this._tmpDummy;
+    let sumY = 0;
     for (let i = 0; i < count; i++) {
       const it = items[i];
+      sumY += it.y;
       dummy.position.set(it.lx, it.y, it.lz);
       dummy.rotation.set(0, it.yaw, 0);
       if (scaleMode === 'kelp') {
@@ -1337,6 +1449,12 @@ export class OceanChunkManager {
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.position.set(worldCenterX - ox, -oy, worldCenterZ - oz);
+    const halfSpan = lod === 0 ? 44.0 : 86.0;
+    inst.boundingSphere = new THREE.Sphere(
+      new THREE.Vector3(0, sumY / Math.max(1, count) + (scaleMode === 'kelp' ? 10.0 : 1.0), 0),
+      halfSpan
+    );
+    inst.userData.triPerInstance = countGeoTriangles(geo);
     this._applyFloraTierToMesh(inst, lod);
     return inst;
   }
@@ -1495,8 +1613,10 @@ export class OceanChunkManager {
     const rec = {
       key: data.key,
       lod: data.lod,
+      size: data.size,
       worldCenterX: data.worldCenterX,
       worldCenterZ: data.worldCenterZ,
+      terrainTris: Math.floor((data.indices?.length || 0) / 3),
       mesh,
       kelpMesh,
       seagrassMesh,
@@ -1578,11 +1698,27 @@ export class OceanChunkManager {
       }
     }
 
-    // Evict out-of-range sectors
+    // Evict out-of-range sectors & distance-cull / shadow-gate individual landmarks for strict tri budget
+    const lmCull = this._qualityConfig.landmarkCullDistM ?? 255;
+    const allowShadows = Boolean(this._qualityConfig.shadowLandmarks);
     for (const [sKey, rec] of this._loadedSectors.entries()) {
       if (!desiredSectors.has(sKey)) {
         this.propsGroup.remove(rec.group);
         this._loadedSectors.delete(sKey);
+        continue;
+      }
+      for (let i = 0; i < rec.meshes.length; i++) {
+        const m = rec.meshes[i];
+        const d = Math.hypot((m.userData.worldX ?? 0) - focusWorldX, (m.userData.worldZ ?? 0) - focusWorldZ);
+        const vis = d <= lmCull;
+        m.visible = vis;
+        if (vis) {
+          const cast = allowShadows && d <= 76.0;
+          if (m.userData._lastCastShadow !== cast) {
+            m.userData._lastCastShadow = cast;
+            m.traverse((o) => { if (o.isMesh && !o.userData?.isCollider) o.castShadow = cast; });
+          }
+        }
       }
     }
   }
@@ -1711,8 +1847,8 @@ export class OceanChunkManager {
     const wy = Array.isArray(focusWorldPos) ? focusWorldPos[1] : (focusWorldPos?.y ?? -20);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
 
-    // 1. Evaluate 4-ring Quadtree desired chunks
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius });
+    // 1. Evaluate 4-ring Quadtree desired chunks using active quality-tier LOD profile
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
     const nextDesiredKeys = new Set();
     for (let i = 0; i < desired.length; i++) {
       nextDesiredKeys.add(desired[i].key);
@@ -1743,10 +1879,28 @@ export class OceanChunkManager {
     }
     this._lastUploadMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart;
 
-    // Evict stale chunks no longer in desired quadtree
+    // Evict stale chunks & apply distance culling on chunk scatter rocks & flora (keeps tris <= 1.2M desktop / <= 450K mobile)
+    const rockCull = this._qualityConfig.rockCullDistM ?? 112;
+    const floraCull = this._qualityConfig.floraCullDistM ?? 165;
     for (const key of Array.from(this._chunks.keys())) {
       if (!this._desiredKeys.has(key)) {
         this._disposeChunk(key);
+        continue;
+      }
+      const rec = this._chunks.get(key);
+      if (!rec) continue;
+      const distXZ = Math.hypot(rec.worldCenterX - wx, rec.worldCenterZ - wz);
+      const showFlora = distXZ <= floraCull;
+      const showRocks = distXZ <= rockCull;
+      if (rec.kelpMesh) rec.kelpMesh.visible = showFlora && rec.kelpMesh.count > 0;
+      if (rec.seagrassMesh) rec.seagrassMesh.visible = showFlora && rec.seagrassMesh.count > 0;
+      if (rec.seaFanMesh) rec.seaFanMesh.visible = showFlora && rec.seaFanMesh.count > 0;
+      if (rec.deepFloraMesh) rec.deepFloraMesh.visible = showFlora && rec.deepFloraMesh.count > 0;
+      if (rec.rockMeshes) {
+        for (let v = 0; v < rec.rockMeshes.length; v++) {
+          const rm = rec.rockMeshes[v];
+          if (rm) rm.visible = showRocks && rm.count > 0;
+        }
       }
     }
 
@@ -1763,13 +1917,110 @@ export class OceanChunkManager {
   }
 
   /**
+   * Sync colossal v2.0 Hero Landmarks & Wreck SOS Beacons with current simulation state.
+   */
+  syncHeroLandmarks(simState, dt = 0.016) {
+    if (this.heroLandmarkManager) {
+      this.heroLandmarkManager.sync(simState, dt);
+    }
+  }
+
+  /**
+   * Collect visible solid landmark meshes (hero landmarks + nearby sector arches/wrecks)
+   * for camera obstruction dithering raycasts.
+   */
+  getOccluderMeshes() {
+    const out = this.heroLandmarkManager ? this.heroLandmarkManager.getOccluderMeshes() : [];
+    for (const sectorRec of this._loadedSectors.values()) {
+      for (let i = 0; i < sectorRec.meshes.length; i++) {
+        const m = sectorRec.meshes[i];
+        if (!m.visible) continue;
+        m.traverse((o) => {
+          if (o.isMesh && o.visible && !o.userData?.isCollider && !o.userData?.isVFX) {
+            out.push(o);
+          }
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Return exact per-subsystem active visible triangle counts for LOD & mobile budget verification.
+   */
+  getTriangleStats() {
+    let terrainTriangles = 0;
+    let floraTriangles = 0;
+    let rockScatterTriangles = 0;
+    let visibleRockInstances = 0;
+    let landmarkTriangles = 0;
+
+    for (const rec of this._chunks.values()) {
+      if (rec.mesh?.visible) terrainTriangles += rec.terrainTris || countGeoTriangles(rec.mesh.geometry);
+      for (const fm of [rec.kelpMesh, rec.seagrassMesh, rec.seaFanMesh, rec.deepFloraMesh]) {
+        if (fm && fm.visible && fm.count > 0) {
+          floraTriangles += fm.count * (fm.userData.triPerInstance || countGeoTriangles(fm.geometry));
+        }
+      }
+      if (rec.rockMeshes) {
+        for (let v = 0; v < rec.rockMeshes.length; v++) {
+          const rm = rec.rockMeshes[v];
+          if (rm && rm.visible && rm.count > 0) {
+            visibleRockInstances += rm.count;
+            rockScatterTriangles += rm.count * (rm.userData.triPerInstance || countGeoTriangles(rm.geometry));
+          }
+        }
+      }
+    }
+
+    for (const sectorRec of this._loadedSectors.values()) {
+      for (let i = 0; i < sectorRec.meshes.length; i++) {
+        const m = sectorRec.meshes[i];
+        if (!m.visible) continue;
+        if (m.userData._cachedTris === undefined) {
+          let t = 0;
+          m.traverse((o) => { if (o.isMesh && !o.userData?.isCollider) t += countGeoTriangles(o.geometry); });
+          m.userData._cachedTris = t;
+        }
+        landmarkTriangles += m.userData._cachedTris;
+      }
+    }
+
+    const heroLandmarkTriangles = this.heroLandmarkManager ? this.heroLandmarkManager.getTriangleCount() : 0;
+    let faunaTriangles = 0;
+    if (this._fishState?.mesh?.visible) {
+      faunaTriangles += this._fishState.mesh.count * countGeoTriangles(this._fishState.mesh.geometry);
+    }
+    if (this._jellyState?.mesh?.visible) {
+      faunaTriangles += this._jellyState.mesh.count * countGeoTriangles(this._jellyState.mesh.geometry);
+    }
+
+    const totalWorldTriangles =
+      terrainTriangles + floraTriangles + rockScatterTriangles + landmarkTriangles + heroLandmarkTriangles + faunaTriangles;
+
+    return {
+      terrainTriangles,
+      floraTriangles,
+      rockScatterTriangles,
+      landmarkTriangles,
+      heroLandmarkTriangles,
+      faunaTriangles,
+      totalWorldTriangles,
+      activeChunks: this._chunks.size,
+      visibleRockInstances,
+      qualityTier: this._qualityTier,
+      requestedQualityTier: this._requestedQualityTier,
+    };
+  }
+
+  /**
    * Synchronously generate & upload LOD0/LOD1 seabed chunks around focusWorldPos
    * on initial spawn or instant bookmark jumps so frame 1 is 100% textured ocean floor.
    */
   ensureImmediateChunks(focusWorldPos) {
     const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius });
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
     for (let i = 0; i < desired.length; i++) {
       const c = desired[i];
       this._desiredKeys.add(c.key);
@@ -1790,6 +2041,7 @@ export class OceanChunkManager {
   }
 
   getStats() {
+    const triStats = this.getTriangleStats();
     return {
       activeChunks: this._chunks.size,
       inFlightChunks: this._inFlightKeys.size,
@@ -1799,13 +2051,23 @@ export class OceanChunkManager {
       loadedPropTemplates: Array.from(this._propTemplates.keys()),
       loadedScatterTemplates: this._scatterTemplates.filter(Boolean).map((t) => t.key),
       qualityTier: this._qualityTier,
+      requestedQualityTier: this._requestedQualityTier,
       activeVents: this.getActiveHydrothermalVents().length,
       workerCount: this._workers.length,
+      totalWorldTriangles: triStats.totalWorldTriangles,
+      triangleStats: triStats,
     };
   }
 
   dispose() {
     if (this._unsubOrigin) this._unsubOrigin();
+    if (this._unsubAssetLoader) this._unsubAssetLoader();
+    if (this._unsubModelLoaded) this._unsubModelLoaded();
+    if (this._unsubTextureLoaded) this._unsubTextureLoaded();
+    if (this.heroLandmarkManager) this.heroLandmarkManager.dispose();
+    if (this._procSeabedNormalTex && this._procSeabedNormalTex !== this._flatNormalTex) {
+      this._procSeabedNormalTex.dispose();
+    }
     for (const w of this._workers) {
       try { w.terminate(); } catch (_) {}
     }

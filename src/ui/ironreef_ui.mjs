@@ -8,6 +8,12 @@
 
 import { createAAAStudioUISystem } from '../engine/aaa_ui_ux_studio_kit.mjs';
 import * as SimConstants from '../sim/constants.mjs';
+import {
+  COLORBLIND_PRESETS,
+  VALID_COLORBLIND_MODES,
+  VALID_HUD_SCALES,
+} from './v2_tactical_overlays.mjs';
+import { loadSavedTurnConfig, saveTurnConfig } from '../net/v2_lag_comp_ice.mjs';
 
 const { MATCH_MODES, MECH_FRAMES, SALVAGE_UPGRADES } = SimConstants;
 
@@ -106,6 +112,8 @@ const STORAGE_KEY = 'ironreef_profile_v1';
 const VALID_SCREEN_SHAKES = Object.freeze([1.0, 0.5, 0.0]);
 const VALID_FOVS = Object.freeze([62, 70, 76]);
 const VALID_SENSITIVITIES = Object.freeze([0.65, 0.85, 1.0, 1.3, 1.65]);
+const VALID_MOTION_BLURS = Object.freeze([0.0, 0.5, 1.0]);
+const CODEX_PAGE_SIZE = 4;
 
 const DEFAULT_PROFILE = Object.freeze({
   salvageBank: 450,
@@ -151,6 +159,10 @@ const DEFAULT_PROFILE = Object.freeze({
   screenShake: 1.0, // 1.0 | 0.5 | 0.0
   fov: 62, // 62 | 70 | 76
   radioComms: true,
+  subtitles: true,
+  colorblindMode: 'default', // 'default' | 'deuteranopia' | 'protanopia' | 'tritanopia'
+  motionBlur: 0.5, // 0.0 | 0.5 | 1.0
+  hudScale: 1.0, // 0.85 | 1.0 | 1.15
   pointerLock: false, // strictly opt-in
   onboardingDone: false,
 });
@@ -247,6 +259,15 @@ export function loadIronreefProfile() {
     const rawSens = Number(parsed?.mouseSensitivity);
     const mouseSensitivity =
       VALID_SENSITIVITIES.find((v) => Math.abs(v - rawSens) < 0.05) ?? DEFAULT_PROFILE.mouseSensitivity;
+    const rawBlur = Number(parsed?.motionBlur);
+    const motionBlur =
+      VALID_MOTION_BLURS.find((v) => Math.abs(v - rawBlur) < 0.05) ?? DEFAULT_PROFILE.motionBlur;
+    const rawScale = Number(parsed?.hudScale);
+    const hudScale =
+      VALID_HUD_SCALES.find((v) => Math.abs(v - rawScale) < 0.03) ?? DEFAULT_PROFILE.hudScale;
+    const colorblindMode = VALID_COLORBLIND_MODES.includes(parsed?.colorblindMode)
+      ? parsed.colorblindMode
+      : DEFAULT_PROFILE.colorblindMode;
 
     return {
       salvageBank: Math.max(0, Number(parsed?.salvageBank ?? DEFAULT_PROFILE.salvageBank) || 0),
@@ -281,6 +302,10 @@ export function loadIronreefProfile() {
       screenShake,
       fov,
       radioComms: parsed?.radioComms !== false,
+      subtitles: parsed?.subtitles !== false,
+      colorblindMode,
+      motionBlur,
+      hudScale,
       pointerLock: parsed?.pointerLock === true,
       onboardingDone: parsed?.onboardingDone === true,
     };
@@ -359,6 +384,11 @@ const CONTROLS_TABLE = [
   ['HYDRO-BOOST', 'SHIFT'],
   ['AUTOCANNON', 'LMB'],
   ['HARPOON / RIP', 'RMB'],
+  ['COUNTER-PARRY', 'X / MB4'],
+  ['SEABED MAG-LOCK', 'Z / L3'],
+  ['OVERDRIVE SURGE', 'V / R3'],
+  ['QUICK-PING WHEEL', 'G / MMB'],
+  ['FIELD AUGMENT', '1 / 2 / 3'],
   ['ACTIVE SONAR', 'Q'],
   ['TORPEDO SALVO', 'E'],
   ['INTERACT / LIFT-BAG', 'F'],
@@ -375,6 +405,7 @@ const CONTROLS_TABLE = [
  */
 export function createIronreefUI({
   onStartDive = () => {},
+  onStartTrainingDive = null,
   onSelectMech = () => {},
   onSelectLivery = () => {},
   onSelectOperation = () => {},
@@ -382,6 +413,7 @@ export function createIronreefUI({
   onHostRoom = async () => ({ ok: true, roomCode: 'K7M4' }),
   onJoinRoom = async () => ({ ok: false }),
   onLeaveRoom = () => {},
+  onTurnConfigChange = () => {},
   onModeChange = () => {},
   onQualityChange = () => {},
   onVolumeChange = () => {},
@@ -404,6 +436,8 @@ export function createIronreefUI({
   let isRoomHost = false;
   let showFps = false; // Always OFF by default in player mode
   let codexOpen = false;
+  let codexPage = 0;
+  let turnDrawerOpen = false;
   let resetConfirmArmed = false;
   let resetConfirmTimer = null;
   let promptTimer = null;
@@ -427,6 +461,10 @@ export function createIronreefUI({
     fireTorpedo: false,
     fireSonar: false,
     interact: false,
+    parry: false,
+    overdrive: false,
+    magLock: false,
+    ping: false,
   };
 
   // Bootstrap fonts & base kit tokens via createAAAStudioUISystem('tactical_scifi'),
@@ -504,6 +542,7 @@ export function createIronreefUI({
       .ir-bay-scroll {
         flex: 1 1 auto;
         min-height: 0;
+        max-height: 468px;
         overflow-y: auto;
         overflow-x: hidden;
         display: flex;
@@ -757,10 +796,62 @@ export function createIronreefUI({
         display: none;
         flex-direction: column;
         flex: 1 1 auto;
-        gap: 6px;
-        padding: 8px 10px;
+        max-height: 460px;
+        overflow-y: auto;
+        gap: 5px;
+        padding: 7px 9px;
         background: rgba(7, 11, 18, 0.92);
         border: 1px solid rgba(34, 211, 238, 0.30);
+      }
+      .ir-codex-pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 9.5px;
+        font-weight: 700;
+        color: #94A3B8;
+      }
+      .ir-ice-pill {
+        padding: 2px 7px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(34, 211, 238, 0.42);
+        font-family: 'Orbitron', sans-serif;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: #22D3EE;
+      }
+      .ir-ice-pill[data-state="RELAYED TURN"] { border-color: #F59E0B; color: #F59E0B; }
+      .ir-ice-pill[data-state="OFFLINE"] { border-color: rgba(148,163,184,0.3); color: #94A3B8; }
+      .ir-turn-drawer {
+        display: none;
+        flex-direction: column;
+        gap: 5px;
+        padding: 7px 9px;
+        background: rgba(7, 11, 18, 0.90);
+        border: 1px solid rgba(34, 211, 238, 0.24);
+      }
+      .ir-turn-input {
+        pointer-events: auto;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(34, 211, 238, 0.32);
+        color: #E2F1F8;
+        font-family: 'Chakra Petch', sans-serif;
+        font-size: 11px;
+        outline: none;
+      }
+      .ir-opt-scroll {
+        max-height: 360px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 4px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(34, 211, 238, 0.45) rgba(7, 11, 18, 0.4);
       }
       .ir-dossier-card {
         padding: 7px 9px;
@@ -792,8 +883,8 @@ export function createIronreefUI({
       }
       .ir-mode-toggle {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
       }
       .ir-seg-btn {
         pointer-events: auto;
@@ -1303,7 +1394,7 @@ export function createIronreefUI({
       }
       .ir-op-strip {
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 4px;
       }
       .ir-op-btn {
@@ -1406,7 +1497,7 @@ export function createIronreefUI({
       /* Auto-fading Contextual Prompt & Handler Vane Radio Callout (shared single slot, <= 5 words) */
       .ir-ctx-prompt {
         position: fixed;
-        bottom: 78px;
+        bottom: 106px;
         left: 50%;
         transform: translateX(-50%) skewX(-4deg);
         padding: 5px 14px;
@@ -1428,7 +1519,7 @@ export function createIronreefUI({
       @media (max-width: 640px) {
         .ir-ctx-prompt {
           bottom: auto;
-          top: 48px;
+          top: 112px;
           font-size: 11px;
         }
       }
@@ -1465,10 +1556,10 @@ export function createIronreefUI({
       }
       .ir-stick-zone {
         position: fixed;
-        left: 16px;
-        bottom: 98px;
-        width: 108px;
-        height: 108px;
+        left: 12px;
+        bottom: 88px;
+        width: 102px;
+        height: 102px;
         border-radius: 50%;
         background: rgba(7, 11, 18, 0.56);
         border: 2px solid rgba(34, 211, 238, 0.45);
@@ -1479,10 +1570,10 @@ export function createIronreefUI({
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 48px;
-        height: 48px;
-        margin-left: -24px;
-        margin-top: -24px;
+        width: 46px;
+        height: 46px;
+        margin-left: -23px;
+        margin-top: -23px;
         border-radius: 50%;
         background: rgba(34, 211, 238, 0.35);
         border: 2px solid #22D3EE;
@@ -1490,24 +1581,24 @@ export function createIronreefUI({
       }
       .ir-touch-actions {
         position: fixed;
-        right: 14px;
-        bottom: 98px;
+        right: 10px;
+        bottom: 88px;
         display: grid;
-        grid-template-columns: repeat(3, 52px);
-        gap: 8px;
+        grid-template-columns: repeat(3, 48px);
+        gap: 6px;
         pointer-events: auto;
         touch-action: none;
       }
       .ir-tbtn {
-        width: 52px;
-        height: 52px;
+        width: 48px;
+        height: 48px;
         min-width: 48px;
         min-height: 48px;
         background: rgba(7, 11, 18, 0.78);
         border: 1px solid rgba(34, 211, 238, 0.45);
         color: #E2F1F8;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 9px;
         font-weight: 700;
         display: flex;
         align-items: center;
@@ -1536,17 +1627,22 @@ export function createIronreefUI({
           min-width: 0;
         }
         .ir-hydrophone {
+          top: 8px;
           width: 72vw;
-          height: 28px;
+          height: 26px;
+        }
+        .ir-boss-bar {
+          top: 38px;
+          width: min(220px, 60vw);
         }
         .ir-vitals-cluster {
           bottom: 14px;
-          left: 12px;
-          width: 48vw;
+          left: 10px;
+          width: min(172px, 43vw);
         }
         .ir-skills {
           bottom: 14px;
-          right: 12px;
+          right: 10px;
           gap: 5px;
         }
         .ir-skill-slot {
@@ -1702,10 +1798,14 @@ export function createIronreefUI({
         <button class="ir-tbtn" data-act="sonar">Q</button>
         <button class="ir-tbtn" data-act="torp">E</button>
         <button class="ir-tbtn" data-act="dn">DN</button>
-        <button class="ir-tbtn" data-act="harp" data-accent="amber">HARP</button>
-        <button class="ir-tbtn" data-act="fire" data-accent="amber">FIRE</button>
+        <button class="ir-tbtn" data-act="parry" data-accent="amber">PRY</button>
+        <button class="ir-tbtn" data-act="ping">PNG</button>
+        <button class="ir-tbtn" data-act="maglock">LCK</button>
+        <button class="ir-tbtn" data-act="harp" data-accent="amber">HRP</button>
+        <button class="ir-tbtn" data-act="fire" data-accent="amber">FIR</button>
         <button class="ir-tbtn" data-act="interact" data-accent="amber">ACT</button>
-        <button class="ir-tbtn" data-act="boost" style="grid-column: span 2; width:100%; height:48px;">BOOST</button>
+        <button class="ir-tbtn" data-act="overdrive" data-accent="amber">OVR</button>
+        <button class="ir-tbtn" data-act="boost">BST</button>
       </div>
     </div>
   `;
@@ -1735,6 +1835,7 @@ export function createIronreefUI({
         <span style="color:#F59E0B;">CYCLE</span>
       </button>
       <button class="ir-btn" data-primary="true" id="ir-btn-quick"><span>DEPLOY DIVE</span><span>&gt;</span></button>
+      <button class="ir-btn ir-btn-sm" id="ir-btn-training"><span>TRAINING DIVE</span><span>60S</span></button>
       <button class="ir-btn" id="ir-btn-mechbay"><span>MECH BAY</span><span>&gt;</span></button>
       <button class="ir-btn" id="ir-btn-online"><span>ONLINE ROOM</span><span>&gt;</span></button>
       <button class="ir-btn" id="ir-btn-options"><span>OPTIONS</span><span>&gt;</span></button>
@@ -1803,14 +1904,18 @@ export function createIronreefUI({
   onlineBlade.style.display = 'none';
   onlineBlade.innerHTML = `
     <div class="ir-blade-col">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <span class="ir-kicker">SERVERLESS P2P LINK</span>
-        <span class="ir-kicker" id="ir-room-transport-tag" style="color:#94A3B8;">OFFLINE</span>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="ir-ice-pill" id="ir-ice-status-pill" data-state="OFFLINE">OFFLINE</span>
+          <span class="ir-kicker" id="ir-room-transport-tag" style="color:#94A3B8;font-size:9px;">OFFLINE</span>
+        </div>
       </div>
       <div class="ir-subtitle">ONLINE ROOM</div>
       <div class="ir-mode-toggle">
         <button class="ir-seg-btn" id="ir-mode-coop" data-active="true">CO-OP PvE</button>
         <button class="ir-seg-btn" id="ir-mode-pvpve" data-active="false">2v2 PvPvE</button>
+        <button class="ir-seg-btn" id="ir-mode-raid" data-active="false">4P APEX RAID</button>
       </div>
       <button class="ir-btn" data-primary="true" id="ir-host-copy-btn"><span>HOST &amp; COPY</span><span>+</span></button>
       <div class="ir-code-badge" id="ir-room-code-badge" style="display:none;">
@@ -1821,6 +1926,15 @@ export function createIronreefUI({
       <div class="ir-code-row">
         <input class="ir-code-input" id="ir-join-input" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" />
         <button class="ir-btn ir-btn-sm" id="ir-join-btn" style="justify-content:center;">JOIN</button>
+      </div>
+      <button class="ir-btn ir-btn-sm" id="ir-turn-toggle-btn"><span>TURN RELAY CONFIG</span><span>+</span></button>
+      <div class="ir-turn-drawer" id="ir-turn-drawer">
+        <input class="ir-turn-input" id="ir-turn-url" placeholder="turn:relay.example.com:3478" autocomplete="off" spellcheck="false" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <input class="ir-turn-input" id="ir-turn-user" placeholder="USERNAME" autocomplete="off" spellcheck="false" />
+          <input class="ir-turn-input" id="ir-turn-cred" type="password" placeholder="CREDENTIAL" autocomplete="off" />
+        </div>
+        <button class="ir-btn ir-btn-sm" id="ir-turn-save-btn" style="justify-content:center;padding:6px 10px;">SAVE TURN RELAY</button>
       </div>
       <div class="ir-roster-list" id="ir-roster-list">
         <div class="ir-roster-item"><span style="color:#22D3EE;">YOU · PELAGIC-01</span><span style="color:#94A3B8;">READY</span></div>
@@ -1855,13 +1969,17 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-reset" style="border-left-color:#EF4444;"><span>RESET CAREER SAVE</span><span>!</span></button>
       </div>
-      <div id="ir-ptab-controls" class="ir-controls-grid" style="display:none;">
+      <div id="ir-ptab-controls" class="ir-controls-grid ir-opt-scroll" style="display:none;">
         ${CONTROLS_TABLE.map(
           ([act, key]) => `<div class="ir-ctrl-row"><span>${act}</span><span class="ir-ctrl-key">${key}</span></div>`
         ).join('')}
       </div>
-      <div id="ir-ptab-access" style="display:none;flex-direction:column;gap:7px;">
-        <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>HIGH-VISIBILITY: OFF</span><span>#</span></button>
+      <div id="ir-ptab-access" class="ir-opt-scroll" style="display:none;flex-direction:column;gap:6px;">
+        <button class="ir-btn ir-btn-sm" id="ir-opt-cb"><span>COLORBLIND: OFF</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-subs"><span>SUBTITLES: ON</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-hudscale"><span>HUD SCALE: 100%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-touch"><span>TOUCH PAD: AUTO</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-shake"><span>SHAKE: 100%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fov"><span>FOV: 62</span><span>#</span></button>
@@ -2312,25 +2430,48 @@ export function createIronreefUI({
       codexPanel.style.display = codexOpen ? 'flex' : 'none';
       if (codexOpen) {
         const cs = profile.careerStats || {};
+        const entries = Object.values(codex);
+        const totalPages = Math.max(1, Math.ceil(entries.length / CODEX_PAGE_SIZE));
+        codexPage = Math.max(0, Math.min(totalPages - 1, codexPage));
+        const slice = entries.slice(codexPage * CODEX_PAGE_SIZE, (codexPage + 1) * CODEX_PAGE_SIZE);
         const careerCard = `
           <div class="ir-dossier-card">
             <div class="ir-codex-title" style="color:#F59E0B;">PILOT DOSSIER · RANK ${rankInfo.rank} ${rankInfo.title}</div>
-            <div class="ir-codex-text">Dives ${cs.dives || 0} · Wins ${cs.victories || 0} · Kills ${cs.kills || 0} · Breach Rips ${cs.breachRips || 0} · Max Depth ${cs.maxDepthM || 0}m · Leviathans ${cs.leviathansSlain || 0}</div>
+            <div class="ir-codex-text">Dives ${cs.dives || 0} · Wins ${cs.victories || 0} · Kills ${cs.kills || 0} · Rips ${cs.breachRips || 0} · Max ${cs.maxDepthM || 0}m · Bosses ${cs.leviathansSlain || 0}</div>
+          </div>
+          <div class="ir-codex-pager">
+            <button class="ir-upg-btn" id="ir-codex-prev" ${codexPage <= 0 ? 'disabled' : ''}>&lt; PREV</button>
+            <span>LOGS ${codexPage * CODEX_PAGE_SIZE + 1}-${Math.min(entries.length, (codexPage + 1) * CODEX_PAGE_SIZE)} / ${entries.length}</span>
+            <button class="ir-upg-btn" id="ir-codex-next" ${codexPage >= totalPages - 1 ? 'disabled' : ''}>NEXT &gt;</button>
           </div>
         `;
         codexPanel.innerHTML =
           careerCard +
-          Object.values(codex)
+          slice
             .map((entry) => {
               const isUnlocked = profile.unlockedCodex.includes(entry.id);
               return `
                 <div class="ir-codex-entry" data-locked="${!isUnlocked}">
                   <div class="ir-codex-title">${isUnlocked ? stripNonAsciiEmoji(entry.title) : 'ENCRYPTED BLACK-BOX'}</div>
-                  <div class="ir-codex-text">${isUnlocked ? stripNonAsciiEmoji(entry.text) : 'Recover trench vaults or complete deeper operations to decrypt log.'}</div>
+                  <div class="ir-codex-text">${isUnlocked ? stripNonAsciiEmoji(entry.text) : 'Scan SOS wreck beacons or crack deep vaults to decrypt.'}</div>
                 </div>
               `;
             })
             .join('');
+        codexPanel.querySelector('#ir-codex-prev')?.addEventListener('click', () => {
+          if (codexPage > 0) {
+            codexPage--;
+            onUiSound('back');
+            renderMechBay();
+          }
+        });
+        codexPanel.querySelector('#ir-codex-next')?.addEventListener('click', () => {
+          if (codexPage < totalPages - 1) {
+            codexPage++;
+            onUiSound('confirm');
+            renderMechBay();
+          }
+        });
         if (bayScroll) bayScroll.scrollTop = 0;
       }
     }
@@ -2346,7 +2487,16 @@ export function createIronreefUI({
     pauseBlade.querySelector('#ir-opt-fps span').textContent = `FPS OVERLAY: ${showFps ? 'ON' : 'OFF'}`;
     const resetBtn = pauseBlade.querySelector('#ir-opt-reset span');
     if (resetBtn) resetBtn.textContent = resetConfirmArmed ? 'CONFIRM RESET SAVE?' : 'RESET CAREER SAVE';
-    pauseBlade.querySelector('#ir-opt-hivis span').textContent = `HIGH-VISIBILITY: ${profile.highVisibility ? 'ON' : 'OFF'}`;
+    const cbPreset = COLORBLIND_PRESETS[profile.colorblindMode] || COLORBLIND_PRESETS.default;
+    const cbSpan = pauseBlade.querySelector('#ir-opt-cb span');
+    if (cbSpan) cbSpan.textContent = `COLORBLIND: ${cbPreset.label}`;
+    pauseBlade.querySelector('#ir-opt-hivis span').textContent = `FOG RELIEF: ${profile.highVisibility ? 'ON' : 'OFF'}`;
+    const mbSpan = pauseBlade.querySelector('#ir-opt-mblur span');
+    if (mbSpan) mbSpan.textContent = `MOTION BLUR: ${profile.motionBlur <= 0.01 ? 'OFF' : `${Math.round(profile.motionBlur * 100)}%`}`;
+    const subSpan = pauseBlade.querySelector('#ir-opt-subs span');
+    if (subSpan) subSpan.textContent = `SUBTITLES: ${profile.subtitles !== false ? 'ON' : 'OFF'}`;
+    const scSpan = pauseBlade.querySelector('#ir-opt-hudscale span');
+    if (scSpan) scSpan.textContent = `HUD SCALE: ${Math.round((profile.hudScale || 1.0) * 100)}%`;
     pauseBlade.querySelector('#ir-opt-touch span').textContent = `TOUCH PAD: ${profile.touchMode.toUpperCase()}`;
     const shakeLabel = profile.screenShake <= 0.01 ? 'OFF' : `${Math.round(profile.screenShake * 100)}%`;
     pauseBlade.querySelector('#ir-opt-shake span').textContent = `SHAKE: ${shakeLabel}`;
@@ -2506,6 +2656,25 @@ export function createIronreefUI({
     activeRoomCode = '';
     launchDive(selectedMode, '', op.id);
   });
+  titleBlade.querySelector('#ir-btn-training')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    selectedMode = 'coop_pve';
+    activeRoomCode = '';
+    if (typeof onStartTrainingDive === 'function') {
+      setScreen('PLAYING');
+      onStartTrainingDive({
+        mode: 'coop_pve',
+        operationId: 'op_1_sunlit_shelf',
+        frameId: profile.selectedFrameId,
+        liveryId: profile.selectedLiveryId,
+        contractId: profile.selectedContractId,
+        equippedMods: getEquippedModsForFrame(profile.selectedFrameId),
+        upgrades: { ...profile.upgrades },
+      });
+    } else {
+      launchDive('coop_pve', '', 'op_1_sunlit_shelf');
+    }
+  });
   titleBlade.querySelector('#ir-btn-mechbay').addEventListener('click', () => {
     onUiSound('confirm');
     setScreen('MECH_BAY');
@@ -2543,10 +2712,30 @@ export function createIronreefUI({
   });
 
   // Online Room Blade
-  const setModeUi = (modeId) => {
-    selectedMode = MATCH_MODES[modeId] ? modeId : 'coop_pve';
-    onlineBlade.querySelector('#ir-mode-coop').dataset.active = String(selectedMode === 'coop_pve');
+  const setModeUi = (modeId, opOverride = null) => {
+    const isApexRaid = opOverride === 'op_4_apex_boss_raid' || modeId === 'op_4_apex_boss_raid';
+    if (isApexRaid) {
+      selectedMode = 'coop_pve';
+      profile.selectedOperationId = 'op_4_apex_boss_raid';
+      saveIronreefProfile(profile);
+      renderTitleOperationPill();
+      onSelectOperation('op_4_apex_boss_raid');
+    } else {
+      selectedMode = MATCH_MODES[modeId] ? modeId : 'coop_pve';
+      if (selectedMode === 'pvpve_2v2') {
+        profile.selectedOperationId = 'pvpve_2v2';
+      } else if (profile.selectedOperationId === 'op_4_apex_boss_raid' || profile.selectedOperationId === 'pvpve_2v2') {
+        profile.selectedOperationId = 'op_1_sunlit_shelf';
+      }
+      saveIronreefProfile(profile);
+      renderTitleOperationPill();
+      onSelectOperation(profile.selectedOperationId);
+    }
+    const raidActive = profile.selectedOperationId === 'op_4_apex_boss_raid';
+    onlineBlade.querySelector('#ir-mode-coop').dataset.active = String(selectedMode === 'coop_pve' && !raidActive);
     onlineBlade.querySelector('#ir-mode-pvpve').dataset.active = String(selectedMode === 'pvpve_2v2');
+    const raidBtn = onlineBlade.querySelector('#ir-mode-raid');
+    if (raidBtn) raidBtn.dataset.active = String(raidActive);
     onModeChange(selectedMode);
   };
   onlineBlade.querySelector('#ir-mode-coop').addEventListener('click', () => {
@@ -2556,6 +2745,39 @@ export function createIronreefUI({
   onlineBlade.querySelector('#ir-mode-pvpve').addEventListener('click', () => {
     onUiSound('confirm');
     setModeUi('pvpve_2v2');
+  });
+  onlineBlade.querySelector('#ir-mode-raid')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    setModeUi('coop_pve', 'op_4_apex_boss_raid');
+  });
+
+  const savedTurn = loadSavedTurnConfig();
+  if (savedTurn) {
+    const uEl = onlineBlade.querySelector('#ir-turn-url');
+    const usrEl = onlineBlade.querySelector('#ir-turn-user');
+    if (uEl) uEl.value = savedTurn.url || '';
+    if (usrEl) usrEl.value = savedTurn.username || '';
+  }
+  onlineBlade.querySelector('#ir-turn-toggle-btn')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    turnDrawerOpen = !turnDrawerOpen;
+    const dr = onlineBlade.querySelector('#ir-turn-drawer');
+    if (dr) dr.style.display = turnDrawerOpen ? 'flex' : 'none';
+    const sp = onlineBlade.querySelector('#ir-turn-toggle-btn span:last-child');
+    if (sp) sp.textContent = turnDrawerOpen ? '-' : '+';
+  });
+  onlineBlade.querySelector('#ir-turn-save-btn')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const url = onlineBlade.querySelector('#ir-turn-url')?.value?.trim() || '';
+    const username = onlineBlade.querySelector('#ir-turn-user')?.value?.trim() || '';
+    const credential = onlineBlade.querySelector('#ir-turn-cred')?.value?.trim() || '';
+    saveTurnConfig({ url, username, credential });
+    onTurnConfigChange({ url, username, credential });
+    const btn = onlineBlade.querySelector('#ir-turn-save-btn');
+    if (btn) {
+      btn.textContent = url ? 'TURN SAVED' : 'TURN CLEARED';
+      setTimeout(() => { btn.textContent = 'SAVE TURN RELAY'; }, 1400);
+    }
   });
 
   onlineBlade.querySelector('#ir-host-copy-btn').addEventListener('click', async () => {
@@ -2746,6 +2968,41 @@ export function createIronreefUI({
     onFpsToggle(showFps);
   });
 
+  pauseBlade.querySelector('#ir-opt-cb')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const idx = (VALID_COLORBLIND_MODES.indexOf(profile.colorblindMode) + 1) % VALID_COLORBLIND_MODES.length;
+    profile.colorblindMode = VALID_COLORBLIND_MODES[idx];
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    emitSettingsChange();
+  });
+
+  pauseBlade.querySelector('#ir-opt-mblur')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const idx = VALID_MOTION_BLURS.findIndex((v) => Math.abs(v - (profile.motionBlur ?? 0.5)) < 0.05);
+    profile.motionBlur = VALID_MOTION_BLURS[(idx + 1) % VALID_MOTION_BLURS.length];
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    emitSettingsChange();
+  });
+
+  pauseBlade.querySelector('#ir-opt-subs')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    profile.subtitles = profile.subtitles === false;
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    emitSettingsChange();
+  });
+
+  pauseBlade.querySelector('#ir-opt-hudscale')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const idx = VALID_HUD_SCALES.findIndex((v) => Math.abs(v - (profile.hudScale ?? 1.0)) < 0.03);
+    profile.hudScale = VALID_HUD_SCALES[(idx + 1) % VALID_HUD_SCALES.length];
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    emitSettingsChange();
+  });
+
   pauseBlade.querySelector('#ir-opt-hivis').addEventListener('click', () => {
     onUiSound('confirm');
     profile.highVisibility = !profile.highVisibility;
@@ -2900,6 +3157,10 @@ export function createIronreefUI({
       else if (act === 'torp') touchState.fireTorpedo = down;
       else if (act === 'boost') touchState.boost = down;
       else if (act === 'interact') touchState.interact = down;
+      else if (act === 'parry') touchState.parry = down;
+      else if (act === 'overdrive') touchState.overdrive = down;
+      else if (act === 'maglock') touchState.magLock = down;
+      else if (act === 'ping') touchState.ping = down;
       else if (act === 'up') touchState.heave = down ? 1 : 0;
       else if (act === 'dn') touchState.heave = down ? -1 : 0;
     };
@@ -2924,6 +3185,8 @@ export function createIronreefUI({
   // -------------------------------------------------------------------------
   return {
     baseKit,
+    getHudElement: () => hudEl,
+    getRootElement: () => root,
     getProfile: getProfileSnapshot,
     getScreen: () => screen,
     setScreen,
@@ -3019,6 +3282,12 @@ export function createIronreefUI({
           };
           transportTag.textContent = mapLbl[status.transport] || String(status.transport || 'OFFLINE').toUpperCase();
           transportTag.style.color = status.connected ? '#22D3EE' : '#94A3B8';
+        }
+        const icePill = onlineBlade.querySelector('#ir-ice-status-pill');
+        if (icePill) {
+          const iceLbl = status.iceStatus || (status.transport === 'broadcast' ? 'LOCAL TAB' : status.connected ? 'DIRECT P2P' : 'OFFLINE');
+          icePill.textContent = iceLbl;
+          icePill.dataset.state = iceLbl;
         }
         const pingBadge = onlineBlade.querySelector('#ir-room-ping-badge');
         if (pingBadge && status.roomCode) {
@@ -3423,10 +3692,11 @@ export function createIronreefUI({
         }
       }
 
-      // Show NEXT OPERATION CTA when winning Campaign OP 01 -> OP 02 -> OP 03
+      // Show NEXT OPERATION CTA when winning Campaign OP 01 -> OP 02 -> OP 03 -> OP 04
       nextResultOpId = null;
       if (victory && op?.id === 'op_1_sunlit_shelf') nextResultOpId = 'op_2_dreadnought_purge';
       else if (victory && op?.id === 'op_2_dreadnought_purge') nextResultOpId = 'op_3_charybdis_abyss';
+      else if (victory && op?.id === 'op_3_charybdis_abyss') nextResultOpId = 'op_4_apex_boss_raid';
       const nextBtn = resultBlade.querySelector('#ir-res-next');
       if (nextBtn) {
         if (nextResultOpId && ops[nextResultOpId]) {

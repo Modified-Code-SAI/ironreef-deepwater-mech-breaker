@@ -271,6 +271,63 @@
       "tolerance_pct": 12.0
     },
     {
+      "id": "enemy_leech_swarmer",
+      "category": "character",
+      "path": "assets/models/enemy_leech_swarmer.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 1.1819,
+        "height": 1.1416,
+        "depth": 3.5995
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "enemy_shield_tender",
+      "category": "character",
+      "path": "assets/models/enemy_shield_tender.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 3.4396,
+        "height": 3.3958,
+        "depth": 3.042
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "boss_kraken_core",
+      "category": "character",
+      "path": "assets/models/boss_kraken_core.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 14.0036,
+        "height": 13.5028,
+        "depth": 13.4095
+      },
+      "tolerance_pct": 12.0
+    },
+    {
       "id": "prop_harpoon_torpedo",
       "category": "prop",
       "static_prop": true,

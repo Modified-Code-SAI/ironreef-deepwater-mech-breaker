@@ -31,8 +31,8 @@ import {
 } from '../src/ui/ironreef_ui.mjs';
 import { IronreefAudioStudio } from '../src/audio/underwater_audio.mjs';
 
-test('F01. All 5 Operations, 6 Signature Modules, 4 Liveries, 10 Pilot Ranks & 8 Codex Logs exist cleanly', () => {
-  assert.equal(OPERATION_ORDER.length, 5);
+test('F01. All 6 Operations, 6 Signature Modules, 4 Liveries, 10 Pilot Ranks & 16 Codex Logs exist cleanly', () => {
+  assert.equal(OPERATION_ORDER.length, 6);
   for (const opId of OPERATION_ORDER) {
     assert.ok(EXPEDITION_OPERATIONS[opId], `Missing operation ${opId}`);
     assert.ok(EXPEDITION_OPERATIONS[opId].code && EXPEDITION_OPERATIONS[opId].label);
@@ -44,7 +44,7 @@ test('F01. All 5 Operations, 6 Signature Modules, 4 Liveries, 10 Pilot Ranks & 8
   }
   assert.equal(Object.keys(MECH_LIVERIES).length, 4);
   assert.equal(PILOT_RANKS.length, 10);
-  assert.equal(Object.keys(BLACK_BOX_CODEX).length, 8);
+  assert.equal(Object.keys(BLACK_BOX_CODEX).length, 16);
 });
 
 test('F02. Campaign Operation 01, 02, 03 & Endless Abyss configure distinct anchors, targets, and boss rules', () => {

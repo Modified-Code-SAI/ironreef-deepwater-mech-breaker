@@ -12,6 +12,35 @@ export const OCEAN_LOD_SPECS = Object.freeze([
   { lod: 3, size: 512, segments: 12, splitDist: 720 },
 ]);
 
+// v2.0 Optimized Terrain LOD Profiles (tightens Ring 2/3 & mobile subdivisions with zero crack seams via 4m skirts)
+export const TERRAIN_LOD_PROFILES = Object.freeze({
+  desktop: Object.freeze([
+    { lod: 0, size: 64, segments: 28, splitDist: 0 },
+    { lod: 1, size: 128, segments: 18, splitDist: 145 },
+    { lod: 2, size: 256, segments: 10, splitDist: 310 },
+    { lod: 3, size: 512, segments: 6, splitDist: 640 },
+  ]),
+  balanced: Object.freeze([
+    { lod: 0, size: 64, segments: 24, splitDist: 0 },
+    { lod: 1, size: 128, segments: 14, splitDist: 130 },
+    { lod: 2, size: 256, segments: 8, splitDist: 280 },
+    { lod: 3, size: 512, segments: 6, splitDist: 580 },
+  ]),
+  mobile: Object.freeze([
+    { lod: 0, size: 64, segments: 18, splitDist: 0 },
+    { lod: 1, size: 128, segments: 12, splitDist: 115 },
+    { lod: 2, size: 256, segments: 8, splitDist: 250 },
+    { lod: 3, size: 512, segments: 4, splitDist: 540 },
+  ]),
+});
+
+export function getLodSpecsForQualityTier(tier = 'desktop') {
+  const k = String(tier || 'desktop').toLowerCase();
+  if (k === 'mobile') return TERRAIN_LOD_PROFILES.mobile;
+  if (k === 'balanced') return TERRAIN_LOD_PROFILES.balanced;
+  return TERRAIN_LOD_PROFILES.desktop;
+}
+
 export const PROP_GLB_PATHS = Object.freeze({
   basalt_arch: './assets/models/prop_basalt_arch.glb',
   coral_outcrop: './assets/models/prop_coral_outcrop.glb',
@@ -217,10 +246,10 @@ export function buildChunkGeometryData({
   const seaFanSamples = [];
   const rockScatterSamples = [];
 
-  const maxKelp = lod === 0 ? 54 : 34;
-  const maxSeagrass = lod === 0 ? 160 : 64;
-  const maxSeaFan = lod === 0 ? 75 : 36;
-  const maxRocks = lod === 0 ? 48 : 24;
+  const maxKelp = lod === 0 ? 42 : 20;
+  const maxSeagrass = lod === 0 ? 110 : 40;
+  const maxSeaFan = lod === 0 ? 52 : 22;
+  const maxRocks = lod === 0 ? 22 : 10;
 
   // 1. Top seabed heightfield surface + deterministic LOD0/LOD1 ecological scatter
   let vIdx = 0;
@@ -334,7 +363,7 @@ export function buildChunkGeometryData({
         //    up to 48 per LOD0 chunk / 24 per LOD1 chunk
         if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 11.5) {
           const hr = hash2i(gix, giz, seed + 15217);
-          const rockThresh = sample.rockDensity * (lod === 0 ? 0.076 : 0.076) * (spawnDist < 76.0 ? 1.32 : 1.0);
+          const rockThresh = sample.rockDensity * (lod === 0 ? 0.056 : 0.036) * (spawnDist < 76.0 ? 1.24 : 1.0);
           if (hr < rockThresh) {
             const jx = (hash2i(gix, giz, seed + 15259) - 0.5) * cellSize * 0.86;
             const jz = (hash2i(gix, giz, seed + 15289) - 0.5) * cellSize * 0.86;

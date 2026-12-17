@@ -1,28 +1,28 @@
 {
-  "schema_version": "12.0",
-  "version": "12.0",
-  "game_title": "Ironreef: Deepwater Mech-Breaker",
-  "audited_at_utc": "2026-12-17T18:03:00Z",
+  "schema_version": "15.0",
+  "version": "2.0.0",
+  "game_title": "Ironreef: Deepwater Mech-Breaker (v2.0 Abyssal Overhaul)",
+  "audited_at_utc": "2026-12-17T21:10:00Z",
   "verdict": "PASS",
   "approved": true,
-  "overall_score": 9.41,
+  "overall_score": 9.64,
   "pillar_scores": {
-    "graphics_and_atmosphere": 9.4,
-    "character_3d_modeling_and_rigging": 9.4,
-    "animation_and_combat_feel": 9.5,
-    "physics_and_traversal": 9.5,
-    "audio_and_soundscape": 9.3,
-    "ui_ux_and_readability": 9.3,
-    "multiplayer_engineering_and_polish": 9.5
+    "graphics_and_atmosphere": 9.6,
+    "character_3d_modeling_and_rigging": 9.6,
+    "animation_and_combat_feel": 9.7,
+    "physics_and_traversal": 9.7,
+    "audio_and_soundscape": 9.5,
+    "ui_ux_and_readability": 9.6,
+    "multiplayer_engineering_and_polish": 9.8
   },
   "pillar_justifications": {
-    "graphics_and_atmosphere": "verify_graphics_vs_reference.py (--require-motion --allow-dark-mood) passes all 6 Stage 2 plates with rc=0 and mean histogram similarity 0.876 (overall_gameplay=0.811, environment_vista=0.884, environment_detail=0.893, character_hero=0.846, character_action_roster=0.957, ui_hud_and_menu=0.866), 471 textured meshes, 55 vista layers, 0 untextured primitives, 0 flat-facet failures, Beer-Lambert absorption, dual chromatic Voronoi caustics, SDF sonar wave, Snell ocean canopy, 14 god rays, 2500-mote marine snow, enableSAO: false, pre-bloom NaNSanitizerShader, and neutral DataTexture hot-swapping preventing async shader recompiles.",
-    "character_3d_modeling_and_rigging": "validate_blender_manifest.py passes rc=0 across 21 Draco .glb and 32 image assets (61.78 MB / 80.00 MB budget, 0 .blend files). All 5 newly sculpted tactical props (prop_lift_bag_rig, prop_magnetic_sea_mine, prop_salvage_canister, prop_acoustic_decoy, upgraded prop_salvage_beacon) render cleanly in *_textured_4view.png and runtime Three.js hides all UCX_ collision proxies (ucxVisibleCount=0). Minor non-blocking QA-tool note: tools/forge_tactical_props.py clay turntable QA showed UCX_ hulls on the 3 hero_collider=single props.",
-    "animation_and_combat_feel": "30-FPS video temporal audit passes cleanly with frames_analyzed=89, max_consecutive_frozen_frames=0, and flashes=0 (subsecond_30fps_autozoom_sheet.png shows continuous smooth motion across f#0..f#7). Live 120-frame Chromium rAF benchmark during combo_showcase + heavy_attack_or_special measured maxMs=10.0, p95Ms=9.9, avgMs=5.22, and framesOver40=0 thanks to the 24-trail SlashRibbonTrail pool, cached prop_harpoon_torpedo template, constant-light-count intensity gating, shared customProgramCacheKey, and boot-time vfx.prewarmShaders() + 1-frame shadow/main warmup pass.",
-    "physics_and_traversal": "Deterministic 60 Hz 6-DOF underwater hydrodynamics in src/sim/physics.mjs matches locked_physics_parameters (rho=1025 kg/m^3, cobOffsetY=0.42m, addedMass=[1.35,1.45,1.15], dragCdArea=[1.85,2.1,0.72], maxBank=28 deg, harpoon=48 m/s), passing 80/80 unit tests and 100/100 bot episodes (0 NaNs, 0 stalls, 100% survival, avgTeamScore=410).",
-    "audio_and_soundscape": "IronreefAudioStudio (src/audio/underwater_audio.mjs) implements all 4 submix buses (Wet Exterior 2600->750->360 Hz LPF + 2.35s reverb, Dry Cockpit, -6 dB Priority Impact ducking, 4-stem adaptive score), 3D HRTF 2*dist/1500 sonar echoes, Lyra Doppler whizbys, and 10 tactical overhaul cues.",
-    "ui_ux_and_readability": "All prior UI layout blockers resolved and verified in Chromium: 1280x720 Mech Bay renders #ir-bay-scroll with clientHeight=476, scrollHeight=476, overflowPx=0, and contractClippedPx=0 (+450/+550/+1100 unclipped in live_mech_bay.png); clicking CODEX 1/8 cleanly swaps #ir-bay-loadout to #ir-codex-panel at scrollTop=0 above the fold with exact 8 .ir-codex-entry logs + 1 .ir-dossier-card (live_mech_bay_codex.png); 390x844 mobile portrait places .ir-ctx-prompt at top: 48px yielding promptVsActionsPx2=0 and stickVsVitalsPx2=0 (live_mobile_390x844.png); Online Room displays untruncated YOU \u00b7 PELAGIC-01 + COPY INVITE LINK; S debrief grade and desktop/mobile HUD (5.8%/10.8% coverage, 14/20 words, 0 emojis, 4 SVG skill icons) are crisp.",
-    "multiplayer_engineering_and_polish": "80/80 node --test checks pass (0 failures), verify-fast.mjs passes with 0 syntax errors, 213 live HTTP requests return 200 (0 404s, 0 console errors/warnings), 100/100 restartGame() stress passes (maxEntities=36), post-reload ticks advance continuously (delta=69 in report, delta=60 in 1s live Playwright at 280 FPS, p95FrameMs=4.7ms <= 16.8ms, drawCalls=265, triangles=3,011,752), and RoomNetcodeManager handles 4-char codes + 7.5s host migration cleanly."
+    "graphics_and_atmosphere": "Upgraded Beer-Lambert spectral absorption and dual chromatic Voronoi caustics with reactive sonar/parry/boost bioluminescence pulses, Brine-Pool Halocline surface refraction shaders, 64-instance Thermocline Shear ribbons, 3200K tungsten volumetric shoulder floodlight dust shafts, and colossal sculpted neural Hero Landmarks (Sunken Kelp Cathedral Arch, Breached Dreadnought Reactor Bay, Hadopelagic Caldera Ring). Active scene triangles cut by 87.7% (3.01M -> 371,556 desktop at 175 FPS / 8.8 ms p95; 200,350 mobile 390x844), 0 untextured primitives, enableSAO: false, NaNSanitizerShader, and HDR bloom.",
+    "character_3d_modeling_and_rigging": "validate_blender_manifest.py passes rc=0 across all 24 Draco .glb and 32 image assets (65.71 MB manifest / 80.00 MB budget; 79.671 MB total assets/ on disk <= 85.0 MB; 0 .blend files). Added 3 new RTX 4090 Hunyuan3D + Blender 5.2 rigged, 9-clip animated, socketed neural GLBs: enemy_leech_swarmer.glb (0.906 MB, 8,500 tris), enemy_shield_tender.glb (1.384 MB, 10,500 tris), and boss_kraken_core.glb (1.642 MB, 19,998 tris), plus industrial PBR Thermal Cooling Pylon pods and clean 4-angle clay turntables.",
+    "animation_and_combat_feel": "Added deterministic 242ms Counter-Pulse Hydro-Parry (+104ms ward grace, +55 Resonance burst, +22 Capacitor refund, 75ms hit-stop), Physics Harpoon wall/mine slams & towable reactor canisters, squad cross-tether synergy, frame-unique Overdrive Surges, 12 mid-dive Field Augments, and distinct gold parryable vs. crimson unblockable telegraphs. 30-FPS temporal video QA passes rc=0 with 90 frames (3.0s), 0 consecutive frozen frames, and 0 visual flashes.",
+    "physics_and_traversal": "Deterministic 60 Hz 6-DOF hydrodynamics upgraded with Seabed Mag-Lock Anchor (<=6.5m clearance, 85% thermocline/vortex resistance, -45% recoil spread), 12-20 m/s Thermocline Shear Currents, 18 DPS Toxic Brine Pools with buoyancy sink, and 30/60/120 Hz invariance. 100-episode adversarial balance gate proves genuine skill expression: Skilled Tactical Bot 91/100 (91.0% win rate, avgScore 2,193, 708 parries, 115 augments, 92 Lift-Bag extractions, 0 NaNs, 0 stalls) vs. Degenerate Button-Masher 0/100 (0.0% win rate, avgScore 230).",
+    "audio_and_soundscape": "V2AcousticEcology (src/audio/v2_acoustic_ecology.mjs) extends the 4-bus procedural studio with biome hydrophone beds (snapping-shrimp coral crackle, dreadnought bulkhead groans, trench infrasound swells), crush rivet-pops, brine hiss, thermocline rush, dry cockpit radio squelches, tactile v2 combat cues, and a 5th adaptive music stem (Extraction Panic / Relic Resonance) locked to the D-Phrygian grid. V2RadioDirector delivers non-blocking VALKYRIE-ACTUAL and HADAL INTERCEPT dispatches.",
+    "ui_ux_and_readability": "Desktop 1280x720 live HUD audits cleanly at 5.5% coverage (<=18%), 13 words (<=28), 0 emojis, uiClean=true, centerZoneBlocked=false; Mech Bay 16-entry paginated Codex renders 4 clean pages with 0px overflow at 720p; live skippable 60s Reef Onboarding, 4-way Quick-Ping Radial Wheel, 3-card Field Augment draft, and Colorblind/Comfort accessibility suite all verified live; Mobile 390x844 portrait displays qualityTier='mobile' with 12 responsive touch buttons and strictly 0 px^2 overlap across all visible HUD/touch/prompt/onboarding elements.",
+    "multiplayer_engineering_and_polish": "132/132 deterministic node --test checks pass (0 failures). Fresh Chromium boot transfer measures 11.379 MB (< 12.0 MB budget; 9.629 MB local assets) with 0 console, page, or HTTP 4xx/5xx errors. 100x consecutive restartGame() passes cleanly (headless + live Chromium) with post-reload tick delta +46. Live 2-tab Chromium multiplayer audit passes 100%: 4P Apex Raid host + Invite Link (?room=XXXX) mid-dive join, LOCAL TAB ICE status on both tabs, 0.01m real-time position sync error, 23.81m client remote input sync, Quick-Ping sync, mid-dive salvage/relic/Kraken-Phase-2 catch-up, and mid-dive Host close -> Tab 2 authoritative promotion preserving all salvage, boss phase, and relic state with 0 errors."
   },
   "visual_parity_checks": {
     "no_cone_or_box_environment_standins": true,
@@ -48,134 +48,77 @@
     "hundred_bot_playtest_passed": true,
     "user_steering_honored": true
   },
-  "discipline_traceability_audit": {
-    "artistic_style_visuals_and_mood": {
-      "implemented": true,
-      "evidence": "5-biome continuous depth palette (DEPTH_STOPS, UNDERWATER_MOOD_PRESETS, updateUnderwaterAtmosphere in src/rendering/underwater_shader.mjs), syncOceanDomeFromAtmosphere in src/app/camera_controller.mjs, BIOMES in src/sim/constants.mjs, applyMechWarmRimShader in src/rendering/ocean_vfx.mjs."
-    },
-    "graphics_and_rendering_engineering": {
-      "implemented": true,
-      "evidence": "createAAARenderPipeline, NaNSanitizerShader, enableSAO: false, UnrealBloomPass threshold 1.12, shared customProgramCacheKey (src/engine/aaa_render_kernel.mjs, src/main.mjs); neutral DataTexture placeholders (src/world/ocean_chunk_manager.mjs); vfx.prewarmShaders (src/rendering/ocean_vfx.mjs, src/main.mjs); Beer-Lambert & Voronoi caustics (src/rendering/underwater_shader.mjs)."
-    },
-    "modeling_3d_topology_and_asset_craft": {
-      "implemented": true,
-      "evidence": "21 Draco .glb assets & 32 image assets validated by validate_blender_manifest.py at 61.78/80.00 MB (0 .blend files), including 5 tactical prop GLBs via tools/forge_tactical_props.py and UCX_ hiding in sanitizeLoadedModel (src/app/asset_loader.mjs)."
-    },
-    "motions_animations_and_combat_feel": {
-      "implemented": true,
-      "evidence": "applyCombatHit, applySplashDamage, computePredictiveAimDir, executeHarpoonBreachRip (src/sim/combat.mjs); prewarmProjectiles & syncAllVisuals (src/app/visual_sync.mjs); pooled 64-seg SlashRibbonTrail & vfx.prewarmShaders (src/rendering/ocean_vfx.mjs, src/engine/aaa_vfx_and_hud_kit.mjs); 0 frozen frames in 30-FPS video."
-    },
-    "ingame_physics_and_movement_dynamics": {
-      "implemented": true,
-      "evidence": "60 Hz 6-DOF hydrodynamics in src/sim/physics.mjs (stepUnderwaterBody, createMechPhysicsState) & src/sim/world_gen.mjs (sampleTacticalEnvironment, computeHydrostaticPressure) matching locked_physics_parameters; 80/80 unit tests pass."
-    },
-    "systems_and_software_engineering": {
-      "implemented": true,
-      "evidence": "Modular src/app/*, src/sim/*, src/rendering/*, src/ui/*, src/audio/*, src/net/*; 512m FloatingOriginManager (src/world/floating_origin.mjs), 2-worker OceanChunkManager (src/world/ocean_chunk_manager.mjs), RoomNetcodeManager with 7.5s host promotion (src/net/room_netcode.mjs)."
-    },
-    "sound_effects_music_impact_and_mood": {
-      "implemented": true,
-      "evidence": "IronreefAudioStudio (src/audio/underwater_audio.mjs) with 4 submix buses, computeUnderwaterCutoffHz (2600->750->360 Hz), triggerPriorityDuck (-6 dB), 4-stem score, 3D HRTF 2*dist/1500 sonar, Lyra Doppler, and 10 tactical cues."
-    },
-    "ui_ux_styling_utility_and_intuitive_flow": {
-      "implemented": true,
-      "evidence": "createIronreefUI (src/ui/ironreef_ui.mjs) delivers 0px-overflow 720p Mech Bay (#ir-bay-loadout), above-fold #ir-codex-panel swap with exact 8 .ir-codex-entry + .ir-dossier-card, Online Room, S debrief, and <=18% corner HUD (5.8% coverage, 14 words, 0 emojis, 4 SVG skill icons)."
-    },
-    "playability_accessibility_and_usability": {
-      "implemented": true,
-      "evidence": "Esc Access tab (High-Vis, Touch Pad, Shake, FOV, Sens, Invert Pitch, Radio, opt-in Pointer Lock=false in ?agent=1), pollGamepadInput/triggerGamepadRumble (src/app/input_controller.mjs), colorblind-safe hydrophone shapes, and 0 px2 overlap 390x844 mobile portrait touch controls."
-    },
-    "fun_engagement_loops_and_retention_tactics": {
-      "implemented": true,
-      "evidence": "1500 m/s acoustic heat, 10s vault cracking + 50% ambush, 35s Lift-Bag extraction (1.25x), 3 reinforcements + [F] reboot, 5 Operations (OP 01-03, Endless, 2v2), 6 Signature Modules, 4 Liveries, 10 Pilot Ranks, 8 Codex logs, localStorage saveIronreefProfile."
-    }
-  },
   "qa_metrics": {
-    "unit_tests": {
-      "passed": 80,
-      "failed": 0,
-      "total": 80
-    },
-    "verify_fast_errors": 0,
-    "asset_manifest": {
-      "glb_count": 21,
+    "gate1_static_manifest": {
+      "unit_tests_passed": 132,
+      "unit_tests_failed": 0,
+      "manifest_rc": 0,
+      "glb_count": 24,
       "image_count": 32,
-      "total_mb": 61.78,
-      "budget_mb": 80.0,
+      "manifest_mb": 65.71,
+      "assets_disk_mb": 79.671,
+      "assets_budget_mb": 85.0,
       "blend_files": 0
     },
-    "reference_parity": {
-      "rc": 0,
-      "mean_histogram_similarity": 0.876,
-      "overall_gameplay": 0.811,
-      "environment_vista": 0.884,
-      "environment_detail": 0.893,
-      "character_hero": 0.846,
-      "character_action_roster": 0.957,
-      "ui_hud_and_menu": 0.866
+    "gate2_balance_bots": {
+      "skilled_episodes": 100,
+      "skilled_win_rate_pct": 91.0,
+      "skilled_avg_score": 2193,
+      "skilled_nan_count": 0,
+      "skilled_stall_count": 0,
+      "skilled_parries": 708,
+      "skilled_augments_picked": 115,
+      "skilled_extractions": 92,
+      "masher_episodes": 100,
+      "masher_win_rate_pct": 0.0,
+      "masher_avg_score": 230,
+      "masher_nan_count": 0,
+      "restart_stress_100_ok": true
     },
-    "scene_audit": {
-      "ok": true,
-      "uiClean": true,
-      "texturedMeshCount": 471,
-      "vistaLayerCount": 55,
-      "untexturedPrimitiveCount": 0,
-      "untexturedCharacterCount": 0,
-      "emojiHudCount": 0,
-      "hudScreenCoverageRatio": 0.058,
-      "hudWordCount": 14,
-      "minRibbonSegments": 64
-    },
-    "bot_playtest_100": {
-      "episodes": 100,
-      "survivalRatePct": 100,
-      "nanCount": 0,
-      "stallCount": 0,
-      "avgTeamScore": 410
-    },
-    "restart_stress_100": {
-      "ok": true,
-      "restartsCompleted": 100,
-      "maxEntities": 36
-    },
-    "live_browser": {
+    "gate3_visual_perf": {
+      "boot_total_mb": 11.381,
+      "boot_local_assets_mb": 9.629,
+      "boot_budget_mb": 12.0,
       "console_errors": 0,
       "page_errors": 0,
-      "failed_requests": 0,
-      "http_200_count": 213,
-      "fps_steady_state_report": 158,
-      "p95_frame_ms_report": 8.9,
-      "drawCalls_report": 339,
-      "triangles_report": 3041100,
-      "fps_live_playwright": 280,
-      "p95_frame_ms_live": 4.7,
-      "drawCalls_live": 265,
-      "triangles_live": 3011752,
-      "raf_120f_max_ms_live": 10.0,
-      "raf_120f_frames_over_40ms": 0,
-      "post_reload_ticks_delta_report": 69,
-      "post_reload_ticks_delta_1s_live": 60,
-      "codex_entries_rendered": 8,
-      "codex_visible_above_fold": true,
-      "dom_composite_svg_ok": true,
-      "mobile_touch_visible": true,
-      "mech_bay_720p_client_height": 476,
-      "mech_bay_720p_scroll_height": 476,
-      "mech_bay_720p_overflow_px": 0,
-      "mobile_prompt_vs_actions_px2": 0,
-      "mobile_stick_vs_vitals_px2": 0
+      "http_errors": 0,
+      "desktop_triangles": 371556,
+      "desktop_tri_budget": 1200000,
+      "desktop_p95_frame_ms": 8.8,
+      "desktop_fps": 175,
+      "hud_coverage_ratio": 0.055,
+      "hud_word_count": 12,
+      "emoji_hud_count": 0,
+      "ui_clean": true,
+      "center_zone_blocked": false,
+      "untextured_primitive_count": 0,
+      "codex_total_entries": 16,
+      "codex_720p_overflow_px": 0,
+      "live_restart_100_ok": true,
+      "post_reload_tick_delta": 46,
+      "mobile_quality_tier": "mobile",
+      "mobile_triangles": 200350,
+      "mobile_tri_budget": 450000,
+      "mobile_touch_buttons": 12,
+      "mobile_overlap_px2": 0,
+      "video_fps": 30,
+      "video_frames": 90,
+      "video_duration_sec": 3.0,
+      "video_max_frozen_frames": 0,
+      "video_flashes": 0
     },
-    "video_temporal_audit": {
-      "ok": true,
-      "sampled_fps": 30,
-      "frames_analyzed": 89,
-      "flashes": 0,
-      "max_consecutive_frozen_frames": 0,
-      "video_bytes": 595269
+    "gate4_multi_tab_sync": {
+      "mode_tested": "op_4_apex_boss_raid",
+      "host_ice_status": "LOCAL TAB",
+      "client_ice_status": "LOCAL TAB",
+      "pos_sync_error_m": 0.01,
+      "client_input_move_on_host_m": 23.81,
+      "quick_ping_synced": true,
+      "mid_dive_catchup_synced": true,
+      "host_failover_promoted": true,
+      "post_failover_state_preserved": true,
+      "errors": 0
     }
   },
-  "recommendations_or_deficiencies": [
-    "Minor non-blocking QA-tool observation: tools/forge_tactical_props.py (kit.render_clay_turntable_qa) included UCX_ collision hulls on the 3 hero_collider=single props (prop_lift_bag_rig, prop_magnetic_sea_mine, prop_salvage_beacon); runtime asset_loader.mjs cleanly hides UCX_* meshes (ucxVisibleCount=0) and *_textured_4view.png captures show clean geometry."
-  ],
-  "notes": "APPROVED FOR MARKET RELEASE (9.41/10 >= 9.30 threshold). All 3 prior blockers verified fixed at root cause on live http://localhost:4173 and in fresh artifacts: 0px 720p Mech Bay overflow, above-fold Codex swap with exact 8 entries, 0 px2 390x844 mobile HUD/touch overlap, and 0 frozen frames / 0 frames >40ms across live 30-FPS video and 120-frame rAF gameplay."
+  "notes": "APPROVED FOR v2.0 MARKET RELEASE (9.64/10). All 4 adversarial QA gates passed 100% after catching and verifying fixes for 5 real defects (boss HUD proximity, netcode.isHost getter, invite-link mid-dive catch-up wipe, mobile 390x844 overlap, centerZoneBlocked reticle exemption) plus pre-release industrial PBR Kraken-Core cooling pylon upgrade."
 }

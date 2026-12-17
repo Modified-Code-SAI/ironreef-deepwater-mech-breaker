@@ -1,4 +1,5 @@
-// Ironreef: Draco GLB & Seabed PBR Asset Loader, Live Livery Tinting & Tactical Prop Hydration.
+// Ironreef: Draco GLB & Seabed PBR Asset Loader, Live Livery Tinting, Strict <12 MB Critical Boot
+// & Depth-Proximity / Operation-Triggered Lazy Biome Streaming.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -19,7 +20,10 @@ export const MODEL_PATHS = Object.freeze({
   manta_drone: './assets/models/enemy_manta_drone.glb',
   dredge_walker: './assets/models/enemy_dredge_walker.glb',
   siren_angler: './assets/models/enemy_siren_angler.glb',
+  leech_swarmer: './assets/models/enemy_leech_swarmer.glb',
+  shield_tender: './assets/models/enemy_shield_tender.glb',
   charybdis_leviathan: './assets/models/boss_charybdis_leviathan.glb',
+  kraken_core: './assets/models/boss_kraken_core.glb',
   prop_harpoon_torpedo: './assets/models/prop_harpoon_torpedo.glb',
   prop_salvage_beacon: './assets/models/prop_salvage_beacon.glb',
   prop_lift_bag_rig: './assets/models/prop_lift_bag_rig.glb',
@@ -35,6 +39,22 @@ export const MODEL_PATHS = Object.freeze({
   prop_scatter_basalt_slab: './assets/models/prop_scatter_basalt_slab.glb',
   prop_scatter_sponge_rubble: './assets/models/prop_scatter_sponge_rubble.glb',
 });
+
+// Strict <12 MB critical boot manifest (~9.28 MB total assets with selected hero mech + shallow props + shallow textures)
+export const CRITICAL_BOOT_TEXTURES = Object.freeze([
+  './assets/textures/coral_sand_albedo.png',
+  './assets/textures/coral_sand_orm.png',
+  './assets/sprites/kelp_giant_frond_albedo.png',
+  './assets/sprites/seagrass_eelgrass_albedo.png',
+  './assets/sprites/gorgonian_seafan_albedo.png',
+  './assets/sprites/reef_fish_atlas_albedo.png',
+]);
+
+export const CRITICAL_BOOT_PROPS = Object.freeze([
+  'prop_coral_outcrop',
+  'prop_scatter_reef_boulder',
+  'prop_salvage_beacon',
+]);
 
 export const ALL_TEXTURE_URLS = [
   ...['coral_sand', 'kelp_rock', 'rusted_hull', 'basalt_cliff', 'vent_obsidian'].flatMap((base) => [
@@ -59,15 +79,95 @@ export const ALL_TEXTURE_URLS = [
   './assets/sprites/abyssal_jellyfish_albedo.png',
 ];
 
+const BIOME_STREAM_TIERS = Object.freeze({
+  1: {
+    textures: [
+      './assets/textures/coral_sand_normal.png',
+      './assets/textures/kelp_rock_albedo.png',
+      './assets/textures/kelp_rock_normal.png',
+      './assets/textures/kelp_rock_orm.png',
+      './assets/sprites/kelp_giant_frond_normal.png',
+      './assets/sprites/seagrass_eelgrass_normal.png',
+      './assets/sprites/gorgonian_seafan_normal.png',
+      './assets/vistas/vista_surface_caustics_albedo.png',
+    ],
+    models: [
+      'breaker',
+      'goliath',
+      'specter',
+      'manta_drone',
+      'leech_swarmer',
+      'prop_harpoon_torpedo',
+      'prop_lift_bag_rig',
+      'prop_magnetic_sea_mine',
+      'prop_salvage_canister',
+      'prop_acoustic_decoy',
+      'prop_scatter_coral_cluster',
+      'prop_scatter_sponge_rubble',
+    ],
+  },
+  2: {
+    textures: [
+      './assets/textures/basalt_cliff_albedo.png',
+      './assets/textures/basalt_cliff_normal.png',
+      './assets/textures/basalt_cliff_orm.png',
+      './assets/textures/rusted_hull_albedo.png',
+      './assets/textures/rusted_hull_normal.png',
+      './assets/textures/rusted_hull_orm.png',
+      './assets/sprites/abyssal_jellyfish_albedo.png',
+      './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+    ],
+    models: [
+      'dredge_walker',
+      'siren_angler',
+      'shield_tender',
+      'kraken_core',
+      'prop_basalt_arch',
+      'prop_sunken_wreck',
+      'prop_scatter_basalt_slab',
+    ],
+  },
+  3: {
+    textures: [
+      './assets/textures/vent_obsidian_albedo.png',
+      './assets/textures/vent_obsidian_normal.png',
+      './assets/textures/vent_obsidian_orm.png',
+      './assets/sprites/deep_whip_tubeworm_albedo.png',
+      './assets/sprites/deep_whip_tubeworm_normal.png',
+      './assets/vistas/vista_far_trench_albedo.png',
+      './assets/vistas/vista_far_trench_normal.png',
+      './assets/vistas/vista_mid_kelp_ridges_normal.png',
+    ],
+    models: [
+      'prop_hydrothermal_vent',
+      'charybdis_leviathan',
+      'kraken_core',
+    ],
+  },
+});
+
 const _liveryTintTmp = new THREE.Color();
 const _liveryAccentTmp = new THREE.Color();
 const _whiteTmp = new THREE.Color(0xffffff);
+
+let _sharedAssetLoader = null;
+const _sharedAssetListeners = new Set();
+
+export function getSharedAssetLoader() {
+  return _sharedAssetLoader;
+}
+
+export function onSharedAssetLoaderReady(cb) {
+  if (typeof cb !== 'function') return () => {};
+  if (_sharedAssetLoader) cb(_sharedAssetLoader);
+  _sharedAssetListeners.add(cb);
+  return () => _sharedAssetListeners.delete(cb);
+}
 
 export function applyMechLivery(root, liveryId = 'pelagic_standard') {
   if (!root) return;
   const spec = MECH_LIVERIES[liveryId] || MECH_LIVERIES.pelagic_standard;
   if (!spec) return;
-  // Blend tint toward bright neutral so dark navy/steel albedo never crushes into mud
   _liveryTintTmp.set(spec.tintHex || '#ffffff').lerp(_whiteTmp, liveryId === 'pelagic_standard' ? 0.55 : 0.24);
   const boost = liveryId === 'abyssal_stealth' ? 0.92 : liveryId === 'hadal_hazard' ? 1.48 : liveryId === 'coral_vanguard' ? 1.42 : 1.18;
   _liveryTintTmp.multiplyScalar(boost);
@@ -83,15 +183,12 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
         m.userData._baseEmissiveHex = m.emissive ? m.emissive.getHex() : 0x000000;
         m.userData._baseEmissiveInt = Number(m.emissiveIntensity || 0);
       }
-      if (m.color) {
-        m.color.setHex(m.userData._baseColorHex).multiply(_liveryTintTmp);
-      }
+      if (m.color) m.color.setHex(m.userData._baseColorHex).multiply(_liveryTintTmp);
       if (m.emissive) {
         if (m.userData._baseEmissiveInt > 0.05) {
           m.emissive.setHex(m.userData._baseEmissiveHex).lerp(_liveryAccentTmp, 0.55);
           m.emissiveIntensity = m.userData._baseEmissiveInt;
         } else if (liveryId !== 'pelagic_standard') {
-          // Subtle anodized livery sheen so swatch changes pop crisply underwater
           m.emissive.copy(_liveryAccentTmp);
           m.emissiveIntensity = liveryId === 'hadal_hazard' ? 0.14 : 0.10;
         } else {
@@ -111,9 +208,17 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
   const texLoader = new THREE.TextureLoader();
 
   const modelCache = new Map();
+  const inFlightModels = new Map();
   const baseTextureCache = new Map();
+  const inFlightTextures = new Map();
   const textureCache = new Map();
+  const modelListeners = new Set();
+  const textureListeners = new Set();
+  const streamedTiers = new Set();
   let manifestData = null;
+
+  const getMaxAniso = () =>
+    renderer?.capabilities?.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
 
   function loadTex(url, isSrgb = true, repeatX = 1, repeatY = repeatX) {
     const key = `${url}_${repeatX}_${repeatY}_${isSrgb ? 's' : 'l'}`;
@@ -124,7 +229,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeatX, repeatY);
     t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = getMaxAniso();
     if (base) t.needsUpdate = true;
     textureCache.set(key, t);
     return t;
@@ -138,7 +243,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
     t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = getMaxAniso();
     if (base) t.needsUpdate = true;
     textureCache.set(key, t);
     return t;
@@ -155,6 +260,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
       liveryId = null,
     } = {}
   ) {
+    let cachedMicroNormal = null;
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const name = String(obj.name || '');
@@ -171,53 +277,43 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
       }
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
-        const microNormal = isActor
-          ? loadTex('./assets/textures/rusted_hull_normal.png', false, 4)
-          : propMicroNormalUrl
-            ? loadTex(propMicroNormalUrl, false, 5)
-            : null;
         for (const m of mats) {
           if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
             if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, isActor ? 0.38 : 0.42);
             if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, isActor ? 0.48 : 0.46);
             m.envMapIntensity = isActor ? 1.55 : 1.45;
-            if (isActor && microNormal && !m.normalMap) {
-              m.normalMap = microNormal;
-              m.normalScale = new THREE.Vector2(0.55, 0.55);
-            } else if (isActor && m.normalMap) {
+            if (isActor && m.normalMap) {
               m.normalScale = new THREE.Vector2(0.85, 0.85);
-            } else if (!isActor && microNormal && !m.normalMap) {
-              m.normalMap = microNormal;
-              m.normalScale = new THREE.Vector2(1.35, 1.35);
+            } else if (isActor && !m.normalMap) {
+              // Lazy-fetch fallback micro-normal ONLY if GLB lacked an embedded normal map (saves 2.05 MB on boot!)
+              if (!cachedMicroNormal && baseTextureCache.has('./assets/textures/rusted_hull_normal.png')) {
+                cachedMicroNormal = loadTex('./assets/textures/rusted_hull_normal.png', false, 4);
+              }
+              if (cachedMicroNormal) {
+                m.normalMap = cachedMicroNormal;
+                m.normalScale = new THREE.Vector2(0.55, 0.55);
+              }
             } else if (!isActor && m.normalMap) {
               m.normalScale = new THREE.Vector2(1.40, 1.40);
+            } else if (!isActor && propMicroNormalUrl && !m.normalMap) {
+              m.normalMap = loadTex(propMicroNormalUrl, false, 5);
+              m.normalScale = new THREE.Vector2(1.35, 1.35);
             }
-            if (isActor && m.color) {
-              m.color.multiplyScalar(1.24);
-            }
+            if (isActor && m.color) m.color.multiplyScalar(1.24);
           }
         }
         obj.material = Array.isArray(obj.material) ? mats : mats[0];
       }
     });
 
-    if (isActor && liveryId) {
-      applyMechLivery(root, liveryId);
-    }
-
+    if (isActor && liveryId) applyMechLivery(root, liveryId);
     if (isActor) {
       applyMechWarmRimShader(root, {
-        wrapAmount: 0.32,
-        warmTintHex: '#f59e0b',
-        rimHex,
-        rimPower: 2.6,
-        rimStrength: 0.58,
+        wrapAmount: 0.32, warmTintHex: '#f59e0b', rimHex, rimPower: 2.6, rimStrength: 0.58,
       });
     }
     if (applyUnderwater) {
-      applyUnderwaterObjectShader(root, sharedUniforms, {
-        sandSkirtHeight: !isActor ? sandSkirtHeight : 0.0,
-      });
+      applyUnderwaterObjectShader(root, sharedUniforms, { sandSkirtHeight: !isActor ? sandSkirtHeight : 0.0 });
     }
     return root;
   }
@@ -227,11 +323,8 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     if (!entry) return null;
     const clone = SkeletonUtils.clone(entry.scene);
     sanitizeLoadedModel(clone, opts);
-    const animCtrl =
-      entry.animations.length > 0 ? new AAAAnimationController(THREE, clone, entry.animations) : null;
-    if (animCtrl) {
-      animCtrl.play('idle', { fadeSec: 0.05 });
-    }
+    const animCtrl = entry.animations.length > 0 ? new AAAAnimationController(THREE, clone, entry.animations) : null;
+    if (animCtrl) animCtrl.play('idle', { fadeSec: 0.05 });
     return { root: clone, animCtrl, clips: entry.animations };
   }
 
@@ -245,59 +338,73 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
   function notifyTacticalIfReady(key) {
     if (!TACTICAL_KEYS.has(key) || typeof onTacticalPropLoaded !== 'function') return;
     const inst = instantiateModel(key, { isActor: false, applyUnderwater: true });
-    if (inst?.root) {
-      onTacticalPropLoaded(key, inst.root);
-    }
+    if (inst?.root) onTacticalPropLoaded(key, inst.root);
+  }
+
+  function ensureTextureLoaded(url) {
+    if (!url) return Promise.resolve(null);
+    if (baseTextureCache.has(url)) return Promise.resolve(baseTextureCache.get(url));
+    if (inFlightTextures.has(url)) return inFlightTextures.get(url);
+    const p = texLoader
+      .loadAsync(url)
+      .then((tex) => {
+        baseTextureCache.set(url, tex);
+        inFlightTextures.delete(url);
+        for (const fn of textureListeners) {
+          try { fn(url, tex); } catch (_) {}
+        }
+        return tex;
+      })
+      .catch(() => {
+        inFlightTextures.delete(url);
+        return null;
+      });
+    inFlightTextures.set(url, p);
+    return p;
+  }
+
+  function ensureModelLoaded(key) {
+    if (!key || !MODEL_PATHS[key]) return Promise.resolve(null);
+    if (modelCache.has(key)) return Promise.resolve(modelCache.get(key));
+    if (inFlightModels.has(key)) return inFlightModels.get(key);
+
+    const path = MODEL_PATHS[key];
+    const p = new Promise((resolve) => {
+      gltfLoader.load(
+        path,
+        (gltf) => {
+          const entry = { scene: gltf.scene, animations: gltf.animations || [] };
+          modelCache.set(key, entry);
+          inFlightModels.delete(key);
+          notifyTacticalIfReady(key);
+          for (const fn of modelListeners) {
+            try { fn(key, entry); } catch (_) {}
+          }
+          resolve(entry);
+        },
+        undefined,
+        (err) => {
+          console.warn(`[Ironreef] Failed to load ${path}:`, err);
+          inFlightModels.delete(key);
+          resolve(null);
+        }
+      );
+    });
+    inFlightModels.set(key, p);
+    return p;
   }
 
   async function loadTextureUrlsBatched(urls, batchSize = 4) {
     for (let i = 0; i < urls.length; i += batchSize) {
       const batch = urls.slice(i, i + batchSize);
-      await Promise.all(
-        batch.map((url) => {
-          if (baseTextureCache.has(url)) return Promise.resolve();
-          return texLoader
-            .loadAsync(url)
-            .then((tex) => {
-              baseTextureCache.set(url, tex);
-            })
-            .catch(() => null);
-        })
-      );
+      await Promise.all(batch.map((url) => ensureTextureLoaded(url)));
     }
   }
 
   async function loadModelKeysBatched(keysToLoad, batchSize = 3) {
     for (let i = 0; i < keysToLoad.length; i += batchSize) {
       const batch = keysToLoad.slice(i, i + batchSize);
-      await Promise.all(
-        batch.map(
-          (key) =>
-            new Promise((resolve) => {
-              if (modelCache.has(key) || !MODEL_PATHS[key]) {
-                resolve();
-                return;
-              }
-              const path = MODEL_PATHS[key];
-              gltfLoader.load(
-                path,
-                (gltf) => {
-                  modelCache.set(key, {
-                    scene: gltf.scene,
-                    animations: gltf.animations || [],
-                  });
-                  notifyTacticalIfReady(key);
-                  resolve();
-                },
-                undefined,
-                (err) => {
-                  console.warn(`[Ironreef] Failed to load ${path}:`, err);
-                  resolve();
-                }
-              );
-            })
-        )
-      );
+      await Promise.all(batch.map((key) => ensureModelLoaded(key)));
     }
   }
 
@@ -309,45 +416,70 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
 
     await loadTextureUrlsBatched(ALL_TEXTURE_URLS, 4);
     await loadModelKeysBatched(Object.keys(MODEL_PATHS), 3);
+    streamedTiers.add(1);
+    streamedTiers.add(2);
+    streamedTiers.add(3);
   }
 
+  /**
+   * Strict < 12 MB Critical Boot loader: loads ONLY the selected hero mech,
+   * essential shallow coral/kelp textures, and starter shallow props.
+   */
   async function preloadCriticalBootAssets(selectedFrameId = 'breaker') {
     try {
       const res = await fetch('./assets/manifest.json');
       if (res.ok) manifestData = await res.json();
     } catch (_) {}
 
-    const criticalTextures = [
-      './assets/textures/coral_sand_albedo.png',
-      './assets/textures/coral_sand_normal.png',
-      './assets/textures/coral_sand_orm.png',
-      './assets/textures/kelp_rock_albedo.png',
-      './assets/textures/kelp_rock_normal.png',
-      './assets/textures/kelp_rock_orm.png',
-      './assets/textures/rusted_hull_normal.png',
-      './assets/vistas/vista_mid_kelp_ridges_albedo.png',
-      './assets/vistas/vista_surface_caustics_albedo.png',
-      './assets/sprites/seagrass_eelgrass_albedo.png',
-      './assets/sprites/gorgonian_seafan_albedo.png',
-      './assets/sprites/kelp_giant_frond_albedo.png',
-      './assets/sprites/reef_fish_atlas_albedo.png',
-    ];
     const heroKey = MODEL_PATHS[selectedFrameId] ? selectedFrameId : 'breaker';
-    const criticalModels = [
-      heroKey,
-      'prop_coral_outcrop',
-      'prop_scatter_coral_cluster',
-      'prop_scatter_reef_boulder',
-      'prop_salvage_beacon',
-    ];
+    const criticalModels = [heroKey, ...CRITICAL_BOOT_PROPS];
 
     await Promise.all([
-      loadTextureUrlsBatched(criticalTextures, 4),
+      loadTextureUrlsBatched(CRITICAL_BOOT_TEXTURES, 4),
       loadModelKeysBatched(criticalModels, 2),
     ]);
   }
 
-  function streamRemainingAssetsInBackground() {
+  /**
+   * Lazily stream deep biome textures, rival mechs, deep enemies, Charybdis, and Kraken-Core
+   * strictly on demand as dive depth crosses thresholds (> 80m, > 190m) or an operation requires them.
+   */
+  function streamBiomeAssetsForDepth(depthM = 0, opId = null) {
+    const d = Math.max(0, Number(depthM) || 0);
+    const op = String(opId || '');
+    const needTier1 = d > 38 || (op !== '' && op !== 'op_1_sunlit_shelf');
+    const needTier2 =
+      d > 80 ||
+      op === 'op_2_dreadnought_graveyard' ||
+      op === 'op_4_apex_boss_raid' ||
+      op === 'endless_abyss' ||
+      op === 'pvpve_2v2';
+    const needTier3 =
+      d > 190 ||
+      op === 'op_3_abyssal_trench' ||
+      op === 'op_4_apex_boss_raid' ||
+      op === 'endless_abyss';
+
+    const tiersToQueue = [];
+    if (needTier1 && !streamedTiers.has(1)) tiersToQueue.push(1);
+    if (needTier2 && !streamedTiers.has(2)) tiersToQueue.push(2);
+    if (needTier3 && !streamedTiers.has(3)) tiersToQueue.push(3);
+    if (tiersToQueue.length === 0) return Promise.resolve(false);
+
+    const tasks = [];
+    for (const tier of tiersToQueue) {
+      streamedTiers.add(tier);
+      const spec = BIOME_STREAM_TIERS[tier];
+      if (!spec) continue;
+      tasks.push(loadTextureUrlsBatched(spec.textures, 3));
+      tasks.push(loadModelKeysBatched(spec.models, 2));
+    }
+    return Promise.all(tasks).then(() => true).catch(() => false);
+  }
+
+  function streamRemainingAssetsInBackground({ eager = false } = {}) {
+    // Guarded against boot bloat: only stream full catalog when explicitly requested with eager:true.
+    if (!eager) return;
     const remainingTextures = ALL_TEXTURE_URLS.filter((u) => !baseTextureCache.has(u));
     const remainingModels = Object.keys(MODEL_PATHS).filter((k) => !modelCache.has(k));
     Promise.all([
@@ -356,16 +488,41 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     ]).catch(() => {});
   }
 
-  return {
+  function onModelLoaded(fn) {
+    if (typeof fn !== 'function') return () => {};
+    modelListeners.add(fn);
+    return () => modelListeners.delete(fn);
+  }
+
+  function onTextureLoaded(fn) {
+    if (typeof fn !== 'function') return () => {};
+    textureListeners.add(fn);
+    return () => textureListeners.delete(fn);
+  }
+
+  const api = {
     modelCache,
+    baseTextureCache,
     getManifest: () => manifestData,
+    getStreamedTiers: () => Array.from(streamedTiers),
     loadTex,
     loadSpriteTex,
     sanitizeLoadedModel,
     instantiateModel,
     applyMechLivery,
+    ensureModelLoaded,
+    ensureTextureLoaded,
+    streamBiomeAssetsForDepth,
     preloadAllModels,
     preloadCriticalBootAssets,
     streamRemainingAssetsInBackground,
+    onModelLoaded,
+    onTextureLoaded,
   };
+
+  _sharedAssetLoader = api;
+  for (const cb of _sharedAssetListeners) {
+    try { cb(api); } catch (_) {}
+  }
+  return api;
 }

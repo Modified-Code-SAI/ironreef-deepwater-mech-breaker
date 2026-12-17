@@ -12,6 +12,11 @@ import {
   STAGGER_OVERLOAD_SEC,
 } from './constants.mjs';
 import { clamp } from './prng.mjs';
+import {
+  addOverdriveCharge,
+  computeHarpoonSlamImpact,
+  getOverdriveEffects,
+} from './v2_parry_combos.mjs';
 
 export function segmentSphereHit(p0, p1, center, radius) {
   const dx = p1[0] - p0[0];
@@ -95,10 +100,38 @@ export function applyCombatHit(
     pierceShieldFactor = 0,
     flankCritMult = 1.0,
     isWeakNode = false,
+    telegraphType = 'parryable',
+    directCoreBonus = 0,
+    crossTetherMult = 1.0,
+    augMods = null,
   }
 ) {
   if (!target.alive) {
-    return { applied: false, damage: 0, staggeredNow: false, killed: false, hitStopMs: 0, directCore: false, flankCrit: false };
+    return { applied: false, damage: 0, staggeredNow: false, killed: false, hitStopMs: 0, directCore: false, flankCrit: false, parried: false };
+  }
+
+  // Counter-Pulse Hydro-Parry evaluation for player defenders with an active DefensiveParryBuffer
+  if (target.kind === 'player' && target.parryBuffer && typeof target.parryBuffer.evaluateIncoming === 'function') {
+    const parryRes = target.parryBuffer.evaluateIncoming({ telegraphType, damage: rawDamage, augMods });
+    if (parryRes.parried && parryRes.damageMult === 0) {
+      return {
+        applied: false,
+        parried: true,
+        parryResult: parryRes,
+        damage: 0,
+        directCore: false,
+        blockedByFrontShield: false,
+        flankCrit: false,
+        staggeredNow: false,
+        killed: false,
+        hitStopMs: parryRes.hitStopMs,
+      };
+    }
+    if (parryRes.parried && parryRes.damageMult > 0) {
+      rawDamage *= parryRes.damageMult;
+      resonanceImpact *= 0.25;
+      target._lastWardParry = parryRes;
+    }
   }
 
   let mult = 1.0;
@@ -115,8 +148,8 @@ export function applyCombatHit(
       ? 0
       : frontShieldReduction * clamp(1 - pierceShieldFactor, 0, 1);
 
-  if (target.staggerTimer > 0) {
-    mult *= DIRECT_CORE_MULT;
+  if (target.staggerTimer > 0 || target.coreExposed) {
+    mult *= DIRECT_CORE_MULT + (directCoreBonus || 0);
     directCore = true;
   } else if (effectiveShield > 0 && target.forwardVec && incomingDot > 0.42) {
     // Attack arrived from the front 85-degree reactive shield arc
@@ -124,12 +157,41 @@ export function applyCombatHit(
     blockedByFrontShield = true;
   }
 
+  // Shield-Tender Drone +40% DR tether buff on enemies (bypassed only by full shield-pierce shock pulses)
+  if (target.shieldTenderBuffDR > 0 && pierceShieldFactor < 1.0) {
+    mult *= 1.0 - clamp(target.shieldTenderBuffDR, 0, 0.75);
+  }
+
+  // Kraken-Core Phase 1 armored turbine chassis DR from intact Thermal Cooling Pylons (12% per living pylon)
+  if (target.archetype === 'kraken_core' && !target.coreExposed && Array.isArray(target.coolingPylons)) {
+    let alivePylons = 0;
+    for (let i = 0; i < target.coolingPylons.length; i++) {
+      if (target.coolingPylons[i].alive) alivePylons++;
+    }
+    if (alivePylons > 0) {
+      mult *= 1.0 - alivePylons * 0.12;
+    }
+  }
+
+  // Goliath Aegis Reactor Overdrive Surge shield DR + temp shield absorption
+  if (target.kind === 'player' && target.overdriveTimer > 0) {
+    const od = getOverdriveEffects(target);
+    if (od.damageReduction > 0) {
+      mult *= 1.0 - od.damageReduction;
+    }
+  }
+
   if (flankCritMult > 1.0 && (isWeakNode || (target.forwardVec && incomingDot < 0))) {
     mult *= flankCritMult;
     flankCrit = true;
   }
 
-  const finalDamage = Math.max(1, Math.round(rawDamage * mult));
+  let finalDamage = Math.max(1, Math.round(rawDamage * mult));
+  if (target.kind === 'player' && target.overdriveShieldHp > 0) {
+    const absorbed = Math.min(target.overdriveShieldHp, finalDamage);
+    target.overdriveShieldHp -= absorbed;
+    finalDamage = Math.max(0, finalDamage - absorbed);
+  }
   target.hp = Math.max(0, target.hp - finalDamage);
   target.lastHitTime = 0;
   target.hitFlashTimer = 0.16;
@@ -139,7 +201,7 @@ export function applyCombatHit(
   let staggeredNow = false;
   if (target.staggerTimer <= 0 && target.hp > 0) {
     const sonarTagMult = target.sonarTaggedTimer > 0 ? 1.2 : 1.0;
-    const resGain = (blockedByFrontShield ? resonanceImpact * 0.5 : resonanceImpact) * sonarTagMult;
+    const resGain = (blockedByFrontShield ? resonanceImpact * 0.5 : resonanceImpact) * sonarTagMult * (crossTetherMult || 1.0);
     target.resonance = clamp((target.resonance || 0) + resGain, 0, target.maxResonance || 100);
     target.resonanceDecayTimer = STAGGER_DECAY_DELAY_SEC;
     if (target.resonance >= (target.maxResonance || 100)) {
@@ -161,8 +223,13 @@ export function applyCombatHit(
   else if (isHarpoon && directCore) hitStopMs = 75;
   else if (isHarpoon || isTorpedo) hitStopMs = 45;
 
+  const wardParry = target._lastWardParry || null;
+  if (wardParry) target._lastWardParry = null;
+
   return {
     applied: true,
+    parried: !!wardParry,
+    parryResult: wardParry,
     damage: finalDamage,
     directCore,
     blockedByFrontShield,
@@ -299,7 +366,7 @@ export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 1
 /**
  * Execute a Harpoon Breach Rip on a staggered tethered target: huge Direct-Core impact + immediate salvage core rip.
  */
-export function executeHarpoonBreachRip(attacker, target, upgrades = null) {
+export function executeHarpoonBreachRip(attacker, target, upgrades = null, augMods = null) {
   const spec = MECH_FRAMES[attacker.frameId] || MECH_FRAMES.breaker;
   const winchTier = upgrades?.resonance_winch || 0;
   const dmgMult = 1.0 + winchTier * 0.09;
@@ -311,10 +378,14 @@ export function executeHarpoonBreachRip(attacker, target, upgrades = null) {
     attackerId: attacker.id,
     hitDir: [0, 0, -1],
     isHarpoon: true,
+    directCoreBonus: augMods?.directCoreBonus || 0,
   });
   const salvageRipped = res.applied && (res.directCore || res.killed) ? Math.round(140 * dmgMult) : 0;
   if (res.applied && typeof attacker.capacitor === 'number') {
-    attacker.capacitor = clamp(attacker.capacitor + spec.maxCapacitor * 0.35, 0, spec.maxCapacitor);
+    attacker.capacitor = clamp(attacker.capacitor + spec.maxCapacitor * 0.35, 0, spec.maxCapacitor + (augMods?.maxCapBonus || 0));
+  }
+  if (res.applied) {
+    addOverdriveCharge(attacker, 24 + (augMods?.breachOverdriveBonus || 0), augMods);
   }
   return {
     ...res,
@@ -323,4 +394,4 @@ export function executeHarpoonBreachRip(attacker, target, upgrades = null) {
   };
 }
 
-export { HARPOON_MAX_RANGE_M };
+export { HARPOON_MAX_RANGE_M, addOverdriveCharge, computeHarpoonSlamImpact };
