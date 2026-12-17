@@ -2,12 +2,12 @@
 // Imports deterministic bathymetry from `../sim/world_gen.mjs` so client terrain meshes match
 // server/host physics collisions to the millimeter, transferring TypedArrays zero-copy.
 
-import { sampleOceanWorld } from '../sim/world_gen.mjs';
+import { sampleOceanWorld, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { clamp, hash2i, smoothstep } from '../sim/prng.mjs';
 
 export const OCEAN_LOD_SPECS = Object.freeze([
-  { lod: 0, size: 64, segments: 24, splitDist: 0 },
-  { lod: 1, size: 128, segments: 20, splitDist: 175 },
+  { lod: 0, size: 64, segments: 36, splitDist: 0 },
+  { lod: 1, size: 128, segments: 24, splitDist: 175 },
   { lod: 2, size: 256, segments: 16, splitDist: 360 },
   { lod: 3, size: 512, segments: 12, splitDist: 720 },
 ]);
@@ -19,6 +19,20 @@ export const PROP_GLB_PATHS = Object.freeze({
   hydrothermal_vent: './assets/models/prop_hydrothermal_vent.glb',
   salvage_vault: './assets/models/prop_salvage_beacon.glb',
 });
+
+export const SCATTER_GLB_PATHS = Object.freeze({
+  reef_boulder: './assets/models/prop_scatter_reef_boulder.glb',
+  coral_cluster: './assets/models/prop_scatter_coral_cluster.glb',
+  basalt_slab: './assets/models/prop_scatter_basalt_slab.glb',
+  sponge_rubble: './assets/models/prop_scatter_sponge_rubble.glb',
+});
+
+export const SCATTER_VARIANT_KEYS = Object.freeze([
+  'reef_boulder',
+  'coral_cluster',
+  'basalt_slab',
+  'sponge_rubble',
+]);
 
 /**
  * Pure deterministic 4-ring Quadtree chunk partition around `(focusWorldX, focusWorldZ)`.
@@ -124,15 +138,48 @@ function computeBiomeVertexColor(depthM, slope, wx, wz, out) {
 }
 
 /**
+ * Select deterministic 3D scatter rock/coral variant index (0..3) based on biome, slope & hash.
+ * 0 = reef_boulder, 1 = coral_cluster, 2 = basalt_slab, 3 = sponge_rubble
+ */
+function pickScatterVariantIndex(biomeId, slope, hRoll) {
+  if (biomeId === 'coral_shelf') {
+    if (slope > 0.24) return hRoll < 0.55 ? 0 : 1;
+    if (hRoll < 0.44) return 1;
+    if (hRoll < 0.74) return 0;
+    return 3;
+  }
+  if (biomeId === 'kelp_forest') {
+    if (slope > 0.26) return hRoll < 0.5 ? 2 : 0;
+    if (hRoll < 0.38) return 0;
+    if (hRoll < 0.68) return 3;
+    if (hRoll < 0.88) return 1;
+    return 2;
+  }
+  if (biomeId === 'sunken_wreck') {
+    if (hRoll < 0.48) return 2;
+    if (hRoll < 0.80) return 0;
+    return 3;
+  }
+  if (biomeId === 'basalt_canyon') {
+    if (hRoll < 0.68) return 2;
+    return 0;
+  }
+  // hydrothermal_trench
+  if (hRoll < 0.72) return 2;
+  if (hRoll < 0.90) return 0;
+  return 3;
+}
+
+/**
  * Build indexed seabed chunk buffers (positions, normals, UVs, biome splat colors, indices)
- * plus 4m downward vertical seam skirts and deterministic Giant Kelp placement points.
+ * plus 4m downward vertical seam skirts and deterministic LOD0/LOD1 flora & 3D rock scatter buffers.
  */
 export function buildChunkGeometryData({
   key,
   cx = 0,
   cz = 0,
   size = 64,
-  segments = 24,
+  segments = 36,
   lod = 0,
   seed = 1337,
   skirtDepth = 4.0,
@@ -158,14 +205,24 @@ export function buildChunkGeometryData({
   const worldCenterX = (cx + 0.5) * size;
   const worldCenterZ = (cz + 0.5) * size;
   const half = size * 0.5;
+  const cellSize = size / seg;
   const uvScale = 0.0625; // 16m per tile repeat
   const rgbTmp = [0, 0, 0];
 
   let minY = Infinity;
   let maxY = -Infinity;
-  const kelpSamples = [];
 
-  // 1. Top seabed heightfield surface
+  const kelpSamples = [];
+  const seagrassSamples = [];
+  const seaFanSamples = [];
+  const rockScatterSamples = [];
+
+  const maxKelp = lod === 0 ? 54 : 34;
+  const maxSeagrass = lod === 0 ? 160 : 64;
+  const maxSeaFan = lod === 0 ? 75 : 36;
+  const maxRocks = lod === 0 ? 48 : 24;
+
+  // 1. Top seabed heightfield surface + deterministic LOD0/LOD1 ecological scatter
   let vIdx = 0;
   for (let rz = 0; rz <= seg; rz++) {
     const fz = rz / seg;
@@ -199,13 +256,92 @@ export function buildChunkGeometryData({
       colors[p3 + 1] = rgbTmp[1];
       colors[p3 + 2] = rgbTmp[2];
 
-      // Deterministic Giant Kelp placement in LOD0/LOD1 kelp-zone beds (max ~36 stalks/chunk)
-      if (lod <= 1 && rx > 0 && rx < seg && rz > 0 && rz < seg && sample.kelpDensity > 0.28) {
-        const h = hash2i(Math.floor(wx * 0.35), Math.floor(wz * 0.35), seed + 9901);
-        if (h < sample.kelpDensity * (lod === 0 ? 0.14 : 0.06) && kelpSamples.length < 38 * 5) {
-          const heightM = 14.0 + (h * 73.1 % 1.0) * 14.0; // 14m..28m swaying giant kelp
-          const yaw = (h * 419.7 % 1.0) * Math.PI * 2;
-          kelpSamples.push(lx, y - 0.4, lz, heightM, yaw);
+      if (lod <= 1 && rx > 0 && rx < seg && rz > 0 && rz < seg) {
+        const gix = cx * 64 + rx;
+        const giz = cz * 64 + rz;
+
+        // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], up to 54/chunk in 24..150m zones)
+        if (
+          sample.depthM >= 24.0 &&
+          sample.depthM <= 150.0 &&
+          sample.kelpDensity > 0.16 &&
+          kelpSamples.length < maxKelp * 5
+        ) {
+          const hk = hash2i(gix, giz, seed + 9901);
+          const kelpThresh = sample.kelpDensity * (lod === 0 ? 0.072 : 0.078);
+          if (hk < kelpThresh) {
+            const jx = (hash2i(gix, giz, seed + 9923) - 0.5) * cellSize * 0.82;
+            const jz = (hash2i(gix, giz, seed + 9949) - 0.5) * cellSize * 0.82;
+            const plx = clamp(lx + jx, -half + 1.0, half - 1.0);
+            const plz = clamp(lz + jz, -half + 1.0, half - 1.0);
+            const py = sampleSeabedHeight(worldCenterX + plx, worldCenterZ + plz, seed);
+            const rawH = 13.5 + ((hk * 73.13) % 1.0) * 14.5; // 13.5m..28m swaying giant kelp
+            const safeMaxH = Math.max(6.5, -py - 5.5);
+            const heightM = Math.min(rawH, safeMaxH);
+            const yaw = ((hk * 419.71) % 1.0) * Math.PI * 2;
+            kelpSamples.push(plx, py - 0.35, plz, heightM, yaw);
+          }
+        }
+
+        // B. Seagrass / Eelgrass meadows (stride 5: [lx, y - 0.08, lz, scaleM, yaw], up to 160/chunk)
+        if (sample.seagrassDensity > 0.16 && seagrassSamples.length < maxSeagrass * 5) {
+          const hg = hash2i(gix, giz, seed + 11411);
+          const grassThresh = sample.seagrassDensity * (lod === 0 ? 0.26 : 0.16);
+          if (hg < grassThresh) {
+            const jx = (hash2i(gix, giz, seed + 11437) - 0.5) * cellSize * 0.88;
+            const jz = (hash2i(gix, giz, seed + 11471) - 0.5) * cellSize * 0.88;
+            const plx = clamp(lx + jx, -half + 0.6, half - 0.6);
+            const plz = clamp(lz + jz, -half + 0.6, half - 0.6);
+            const py = sampleSeabedHeight(worldCenterX + plx, worldCenterZ + plz, seed);
+            const scaleM = 0.80 + ((hg * 137.41) % 1.0) * 0.95;
+            const yaw = ((hg * 521.17) % 1.0) * Math.PI * 2;
+            seagrassSamples.push(plx, py - 0.08, plz, scaleM, yaw);
+          }
+        }
+
+        // C. Gorgonian Sea-Fans (kind01=0) & Abyssal Whip-Corals/Tube-Worms (kind01=1)
+        //    stride 6: [lx, y - 0.10, lz, scaleM, yaw, kind01], up to 75/chunk
+        if (seaFanSamples.length < maxSeaFan * 6) {
+          const isDeep = sample.deepFloraDensity > sample.seaFanDensity;
+          const fanDens = isDeep ? sample.deepFloraDensity : sample.seaFanDensity;
+          if (fanDens > 0.18) {
+            const hf = hash2i(gix, giz, seed + 13109);
+            const fanThresh = fanDens * (lod === 0 ? 0.105 : 0.085);
+            if (hf < fanThresh) {
+              const jx = (hash2i(gix, giz, seed + 13147) - 0.5) * cellSize * 0.84;
+              const jz = (hash2i(gix, giz, seed + 13183) - 0.5) * cellSize * 0.84;
+              const plx = clamp(lx + jx, -half + 0.8, half - 0.8);
+              const plz = clamp(lz + jz, -half + 0.8, half - 0.8);
+              const py = sampleSeabedHeight(worldCenterX + plx, worldCenterZ + plz, seed);
+              const scaleM = isDeep
+                ? 1.05 + ((hf * 97.31) % 1.0) * 1.45
+                : 0.85 + ((hf * 97.31) % 1.0) * 1.35;
+              const yaw = ((hf * 613.89) % 1.0) * Math.PI * 2;
+              const kind01 = isDeep ? 1.0 : 0.0;
+              seaFanSamples.push(plx, py - 0.10, plz, scaleM, yaw, kind01);
+            }
+          }
+        }
+
+        // D. 3D Rock / Coral / Basalt / Sponge Scatter (stride 7: [lx, y - 0.24, lz, scale, yaw, tiltX, variantIdx])
+        //    up to 48 per LOD0 chunk / 24 per LOD1 chunk
+        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7) {
+          const hr = hash2i(gix, giz, seed + 15217);
+          const rockThresh = sample.rockDensity * (lod === 0 ? 0.074 : 0.076);
+          if (hr < rockThresh) {
+            const jx = (hash2i(gix, giz, seed + 15259) - 0.5) * cellSize * 0.86;
+            const jz = (hash2i(gix, giz, seed + 15289) - 0.5) * cellSize * 0.86;
+            const plx = clamp(lx + jx, -half + 1.2, half - 1.2);
+            const plz = clamp(lz + jz, -half + 1.2, half - 1.2);
+            const py = sampleSeabedHeight(worldCenterX + plx, worldCenterZ + plz, seed);
+            const scale = 0.72 + ((hr * 181.27) % 1.0) * 1.55;
+            const yaw = ((hr * 733.53) % 1.0) * Math.PI * 2;
+            const tiltSign = hash2i(gix, giz, seed + 15313) < 0.5 ? -1 : 1;
+            const tiltX = clamp(sample.slope * 0.55 + ((hr * 29.7) % 1.0) * 0.14, 0.0, 0.38) * tiltSign;
+            const variantRoll = hash2i(gix, giz, seed + 15349);
+            const variantIdx = pickScatterVariantIndex(sample.biomeId, sample.slope, variantRoll);
+            rockScatterSamples.push(plx, py - 0.24, plz, scale, yaw, tiltX, variantIdx);
+          }
         }
       }
 
@@ -327,6 +463,9 @@ export function buildChunkGeometryData({
   }
 
   const kelpTransforms = new Float32Array(kelpSamples);
+  const seagrassTransforms = new Float32Array(seagrassSamples);
+  const seaFanTransforms = new Float32Array(seaFanSamples);
+  const rockScatterTransforms = new Float32Array(rockScatterSamples);
 
   return {
     key,
@@ -346,6 +485,9 @@ export function buildChunkGeometryData({
     colors,
     indices,
     kelpTransforms,
+    seagrassTransforms,
+    seaFanTransforms,
+    rockScatterTransforms,
   };
 }
 
@@ -363,6 +505,9 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
         result.colors.buffer,
         result.indices.buffer,
         result.kelpTransforms.buffer,
+        result.seagrassTransforms.buffer,
+        result.seaFanTransforms.buffer,
+        result.rockScatterTransforms.buffer,
       ];
       self.postMessage({ type: 'chunk_ready', ...result }, transferables);
     } catch (err) {
