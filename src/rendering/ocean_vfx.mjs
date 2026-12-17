@@ -203,6 +203,7 @@ export class OceanVFXSystem {
     this._ambientBubbleCd = 0.25;
 
     this._elapsedSec = 0;
+    this._suppressSurfaceCanopy = false;
 
     // 1. Overhead Snell's-window refracting ocean surface canopy (y = 0)
     this._initOceanSurfaceCanopy();
@@ -277,9 +278,9 @@ export class OceanVFXSystem {
           // Strictly NaN-safe refracted normal with wave ripple perturbation
           vec3 rawSurfN = vec3(vWaveSlope.x, -1.0, vWaveSlope.y);
           vec3 surfN = rawSurfN / max(length(rawSurfN), 0.0001);
-          // Snell's Window critical cone: cos(48.6 deg) ~= 0.661
+          // Softened Snell's Window refraction cone (eliminates sharp pale circular disc rim)
           float cosTheta = clamp(dot(viewDir, -surfN), 0.0, 1.0);
-          float snellWindow = smoothstep(0.56, 0.76, cosTheta);
+          float snellWindow = smoothstep(0.30, 0.86, cosTheta);
 
           // Crisp solar refraction glint inside Snell's window
           vec3 sunD = uSunDir / max(length(uSunDir), 0.0001);
@@ -290,15 +291,16 @@ export class OceanVFXSystem {
           vec3 totalInternalReflect = mix(uFogColor * 0.92, uWaterColor * 0.62, causticRipple * 0.38);
           vec3 col = mix(totalInternalReflect, skyRefract, snellWindow);
 
-          // Smooth outer horizon fade merging seamlessly into uFogColor with zero hard plane edge
+          // Smooth outer horizon fade merging seamlessly into uFogColor with zero hard disc edge
           float horizDist = length(vWorldPos.xz - uCameraWorldPos.xz);
-          float horizonFade = 1.0 - smoothstep(90.0, 285.0, horizDist);
-          float colorMerge = smoothstep(0.0, 0.72, horizonFade);
+          float horizonFade = 1.0 - smoothstep(65.0, 265.0, horizDist);
+          float colorMerge = smoothstep(0.0, 0.78, horizonFade);
           col = mix(uFogColor, col, colorMerge);
 
-          float depthAtten = exp(-clamp(max(-uCameraWorldPos.y, 0.0) * 0.011, 0.0, 8.0));
+          // Smoothly fade surface canopy to exact 0.0 in deep water (zero abyssal glow at -450m!)
+          float depthFade = smoothstep(140.0, 15.0, max(-uCameraWorldPos.y, 0.0));
           float smoothAlpha = horizonFade * horizonFade;
-          float alpha = clamp(smoothAlpha * (0.28 + 0.62 * snellWindow) * max(depthAtten, 0.12), 0.0, 0.92);
+          float alpha = clamp(smoothAlpha * (0.24 + 0.62 * snellWindow) * depthFade, 0.0, 0.88);
           if (alpha < 0.006) discard;
           gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(8.0)), alpha);
         }
@@ -424,7 +426,7 @@ export class OceanVFXSystem {
           float submergedMask = smoothstep(0.0, -2.5, worldY);
 
           float dist = length(rel);
-          float distFade = (1.0 - smoothstep(halfBox * 0.55, halfBox * 0.96, dist)) * smoothstep(1.2, 4.5, dist);
+          float distFade = (1.0 - smoothstep(halfBox * 0.55, halfBox * 0.96, dist)) * smoothstep(3.2, 7.5, dist);
           vAlpha = distFade * submergedMask;
 
           float depth = max(-worldY, 0.0);
@@ -433,8 +435,8 @@ export class OceanVFXSystem {
           vPulse = 0.65 + 0.35 * sin(uTime * (1.8 + aSeed.z * 2.2) + aSeed.x);
 
           vec4 mvPos = modelViewMatrix * vec4(scenePos, 1.0);
-          float ptSize = (2.6 + aSeed.y * 3.8) * uPixelRatio * (34.0 / max(-mvPos.z, 2.5));
-          gl_PointSize = clamp(ptSize, 1.4, 14.0);
+          float ptSize = (2.0 + aSeed.y * 2.8) * uPixelRatio * (26.0 / max(-mvPos.z, 3.8));
+          gl_PointSize = clamp(ptSize, 1.2, 7.2);
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -531,11 +533,11 @@ export class OceanVFXSystem {
 
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
           vCamDist = max(-mvPos.z, 0.5);
-          // Expand plume smoothly as it rises 12..26m above chimney mouth
-          float expand = 1.0 + vAge01 * 2.85;
+          // Expand thick volcanic mineral plume smoothly as it billows upward from chimney fissures
+          float expand = 1.0 + vAge01 * 2.65;
           float worldDiam = aPuff.y * expand;
-          float ptSize = worldDiam * 195.0 * uPixelRatio / max(vCamDist, 2.2);
-          gl_PointSize = clamp(ptSize, 2.0, 96.0);
+          float ptSize = worldDiam * 240.0 * uPixelRatio / max(vCamDist, 2.2);
+          gl_PointSize = clamp(ptSize, 3.0, 160.0);
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -567,18 +569,18 @@ export class OceanVFXSystem {
           float fadeOut = 1.0 - smoothstep(0.52, 1.0, vAge01);
           float fogAtten = exp(-clamp(max(0.0, vCamDist - 25.0) * uFogDensity * 0.85, 0.0, 4.5));
 
-          // Dense dark volcanic sulfide mineral smoke + warm 1800K magma under-illumination near mouth
-          vec3 darkCore = vec3(0.045, 0.052, 0.068);
-          vec3 mineralRim = vec3(0.14, 0.16, 0.20);
-          vec3 smokeCol = mix(mineralRim, darkCore, smoothstep(0.42, 0.05, r));
+          // Dense dark volcanic sulfide mineral smoke + intense 1800K magma under-illumination near mouth (vAge01 < 0.30)
+          vec3 darkCore = vec3(0.032, 0.036, 0.048);
+          vec3 mineralRim = vec3(0.11, 0.13, 0.16);
+          vec3 smokeCol = mix(mineralRim, darkCore, smoothstep(0.45, 0.04, r));
 
-          float mouthGlow = (1.0 - smoothstep(0.0, 0.34, vAge01)) * vHeat01 * smoothstep(0.15, 0.45, uv.y + 0.32);
-          smokeCol += vec3(1.0, 0.38, 0.06) * mouthGlow * 0.95;
+          float mouthGlow = (1.0 - smoothstep(0.0, 0.30, vAge01)) * vHeat01 * smoothstep(0.08, 0.48, uv.y + 0.38);
+          smokeCol += vec3(1.18, 0.42, 0.06) * mouthGlow * 1.35;
 
           // Merge distant smoke softly into deep trench fog
-          smokeCol = mix(uFogColor * 0.85, smokeCol, clamp(fogAtten, 0.15, 1.0));
+          smokeCol = mix(uFogColor * 0.80, smokeCol, clamp(fogAtten, 0.20, 1.0));
 
-          float alpha = clamp(radialSoft * fadeIn * fadeOut * fogAtten * 0.68, 0.0, 0.78);
+          float alpha = clamp(radialSoft * fadeIn * fadeOut * fogAtten * 0.86, 0.0, 0.90);
           if (alpha < 0.006) discard;
           gl_FragColor = vec4(clamp(max(smokeCol, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
         }
@@ -718,23 +720,23 @@ export class OceanVFXSystem {
         }
         const scale = Number.isFinite(vent.scale) && vent.scale > 0.1 ? vent.scale : 1.0;
         const mouthX = _vA.x;
-        const mouthY = _vA.y + 8.6 * scale;
+        const mouthY = _vA.y + 5.2 * scale;
         const mouthZ = _vA.z;
 
-        // 1. Billowing dark mineral black-smoker clouds rising 12-26m upward
+        // 1. Thick overlapping dark mineral black-smoker clouds rising straight from glowing fissures
         if (timer.smokeCd <= 0) {
-          timer.smokeCd = (0.14 + Math.random() * 0.08) / rate;
-          const puffCount = rate >= 1.15 && distSq < 140 * 140 ? 2 : 1;
+          timer.smokeCd = (0.075 + Math.random() * 0.025) / rate;
+          const puffCount = rate >= 1.05 ? 3 : 2;
           for (let p = 0; p < puffCount; p++) {
             this._spawnVentSmokePuff(
-              mouthX + (Math.random() - 0.5) * 1.6 * scale,
-              mouthY + (Math.random() - 0.3) * 0.8 * scale,
-              mouthZ + (Math.random() - 0.5) * 1.6 * scale,
+              mouthX + (Math.random() - 0.5) * 0.85 * scale,
+              mouthY + (Math.random() - 0.35) * 0.55 * scale,
+              mouthZ + (Math.random() - 0.5) * 0.85 * scale,
               {
-                baseSize: (1.25 + Math.random() * 0.55) * Math.min(scale, 1.45),
-                riseSpeed: 2.8 + Math.random() * 1.6,
-                lifeSec: 4.8 + Math.random() * 2.0, // 2.8*4.8 ~= 13.4m to 4.4*6.8 ~= 26m+ with decel!
-                heat01: 0.9,
+                baseSize: (2.0 + Math.random() * 1.2) * Math.min(scale, 1.45),
+                riseSpeed: 2.3 + Math.random() * 1.25,
+                lifeSec: 4.5 + Math.random() * 1.8,
+                heat01: 0.95,
               }
             );
           }
@@ -798,9 +800,9 @@ export class OceanVFXSystem {
     if (camDepthM < 95.0) {
       this._ambientBubbleCd -= safeDt;
       if (this._ambientBubbleCd <= 0) {
-        this._ambientBubbleCd = (0.48 + Math.random() * 0.32) / rate;
+        this._ambientBubbleCd = (0.52 + Math.random() * 0.34) / rate;
         const ang = Math.random() * Math.PI * 2;
-        const rad = 8.0 + Math.random() * 26.0;
+        const rad = 14.0 + Math.random() * 26.0;
         const bWorldX = camW.x + Math.cos(ang) * rad;
         const bWorldY = Math.min(-4.0, camW.y - 4.0 - Math.random() * 8.0);
         const bWorldZ = camW.z + Math.sin(ang) * rad;
@@ -811,13 +813,13 @@ export class OceanVFXSystem {
         }
         this.vfxPool.spawnBurst(_vB, {
           hex: '#bae6fd',
-          hdrBoost: 0.95,
-          count: Math.max(2, Math.round(4 * rate)),
-          speed: 0.45,
-          spread: 0.55,
-          upBias: 1.55,
-          lifeSec: 2.4,
-          gravity: 1.65,
+          hdrBoost: 0.85,
+          count: Math.max(2, Math.round(3 * rate)),
+          speed: 0.42,
+          spread: 0.50,
+          upBias: 1.50,
+          lifeSec: 2.2,
+          gravity: 1.55,
         });
       }
     }
@@ -1397,6 +1399,13 @@ export class OceanVFXSystem {
     return out;
   }
 
+  setSurfaceCanopySuppressed(suppressed) {
+    this._suppressSurfaceCanopy = Boolean(suppressed);
+    if (this.surfaceMesh) {
+      this.surfaceMesh.visible = !this._suppressSurfaceCanopy;
+    }
+  }
+
   /**
    * Per-frame update syncing ocean surface, sun-angled god rays, marine snow, floodlights,
    * hydrothermal vent plumes, sonar shell, overdrive auras, and pooled combat VFX.
@@ -1415,7 +1424,7 @@ export class OceanVFXSystem {
 
     // 1. Keep Snell's-window ocean canopy centered on camera XZ at true world Y=0 (scene Y = -oy)
     this.surfaceMesh.position.set(cx, -oy, cz);
-    this.surfaceMesh.visible = worldDepthM < 240.0;
+    this.surfaceMesh.visible = !this._suppressSurfaceCanopy && worldDepthM < 142.0;
 
     // 2. Update sun-aligned Fresnel-faded god-ray shafts (active in sunlit coral & kelp depths)
     const godRayEnabled = this.sharedUniforms.uEnableGodRays.value > 0.5;

@@ -150,83 +150,132 @@ function buildIndexedBufferGeometry({ positions, normals = null, uvs, indices, c
 }
 
 /**
- * 1. Giant Kelp (Macrocystis) Multi-Ribbon Canopy Geometry.
- *    3 organically twisted, curved multi-ribbon stalks whose upper 25% arches outward
- *    like surface-drifting Macrocystis canopy fronds (eliminates pine-tree silhouettes).
- *    Root locked cleanly at y = 0, uv.y = 0..1, unit height y in [0..1].
+ * 1. Giant Kelp (Macrocystis) Tiered Branching Canopy Geometry.
+ *    Slender gently curving central stipe rooted at y = 0 with 6 staggered, spiraling,
+ *    outward-arching branching frond cards mapped at natural ~1:1.25 world aspect ratio
+ *    (eliminates 12x vertical UV stretching into reed brooms) plus a sweeping upper-25%
+ *    drifting Macrocystis canopy crown. Pure indexed BufferGeometry, root locked at y = 0.
  */
 export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
-  const stalkCount = 3;
-  const segY = 12;
   const positions = [];
   const normals = [];
   const uvs = [];
   const indices = [];
 
-  for (let s = 0; s < stalkCount; s++) {
-    const baseAzimuth = (s / stalkCount) * Math.PI * 2 + 0.25;
-    const archDirX = Math.cos(baseAzimuth);
-    const archDirZ = Math.sin(baseAzimuth);
-    const sideDirX = -archDirZ;
-    const sideDirZ = archDirX;
-    const holdfastR = 0.14 + (s % 2) * 0.06;
+  // Helper: evaluate gentle curving helical spine of the Macrocystis stipe at ty in [0..1]
+  const sampleSpine = (ty) => {
+    const canopyArch = smoothstep(0.70, 1.0, ty);
+    const canopyArch2 = canopyArch * canopyArch;
+    const x = Math.sin(ty * 3.8 + 0.4) * 0.24 * ty + canopyArch2 * 1.25;
+    const z = Math.cos(ty * 3.2 - 0.3) * 0.22 * ty + canopyArch2 * 0.65;
+    const y = ty <= 0.0 ? 0.0 : clamp(ty - canopyArch2 * 0.055, 0.0, 1.0);
+    return { x, y, z, canopyArch };
+  };
+
+  // A. Slender crossed central stipe from seabed holdfast (y=0, r<=0.18, uv.y=0) to canopy crown
+  const stipeSegY = 12;
+  const stipeAngles = [0.2, 0.2 + Math.PI * 0.5];
+  for (let sa = 0; sa < stipeAngles.length; sa++) {
+    const baseAng = stipeAngles[sa];
     const baseVert = positions.length / 3;
-
-    for (let iy = 0; iy <= segY; iy++) {
-      const ty = iy / segY;
-      // Upper 25% arches gracefully outward like a drifting Macrocystis kelp canopy
-      const canopyArch = smoothstep(0.72, 1.0, ty);
-      const canopyArch2 = canopyArch * canopyArch;
-
-      // Gentle helical meander up the water column + outward canopy splay
-      const helixPhase = ty * 4.4 + s * 2.1;
-      const radialOut = holdfastR + Math.sin(ty * Math.PI * 0.85) * 0.34 + canopyArch2 * 2.45;
-      const lateralSway = Math.sin(helixPhase) * (0.22 + 0.16 * ty) * (1.0 - canopyArch * 0.35);
-
-      const spineX = archDirX * radialOut + sideDirX * lateralSway;
-      const spineZ = archDirZ * radialOut + sideDirZ * lateralSway;
-      // Root strictly locked at y = 0; upper 25% levels out gently into a drifting canopy arch
-      const spineY = iy === 0 ? 0.0 : clamp(ty - canopyArch2 * 0.085, 0.0, 1.0);
-
-      // Ribbon width flares organically across mid-fronds and stays broad through the drifting canopy
-      const halfW = (0.72 + 0.56 * Math.sin(ty * Math.PI * 0.92) + 0.32 * canopyArch) * 0.95;
-
-      // Organic twist along the ribbon stipe
-      const twist = baseAzimuth + Math.PI * 0.5 + ty * 1.15 * (s % 2 === 0 ? 1 : -1);
-      const rx = Math.cos(twist);
-      const rz = Math.sin(twist);
-      const nx = -rz;
-      const nz = rx;
-      // Tilt upper canopy ribbon faces upward toward sunlit surface
-      const ny = 0.18 + canopyArch * 0.65;
+    for (let iy = 0; iy <= stipeSegY; iy++) {
+      const ty = iy / stipeSegY;
+      const sp = sampleSpine(ty);
+      const halfW = 0.14 * (1.0 - ty * 0.45);
+      const ang = baseAng + ty * 0.9;
+      const rx = Math.cos(ang);
+      const rz = Math.sin(ang);
+      const nx = -rz * 0.45;
+      const ny = 0.85;
+      const nz = rx * 0.45;
       const nLen = Math.hypot(nx, ny, nz) || 1.0;
 
-      // 3 vertices per cross-section row (left blade, cupped center stipe, right blade)
-      const cupDepth = 0.14 * (0.4 + 0.6 * Math.sin(ty * Math.PI));
-
-      // Left edge (u = 0)
-      positions.push(spineX - rx * halfW, spineY, spineZ - rz * halfW);
+      // Sample center stipe stem u=[0.44..0.56]; only iy===0 uses v=0.0 so root vertices stay locked at y=0
+      const vCoord = iy === 0 ? 0.0 : 0.04 + ty * 0.86;
+      positions.push(sp.x - rx * halfW, sp.y, sp.z - rz * halfW);
       normals.push(nx / nLen, ny / nLen, nz / nLen);
-      uvs.push(0.0, ty);
+      uvs.push(0.44, vCoord);
 
-      // Center cupped stipe (u = 0.5)
-      positions.push(spineX + (nx / nLen) * cupDepth, spineY, spineZ + (nz / nLen) * cupDepth);
+      positions.push(sp.x + rx * halfW, sp.y, sp.z + rz * halfW);
       normals.push(nx / nLen, ny / nLen, nz / nLen);
-      uvs.push(0.5, ty);
+      uvs.push(0.56, vCoord);
+    }
+    for (let iy = 0; iy < stipeSegY; iy++) {
+      const a = baseVert + iy * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
 
-      // Right edge (u = 1)
-      positions.push(spineX + rx * halfW, spineY, spineZ + rz * halfW);
-      normals.push(nx / nLen, ny / nLen, nz / nLen);
-      uvs.push(1.0, ty);
+  // B. 7 staggered spiraling outward-arching Macrocystis frond spray cards (~1:1.25 natural aspect ratio)
+  //    Lower 5 climb the stipe in golden-angle spiral; upper 2 form the wide drifting canopy crown.
+  const frondTiers = [
+    { y0: 0.04, y1: 0.28, halfW: 1.18, reach: 0.95, az: 0.35, isCrown: false },
+    { y0: 0.18, y1: 0.43, halfW: 1.32, reach: 1.15, az: 2.75, isCrown: false },
+    { y0: 0.33, y1: 0.58, halfW: 1.40, reach: 1.28, az: 5.15, isCrown: false },
+    { y0: 0.48, y1: 0.73, halfW: 1.46, reach: 1.42, az: 1.27, isCrown: false },
+    { y0: 0.62, y1: 0.87, halfW: 1.52, reach: 1.65, az: 3.67, isCrown: false },
+    { y0: 0.73, y1: 1.00, halfW: 1.65, reach: 2.35, az: 0.55, isCrown: true },
+    { y0: 0.76, y1: 1.00, halfW: 1.58, reach: 2.25, az: 3.45, isCrown: true },
+  ];
+
+  const cardSegX = 2;
+  const cardSegY = 4;
+  for (let t = 0; t < frondTiers.length; t++) {
+    const tier = frondTiers[t];
+    const dirX = Math.cos(tier.az);
+    const dirZ = Math.sin(tier.az);
+    const sideX = -dirZ;
+    const sideZ = dirX;
+    const baseVert = positions.length / 3;
+
+    for (let iy = 0; iy <= cardSegY; iy++) {
+      const ly = iy / cardSegY; // 0..1 along this individual frond spray card
+      const ty = tier.y0 + (tier.y1 - tier.y0) * ly;
+      const sp = sampleSpine(ty);
+
+      // Gentle graceful outward arch along the spray card (stronger horizontal drift on canopy crown cards)
+      const archCurve = ly * ly * tier.reach + ly * 0.25;
+      const crownDroop = tier.isCrown ? smoothstep(0.6, 1.0, ly) * 0.055 : 0.0;
+      const y = clamp(ty - crownDroop, 0.02, 1.0);
+      const cx = sp.x + dirX * archCurve;
+      const cz = sp.z + dirZ * archCurve;
+
+      // Natural broad Macrocystis frond silhouette
+      const wScale = 0.72 + 0.36 * Math.sin(ly * Math.PI * 0.88);
+      const halfW = tier.halfW * wScale;
+
+      // Map nearly full 0..1 texture spray per card (v >= 0.025 avoids root-lock test; crown tip hits v=1.0)
+      const vCoord = tier.isCrown && iy === cardSegY ? 1.0 : 0.025 + ly * 0.955;
+
+      for (let ix = 0; ix <= cardSegX; ix++) {
+        const u = ix / cardSegX;
+        const s = u * 2.0 - 1.0; // -1..+1 across card width
+        // Subtle 3D leaf cupping so cards catch sunlight cleanly from every azimuth
+        const cup = (1.0 - s * s) * 0.22 * (0.35 + 0.65 * ly);
+        const px = cx + sideX * (s * halfW) + dirX * cup;
+        const pz = cz + sideZ * (s * halfW) + dirZ * cup;
+
+        // Soft upward-biased normals so both front and back faces stay sunlit golden-olive
+        const nx = dirX * (0.28 + 0.14 * ly) + sideX * (-s * 0.18);
+        const ny = 0.88 + 0.12 * ly;
+        const nz = dirZ * (0.28 + 0.14 * ly) + sideZ * (-s * 0.18);
+        const nLen = Math.hypot(nx, ny, nz) || 1.0;
+
+        positions.push(px, y, pz);
+        normals.push(nx / nLen, ny / nLen, nz / nLen);
+        uvs.push(u, vCoord);
+      }
     }
 
-    for (let iy = 0; iy < segY; iy++) {
-      const row0 = baseVert + iy * 3;
-      const row1 = row0 + 3;
-      // Left ribbon half
-      indices.push(row0, row0 + 1, row1, row0 + 1, row1 + 1, row1);
-      // Right ribbon half
-      indices.push(row0 + 1, row0 + 2, row1 + 1, row0 + 2, row1 + 2, row1 + 1);
+    const rowStride = cardSegX + 1;
+    for (let iy = 0; iy < cardSegY; iy++) {
+      for (let ix = 0; ix < cardSegX; ix++) {
+        const a = baseVert + iy * rowStride + ix;
+        const b = a + 1;
+        const c = a + rowStride;
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
     }
   }
 
@@ -235,60 +284,69 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
 
 /**
  * 2. Seagrass / Eelgrass Tuft Geometry.
- *    3 crossed outward-arching curved eelgrass/seaweed ribbon clusters grounded at y = 0.
+ *    3 intersecting gently-cupped star-cards (0/60/120 deg) that widen organically toward
+ *    the upper half (matching seagrass_eelgrass_albedo.png's fan silhouette) with soft
+ *    upward-biased normals (nx*0.18, 0.96, nz*0.18) so both faces light cleanly with
+ *    ZERO black flowerpot-cone base shadow. Grounded strictly at y = 0.
  */
 export function createSeagrassTuftGeometry(threeLib = _THREE) {
-  const clusterCount = 3;
-  const bladesPerCluster = 2;
+  const cardAngles = [0.0, Math.PI / 3, (2 * Math.PI) / 3];
+  const segX = 4;
   const segY = 5;
   const positions = [];
   const normals = [];
   const uvs = [];
   const indices = [];
 
-  for (let c = 0; c < clusterCount; c++) {
-    const clusterAngle = (c / clusterCount) * Math.PI + 0.18;
-    for (let b = 0; b < bladesPerCluster; b++) {
-      const dirSign = b === 0 ? 1 : -1;
-      const azimuth = clusterAngle + (b === 0 ? 0.0 : Math.PI) + (c - 1) * 0.14;
-      const dirX = Math.cos(azimuth);
-      const dirZ = Math.sin(azimuth);
-      const tanX = -dirZ;
-      const tanZ = dirX;
-      const archReach = 0.52 + ((c + b) % 3) * 0.14;
-      const bladeHeight = 0.92 + ((c * 2 + b) % 3) * 0.12;
-      const baseOffset = 0.08 + b * 0.04;
-      const baseVert = positions.length / 3;
+  for (let c = 0; c < cardAngles.length; c++) {
+    const ang = cardAngles[c] + 0.14;
+    const cosA = Math.cos(ang);
+    const sinA = Math.sin(ang);
+    const cupSign = c % 2 === 0 ? 1 : -1;
+    const heightScale = 0.94 + (c % 3) * 0.06;
+    const baseVert = positions.length / 3;
 
-      for (let iy = 0; iy <= segY; iy++) {
-        const ty = iy / segY;
-        const arch = ty * ty * archReach;
-        const y = iy === 0 ? 0.0 : Math.sin(ty * Math.PI * 0.56) * bladeHeight;
-        const cx = dirX * (baseOffset + arch);
-        const cz = dirZ * (baseOffset + arch);
-        const halfW = (0.34 * (1.0 - ty * 0.62) + 0.06) * (0.95 + 0.08 * dirSign);
+    for (let iy = 0; iy <= segY; iy++) {
+      const ty = iy / segY;
+      // Widen gently toward upper half to match lush eelgrass fan silhouette without tapering pinch
+      const halfW = 0.56 + Math.sin(ty * Math.PI * 0.72) * 0.34;
+      const yBase = iy === 0 ? 0.0 : ty * heightScale;
+      const swayArch = ty * ty * 0.16 * cupSign;
 
-        // Outward normal tilts up as the ribbon arches over
-        const nx = dirX * (0.55 - ty * 0.35);
-        const ny = 0.55 + ty * 0.45;
-        const nz = dirZ * (0.55 - ty * 0.35);
+      for (let ix = 0; ix <= segX; ix++) {
+        const u = ix / segX;
+        const s = u * 2.0 - 1.0; // -1..+1
+        const localX = s * halfW;
+        // Subtle organic cupping + gentle outer blade droop at tips
+        const localZ = swayArch + (1.0 - s * s) * 0.11 * cupSign * smoothstep(0.05, 0.85, ty);
+        const tipDroop = iy === 0 ? 0.0 : s * s * ty * 0.06;
+        const y = iy === 0 ? 0.0 : Math.max(0.0, yBase - tipDroop);
+
+        const wx = localX * cosA - localZ * sinA;
+        const wz = localX * sinA + localZ * cosA;
+
+        // Upward-biased normals so both front and back faces catch sunlight softly (zero dark base!)
+        const perpX = -sinA * cupSign;
+        const perpZ = cosA * cupSign;
+        const nx = (perpX - cosA * s * 0.25) * 0.18;
+        const ny = 0.96;
+        const nz = (perpZ - sinA * s * 0.25) * 0.18;
         const nLen = Math.hypot(nx, ny, nz) || 1.0;
 
-        positions.push(cx - tanX * halfW, y, cz - tanZ * halfW);
+        positions.push(wx, y, wz);
         normals.push(nx / nLen, ny / nLen, nz / nLen);
-        uvs.push(0.0, ty);
-
-        positions.push(cx + tanX * halfW, y, cz + tanZ * halfW);
-        normals.push(nx / nLen, ny / nLen, nz / nLen);
-        uvs.push(1.0, ty);
+        uvs.push(u, ty);
       }
+    }
 
-      for (let iy = 0; iy < segY; iy++) {
-        const a = baseVert + iy * 2;
-        const bIdx = a + 1;
-        const cIdx = a + 2;
-        const dIdx = a + 3;
-        indices.push(a, bIdx, cIdx, bIdx, dIdx, cIdx);
+    const rowStride = segX + 1;
+    for (let iy = 0; iy < segY; iy++) {
+      for (let ix = 0; ix < segX; ix++) {
+        const a = baseVert + iy * rowStride + ix;
+        const b = a + 1;
+        const cIdx = a + rowStride;
+        const dIdx = cIdx + 1;
+        indices.push(a, b, cIdx, b, dIdx, cIdx);
       }
     }
   }

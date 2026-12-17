@@ -938,7 +938,7 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
     };
     shader.uniforms.uUwCausticScale = { value: 0.085 };
     shader.uniforms.uUwCausticIntensity = { value: Number.isFinite(causticIntensity) ? causticIntensity : 0.65 };
-    shader.uniforms.uUwSonarBoost = { value: Number.isFinite(sonarBoost) ? sonarBoost : 0.65 };
+    shader.uniforms.uUwSonarBoost = { value: Number.isFinite(sonarBoost) ? sonarBoost : 0.15 };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -966,8 +966,9 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
          vec3 uwScenePre = uwScene4.xyz;
          vec3 uwWorldPre = uwScenePre + uOriginOffset;
 
-         // 1. Root-locked weight (uv.y == 0 stays anchored to seabed rock!)
-         float rootW = clamp(uv.y, 0.0, 1.0);
+         // 1. Root-locked weight along local vertical height (y == 0 stays anchored to seabed rock,
+         //    and tiered kelp frond cards sway continuously in phase with the central stipe!)
+         float rootW = clamp(transformed.y, 0.0, 1.0);
          float swayW = rootW * rootW;
          vFoliageHeight01 = rootW;
 
@@ -1126,19 +1127,19 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
             outgoingLight = mix(outgoingLight, scatterCol, clamp(scatterT * 0.52, 0.0, 0.68));
           }
 
-          // 6. Active Sonar 3D SDF Scan Ring sweep
+          // 6. Active Sonar 3D SDF Scan Ring sweep (soft subtle graze on foliage — zero opaque zebra bars)
           if (uEnableSonarWave > 0.5) {
             float sonarDist = length(vUwWorldPos - uSonarOrigin);
             float ringWidth = mix(7.5, 18.0, clamp(uSonarRadius / max(uSonarMaxRadius, 1.0), 0.0, 1.0));
             float delta = sonarDist - uSonarRadius;
             float leadRing = exp(-clamp((delta * delta) / max(ringWidth * ringWidth * 0.22, 0.5), 0.0, 28.0));
-            float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 80.0), sonarDist)
+            float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 55.0), sonarDist)
                             * step(sonarDist, uSonarRadius + 2.5);
             float elevFrac = abs(fract(vUwWorldPos.y * 0.25 + 0.5) - 0.5);
-            float contourLine = 1.0 - smoothstep(0.018, 0.075, elevFrac);
-            float pulseEnergy = uSonarAlpha * (leadRing * 1.15 + trailBand * contourLine * 0.65);
+            float contourLine = 1.0 - smoothstep(0.06, 0.24, elevFrac);
+            float pulseEnergy = uSonarAlpha * (leadRing * 0.48 + trailBand * contourLine * 0.10);
             float totalSonar = pulseEnergy * uUwSonarBoost;
-            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.75);
+            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.20);
           }
 
           // Final NaN/firefly clamp before HDR bloom

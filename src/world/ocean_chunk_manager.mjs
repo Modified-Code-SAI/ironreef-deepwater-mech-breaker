@@ -355,11 +355,11 @@ export class OceanChunkManager {
   }
 
   _initBotanicalAssets() {
-    // 1. Giant Kelp canopy ribbon forests
+    // 1. Giant Kelp canopy tiered branching forests (warm golden-olive Macrocystis tint)
     this._kelpGeo = createGiantKelpRibbonGeometry(THREE);
     this._kelpMat = new THREE.MeshStandardMaterial({
       map: createKelpFrondFallbackTexture(512, THREE),
-      color: 0xb7f5d2,
+      color: 0xd9e89c,
       transparent: false,
       alphaTest: 0.24,
       side: THREE.DoubleSide,
@@ -369,21 +369,21 @@ export class OceanChunkManager {
     this._applyFoliageShader(this._kelpMat, {
       swaySpeed: 1.05,
       swayAmplitude: 0.42,
-      subsurfaceColor: '#6ee7b7',
-      subsurfaceStrength: 0.62,
+      subsurfaceColor: '#c4e878',
+      subsurfaceStrength: 0.65,
       bendRadius: 5.8,
       bendStrength: 1.55,
       sightlineFadeRadius: 2.8,
       causticIntensity: 0.68,
-      sonarBoost: 0.68,
+      sonarBoost: 0.14,
     });
-    this._streamSpriteTextures(this._kelpMat, 'kelp_giant_frond', 0.9);
+    this._streamSpriteTextures(this._kelpMat, 'kelp_giant_frond', 0.85);
 
-    // 2. Shallow shelf Seagrass / Eelgrass meadow tufts
+    // 2. Shallow shelf Seagrass / Eelgrass meadow tufts (warm sunlit seagrass green)
     this._seagrassGeo = createSeagrassTuftGeometry(THREE);
     this._seagrassMat = new THREE.MeshStandardMaterial({
       map: createSeagrassFallbackTexture(512, THREE),
-      color: 0xa7f3c8,
+      color: 0xcceea8,
       transparent: false,
       alphaTest: 0.22,
       side: THREE.DoubleSide,
@@ -392,16 +392,16 @@ export class OceanChunkManager {
     });
     this._applyFoliageShader(this._seagrassMat, {
       swaySpeed: 1.55,
-      swayAmplitude: 0.30,
-      subsurfaceColor: '#5eead4',
-      subsurfaceStrength: 0.56,
+      swayAmplitude: 0.28,
+      subsurfaceColor: '#98e69a',
+      subsurfaceStrength: 0.58,
       bendRadius: 4.5,
       bendStrength: 1.35,
       sightlineFadeRadius: 2.0,
       causticIntensity: 0.74,
-      sonarBoost: 0.55,
+      sonarBoost: 0.14,
     });
-    this._streamSpriteTextures(this._seagrassMat, 'seagrass_eelgrass', 0.75);
+    this._streamSpriteTextures(this._seagrassMat, 'seagrass_eelgrass', 0.72);
 
     // 3. Shallow coral-ledge Gorgonian Sea-Fans
     this._seaFanGeo = createSeaFanGeometry(THREE);
@@ -423,9 +423,9 @@ export class OceanChunkManager {
       bendStrength: 0.95,
       sightlineFadeRadius: 2.2,
       causticIntensity: 0.64,
-      sonarBoost: 0.72,
+      sonarBoost: 0.15,
     });
-    this._streamSpriteTextures(this._seaFanMat, 'gorgonian_seafan', 0.9);
+    this._streamSpriteTextures(this._seaFanMat, 'gorgonian_seafan', 0.85);
 
     // 4. Abyssal Whip-Corals & Hydrothermal Tube-Worm Colonies
     this._deepFloraMat = new THREE.MeshStandardMaterial({
@@ -448,7 +448,7 @@ export class OceanChunkManager {
       bendStrength: 1.15,
       sightlineFadeRadius: 2.2,
       causticIntensity: 0.25,
-      sonarBoost: 0.85,
+      sonarBoost: 0.18,
     });
     this._streamSpriteTextures(this._deepFloraMat, 'deep_whip_tubeworm', 0.85);
   }
