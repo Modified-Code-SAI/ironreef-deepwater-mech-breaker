@@ -1,0 +1,1470 @@
+// Serverless 4-Char Room-Code Online Multiplayer Netcode for Ironreef: Deepwater Mech-Breaker
+// Dual-resilient transport:
+//   1. Primary remote Internet transport via dynamic PeerJS WebRTC DataChannels
+//      (unreliable/unordered 20 Hz state snapshots + reliable ordered control/events)
+//      with Google & Cloudflare STUN, safe offline/sandboxed try/catch fallback.
+//   2. Same-origin fast-path via BroadcastChannel('ironreef-room-' + roomCode)
+//      for <5 ms multi-tab local QA & deterministic unit testing.
+// Supports 1-4P Co-op PvE ('coop_pve') and 2v2 PvPvE ('pvpve_2v2'),
+// Host-authoritative simulation, Client input streaming + prediction reconciliation,
+// 100 ms Cubic Hermite + Quaternion Slerp remote interpolation, and AI slot takeover/hand-off.
+
+import { MATCH_MODES, MECH_FRAMES } from '../sim/constants.mjs';
+import { applyWorldSnapshot, encodeWorldSnapshot } from '../sim/sim_step.mjs';
+
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no O/0/I/1
+export const PEER_ID_PREFIX = 'ironreef-dwmb-v1-';
+export const DEFAULT_ICE_SERVERS = Object.freeze([
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+]);
+
+const SNAPSHOT_INTERVAL_MS = 50; // 20 Hz host state snapshots
+const HEARTBEAT_INTERVAL_MS = 1500;
+const PEER_TIMEOUT_MS = 7500;
+const MAX_INTERP_BUFFER = 20;
+const MAX_EXTRAPOLATION_MS = 120;
+
+function nowClockMs() {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function makeClientUid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return 'c_' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  }
+  return 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+/**
+ * Generate a readable 4-character uppercase alphanumeric room code (excluding O/0/I/1).
+ * Example: 'K7M4'
+ */
+export function generateRoomCode(rng = null) {
+  const len = ROOM_CODE_ALPHABET.length;
+  let out = '';
+  if (typeof rng === 'function') {
+    for (let i = 0; i < 4; i++) {
+      out += ROOM_CODE_ALPHABET[Math.floor(clamp(rng(), 0, 0.999999) * len)];
+    }
+    return out;
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < 4; i++) {
+      out += ROOM_CODE_ALPHABET[bytes[i] % len];
+    }
+    return out;
+  }
+  for (let i = 0; i < 4; i++) {
+    out += ROOM_CODE_ALPHABET[Math.floor(Math.random() * len)];
+  }
+  return out;
+}
+
+/**
+ * Sanitize & normalize user-typed room code into 4 valid uppercase characters.
+ */
+export function normalizeRoomCode(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/0/g, 'Q')
+    .replace(/[O]/g, 'Q')
+    .replace(/[I1]/g, 'L')
+    .replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '')
+    .slice(0, 4);
+}
+
+// ---------------------------------------------------------------------------
+// Quaternion & Cubic Hermite Interpolation Helpers (Zero Three.js dependency)
+// ---------------------------------------------------------------------------
+
+/**
+ * Convert YXZ Euler (yaw around Y, pitch around X, roll around Z) into unit quaternion [x, y, z, w].
+ */
+function eulerToQuat(yaw, pitch, roll) {
+  const cy = Math.cos(yaw * 0.5);
+  const sy = Math.sin(yaw * 0.5);
+  const cp = Math.cos(pitch * 0.5);
+  const sp = Math.sin(pitch * 0.5);
+  const cr = Math.cos(roll * 0.5);
+  const sr = Math.sin(roll * 0.5);
+
+  // Order: Y (yaw) -> X (pitch) -> Z (roll)
+  const x = cy * sp * cr + sy * cp * sr;
+  const y = sy * cp * cr - cy * sp * sr;
+  const z = cy * cp * sr - sy * sp * cr;
+  const w = cy * cp * cr + sy * sp * sr;
+  return [x, y, z, w];
+}
+
+function slerpQuat(q0, q1, t) {
+  let dot = q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3];
+  let bx = q1[0];
+  let by = q1[1];
+  let bz = q1[2];
+  let bw = q1[3];
+  if (dot < 0) {
+    dot = -dot;
+    bx = -bx;
+    by = -by;
+    bz = -bz;
+    bw = -bw;
+  }
+  if (dot > 0.9995) {
+    const rx = q0[0] + (bx - q0[0]) * t;
+    const ry = q0[1] + (by - q0[1]) * t;
+    const rz = q0[2] + (bz - q0[2]) * t;
+    const rw = q0[3] + (bw - q0[3]) * t;
+    const inv = 1 / (Math.hypot(rx, ry, rz, rw) || 1);
+    return [rx * inv, ry * inv, rz * inv, rw * inv];
+  }
+  const theta0 = Math.acos(clamp(dot, -1, 1));
+  const sinTheta0 = Math.sin(theta0);
+  const s0 = Math.sin((1 - t) * theta0) / sinTheta0;
+  const s1 = Math.sin(t * theta0) / sinTheta0;
+  return [
+    q0[0] * s0 + bx * s1,
+    q0[1] * s0 + by * s1,
+    q0[2] * s0 + bz * s1,
+    q0[3] * s0 + bw * s1,
+  ];
+}
+
+function quatToEulerYXZ(q) {
+  const [x, y, z, w] = q;
+  // Rotation matrix elements for YXZ extraction
+  const m12 = 2 * (y * z - w * x);
+  const m02 = 2 * (x * z + w * y);
+  const m22 = 1 - 2 * (x * x + y * y);
+  const m10 = 2 * (x * y + w * z);
+  const m11 = 1 - 2 * (x * x + z * z);
+
+  const pitch = Math.asin(clamp(-m12, -1, 1));
+  let yaw = 0;
+  let roll = 0;
+  if (Math.abs(m12) < 0.99999) {
+    yaw = Math.atan2(m02, m22);
+    roll = Math.atan2(m10, m11);
+  } else {
+    yaw = Math.atan2(-2 * (x * z - w * y), 1 - 2 * (y * y + z * z));
+    roll = 0;
+  }
+  return { yaw, pitch, roll };
+}
+
+function cubicHermite(p0, v0, p1, v1, t, dtSec) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const h00 = 2 * t3 - 3 * t2 + 1;
+  const h10 = t3 - 2 * t2 + t;
+  const h01 = -2 * t3 + 3 * t2;
+  const h11 = t3 - t2;
+  return h00 * p0 + h10 * (v0 * dtSec) + h01 * p1 + h11 * (v1 * dtSec);
+}
+
+// ---------------------------------------------------------------------------
+// RoomNetcodeManager
+// ---------------------------------------------------------------------------
+
+export class RoomNetcodeManager {
+  constructor({
+    interpolationDelayMs = 100,
+    enablePeerJS = true,
+    peerJsLoader = null,
+    channelFactory = null,
+    onRosterChange = null,
+    onReliableEvent = null,
+    onSnapshotApplied = null,
+    onPeerJoined = null,
+    onPeerLeft = null,
+    onStatusChange = null,
+  } = {}) {
+    this.clientId = makeClientUid();
+    this.role = 'offline'; // 'offline' | 'host' | 'client'
+    this.roomCode = '';
+    this.mode = 'coop_pve';
+    this.seed = 1337;
+    this.localPlayerId = 'p1';
+    this.localFrameId = 'breaker';
+    this.localPlayerName = 'DIVER';
+    this.localSlotIndex = 0;
+    this.localTeam = 'alpha';
+    this.matchState = null;
+
+    this.interpolationDelayMs = interpolationDelayMs;
+    this.enablePeerJS = enablePeerJS;
+    this._peerJsLoader = peerJsLoader;
+    this._channelFactory = channelFactory;
+
+    this.callbacks = {
+      onRosterChange,
+      onReliableEvent,
+      onSnapshotApplied,
+      onPeerJoined,
+      onPeerLeft,
+      onStatusChange,
+    };
+
+    // Transports
+    this._bc = null;
+    this._peer = null;
+    this._peerReady = false;
+    this._peerError = null;
+    this._transport = 'offline'; // 'offline' | 'broadcast' | 'webrtc' | 'hybrid'
+
+    // Connected peers map: peerClientId -> { clientId, playerId, slotIndex, team, name, frameId, transport, reliableConn, unreliableConn, lastSeenMs, pingMs, latestControl, lastSeq }
+    this.peers = new Map();
+    // Client-side host WebRTC DataChannels
+    this._hostReliableConn = null;
+    this._hostUnreliableConn = null;
+    this._hostPeerId = null;
+
+    // Client prediction + remote entity interpolation buffers
+    this.pendingInputs = [];
+    this.interpBuffers = new Map(); // entityId -> Array<{ timeMs, pos, vel, yaw, pitch, roll, quat, animState, alive }>
+    this.lastSnapshotTick = 0;
+    this.lastSnapshotSentMs = 0;
+    this.lastHeartbeatMs = 0;
+    this.pingMs = 0;
+    this.connected = false;
+    this._joinResolver = null;
+    this._joinRetryTimer = null;
+    this._heartbeatTimer = null;
+    this._inputSeq = 0;
+  }
+
+  attachMatchState(state) {
+    this.matchState = state || null;
+    if (state) {
+      this.mode = state.mode || this.mode;
+      this.seed = state.seed ?? this.seed;
+      if (this.role === 'host' && state.players?.[0]) {
+        this.localPlayerId = state.players[0].id;
+        this.localSlotIndex = 0;
+        this.localTeam = state.players[0].team;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Transport Opening (BroadcastChannel + Safe Dynamic PeerJS WebRTC)
+  // -------------------------------------------------------------------------
+
+  _openBroadcastChannel(roomCode) {
+    this._closeBroadcastChannel();
+    const channelName = `ironreef-room-${roomCode}`;
+    try {
+      if (typeof this._channelFactory === 'function') {
+        this._bc = this._channelFactory(channelName);
+      } else if (typeof BroadcastChannel !== 'undefined') {
+        this._bc = new BroadcastChannel(channelName);
+      }
+      if (this._bc) {
+        this._bc.onmessage = (ev) => {
+          const msg = ev?.data ?? ev;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.senderId === this.clientId) return;
+          this._handleMessage(msg, 'broadcast', null);
+        };
+      }
+    } catch (_) {
+      this._bc = null;
+    }
+  }
+
+  _closeBroadcastChannel() {
+    if (this._bc) {
+      try {
+        this._bc.onmessage = null;
+        if (typeof this._bc.close === 'function') this._bc.close();
+      } catch (_) {}
+      this._bc = null;
+    }
+  }
+
+  async _loadPeerJSConstructor() {
+    if (typeof this._peerJsLoader === 'function') {
+      return await this._peerJsLoader();
+    }
+    if (!this.enablePeerJS) return null;
+    if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
+      return null;
+    }
+    try {
+      const mod = await import('https://esm.sh/peerjs@1.5.4');
+      return mod?.Peer || mod?.default?.Peer || mod?.default || null;
+    } catch (_) {
+      // Safe fallback when offline, CSP-restricted, or in headless sandbox
+      return null;
+    }
+  }
+
+  async _initPeerJS(peerIdOrUndefined) {
+    this._closePeerJS();
+    try {
+      const PeerCtor = await this._loadPeerJSConstructor();
+      if (!PeerCtor) {
+        this._peerReady = false;
+        return null;
+      }
+      const peer = new PeerCtor(peerIdOrUndefined, {
+        debug: 0,
+        config: {
+          iceServers: DEFAULT_ICE_SERVERS.map((s) => ({ ...s })),
+        },
+      });
+      this._peer = peer;
+
+      peer.on('error', (err) => {
+        // Swallow non-fatal signaling/offline errors cleanly; BroadcastChannel stays live
+        this._peerError = err?.type || err?.message || 'peer_error';
+        this._peerReady = false;
+      });
+
+      peer.on('open', () => {
+        this._peerReady = true;
+        this._updateTransportLabel();
+      });
+
+      if (this.role === 'host') {
+        peer.on('connection', (conn) => {
+          this._bindHostIncomingConn(conn);
+        });
+      }
+      return peer;
+    } catch (err) {
+      this._peerError = err?.message || 'peer_init_failed';
+      this._peerReady = false;
+      return null;
+    }
+  }
+
+  _closePeerJS() {
+    if (this._hostReliableConn) {
+      try { this._hostReliableConn.close(); } catch (_) {}
+      this._hostReliableConn = null;
+    }
+    if (this._hostUnreliableConn) {
+      try { this._hostUnreliableConn.close(); } catch (_) {}
+      this._hostUnreliableConn = null;
+    }
+    for (const p of this.peers.values()) {
+      if (p.reliableConn) {
+        try { p.reliableConn.close(); } catch (_) {}
+      }
+      if (p.unreliableConn) {
+        try { p.unreliableConn.close(); } catch (_) {}
+      }
+    }
+    if (this._peer) {
+      try { this._peer.destroy(); } catch (_) {}
+      this._peer = null;
+    }
+    this._peerReady = false;
+  }
+
+  _bindHostIncomingConn(conn) {
+    if (!conn) return;
+    const isStateChannel = conn.label === 'ironreef-state' || conn.reliable === false;
+    conn.on('data', (msg) => {
+      if (!msg || typeof msg !== 'object') return;
+      this._handleMessage(msg, 'webrtc', { conn, isStateChannel });
+    });
+    conn.on('close', () => {
+      for (const [cid, peerInfo] of this.peers.entries()) {
+        if (peerInfo.reliableConn === conn || peerInfo.unreliableConn === conn) {
+          if (peerInfo.reliableConn === conn) peerInfo.reliableConn = null;
+          if (peerInfo.unreliableConn === conn) peerInfo.unreliableConn = null;
+          if (!peerInfo.reliableConn && !peerInfo.unreliableConn && peerInfo.transport === 'webrtc') {
+            this._removePeer(cid);
+          }
+        }
+      }
+    });
+    conn.on('error', () => {});
+  }
+
+  _connectClientPeerJS(hostPeerId) {
+    if (!this._peer) return;
+    const openDualChannels = () => {
+      if (!this._peer || this.role !== 'client') return;
+      try {
+        // 1. Reliable ordered channel for handshake, seed/mode sync, harpoon/sonar/salvage events
+        const ctrlConn = this._peer.connect(hostPeerId, {
+          label: 'ironreef-ctrl',
+          reliable: true,
+          serialization: 'json',
+        });
+        this._hostReliableConn = ctrlConn;
+        ctrlConn.on('open', () => {
+          this._updateTransportLabel();
+          this._sendToHost(
+            {
+              type: 'join_request',
+              senderId: this.clientId,
+              clientId: this.clientId,
+              frameId: this.localFrameId,
+              playerName: this.localPlayerName,
+              sentAt: nowClockMs(),
+            },
+            true
+          );
+        });
+        ctrlConn.on('data', (msg) => {
+          if (msg && typeof msg === 'object') this._handleMessage(msg, 'webrtc', { conn: ctrlConn, isStateChannel: false });
+        });
+        ctrlConn.on('close', () => {
+          if (this._hostReliableConn === ctrlConn) this._hostReliableConn = null;
+          this._updateTransportLabel();
+        });
+        ctrlConn.on('error', () => {});
+
+        // 2. Unreliable/unordered channel for 20 Hz snapshots & client input streaming
+        const stateConn = this._peer.connect(hostPeerId, {
+          label: 'ironreef-state',
+          reliable: false,
+          serialization: 'json',
+          // PeerJS forwards rtcDataChannel options where supported
+          metadata: { ordered: false, maxRetransmits: 0 },
+        });
+        this._hostUnreliableConn = stateConn;
+        stateConn.on('data', (msg) => {
+          if (msg && typeof msg === 'object') this._handleMessage(msg, 'webrtc', { conn: stateConn, isStateChannel: true });
+        });
+        stateConn.on('close', () => {
+          if (this._hostUnreliableConn === stateConn) this._hostUnreliableConn = null;
+        });
+        stateConn.on('error', () => {});
+      } catch (_) {}
+    };
+
+    if (this._peerReady) {
+      openDualChannels();
+    } else {
+      this._peer.once('open', openDualChannels);
+    }
+  }
+
+  _updateTransportLabel() {
+    const hasBc = !!this._bc;
+    const hasRtc = this._peerReady || !!this._hostReliableConn || Array.from(this.peers.values()).some((p) => p.reliableConn || p.unreliableConn);
+    if (hasBc && hasRtc) this._transport = 'hybrid';
+    else if (hasRtc) this._transport = 'webrtc';
+    else if (hasBc) this._transport = 'broadcast';
+    else this._transport = 'offline';
+    this._emitStatus();
+  }
+
+  _emitStatus() {
+    if (typeof this.callbacks.onStatusChange === 'function') {
+      this.callbacks.onStatusChange(this.getStatus());
+    }
+  }
+
+  _emitRoster() {
+    if (typeof this.callbacks.onRosterChange === 'function') {
+      this.callbacks.onRosterChange(this.getRoster());
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Host & Join Public Flow
+  // -------------------------------------------------------------------------
+
+  /**
+   * Host an authoritative 1-4P Co-op PvE or 2v2 PvPvE room with a 4-char code.
+   */
+  async hostRoom({
+    roomCode = '',
+    mode = 'coop_pve',
+    seed = null,
+    frameId = 'breaker',
+    playerName = 'HOST',
+    matchState = null,
+  } = {}) {
+    this.leaveRoom();
+
+    const code = normalizeRoomCode(roomCode) || generateRoomCode();
+    const modeSpec = MATCH_MODES[mode] || MATCH_MODES.coop_pve;
+    this.role = 'host';
+    this.roomCode = code;
+    this.mode = modeSpec.id;
+    this.seed = seed != null ? (Number(seed) >>> 0) : ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
+    this.localFrameId = MECH_FRAMES[frameId] ? frameId : 'breaker';
+    this.localPlayerName = String(playerName || 'HOST').slice(0, 14);
+    this.localSlotIndex = 0;
+    this.localTeam = 'alpha';
+    this.connected = true;
+    this._hostPeerId = `${PEER_ID_PREFIX}${code}`;
+
+    if (matchState) {
+      this.attachMatchState(matchState);
+      this.matchState.roomCode = code;
+      this.matchState.mode = this.mode;
+    } else {
+      this.localPlayerId = 'p1';
+    }
+
+    this._openBroadcastChannel(code);
+    this._updateTransportLabel();
+    this._startHeartbeatLoop();
+
+    // Non-blocking remote WebRTC registration via PeerJS
+    this._initPeerJS(this._hostPeerId).catch(() => {});
+
+    this._emitRoster();
+    this._emitStatus();
+
+    return {
+      ok: true,
+      role: 'host',
+      roomCode: code,
+      hostPeerId: this._hostPeerId,
+      mode: this.mode,
+      seed: this.seed,
+      localPlayerId: this.localPlayerId,
+      transport: this._transport,
+    };
+  }
+
+  /**
+   * Join an existing 4-char room code via BroadcastChannel fast-path (<5 ms local)
+   * and PeerJS WebRTC DataChannels (remote Internet).
+   */
+  async joinRoom(rawCode, {
+    frameId = 'breaker',
+    playerName = 'DIVER',
+    timeoutMs = 4500,
+  } = {}) {
+    const code = normalizeRoomCode(rawCode);
+    if (code.length !== 4) {
+      return { ok: false, reason: 'INVALID_CODE' };
+    }
+
+    this.leaveRoom();
+    this.role = 'client';
+    this.roomCode = code;
+    this.localFrameId = MECH_FRAMES[frameId] ? frameId : 'breaker';
+    this.localPlayerName = String(playerName || 'DIVER').slice(0, 14);
+    this.connected = false;
+    this._hostPeerId = `${PEER_ID_PREFIX}${code}`;
+
+    this._openBroadcastChannel(code);
+    this._updateTransportLabel();
+
+    const sendJoinReq = () => {
+      this._sendToHost(
+        {
+          type: 'join_request',
+          senderId: this.clientId,
+          clientId: this.clientId,
+          frameId: this.localFrameId,
+          playerName: this.localPlayerName,
+          sentAt: nowClockMs(),
+        },
+        true
+      );
+    };
+
+    // Start remote WebRTC attempt in parallel (non-fatal if offline)
+    this._initPeerJS(undefined)
+      .then((peer) => {
+        if (peer && this.role === 'client') {
+          this._connectClientPeerJS(this._hostPeerId);
+        }
+      })
+      .catch(() => {});
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        this._joinResolver = null;
+        if (this._joinRetryTimer) {
+          clearInterval(this._joinRetryTimer);
+          this._joinRetryTimer = null;
+        }
+        resolve(result);
+      };
+
+      this._joinResolver = finish;
+
+      // Immediate BroadcastChannel fast-path handshake (<5 ms between tabs)
+      sendJoinReq();
+      this._joinRetryTimer = setInterval(() => {
+        if (this.connected) {
+          clearInterval(this._joinRetryTimer);
+          this._joinRetryTimer = null;
+          return;
+        }
+        sendJoinReq();
+      }, 220);
+
+      setTimeout(() => {
+        if (!settled) {
+          this.leaveRoom();
+          finish({ ok: false, reason: 'TIMEOUT' });
+        }
+      }, timeoutMs);
+    });
+  }
+
+  leaveRoom() {
+    if (this.role === 'client' && this.connected) {
+      this._sendToHost({ type: 'leave', senderId: this.clientId, clientId: this.clientId }, true);
+    } else if (this.role === 'host' && this.roomCode) {
+      this._broadcastToClients({ type: 'host_closed', senderId: this.clientId }, true);
+    }
+
+    if (this._joinRetryTimer) {
+      clearInterval(this._joinRetryTimer);
+      this._joinRetryTimer = null;
+    }
+    if (this._heartbeatTimer) {
+      clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = null;
+    }
+    if (this._joinResolver) {
+      const r = this._joinResolver;
+      this._joinResolver = null;
+      r({ ok: false, reason: 'CANCELLED' });
+    }
+
+    // Restore AI ownership on any host slots if leaving
+    if (this.role === 'host' && this.matchState) {
+      for (const peerInfo of this.peers.values()) {
+        this._handoffSlotToAI(peerInfo.playerId);
+      }
+    }
+
+    this._closeBroadcastChannel();
+    this._closePeerJS();
+    this.peers.clear();
+    this.pendingInputs.length = 0;
+    this.interpBuffers.clear();
+    this.role = 'offline';
+    this.roomCode = '';
+    this.connected = false;
+    this.pingMs = 0;
+    this._transport = 'offline';
+    this._emitRoster();
+    this._emitStatus();
+  }
+
+  destroy() {
+    this.leaveRoom();
+  }
+
+  // -------------------------------------------------------------------------
+  // AI Diver-Mech Slot Takeover & Hand-off (Host)
+  // -------------------------------------------------------------------------
+
+  _assignSlotForClient(clientId, frameId, playerName) {
+    const validFrame = MECH_FRAMES[frameId] ? frameId : 'breaker';
+    const existing = this.peers.get(clientId);
+    if (existing) {
+      existing.frameId = validFrame;
+      existing.name = String(playerName || existing.name).slice(0, 14);
+      return existing;
+    }
+
+    const modeSpec = MATCH_MODES[this.mode] || MATCH_MODES.coop_pve;
+    const players = this.matchState?.players || [];
+
+    // Choose an AI-controlled slot to take over (balance alpha/bravo in 2v2 PvPvE)
+    let targetSlot = null;
+    if (players.length > 0) {
+      const aiSlots = players.filter((p) => !p.isHuman && p.id !== this.localPlayerId);
+      if (aiSlots.length > 0) {
+        if (this.mode === 'pvpve_2v2') {
+          const alphaHumans = players.filter((p) => p.isHuman && p.team === 'alpha').length;
+          const bravoHumans = players.filter((p) => p.isHuman && p.team === 'bravo').length;
+          const preferredTeam = bravoHumans < alphaHumans ? 'bravo' : 'alpha';
+          targetSlot = aiSlots.find((p) => p.team === preferredTeam) || aiSlots[0];
+        } else {
+          targetSlot = aiSlots[0];
+        }
+      }
+    }
+
+    if (targetSlot) {
+      const spec = MECH_FRAMES[validFrame];
+      targetSlot.isHuman = true;
+      targetSlot.frameId = validFrame;
+      targetSlot.name = String(playerName || `DIVER-${targetSlot.slotIndex + 1}`).slice(0, 14);
+      targetSlot.maxHp = spec.maxHp;
+      targetSlot.hp = Math.min(targetSlot.hp, spec.maxHp);
+      targetSlot.maxResonance = spec.maxResonance;
+      targetSlot.radiusM = spec.radiusM;
+      return {
+        clientId,
+        playerId: targetSlot.id,
+        slotIndex: targetSlot.slotIndex,
+        team: targetSlot.team,
+        name: targetSlot.name,
+        frameId: validFrame,
+      };
+    }
+
+    // Fallback when matchState isn't attached yet (lobby phase before match start)
+    const usedSlots = new Set([0]);
+    for (const p of this.peers.values()) usedSlots.add(p.slotIndex);
+    let slotIndex = -1;
+    for (let i = 1; i < modeSpec.maxPlayers; i++) {
+      if (!usedSlots.has(i)) {
+        slotIndex = i;
+        break;
+      }
+    }
+    if (slotIndex < 0) return null; // Room full (4/4)
+
+    const team = this.mode === 'pvpve_2v2' && slotIndex >= 2 ? 'bravo' : 'alpha';
+    return {
+      clientId,
+      playerId: `slot_${slotIndex + 1}`,
+      slotIndex,
+      team,
+      name: String(playerName || `DIVER-${slotIndex + 1}`).slice(0, 14),
+      frameId: validFrame,
+    };
+  }
+
+  _handoffSlotToAI(playerId) {
+    if (!this.matchState || !Array.isArray(this.matchState.players)) return;
+    const p = this.matchState.players.find((x) => x.id === playerId);
+    if (!p || p.id === this.localPlayerId) return;
+    p.isHuman = false;
+    p.name = `${p.team === 'bravo' ? 'RIVAL' : 'WING'}-${(p.slotIndex ?? 1) + 1}`;
+  }
+
+  _removePeer(clientId) {
+    const peerInfo = this.peers.get(clientId);
+    if (!peerInfo) return;
+    if (peerInfo.reliableConn) {
+      try { peerInfo.reliableConn.close(); } catch (_) {}
+    }
+    if (peerInfo.unreliableConn) {
+      try { peerInfo.unreliableConn.close(); } catch (_) {}
+    }
+    this.peers.delete(clientId);
+    this._handoffSlotToAI(peerInfo.playerId);
+    this._broadcastToClients(
+      {
+        type: 'roster_sync',
+        senderId: this.clientId,
+        mode: this.mode,
+        seed: this.seed,
+        roster: this.getRoster(),
+      },
+      true
+    );
+    if (typeof this.callbacks.onPeerLeft === 'function') {
+      this.callbacks.onPeerLeft(peerInfo);
+    }
+    this._emitRoster();
+  }
+
+  // -------------------------------------------------------------------------
+  // Messaging Primitives
+  // -------------------------------------------------------------------------
+
+  _sendToPeer(peerInfo, msg, reliable = true) {
+    let sentRtc = false;
+    const conn = reliable
+      ? peerInfo.reliableConn || peerInfo.unreliableConn
+      : peerInfo.unreliableConn || peerInfo.reliableConn;
+    if (conn && conn.open) {
+      try {
+        conn.send(msg);
+        sentRtc = true;
+      } catch (_) {}
+    }
+    if ((!sentRtc || peerInfo.transport === 'broadcast') && this._bc) {
+      try {
+        this._bc.postMessage({ ...msg, targetId: peerInfo.clientId });
+      } catch (_) {}
+    }
+  }
+
+  _broadcastToClients(msg, reliable = true) {
+    let needsBc = false;
+    for (const peerInfo of this.peers.values()) {
+      const conn = reliable
+        ? peerInfo.reliableConn || peerInfo.unreliableConn
+        : peerInfo.unreliableConn || peerInfo.reliableConn;
+      if (conn && conn.open) {
+        try {
+          conn.send(msg);
+          continue;
+        } catch (_) {}
+      }
+      needsBc = true;
+    }
+    if ((needsBc || this.peers.size === 0) && this._bc) {
+      try {
+        this._bc.postMessage(msg);
+      } catch (_) {}
+    }
+  }
+
+  _sendToHost(msg, reliable = true) {
+    let sentRtc = false;
+    const conn = reliable
+      ? this._hostReliableConn || this._hostUnreliableConn
+      : this._hostUnreliableConn || this._hostReliableConn;
+    if (conn && conn.open) {
+      try {
+        conn.send(msg);
+        sentRtc = true;
+      } catch (_) {}
+    }
+    if ((!sentRtc || this._transport === 'broadcast' || !this.connected) && this._bc) {
+      try {
+        this._bc.postMessage(msg);
+      } catch (_) {}
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Inbound Message Dispatch
+  // -------------------------------------------------------------------------
+
+  _handleMessage(msg, viaTransport, rtcMeta) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.targetId && msg.targetId !== this.clientId) return;
+
+    const nowMs = nowClockMs();
+
+    if (this.role === 'host') {
+      switch (msg.type) {
+        case 'join_request': {
+          const cid = msg.clientId || msg.senderId;
+          if (!cid) return;
+          const slot = this._assignSlotForClient(cid, msg.frameId, msg.playerName);
+          if (!slot) {
+            const deny = { type: 'join_denied', senderId: this.clientId, targetId: cid, reason: 'ROOM_FULL' };
+            if (rtcMeta?.conn?.open) {
+              try { rtcMeta.conn.send(deny); } catch (_) {}
+            } else if (this._bc) {
+              try { this._bc.postMessage(deny); } catch (_) {}
+            }
+            return;
+          }
+
+          let peerInfo = this.peers.get(cid);
+          const isNew = !peerInfo;
+          if (!peerInfo) {
+            peerInfo = {
+              ...slot,
+              transport: viaTransport,
+              reliableConn: null,
+              unreliableConn: null,
+              lastSeenMs: nowMs,
+              pingMs: viaTransport === 'broadcast' ? 1 : 25,
+              latestControl: {},
+              lastSeq: 0,
+            };
+            this.peers.set(cid, peerInfo);
+          } else {
+            peerInfo.lastSeenMs = nowMs;
+            peerInfo.frameId = slot.frameId;
+            peerInfo.name = slot.name;
+          }
+          if (viaTransport === 'webrtc' && rtcMeta?.conn) {
+            if (rtcMeta.isStateChannel) peerInfo.unreliableConn = rtcMeta.conn;
+            else peerInfo.reliableConn = rtcMeta.conn;
+            peerInfo.transport = 'webrtc';
+          }
+
+          const ack = {
+            type: 'join_ack',
+            senderId: this.clientId,
+            targetId: cid,
+            roomCode: this.roomCode,
+            mode: this.mode,
+            seed: this.seed,
+            assignedPlayerId: peerInfo.playerId,
+            slotIndex: peerInfo.slotIndex,
+            team: peerInfo.team,
+            roster: this.getRoster(),
+            snapshot: this.matchState ? encodeWorldSnapshot(this.matchState) : null,
+            echoSentAt: msg.sentAt || nowMs,
+          };
+          this._sendToPeer(peerInfo, ack, true);
+
+          // Notify all peers of updated roster
+          this._broadcastToClients(
+            {
+              type: 'roster_sync',
+              senderId: this.clientId,
+              mode: this.mode,
+              seed: this.seed,
+              roster: this.getRoster(),
+            },
+            true
+          );
+
+          if (isNew && typeof this.callbacks.onPeerJoined === 'function') {
+            this.callbacks.onPeerJoined(peerInfo);
+          }
+          this._updateTransportLabel();
+          this._emitRoster();
+          break;
+        }
+
+        case 'client_input': {
+          const peerInfo = this.peers.get(msg.clientId || msg.senderId);
+          if (!peerInfo) return;
+          peerInfo.lastSeenMs = nowMs;
+          if (viaTransport === 'webrtc' && rtcMeta?.conn && rtcMeta.isStateChannel) {
+            peerInfo.unreliableConn = rtcMeta.conn;
+          }
+          if (typeof msg.seq === 'number' && msg.seq >= peerInfo.lastSeq) {
+            peerInfo.lastSeq = msg.seq;
+            peerInfo.latestControl = msg.control || {};
+            if (this.matchState) {
+              const pl = this.matchState.players.find((p) => p.id === peerInfo.playerId);
+              if (pl) pl.lastInputSeq = msg.seq;
+            }
+          }
+          break;
+        }
+
+        case 'reliable_event': {
+          const peerInfo = this.peers.get(msg.clientId || msg.senderId);
+          if (peerInfo) peerInfo.lastSeenMs = nowMs;
+          if (typeof this.callbacks.onReliableEvent === 'function') {
+            this.callbacks.onReliableEvent(msg.eventType, msg.payload, msg.senderId);
+          }
+          // Relay reliable gameplay events to other clients
+          for (const [cid, other] of this.peers.entries()) {
+            if (cid !== (msg.clientId || msg.senderId)) {
+              this._sendToPeer(other, msg, true);
+            }
+          }
+          break;
+        }
+
+        case 'ping': {
+          const peerInfo = this.peers.get(msg.clientId || msg.senderId);
+          if (peerInfo) {
+            peerInfo.lastSeenMs = nowMs;
+            this._sendToPeer(
+              peerInfo,
+              { type: 'pong', senderId: this.clientId, targetId: peerInfo.clientId, sentAt: msg.sentAt },
+              false
+            );
+          }
+          break;
+        }
+
+        case 'pong': {
+          const peerInfo = this.peers.get(msg.clientId || msg.senderId);
+          if (peerInfo && typeof msg.sentAt === 'number') {
+            const rtt = Math.max(1, Math.round(nowMs - msg.sentAt));
+            peerInfo.pingMs = peerInfo.pingMs ? Math.round(peerInfo.pingMs * 0.7 + rtt * 0.3) : rtt;
+            peerInfo.lastSeenMs = nowMs;
+          }
+          break;
+        }
+
+        case 'leave': {
+          this._removePeer(msg.clientId || msg.senderId);
+          break;
+        }
+      }
+      return;
+    }
+
+    if (this.role === 'client') {
+      switch (msg.type) {
+        case 'join_ack': {
+          this.connected = true;
+          this.mode = msg.mode || this.mode;
+          this.seed = msg.seed ?? this.seed;
+          this.localPlayerId = msg.assignedPlayerId || 'slot_2';
+          this.localSlotIndex = msg.slotIndex ?? 1;
+          this.localTeam = msg.team || 'alpha';
+          if (typeof msg.echoSentAt === 'number') {
+            this.pingMs = Math.max(1, Math.round(nowMs - msg.echoSentAt));
+          }
+          this._remoteRoster = Array.isArray(msg.roster) ? msg.roster : [];
+          if (msg.snapshot) {
+            this._ingestSnapshot(msg.snapshot, nowMs);
+          }
+          this._startHeartbeatLoop();
+          this._updateTransportLabel();
+          this._emitRoster();
+
+          if (this._joinResolver) {
+            const r = this._joinResolver;
+            this._joinResolver = null;
+            r({
+              ok: true,
+              role: 'client',
+              roomCode: this.roomCode,
+              mode: this.mode,
+              seed: this.seed,
+              assignedPlayerId: this.localPlayerId,
+              slotIndex: this.localSlotIndex,
+              team: this.localTeam,
+              roster: this.getRoster(),
+              transport: viaTransport,
+            });
+          }
+          break;
+        }
+
+        case 'join_denied': {
+          if (this._joinResolver) {
+            const r = this._joinResolver;
+            this._joinResolver = null;
+            r({ ok: false, reason: msg.reason || 'DENIED' });
+          }
+          break;
+        }
+
+        case 'world_snapshot': {
+          if (msg.snapshot) {
+            this._ingestSnapshot(msg.snapshot, nowMs);
+          }
+          break;
+        }
+
+        case 'roster_sync': {
+          if (msg.mode) this.mode = msg.mode;
+          if (msg.seed != null) this.seed = msg.seed;
+          if (Array.isArray(msg.roster)) this._remoteRoster = msg.roster;
+          this._emitRoster();
+          break;
+        }
+
+        case 'reliable_event': {
+          if (typeof this.callbacks.onReliableEvent === 'function') {
+            this.callbacks.onReliableEvent(msg.eventType, msg.payload, msg.senderId);
+          }
+          break;
+        }
+
+        case 'ping': {
+          this._sendToHost(
+            { type: 'pong', senderId: this.clientId, clientId: this.clientId, sentAt: msg.sentAt },
+            false
+          );
+          break;
+        }
+
+        case 'pong': {
+          if (typeof msg.sentAt === 'number') {
+            const rtt = Math.max(1, Math.round(nowMs - msg.sentAt));
+            this.pingMs = this.pingMs ? Math.round(this.pingMs * 0.7 + rtt * 0.3) : rtt;
+            this._emitStatus();
+          }
+          break;
+        }
+
+        case 'host_closed': {
+          this.leaveRoom();
+          break;
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 20 Hz Snapshots, Client Input Streaming, & 100 ms Hermite/Slerp Buffer
+  // -------------------------------------------------------------------------
+
+  /**
+   * Host calls this each frame/tick; throttles broadcast to 20 Hz (50 ms) unless `force=true`.
+   */
+  broadcastWorldSnapshot(state, nowMs = nowClockMs(), force = false) {
+    if (this.role !== 'host' || !state) return false;
+    if (!force && nowMs - this.lastSnapshotSentMs < SNAPSHOT_INTERVAL_MS) return false;
+    this.lastSnapshotSentMs = nowMs;
+    const snapshot = encodeWorldSnapshot(state);
+    this._broadcastToClients(
+      {
+        type: 'world_snapshot',
+        senderId: this.clientId,
+        sentAt: nowMs,
+        snapshot,
+      },
+      false
+    );
+    return true;
+  }
+
+  /**
+   * Client streams local controls with monotonic sequence numbers for reconciliation.
+   */
+  sendClientInput(control, seq = null, nowMs = nowClockMs()) {
+    if (this.role !== 'client' || !this.connected) return 0;
+    const useSeq = typeof seq === 'number' ? seq : ++this._inputSeq;
+    const compactControl = {
+      surge: Math.round((control?.surge || 0) * 1000) / 1000,
+      strafe: Math.round((control?.strafe || 0) * 1000) / 1000,
+      heave: Math.round((control?.heave || 0) * 1000) / 1000,
+      yawDelta: Math.round((control?.yawDelta || 0) * 1000) / 1000,
+      pitchDelta: Math.round((control?.pitchDelta || 0) * 1000) / 1000,
+      boost: !!control?.boost,
+      firePrimary: !!control?.firePrimary,
+      fireHarpoon: !!control?.fireHarpoon,
+      fireTorpedo: !!control?.fireTorpedo,
+      fireSonar: !!control?.fireSonar,
+      reelIn: !!control?.reelIn,
+      toggleFloodlight: !!control?.toggleFloodlight,
+    };
+
+    this.pendingInputs.push({ seq: useSeq, control: compactControl, timeMs: nowMs });
+    if (this.pendingInputs.length > 90) {
+      this.pendingInputs.splice(0, this.pendingInputs.length - 90);
+    }
+
+    this._sendToHost(
+      {
+        type: 'client_input',
+        senderId: this.clientId,
+        clientId: this.clientId,
+        playerId: this.localPlayerId,
+        seq: useSeq,
+        control: compactControl,
+        sentAt: nowMs,
+      },
+      false
+    );
+    return useSeq;
+  }
+
+  /**
+   * Host reads the latest remote human control inputs keyed by playerId to pass into stepMatchSimulation.
+   */
+  getRemoteInputs() {
+    const out = {};
+    if (this.role !== 'host') return out;
+    for (const peerInfo of this.peers.values()) {
+      if (peerInfo.playerId && peerInfo.latestControl) {
+        out[peerInfo.playerId] = { ...peerInfo.latestControl };
+        // Consume one-shot edge triggers so a missed packet doesn't repeat sonar/floodlight toggle
+        peerInfo.latestControl.toggleFloodlight = false;
+        peerInfo.latestControl.boost = false;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Send an ordered reliable gameplay or lobby event (harpoon/sonar/salvage/mode sync).
+   */
+  sendReliableEvent(eventType, payload = {}) {
+    if (this.role === 'offline') return false;
+    const msg = {
+      type: 'reliable_event',
+      senderId: this.clientId,
+      clientId: this.clientId,
+      eventType,
+      payload,
+      sentAt: nowClockMs(),
+    };
+    if (this.role === 'host') {
+      this._broadcastToClients(msg, true);
+    } else {
+      this._sendToHost(msg, true);
+    }
+    return true;
+  }
+
+  /**
+   * Host updates mode/seed in lobby and syncs immediately to all connected clients.
+   */
+  syncRoomConfig({ mode, seed } = {}) {
+    if (this.role !== 'host') return;
+    if (mode && MATCH_MODES[mode]) this.mode = mode;
+    if (seed != null) this.seed = Number(seed) >>> 0;
+    this._broadcastToClients(
+      {
+        type: 'roster_sync',
+        senderId: this.clientId,
+        mode: this.mode,
+        seed: this.seed,
+        roster: this.getRoster(),
+      },
+      true
+    );
+    this._emitRoster();
+  }
+
+  _ingestSnapshot(snap, receivedAtMs) {
+    if (!snap || typeof snap !== 'object') return;
+    // Ignore out-of-order stale snapshots from unreliable DataChannel
+    if (typeof snap.t === 'number' && snap.t < this.lastSnapshotTick) return;
+    this.lastSnapshotTick = snap.t ?? this.lastSnapshotTick;
+
+    // 1. Push remote entities into 100 ms Hermite/Slerp interpolation buffers
+    if (Array.isArray(snap.pl)) {
+      for (let i = 0; i < snap.pl.length; i++) {
+        const sp = snap.pl[i];
+        if (sp.id === this.localPlayerId) {
+          // Prune acknowledged client-side predicted inputs
+          const ackSeq = sp.seq || 0;
+          if (ackSeq > 0 && this.pendingInputs.length > 0) {
+            this.pendingInputs = this.pendingInputs.filter((inp) => inp.seq > ackSeq);
+          }
+          continue;
+        }
+        this._pushInterpSample(sp.id, {
+          timeMs: receivedAtMs,
+          pos: [sp.p[0], sp.p[1], sp.p[2]],
+          vel: [sp.v[0], sp.v[1], sp.v[2]],
+          yaw: sp.r[0],
+          pitch: sp.r[1],
+          roll: sp.r[2],
+          quat: eulerToQuat(sp.r[0], sp.r[1], sp.r[2]),
+          animState: sp.an,
+          alive: !!sp.al,
+        });
+      }
+    }
+
+    if (Array.isArray(snap.en)) {
+      for (let i = 0; i < snap.en.length; i++) {
+        const se = snap.en[i];
+        this._pushInterpSample(se.id, {
+          timeMs: receivedAtMs,
+          pos: [se.p[0], se.p[1], se.p[2]],
+          vel: [0, 0, 0],
+          yaw: se.r[0],
+          pitch: se.r[1],
+          roll: 0,
+          quat: eulerToQuat(se.r[0], se.r[1], 0),
+          animState: se.an,
+          alive: !!se.al,
+        });
+      }
+    }
+
+    // 2. Apply authoritative snapshot + soft local prediction reconciliation
+    if (this.matchState) {
+      applyWorldSnapshot(this.matchState, snap, this.localPlayerId);
+    }
+
+    if (typeof this.callbacks.onSnapshotApplied === 'function') {
+      this.callbacks.onSnapshotApplied(snap, this.matchState);
+    }
+  }
+
+  _pushInterpSample(entityId, sample) {
+    let buf = this.interpBuffers.get(entityId);
+    if (!buf) {
+      buf = [];
+      this.interpBuffers.set(entityId, buf);
+    }
+    if (buf.length > 0 && sample.timeMs <= buf[buf.length - 1].timeMs) {
+      buf[buf.length - 1] = sample;
+    } else {
+      buf.push(sample);
+      if (buf.length > MAX_INTERP_BUFFER) buf.shift();
+    }
+  }
+
+  /**
+   * Sample a smooth 100 ms delayed Cubic Hermite position + Quaternion Slerp orientation
+   * for any remote peer or enemy entity at `renderTimeMs`.
+   */
+  sampleInterpolatedPeer(playerId, renderTimeMs = nowClockMs()) {
+    const buf = this.interpBuffers.get(playerId);
+    if (!buf || buf.length === 0) return null;
+
+    const targetTime = renderTimeMs - this.interpolationDelayMs;
+    if (buf.length === 1 || targetTime <= buf[0].timeMs) {
+      const s = buf[0];
+      return {
+        pos: [...s.pos],
+        vel: [...s.vel],
+        yaw: s.yaw,
+        pitch: s.pitch,
+        roll: s.roll,
+        quat: [...s.quat],
+        animState: s.animState,
+        alive: s.alive,
+      };
+    }
+
+    const latest = buf[buf.length - 1];
+    if (targetTime >= latest.timeMs) {
+      const dtMs = clamp(targetTime - latest.timeMs, 0, MAX_EXTRAPOLATION_MS);
+      const dtSec = dtMs * 0.001;
+      const damp = 0.72;
+      return {
+        pos: [
+          latest.pos[0] + latest.vel[0] * dtSec * damp,
+          latest.pos[1] + latest.vel[1] * dtSec * damp,
+          latest.pos[2] + latest.vel[2] * dtSec * damp,
+        ],
+        vel: [...latest.vel],
+        yaw: latest.yaw,
+        pitch: latest.pitch,
+        roll: latest.roll,
+        quat: [...latest.quat],
+        animState: latest.animState,
+        alive: latest.alive,
+      };
+    }
+
+    // Locate bracketing snapshots s0 <= targetTime <= s1
+    let idx = buf.length - 2;
+    for (let i = buf.length - 2; i >= 0; i--) {
+      if (buf[i].timeMs <= targetTime) {
+        idx = i;
+        break;
+      }
+    }
+    const s0 = buf[idx];
+    const s1 = buf[idx + 1];
+    const spanMs = Math.max(1, s1.timeMs - s0.timeMs);
+    const t = clamp((targetTime - s0.timeMs) / spanMs, 0, 1);
+    const dtSec = spanMs * 0.001;
+
+    // Teleport guard: snap if entity respawned > 45m away between snapshots
+    const jumpDist = Math.hypot(s1.pos[0] - s0.pos[0], s1.pos[1] - s0.pos[1], s1.pos[2] - s0.pos[2]);
+    let pos;
+    if (jumpDist > 45.0) {
+      pos = [...s1.pos];
+    } else {
+      pos = [
+        cubicHermite(s0.pos[0], s0.vel[0], s1.pos[0], s1.vel[0], t, dtSec),
+        cubicHermite(s0.pos[1], s0.vel[1], s1.pos[1], s1.vel[1], t, dtSec),
+        cubicHermite(s0.pos[2], s0.vel[2], s1.pos[2], s1.vel[2], t, dtSec),
+      ];
+    }
+
+    const vel = [
+      s0.vel[0] + (s1.vel[0] - s0.vel[0]) * t,
+      s0.vel[1] + (s1.vel[1] - s0.vel[1]) * t,
+      s0.vel[2] + (s1.vel[2] - s0.vel[2]) * t,
+    ];
+    const quat = slerpQuat(s0.quat, s1.quat, t);
+    const euler = quatToEulerYXZ(quat);
+
+    return {
+      pos,
+      vel,
+      yaw: euler.yaw,
+      pitch: euler.pitch,
+      roll: euler.roll,
+      quat,
+      animState: t < 0.5 ? s0.animState : s1.animState,
+      alive: t < 0.5 ? s0.alive : s1.alive,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Heartbeat, Disconnect Watchdog, & Status Inspection
+  // -------------------------------------------------------------------------
+
+  _startHeartbeatLoop() {
+    if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
+    this._heartbeatTimer = setInterval(() => {
+      this.tick(nowClockMs());
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  tick(nowMs = nowClockMs()) {
+    if (this.role === 'host') {
+      if (nowMs - this.lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
+        this.lastHeartbeatMs = nowMs;
+        for (const [cid, peerInfo] of Array.from(this.peers.entries())) {
+          if (nowMs - peerInfo.lastSeenMs > PEER_TIMEOUT_MS) {
+            this._removePeer(cid);
+          } else {
+            this._sendToPeer(peerInfo, { type: 'ping', senderId: this.clientId, sentAt: nowMs }, false);
+          }
+        }
+      }
+    } else if (this.role === 'client' && this.connected) {
+      if (nowMs - this.lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
+        this.lastHeartbeatMs = nowMs;
+        this._sendToHost({ type: 'ping', senderId: this.clientId, clientId: this.clientId, sentAt: nowMs }, false);
+      }
+    }
+  }
+
+  getRoster() {
+    if (this.role === 'client' && Array.isArray(this._remoteRoster) && this._remoteRoster.length > 0) {
+      return this._remoteRoster.map((r) => ({
+        ...r,
+        isLocal: r.playerId === this.localPlayerId,
+      }));
+    }
+
+    if (this.matchState && Array.isArray(this.matchState.players)) {
+      return this.matchState.players.map((p) => {
+        const peer = Array.from(this.peers.values()).find((x) => x.playerId === p.id);
+        return {
+          slotIndex: p.slotIndex,
+          playerId: p.id,
+          name: p.name,
+          frameId: p.frameId,
+          team: p.team,
+          isHuman: !!p.isHuman,
+          isLocal: p.id === this.localPlayerId,
+          pingMs: p.id === this.localPlayerId ? 0 : (peer ? peer.pingMs : 0),
+          transport: p.id === this.localPlayerId ? this.role : (peer ? peer.transport : 'ai'),
+        };
+      });
+    }
+
+    const list = [
+      {
+        slotIndex: 0,
+        playerId: this.localPlayerId,
+        name: this.localPlayerName,
+        frameId: this.localFrameId,
+        team: 'alpha',
+        isHuman: true,
+        isLocal: true,
+        pingMs: 0,
+        transport: this.role,
+      },
+    ];
+    for (const p of this.peers.values()) {
+      list.push({
+        slotIndex: p.slotIndex,
+        playerId: p.playerId,
+        name: p.name,
+        frameId: p.frameId,
+        team: p.team,
+        isHuman: true,
+        isLocal: false,
+        pingMs: p.pingMs,
+        transport: p.transport,
+      });
+    }
+    return list.sort((a, b) => a.slotIndex - b.slotIndex);
+  }
+
+  getStatus() {
+    return {
+      role: this.role,
+      roomCode: this.roomCode,
+      mode: this.mode,
+      seed: this.seed,
+      connected: this.connected,
+      transport: this._transport,
+      peerCount: this.role === 'host' ? this.peers.size + 1 : (this._remoteRoster?.filter((r) => r.isHuman).length || (this.connected ? 2 : 1)),
+      pingMs: this.role === 'host' ? 0 : this.pingMs,
+      localPlayerId: this.localPlayerId,
+      localTeam: this.localTeam,
+    };
+  }
+}

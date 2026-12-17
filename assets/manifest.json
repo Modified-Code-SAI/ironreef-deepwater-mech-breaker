@@ -1,0 +1,352 @@
+{
+  "max_total_mb": 80.0,
+  "allow_dark_mood": true,
+  "glb_assets": [
+    {
+      "id": "prop_basalt_arch",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_basalt_arch.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 18.0,
+        "height": 13.5,
+        "depth": 8.2
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_coral_outcrop",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_coral_outcrop.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 8.6,
+        "height": 5.2,
+        "depth": 7.6
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_sunken_wreck",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_sunken_wreck.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 11.0,
+        "height": 10.5,
+        "depth": 24.0
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_hydrothermal_vent",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_hydrothermal_vent.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 8.2,
+        "height": 11.0,
+        "depth": 7.8
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_salvage_beacon",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_salvage_beacon.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 2.6,
+        "height": 2.5,
+        "depth": 2.6
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "mech_pelagic_breaker",
+      "category": "character",
+      "path": "assets/models/mech_pelagic_breaker.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 3.673,
+        "height": 4.8015,
+        "depth": 2.4238
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "mech_hadal_goliath",
+      "category": "character",
+      "path": "assets/models/mech_hadal_goliath.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 4.6713,
+        "height": 5.2002,
+        "depth": 3.195
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "mech_siren_specter",
+      "category": "character",
+      "path": "assets/models/mech_siren_specter.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 3.2335,
+        "height": 4.4997,
+        "depth": 3.3577
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "enemy_manta_drone",
+      "category": "character",
+      "path": "assets/models/enemy_manta_drone.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 5.7988,
+        "height": 2.2015,
+        "depth": 3.9441
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "enemy_dredge_walker",
+      "category": "character",
+      "path": "assets/models/enemy_dredge_walker.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 5.3076,
+        "height": 3.5988,
+        "depth": 3.734
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "enemy_siren_angler",
+      "category": "character",
+      "path": "assets/models/enemy_siren_angler.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 2.2648,
+        "height": 3.1997,
+        "depth": 1.711
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "boss_charybdis_leviathan",
+      "category": "character",
+      "path": "assets/models/boss_charybdis_leviathan.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 7.3226,
+        "height": 10.3101,
+        "depth": 21.9992
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_harpoon_torpedo",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_harpoon_torpedo.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 0.6026,
+        "height": 0.7373,
+        "depth": 2.3998
+      },
+      "tolerance_pct": 12.0
+    }
+  ],
+  "image_assets": [
+    { "id": "tex_coral_sand_albedo", "category": "texture", "path": "assets/textures/coral_sand_albedo.png" },
+    { "id": "tex_coral_sand_normal", "category": "texture", "path": "assets/textures/coral_sand_normal.png" },
+    { "id": "tex_coral_sand_orm", "category": "texture", "path": "assets/textures/coral_sand_orm.png" },
+    { "id": "tex_kelp_rock_albedo", "category": "texture", "path": "assets/textures/kelp_rock_albedo.png" },
+    { "id": "tex_kelp_rock_normal", "category": "texture", "path": "assets/textures/kelp_rock_normal.png" },
+    { "id": "tex_kelp_rock_orm", "category": "texture", "path": "assets/textures/kelp_rock_orm.png" },
+    { "id": "tex_rusted_hull_albedo", "category": "texture", "path": "assets/textures/rusted_hull_albedo.png" },
+    { "id": "tex_rusted_hull_normal", "category": "texture", "path": "assets/textures/rusted_hull_normal.png" },
+    { "id": "tex_rusted_hull_orm", "category": "texture", "path": "assets/textures/rusted_hull_orm.png" },
+    { "id": "tex_basalt_cliff_albedo", "category": "texture", "path": "assets/textures/basalt_cliff_albedo.png" },
+    { "id": "tex_basalt_cliff_normal", "category": "texture", "path": "assets/textures/basalt_cliff_normal.png" },
+    { "id": "tex_basalt_cliff_orm", "category": "texture", "path": "assets/textures/basalt_cliff_orm.png" },
+    { "id": "tex_vent_obsidian_albedo", "category": "texture", "path": "assets/textures/vent_obsidian_albedo.png" },
+    { "id": "tex_vent_obsidian_normal", "category": "texture", "path": "assets/textures/vent_obsidian_normal.png" },
+    { "id": "tex_vent_obsidian_orm", "category": "texture", "path": "assets/textures/vent_obsidian_orm.png" },
+    { "id": "vista_far_trench", "category": "vista", "path": "assets/vistas/vista_far_trench_albedo.png" },
+    { "id": "vista_mid_kelp_ridges", "category": "vista", "path": "assets/vistas/vista_mid_kelp_ridges_albedo.png" },
+    { "id": "vista_surface_caustics", "category": "vista", "path": "assets/vistas/vista_surface_caustics_albedo.png" },
+    { "id": "portrait_mech_breaker", "category": "portrait", "path": "assets/portraits/mech_breaker.png" },
+    { "id": "portrait_mech_goliath", "category": "portrait", "path": "assets/portraits/mech_goliath.png" },
+    { "id": "portrait_mech_specter", "category": "portrait", "path": "assets/portraits/mech_specter.png" },
+    { "id": "portrait_boss_charybdis", "category": "portrait", "path": "assets/portraits/boss_charybdis.png" }
+  ],
+  "visual_references": [
+    {
+      "id": "overall_gameplay",
+      "category": "overall",
+      "lookdev_camera_preset": "overall_gameplay",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/01_overall_gameplay_snapshot.png",
+      "reference": "assets/references/01_overall_gameplay_snapshot.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_overall_gameplay.png",
+      "chrome_capture": ".agents/qa_captures/chrome_overall_gameplay.png",
+      "allow_dark_mood": false
+    },
+    {
+      "id": "environment_vista",
+      "category": "environment",
+      "lookdev_camera_preset": "environment_vista",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/02_environment_world_vista.png",
+      "reference": "assets/references/02_environment_world_vista.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_environment_vista.png",
+      "chrome_capture": ".agents/qa_captures/chrome_environment_vista.png",
+      "allow_dark_mood": false
+    },
+    {
+      "id": "environment_detail",
+      "category": "environment",
+      "lookdev_camera_preset": "environment_detail",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/03_environment_arena_detail.png",
+      "reference": "assets/references/03_environment_arena_detail.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_environment_detail.png",
+      "chrome_capture": ".agents/qa_captures/chrome_environment_detail.png",
+      "allow_dark_mood": false
+    },
+    {
+      "id": "character_hero",
+      "category": "character",
+      "lookdev_camera_preset": "character_hero",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/04_character_hero_design.png",
+      "reference": "assets/references/04_character_hero_design.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_character_hero.png",
+      "chrome_capture": ".agents/qa_captures/chrome_character_hero.png",
+      "allow_dark_mood": false
+    },
+    {
+      "id": "character_action_roster",
+      "category": "character",
+      "lookdev_camera_preset": "character_action_roster",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/05_character_roster_or_action.png",
+      "reference": "assets/references/05_character_roster_or_action.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_mid_combat_bright.png",
+      "chrome_capture": ".agents/qa_captures/chrome_mid_combat_bright.png",
+      "allow_dark_mood": false
+    },
+    {
+      "id": "ui_hud_and_menu",
+      "category": "ui",
+      "lookdev_camera_preset": "ui_hud_and_menu",
+      "source": "nano_banana_3",
+      "reference_path": "assets/references/06_ui_hud_and_menu_design.png",
+      "reference": "assets/references/06_ui_hud_and_menu_design.png",
+      "chrome_capture_path": ".agents/qa_captures/chrome_ui_hud_menu.png",
+      "chrome_capture": ".agents/qa_captures/chrome_ui_hud_menu.png",
+      "allow_dark_mood": false
+    }
+  ],
+  "palette_60_30_10": [
+    "#0D3B66",
+    "#0E9AA7",
+    "#7A828C",
+    "#22D3EE",
+    "#F59E0B"
+  ],
+  "palette_hex": [
+    "#0D3B66",
+    "#0E9AA7",
+    "#7A828C",
+    "#22D3EE",
+    "#F59E0B"
+  ],
+  "lookdev_cyclorama_linear": {
+    "topLinear": [
+      0.26636,
+      0.26636,
+      0.26636
+    ],
+    "midLinear": [
+      0.13843,
+      0.14413,
+      0.15593
+    ],
+    "floorLinear": [
+      0.28315,
+      0.28315,
+      0.28315
+    ]
+  }
+}

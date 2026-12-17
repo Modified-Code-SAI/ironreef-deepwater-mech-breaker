@@ -1,0 +1,183 @@
+{
+  "schema_version": "12.0",
+  "game_title": "Ironreef: Deepwater Mech-Breaker",
+  "genre_and_subgenre": "Open-Ocean 3D Multiplayer Diver-Mech Action & Extraction (1-4P Co-op PvE & 2v2 PvPvE)",
+  "palette_hex": [
+    "#0D3B66",
+    "#0E9AA7",
+    "#22D3EE",
+    "#F59E0B"
+  ],
+  "benchmark_games": [
+    {
+      "title": "Subnautica",
+      "why_it_sells_and_hooks": "Blends awe-inspiring pelagic exploration with escalating thalassophobic tension as players descend from sunlit coral shallows into crushing bioluminescent abysses, anchored by the tactile power fantasy of piloting a heavy pressurized diver-mech into lethal deep-sea trenches.",
+      "visual_and_shader_style": "Depth-driven volumetric water fog and Beer-Lambert spectral wavelength attenuation progressively strip red and yellow light before plunging players into pitch-black trenches lit solely by vehicle floodlights, thermal vents, and saturated bioluminescent flora/fauna.",
+      "core_mechanics": "Vertical depth-gated risk-reward (crush depth ratings), modular mech arms (harpoon grapple and heavy tools), active sonar terrain pinging in near-zero visibility, and confrontation with massive segmented abyssal leviathans.",
+      "physics_and_feel_particulars": "6-DOF fluid inertia and drift contrasted with heavy mechanical momentum, linear reel-in grapple tether forces enabling canyon slingshots, and rising acoustic hull creaks as ambient hydrostatic pressure approaches structural crush depth.",
+      "source_urls": [
+        "https://unknownworlds.com/subnautica/",
+        "https://store.steampowered.com/app/264710/Subnautica/",
+        "https://www.gdcvault.com/"
+      ]
+    },
+    {
+      "title": "Armored Core VI: Fires of Rubicon",
+      "why_it_sells_and_hooks": "Transforms heavy mech combat from passive range-kiting into a high-stakes rhythmic pressure loop via the Attitude Control System (ACS) stagger gauge and massive Direct Hit punishes, marrying industrial silhouettes with crisp split-second mobility.",
+      "visual_and_shader_style": "Brutalist utilitarian mech silhouettes with beveled armor plating, hydraulic joints, weathered steel PBR, and piercing emissive visors, thruster plumes, and plasma/shockwave telegraphs that read cleanly against volumetric haze.",
+      "core_mechanics": "Dual-layer damage architecture separating hull HP from Impact/Accumulative Impact posture bars; sustained pressure builds stagger overload, exposing a 2.2x Direct-Core punish window.",
+      "physics_and_feel_particulars": "Snappy directional quick-boost momentum, unmistakable audio-visual stagger overload cues, 45-75ms hit-stop on heavy finishers, and camera trauma feedback.",
+      "source_urls": [
+        "https://en.bandainamcoent.eu/armored-core/armored-core-vi-fires-of-rubicon",
+        "https://store.steampowered.com/app/1888160/ARMORED_CORE_VI_FIRES_OF_RUBICON/",
+        "https://www.gamedeveloper.com/"
+      ]
+    },
+    {
+      "title": "Hunt: Showdown & Helldivers 2",
+      "why_it_sells_and_hooks": "Demonstrates organic wall-free player convergence in open spaces through acoustic telemetry (sound traps, bounty extraction holdouts, and escalating patrol heat) paired with persistent squad meta-progression.",
+      "visual_and_shader_style": "High-contrast environmental silhouettes, directional threat cues, live-3D staging menus, and top-edge compass bearing strips that keep the central 82%+ viewport unobstructed.",
+      "core_mechanics": "Acoustic heat propagation, boss lair/bounty extraction holdouts that broadcast location across the map, and cooperative/rival tactical squad synergies.",
+      "physics_and_feel_particulars": "Physicalized sound travel, tactile weapon recoil, high-decibel extraction gauntlets, and zero-wall organic arena gravity.",
+      "source_urls": [
+        "https://interfaceingame.com/games/helldivers/",
+        "https://abzugame.com/",
+        "https://www.asoundeffect.com/"
+      ]
+    }
+  ],
+  "replication_blueprint": {
+    "camera_rig_and_fov": "Over-the-shoulder underwater spring-arm chase camera (FOV 66 deg, boost kick +7 deg, 6.8m trailing distance, seabed terrain clearance clamp, subtle velocity roll follow, plus all 6 Stage 2 LookDev camera presets including ui_hud_and_menu).",
+    "artistic_styling_and_palette": "60% depth-graded mesopelagic water volume & desaturated seabed terrain (#0D3B66 -> #030712), 30% medium-value coral/kelp/wreck/basalt architectural silhouettes (#0E9AA7 / #1E3A5F), 10% vivid rim-lit diver-mech armor, tungsten 3200K floodlights, cyan/amber team bands (#22D3EE / #F59E0B), and bioluminescent weakpoints.",
+    "core_mechanics_and_frame_rules": "Twin Cavitation Primary (LMB, 4f startup), Tethered Anchor-Harpoon (RMB, 48 m/s swept CCD grapple-slingshot or enemy reel-in + Breach Rip salvage pull on staggered targets), Hydro-Jet Quick-Boost (Shift, 8f surge burst + 64-seg cavitation trail), Active 3D Sonar Pulse (Q, 1500 m/s radial scan + acoustic heat), Siege Torpedo Salvo (E), Hull Resonance stagger overload (3.5s window, 2.2x Direct-Core multiplier, 45-75ms hit-stop).",
+    "physics_parameters": {
+      "fixed_timestep_hz": 60,
+      "water_density_kgm3": 1025.0,
+      "speed_of_sound_mps": 1500.0,
+      "neutral_buoyancy_trim": 1.0,
+      "cob_above_cog_m": 0.42,
+      "added_mass_factors_xyz": [1.35, 1.45, 1.15],
+      "local_quadratic_drag_cd_area_xyz": [1.85, 2.1, 0.72],
+      "max_bank_roll_deg": 28.0,
+      "harpoon_speed_mps": 48.0,
+      "hitstop_ms_range": [45, 75]
+    },
+    "ui_ux_and_hud_architecture": "Live-3D Asymmetric Left-Blade Title / Diver-Mech Bay / 4-Char Room-Code Online Expedition menu (left 33% column over live 3D underwater hero camera) styled in Orbitron + Chakra Petch with -4deg chamfered obsidian plates (#070B12 @ 82%) and cyan/amber borders. Gameplay HUD enforces <=18% coverage, <=28 total words, <=6 words per element, 0 emojis, corner-anchored Hull + white delayed lag-damage bar, Hydro-Capacitor, right-edge Depth/Crush altimeter, top-edge 180-deg Hydrophone Bearing Strip, 4 inline SVG skill icons, center SVG lock-on diamond + Hull Resonance stagger arc, and 2-word auto-fading contextual prompts.",
+    "engine_replication_strategy": "Pure deterministic src/sim/ core (zero DOM/Three.js, 16+ node --test checks) -> Three.js WebGPU/WebGL2 via aaa_render_kernel.mjs (ACESFilmicToneMapping, NaNSanitizerShader, enableSAO: false, Beer-Lambert + dual-layer Voronoi caustics shader, floating-origin 512m recentering, <=4ms/frame Web Worker quadtree seabed streaming) -> C:\\GameDev RTX 4090 Hunyuan3D + Blender 5.2 rigged/animated Draco .glb roster (< 10 MB total) -> serverless WebRTC PeerJS + fallback + BroadcastChannel room-code netcode -> depth-LPF & HRTF sonar WebAudio studio."
+  },
+  "ui_ux_research": {
+    "latest_ui_techniques": "2025-2026 AAA mecha and underwater interfaces converge on reticle-centric vector telemetry (Armored Core VI soft/hard-lock FCS brackets and radial ACS stagger arcs), diegetic diving-mask/cockpit framing (Subnautica depth/O2 glass cues), and live-3D camera-mounted asymmetric menus (Helldivers 2 ship-bridge/tactical terminal overlays). Thin-line SVG vectors with dynamic opacity scaling and delayed white/crimson damage lag trails cut cleanly through dense particle fields and caustics without obscuring the sacred central 60% viewport.",
+    "styling_and_aesthetics": "Industrial abyssal-military aesthetic pairing Orbitron uppercase geometric display headers with Chakra Petch tabular telemetry figures on -4deg skewed, chamfered obsidian glass plates (#070B12 at 78% opacity, 1px specular cyan/amber rim strokes, subtle backdrop blur). No generic flat SaaS cards or rounded pastel buttons: every panel mimics a riveted pressure-rated dive HUD with crisp luminance contrast (>=4.5:1 text, >=3:1 vector strokes per XAG 102) and zero visual clutter.",
+    "utility_and_glanceability": "Strict <=18% total HUD screen coverage and <=28 simultaneous HUD words engineered for sub-150ms peripheral reads: bottom-left stacked Hull integrity bar (with 450ms delayed damage lag trail) + Hydro-Capacitor boost gauge; right-edge vertical Depth/Crush Pressure gauge with dynamic redline threshold; top-edge 180-degree Hydrophone Bearing Strip displaying acoustic ping blips and compass ticks; bottom-center 4 inline SVG skill/weapon icons with radial cooldown sweeps; central SVG lock-on bracket with curved Hull Resonance stagger arc; and terse 2-word contextual prompts (e.g., 'BREACH RIP', 'WINCH SALVAGE').",
+    "intuitive_flow_and_onboarding": "Zero-modal Live-3D Asymmetric Left-Blade menu (left 34% blade leaving the right 66% open to showcase the submerged interactive Diver-Mech in real time) uniting Play Solo/Co-op, 4-char Room Code Create/Join (with instant 1-click copy and auto-uppercase 4-slot input), and Mech-Bay Salvage Tech upgrades without full-screen scene cuts. Onboarding relies on immediate diegetic spatial cues—first sonar ping illuminates reef contours and salvage beacons, while 2-word contextual prompts surface only when in trigger range.",
+    "ui_reference_urls": [
+      "https://www.gameuidatabase.com/",
+      "https://interfaceingame.com/",
+      "https://interfaceingame.com/games/helldivers/"
+    ]
+  },
+  "full_spectrum_discipline_research": {
+    "artistic_style_visuals_and_mood": {
+      "latest_methods_and_data": "Modern 2025-2026 underwater art direction synthesizes physically grounded depth color scripting with strict 60-30-10 figure/ground value separation: 60% low-frequency environmental water volume and terrain backdrop, 30% medium-value structural silhouettes (coral shelves, sunken steel hulls, basalt arches), and 10% high-contrast warm/emissive focal accents (diver-mech floodlights, hazard trim, thruster vents, and leviathan bioluminescence). Vertical biome pacing follows a five-band depth color script: sunlit turquoise coral shelves (0-55m) -> emerald kelp forests (55-135m) -> desaturated steel-blue sunken wrecks (135-250m) -> deep indigo basalt canyons (250-430m) -> pitch-black hydrothermal trenches (430m+) punctuated by magma orange and cyan bioluminescent weakpoints.",
+      "successful_genre_examples_and_why": "ABZU (Giant Squid / Matt Nava) proves that painterly clarity, radiant surface god-rays, and intentional color-script arcs guide player emotion and spatial legibility without heavy HUD clutter; Subnautica (Unknown Worlds) proves that depth-driven fog opacity and progressive wavelength loss build mounting dread and force reliance on floodlights and sonar; Armored Core VI (FromSoftware) demonstrates how brutal industrial top-heavy silhouettes, recessed camera heads, weathered dark steel plating, and piercing emissives keep mechs instantly readable against dark, atmospheric volumetric environments.",
+      "concrete_implementation_plan": "Author a continuous depth-indexed LUT/palette controller in src/rendering/underwater_shader.mjs that smoothly interpolates fog color, ambient hemisphere tint, sun attenuation, and caustic intensity across the five vertical biomes (coral shelf -> kelp forest -> sunken dreadnought -> basalt canyon -> hydrothermal trench). Apply a 60-30-10 material value budget where terrain stays desaturated and mid-to-low value while player diver-mechs use weathered industrial titanium shells accented with 10% high-visibility safety amber/cyan team trim, warm 3200K tungsten shoulder floodlights, and crisp warm-rim shader separation.",
+      "verified_source_urls": [
+        "https://abzugame.com/",
+        "https://unknownworlds.com/subnautica/",
+        "https://www.gdcvault.com/"
+      ]
+    },
+    "graphics_and_rendering_engineering": {
+      "latest_methods_and_data": "In 2025-2026 Three.js pipelines, WebGPURenderer with automatic WebGL2 fallback enables unified underwater rendering combining Beer-Lambert spectral RGB absorption (exp(-depth * vec3(0.045, 0.014, 0.0055)) so red decays fastest, green second, and blue penetrates deepest), dual-layer counter-scrolling Voronoi cellular caustics with subtle RGB chromatic dispersion projected onto upward-facing normals, and Fresnel-faded additive volumetric god-ray cones near the surface. Post-processing uses ACESFilmicToneMapping while explicitly setting enableSAO: false (preventing gray AO halos on transparent bubble/caustic/sonar VFX) and inserting a NaNSanitizerShader before selective HDR UnrealBloomPass (threshold >= 1.08).",
+      "successful_genre_examples_and_why": "Subnautica and ABZU succeed visually by replacing expensive full ray-marched water light transport with analytical spectral extinction, scrolling procedural caustics, and depth-masked volumetric shafts, reserving GPU budget for dense marine snow, kelp sway, and dynamic floodlights while sustaining 60+ FPS in real time.",
+      "concrete_implementation_plan": "Initialize via aaa_render_kernel.mjs (WebGPU probe with high-performance WebGL2 fallback, SRGBColorSpace, ACESFilmicToneMapping, NaNSanitizerShader before selective HDR bloom at threshold 1.10, and enableSAO: false). Inject a shared underwater onBeforeCompile shader chunk applying Beer-Lambert spectral absorption exp(-max(depth, 0.0) * vec3(0.045, 0.014, 0.0055)), dual counter-scrolling Voronoi caustics with RGB dispersion attenuated by depth and dot(normal, up), and a radial 3D SDF Active Sonar scan ring highlighting terrain contours and threats through abyssal darkness. Render Fresnel-faded god-ray cones, twin mech shoulder volumetric floodlights + SpotLights, 2,500-mote marine snow GPU points, and 64-segment cavitation SlashRibbonTrails.",
+      "verified_source_urls": [
+        "https://threejs.org/docs/",
+        "https://github.com/mrdoob/three.js",
+        "https://www.khronos.org/webgl/"
+      ]
+    },
+    "modeling_3d_topology_and_asset_craft": {
+      "latest_methods_and_data": "Production 2025-2026 generative-to-WebGL asset craft pairs Tencent Hunyuan3D-2/2.1 on local RTX 4090 workstations with Blender 5.2 retopology and glTF 2.0 optimization. Raw high-poly AI meshes are retopologized into clean hero assets (6,500-22,000 tris for diver-mechs and abyssal leviathans, < 5,000 tris for modular props), unwrapped with clean UV padding, skinned strictly to <= 4 bone weights per vertex (JOINTS_0/WEIGHTS_0 normalized to 1.0), channel-packed into ORM textures (_orm.png: R=AO, G=Roughness, B=Metallic), and exported as Draco-compressed .glb meshes strictly under the < 10 MB total repository cap.",
+      "successful_genre_examples_and_why": "Armored Core VI demonstrates why hard-surface mech readability depends on crisp beveled armor seams, mechanical joint silhouettes, and deliberate value zones rather than raw polygon bloat, while Subnautica's Reaper and Ghost Leviathans showcase how articulated multi-segment spine hierarchies create menacing deep-sea scale within tight real-time vertex budgets.",
+      "concrete_implementation_plan": "Run C:\\GameDev RTX 4090 Hunyuan3D (with mandatory gpu-stop.ps1 VRAM handoffs and raw intermediates stored strictly in %TEMP%) to synthesize true 360-degree volumetric neural meshes for the 3 Diver-Mechs, 3 Enemy Archetypes, and the Charybdis Leviathan; retopo, pack 1K PBR _orm.png maps, rig (<=4 bone weights), attach grip/tip/crown/team_band sockets + UCX_ collision hulls, and bake >=8 Blender 5.2 slotted animations into Draco .glb assets validated by validate_blender_manifest.py and render_clay_turntable_qa(). Construct basalt rock arches via build_voronoi_fractured_cliff_or_arch() with triplanar UVs (never swept tubes), keeping total assets/ strictly < 10 MB.",
+      "verified_source_urls": [
+        "https://github.com/Tencent/Hunyuan3D-2",
+        "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
+        "https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html"
+      ]
+    },
+    "motions_animations_and_combat_feel": {
+      "latest_methods_and_data": "Modern action-mech combat pairs an overt stagger/posture buildup gauge with a >2.0x Direct Hit punish multiplier during overload windows, reinforced by 45-75ms hit-stop (45ms for rapid strikes; 65-75ms for heavy Breach Rip finishers) while keeping input buffers live during freeze frames and firing camera trauma shake, tinted hit-flash (0xffd28a @ 0.24), and directional cavitation particle bursts on release. Blender 5.2 Slotted Actions consolidate armature clips cleanly into glTF 2.0 binary .glb exports for smooth crossFadeTo transitions in Three.js AnimationMixer.",
+      "successful_genre_examples_and_why": "Armored Core VI: Fires of Rubicon proved that pairing Accumulative Impact buildup with 200%+ Direct Hit finishers creates an addictive build-to-break combat rhythm where players aggressively close distance instead of passively kiting. Subnautica's Prawn Suit demonstrated how a linear reel-in grapple tether turns a heavy deep-sea mech into an expressive momentum machine capable of canyon slingshots and latching onto massive underwater targets.",
+      "concrete_implementation_plan": "Implement Structural Hull Resonance in src/sim/combat.mjs: sustained fire and torpedo hits fill Resonance to 100%, triggering a 3.5s Overload state with a 2.2x Direct-Core damage multiplier, 60-75ms triggerHitStop, tinted hit-flash, and cavitation shockwave ring. Wire the tethered Anchor-Harpoon (RMB) to apply spring-winch reel-in vectors for canyon slingshots or Breach Rip salvage pulls on staggered targets. Author >=8 Blender 5.2 Slotted Actions per mech/boss starting at frame 0 and blend via AAAAnimationController with propulsion velocity time-scaling and additive hydro-vane banking.",
+      "verified_source_urls": [
+        "https://docs.blender.org/manual/en/latest/animation/actions.html",
+        "https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html",
+        "https://threejs.org/docs/#api/en/animation/AnimationMixer"
+      ]
+    },
+    "ingame_physics_and_movement_dynamics": {
+      "latest_methods_and_data": "Authoritative 6-DOF underwater vehicle dynamics follow Thor I. Fossen's vectorial marine kinetics (M = M_RB + M_A added mass inertia tensor), combining local-frame anisotropic quadratic drag F_d = -0.5 * rho * Cd * A * |v| * v with neutral buoyancy equilibrium (W = B) and vertical Center of Buoyancy (COB) offset above Center of Gravity (COG) to generate passive metacentric pitch/roll righting torque. Ambient hydrostatic pressure scales linearly with depth as P = P0 + rho * g * d (seawater rho = 1025 kg/m^3, rising ~1 atm per 10m).",
+      "successful_genre_examples_and_why": "Subnautica makes underwater traversal feel tangible rather than empty air by giving vehicles real fluid drift inertia, thruster momentum conservation, and escalating crush-depth hull warnings that turn depth itself into a dramatic physical risk-reward mechanic.",
+      "concrete_implementation_plan": "Build a deterministic 60Hz 6-DOF underwater physics stepper in src/sim/physics.mjs (zero DOM/Three.js). Enforce neutral buoyancy trim with COB +0.42m above COG for natural pitch/roll self-righting, compute local-frame anisotropic quadratic drag F_d = -0.5 * 1025 * Cd_axis * A_axis * |v_rel| * v_rel divided by anisotropic added-mass multipliers [1.35, 1.45, 1.15], drive dynamic roll-banking up to 28 deg into yaw turns, solve cabled harpoon spring-tether constraints and swept seabed sliding collisions, and evaluate hydrostatic crush-depth stress beyond each mech's rated depth.",
+      "verified_source_urls": [
+        "https://github.com/cybergalactic/MSS",
+        "https://fossen.biz/wiley",
+        "https://store.steampowered.com/app/264710/Subnautica/"
+      ]
+    },
+    "systems_and_software_engineering": {
+      "latest_methods_and_data": "High-precision boundless browser 3D worlds decouple deterministic 60Hz fixed-timestep simulation (16.6667ms accumulator with render-alpha interpolation per Glenn Fiedler) from Three.js rendering, apply floating-origin sector recentering (512m) to eliminate 32-bit Float32 WebGL jitter, and stream quadtree LOD terrain chunks off-thread via Web Workers returning Transferable TypedArrays with downward perimeter skirts. For serverless static GitHub Pages multiplayer, WebRTC RTCDataChannel (ordered: false, maxRetransmits: 0 for 20Hz state snapshots + reliable channel for events) paired with PeerJS namespaced Room-Code signaling, public WebRTC relay fallback, local BroadcastChannel fast-path, client-side prediction, and 100ms snapshot interpolation delivers responsive remote P2P play.",
+      "successful_genre_examples_and_why": "Competitive web and indie multiplayer action games built on Gaffer on Games fixed-timestep loops and Gabriel Gambetta's prediction-reconciliation-interpolation model deliver crisp local control over 60-150ms P2P links while quadtree worker streaming with floating origins sustains 60 FPS across endless open worlds with zero invisible walls.",
+      "concrete_implementation_plan": "Isolate pure deterministic simulation, seeded bathymetry, fluid physics, combat, and AI in src/sim/ verified by 16+ node --test tests. Implement 512m FloatingOriginManager and a Web Worker quadtree seabed streamer (src/world/ocean_chunk_worker.mjs) with 4m vertical seam skirts and a <=4ms/frame main-thread upload budget. Build src/net/room_netcode.mjs supporting 4-char Room Codes for 1-4P Co-op PvE and 2v2 PvPvE over PeerJS WebRTC DataChannels + public STUN + automatic signaling fallback + BroadcastChannel multi-tab local test path, with client-side prediction and 100ms Hermite/Slerp snapshot interpolation.",
+      "verified_source_urls": [
+        "https://gafferongames.com/post/fix_your_timestep/",
+        "https://www.gabrielgambetta.com/client-server-game-architecture.html",
+        "https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/createDataChannel",
+        "https://peerjs.com/",
+        "https://github.com/dmotz/trystero"
+      ]
+    },
+    "sound_effects_music_impact_and_mood": {
+      "latest_methods_and_data": "Modern 2025-2026 underwater game audio fuses physical ocean acoustics (sound travels ~1500 m/s in seawater with strong high-frequency attenuation) with procedural Web Audio API DSP: routing exterior world buses through depth-coupled BiquadFilterNode low-pass filters (2600 Hz in shallows -> 750 Hz in mid-depths -> 360 Hz in trenches/hull shock) contrasted against an unfiltered dry-cockpit telemetry bus. Spatial localization leverages PannerNode (panningModel='HRTF') for physically delayed active sonar echo returns (delay = 2 * dist / 1500), Unreal Lyra-style closest-point-of-approach (CPA) Doppler projectile whiz-bys, 3-layer randomized-EQ metallic underwater impacts, and sidechain ducking.",
+      "successful_genre_examples_and_why": "Subnautica and Subnautica: Below Zero set the underwater audio benchmark by combining NOAA-inspired hydrophone ambience, long-decay trench reverb, and pressurized hull groans with dramatic wet/dry contrast so dry cockpit alerts and distant leviathan vocalizations trigger visceral tension. Unreal Engine's Lyra Starter Game proves how CPA Doppler flybys, randomized-EQ impacts, and dynamic bus ducking preserve combat readability under heavy action.",
+      "concrete_implementation_plan": "Extend AAAProceduralAudioStudio in src/audio/underwater_audio.mjs with four submix buses: (1) Wet Exterior Bus with depth-coupled BiquadFilterNode lowpass (2600 Hz -> 750 Hz -> 360 Hz) and abyssal reverb; (2) Dry Cockpit Bus for crisp UI/lock-on/pressure telemetry; (3) Impact Priority Bus triggering -6 dB sidechain ducking on ambience/music; and (4) 4-Stem Adaptive Deep-Ocean Score (Abyssal Sub-Drone, Bioluminescent Synth Pad, Sonar Ostinato, Leviathan Combat Percussion). Implement 3D HRTF Active Sonar with physically delayed directional echo chirps (2 * dist / 1500), cavitation jet noise, pressurized hull stress groans, Lyra-style Doppler torpedo pass-bys, and 3-layer randomized-EQ underwater metallic impacts.",
+      "verified_source_urls": [
+        "https://developer.mozilla.org/en-US/docs/Web/API/PannerNode",
+        "https://oceanservice.noaa.gov/facts/sound.html",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/audio-in-lyra-sample-game-in-unreal-engine"
+      ]
+    },
+    "ui_ux_styling_utility_and_intuitive_flow": {
+      "latest_methods_and_data": "Modern 2025-2026 action-mecha and tactical-shooter HUDs anchor secondary telemetry to outer screen edges while reserving the center for dynamic SVG vector reticles and radial stagger arcs so players read state changes in under 150ms. Game UI Database and Interface In Game analyses emphasize keeping HUD coverage <=18%, eliminating text bloat (<=28 HUD words total), and pairing live 3D hangar/world cameras with asymmetric left-blade navigation.",
+      "successful_genre_examples_and_why": "Armored Core VI excels by nesting enemy HP and cumulative stagger arcs directly adjacent to its dynamic lock-on reticle; Subnautica grounds abyssal survival through unobtrusive helmet depth/oxygen framing; and Helldivers 2 pairs a top-edge compass bearing strip with a live-3D staging menu for 1-click co-op deployment.",
+      "concrete_implementation_plan": "Build src/ui/ironreef_ui.mjs atop createAAAStudioUISystem() with tactical_scifi tokens (Orbitron headers, Chakra Petch tabular numerals, -4deg chamfered obsidian plates, #22D3EE cyan & #F59E0B amber). Ship a Live-3D Asymmetric Left-Blade Menu (Quick Dive, Diver-Mech Bay with 256x256 painted portraits + Salvage Tech upgrades, Online Expedition 4-char Room Code Create/Join for Co-op PvE & 2v2 PvPvE, and Esc Pause/Controls blade) plus a strict <=18% coverage / <=28-word / 0-emoji corner HUD featuring Hull + delayed lag trail, Hydro-Capacitor, vertical Depth/Crush bar, top-edge Hydrophone Bearing Strip, 4 inline SVG skill icons, center SVG lock-on + stagger arc, and 2-word auto-fading prompts.",
+      "verified_source_urls": [
+        "https://www.gameuidatabase.com/",
+        "https://interfaceingame.com/",
+        "https://interfaceingame.com/games/helldivers/"
+      ]
+    },
+    "playability_accessibility_and_usability": {
+      "latest_methods_and_data": "Game Accessibility Guidelines and Xbox Accessibility Guidelines (XAG 102 Contrast & XAG 103 Additional Channels) mandate >=4.5:1 text and >=3:1 UI/HUD luminance contrast and forbid conveying faction or threat states by color alone. Web 3D accessibility requires non-trapping Pointer Lock fallbacks (mouse-drag, keyboard-turn, touch) and unified Pointer Events (pointerId + touch-action: none + 100dvh) with >=48px touch buttons above the 60px mobile OS gesture bar on 390x844 portrait viewports.",
+      "successful_genre_examples_and_why": "Subnautica demonstrates that dark underwater abysses require strong floodlight and sonar visibility tools to prevent navigation frustration and thalassophobic lockouts; top competitive shooters combine colorblind-safe faction hues with distinct silhouette shapes so targets read effortlessly in low visibility.",
+      "concrete_implementation_plan": "Include a High-Visibility / Thalassophobia Relief toggle in the Esc Accessibility tab boosting ambient fill, floodlight intensity, and persistent Active Sonar terrain/enemy silhouettes. Pair colorblind-safe faction palettes with redundant geometric markers (Cyan Alpha #22D3EE chevron, Amber Bravo #F59E0B diamond, Crimson Leviathan #F43F5E serrated ring). Keep Pointer Lock strictly opt-in (never active in ?agent=1) with seamless mouse-drag/keyboard-turn controls and full 390x844 mobile portrait dual-stick + >=48px skill button touch ergonomics.",
+      "verified_source_urls": [
+        "https://gameaccessibilityguidelines.com/full-list/",
+        "https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/102",
+        "https://developer.mozilla.org/en-US/docs/Web/API/Pointer_Lock_API"
+      ]
+    },
+    "fun_engagement_loops_and_retention_tactics": {
+      "latest_methods_and_data": "In seawater, acoustic waves travel ~1,500 m/s, enabling a physically authentic, wall-free acoustic information economy where sonar pings, salvage winches, and leviathan roars broadcast bearing across the open ocean. High-retention PvPvE and co-op extraction loops combine a 3-second kinetic toy (boost-carve banking + sonar ping), a 30-second risk/reward combat loop (stagger overload -> Breach Rip -> crush-depth multiplier), and persistent meta-progression.",
+      "successful_genre_examples_and_why": "Hunt: Showdown proves that an acoustic information economy drives organic, wall-free PvPvE player convergence and high-stakes extraction ambushes without artificial shrinking circles; Helldivers 2 pairs escalating 30-second systemic firefights and tense extraction holdouts with persistent squad upgrades that keep players returning.",
+      "concrete_implementation_plan": "Implement a 1,500 m/s Acoustic Heat propagation layer in src/sim/match_modes.mjs: active sonar pings, noisy Black-Box Salvage Beacon winches (35s holdout), and migrating Charybdis Leviathan roars broadcast hydrophone bearing blips across the open ocean to naturally draw Co-op allies and 2v2 rival squads together without walls. Anchor the 3s toy on hydro-jet boost banking + sonar echoes, the 30s loop on Hull Resonance stagger + Harpoon Breach Rip + crush-depth salvage multipliers (1x -> 2.5x -> 5x), and persist Salvage Credits in localStorage for permanent Mech-Bay Tech upgrades.",
+      "verified_source_urls": [
+        "https://dosits.org/science-of-sound/sound-movement/how-fast-does-sound-travel/",
+        "https://www.gamedeveloper.com/",
+        "https://www.asoundeffect.com/"
+      ]
+    }
+  }
+}

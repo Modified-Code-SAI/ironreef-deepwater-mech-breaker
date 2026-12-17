@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "uiClean": true,
+  "texturedMeshCount": 1866,
+  "vistaLayerCount": 20,
+  "untexturedPrimitiveCount": 0,
+  "untexturedPrimitives": [],
+  "untexturedCharacterCount": 0,
+  "untexturedCharacters": [],
+  "emojiHudCount": 0,
+  "emojiHudFound": [],
+  "minRibbonSegments": 64,
+  "hudScreenCoverageRatio": 0,
+  "centerZoneBlocked": false,
+  "hudWordCount": 10,
+  "maxSingleHudElementWords": 4,
+  "verboseElements": [],
+  "overlappingHudPairs": 0,
+  "offscreenClippedElements": 0,
+  "rawUnstyledInputs": 0
+}

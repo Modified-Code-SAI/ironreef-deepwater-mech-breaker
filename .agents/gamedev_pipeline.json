@@ -1,0 +1,97 @@
+{
+  "available": true,
+  "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+  "vram_mb": 16376,
+  "backends": [
+    "gamedev_hunyuan3d",
+    "comfyui_gamedev_autostart"
+  ],
+  "recommended_pipeline": "gamedev_hunyuan3d",
+  "gamedev_pipeline": {
+    "blender_mcp_port_9876_active": false,
+    "gamedev_root_found": true,
+    "gamedev_root": "C:\\GameDev",
+    "bpy_mannequin_fallback_banned": true,
+    "blender_exe": "C:\\GameDev\\apps\\blender\\blender.exe",
+    "godot_exe": "C:\\GameDev\\apps\\godot\\Godot_v4.6.3-stable_win64_console.exe",
+    "comfyui": {
+      "installed": true,
+      "dir": "C:\\GameDev\\apps\\comfyui",
+      "python_exe": "C:\\GameDev\\apps\\comfyui\\.venv\\Scripts\\python.exe",
+      "custom_nodes": {
+        "3d_generation": [],
+        "auto_rigging": [],
+        "alpha_matting": [],
+        "pbr_and_textures": [],
+        "concept_and_vfx": [],
+        "all_nodes": []
+      },
+      "api_url": "http://127.0.0.1:8188",
+      "running": false
+    },
+    "hunyuan3d": {
+      "installed": true,
+      "dir": "C:\\GameDev\\apps\\hunyuan3d",
+      "python_exe": "C:\\GameDev\\apps\\hunyuan3d\\.venv\\Scripts\\python.exe",
+      "hy3dgen_ready": true,
+      "hy3d_generate_script": "C:\\GameDev\\tools\\hy3d_generate.py",
+      "gen3d_ps1": "C:\\GameDev\\tools\\gen3d.ps1"
+    },
+    "docs_and_skills": {
+      "asset_workflow_md": "C:\\GameDev\\ASSET_WORKFLOW.md",
+      "tools_config_json": "C:\\GameDev\\config\\tools.json",
+      "asset_spec_schema": "C:\\GameDev\\config\\asset_spec.schema.json",
+      "produce_3d_asset_skill": "C:\\GameDev\\skills\\produce-3d-asset\\SKILL.md",
+      "verify_pipeline_skill": "C:\\GameDev\\skills\\verify-pipeline\\SKILL.md",
+      "fast_3d_character_skill_dir": "C:\\GameDev\\.agents\\skills\\fast-3d-character-pipeline"
+    },
+    "native_tools": {
+      "gpu-stop.ps1": "C:\\GameDev\\tools\\gpu-stop.ps1",
+      "make-asset.ps1": "C:\\GameDev\\tools\\make-asset.ps1",
+      "gen-image.ps1": "C:\\GameDev\\tools\\gen-image.ps1",
+      "gen3d.ps1": "C:\\GameDev\\tools\\gen3d.ps1",
+      "hy3d_generate.py": "C:\\GameDev\\tools\\hy3d_generate.py",
+      "split_turnaround.py": "C:\\GameDev\\tools\\split_turnaround.py",
+      "upscale_views.py": "C:\\GameDev\\tools\\upscale_views.py",
+      "texture_from_views.py": "C:\\GameDev\\tools\\texture_from_views.py",
+      "make_detail_tile.py": "C:\\GameDev\\tools\\make_detail_tile.py",
+      "clean_asset.py": "C:\\GameDev\\tools\\clean_asset.py",
+      "optimize-asset.ps1": "C:\\GameDev\\tools\\optimize-asset.ps1",
+      "rig_character.py": "C:\\GameDev\\tools\\rig_character.py",
+      "rig_from_joints.py": "C:\\GameDev\\tools\\rig_from_joints.py",
+      "animate_character.py": "C:\\GameDev\\tools\\animate_character.py",
+      "blender_common.py": "C:\\GameDev\\tools\\blender_common.py",
+      "render_ortho.py": "C:\\GameDev\\tools\\render_ortho.py",
+      "render_preview.py": "C:\\GameDev\\tools\\render_preview.py",
+      "package-asset.ps1": "C:\\GameDev\\tools\\package-asset.ps1",
+      "to-godot.ps1": "C:\\GameDev\\tools\\to-godot.ps1",
+      "to-unreal.ps1": "C:\\GameDev\\tools\\to-unreal.ps1",
+      "sync-handoff.ps1": "C:\\GameDev\\tools\\sync-handoff.ps1"
+    },
+    "oathfire_aaa_reference_pipeline": [
+      "C:\\GameDev\\tools\\oathfire_aaa\\00_prepare_refs.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\01_generate_batch_hy3d.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\02_build_highpoly.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\03_retopo_uv_pbr.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\04_rig_and_weights.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\04b_quadruped_rig_and_anims.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\05_author_aaa_animations.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\06_qa_export_render.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\07_package_and_verify.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\10_prepare_arsenal_refs.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\11_build_weapon_prop.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\12_build_shaman_totem.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\13_qa_render_prop.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\14_package_arsenal_asset.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\arsenal_registry.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\build_arsenal_summary.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\build_roster_summary.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\character_registry.py",
+      "C:\\GameDev\\tools\\oathfire_aaa\\qa_gates.py"
+    ],
+    "discovered_workflows": [
+      "C:\\GameDev\\tools\\workflows\\sdxl_front_view.api.json"
+    ],
+    "mandatory_local_workflow": "1. Read `docs_and_skills.asset_workflow_md` (`C:\\GameDev\\ASSET_WORKFLOW.md`) and `produce_3d_asset_skill` (`C:\\GameDev\\skills\\produce-3d-asset\\SKILL.md`) first! 2. Generate clean front/turnaround concept art & seamless PBR tiles with ComfyUI (`gen-image.ps1` / `sdxl_front_view.api.json` / `--run-comfy-workflow`) or Nano Banana 3. 3. Run `--free-vram` (`C:\\GameDev\\tools\\gpu-stop.ps1` / ComfyUI `/free`) BEFORE running Hunyuan3D so 16 GB RTX 4090 VRAM is 100% clear! 4. Generate true neural 3D `.glb` meshes via `hy3d_generate.py` / `gen3d.ps1` / `make-asset.ps1` (`--input ... --out ...`), then clean/retopo/texture/rig/animate via `clean_asset.py`, `texture_from_views.py`, `rig_character.py` / `rig_from_joints.py`, `animate_character.py` (or reference `tools\\oathfire_aaa\\01..06_*.py`) using `C:\\GameDev\\apps\\blender\\blender.exe`! 5. Procedural `bpy` sphere/capsule character mannequins (2D planar texture wallpaper on primitives) are STRICTLY FORBIDDEN on This Computer!"
+  }
+}

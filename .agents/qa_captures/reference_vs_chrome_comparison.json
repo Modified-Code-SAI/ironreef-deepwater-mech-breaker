@@ -1,0 +1,129 @@
+{
+  "ok": true,
+  "scene_audit_errors": [],
+  "views": [
+    {
+      "id": "overall_gameplay",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\01_overall_gameplay_snapshot.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_overall_gameplay.png",
+      "issues": [],
+      "metrics": {
+        "category": "overall",
+        "luminance_mean": 94.89,
+        "luminance_std": 41.9,
+        "white_clip_ratio": 0.0001,
+        "flat_facet_ratio": 0.069,
+        "p50_microtexture": 10.66,
+        "palette_match_score": 0.619,
+        "reference_histogram_similarity": 0.899,
+        "spatial_structure_corr": 0.588,
+        "flat_facet_excess": 0.045,
+        "p50_microtexture_ratio": 0.865
+      }
+    },
+    {
+      "id": "environment_vista",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\02_environment_world_vista.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_environment_vista.png",
+      "issues": [],
+      "metrics": {
+        "category": "environment",
+        "luminance_mean": 70.42,
+        "luminance_std": 27.38,
+        "white_clip_ratio": 0.0,
+        "flat_facet_ratio": 0.08,
+        "p50_microtexture": 10.48,
+        "palette_match_score": 0.662,
+        "reference_histogram_similarity": 0.741,
+        "spatial_structure_corr": 0.39,
+        "flat_facet_excess": -0.052,
+        "p50_microtexture_ratio": 1.165
+      }
+    },
+    {
+      "id": "environment_detail",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\03_environment_arena_detail.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_environment_detail.png",
+      "issues": [],
+      "metrics": {
+        "category": "environment",
+        "luminance_mean": 89.16,
+        "luminance_std": 39.52,
+        "white_clip_ratio": 0.0,
+        "flat_facet_ratio": 0.05,
+        "p50_microtexture": 8.44,
+        "palette_match_score": 0.621,
+        "reference_histogram_similarity": 0.805,
+        "spatial_structure_corr": 0.331,
+        "flat_facet_excess": -0.016,
+        "p50_microtexture_ratio": 0.733
+      }
+    },
+    {
+      "id": "character_hero",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\04_character_hero_design.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_character_hero.png",
+      "issues": [],
+      "metrics": {
+        "category": "character",
+        "luminance_mean": 114.66,
+        "luminance_std": 47.81,
+        "white_clip_ratio": 0.0,
+        "flat_facet_ratio": 0.543,
+        "p50_microtexture": 1.53,
+        "palette_match_score": 0.728,
+        "reference_histogram_similarity": 0.849,
+        "spatial_structure_corr": 0.771,
+        "flat_facet_excess": 0.006,
+        "p50_microtexture_ratio": 0.915,
+        "character_roi_microtexture_ratio": 1.309,
+        "silhouette_contour_ratio": 1.12
+      }
+    },
+    {
+      "id": "character_action_roster",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\05_character_roster_or_action.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_mid_combat_bright.png",
+      "issues": [],
+      "metrics": {
+        "category": "character",
+        "luminance_mean": 67.76,
+        "luminance_std": 50.91,
+        "white_clip_ratio": 0.0,
+        "flat_facet_ratio": 0.006,
+        "p50_microtexture": 9.27,
+        "palette_match_score": 0.619,
+        "reference_histogram_similarity": 0.833,
+        "spatial_structure_corr": 0.5,
+        "flat_facet_excess": -0.01,
+        "p50_microtexture_ratio": 0.72,
+        "character_roi_microtexture_ratio": 1.103
+      }
+    },
+    {
+      "id": "ui_hud_and_menu",
+      "ok": true,
+      "ref_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\references\\06_ui_hud_and_menu_design.png",
+      "render_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\chrome_ui_hud_menu.png",
+      "issues": [],
+      "metrics": {
+        "category": "ui",
+        "luminance_mean": 76.59,
+        "luminance_std": 37.52,
+        "white_clip_ratio": 0.0026,
+        "flat_facet_ratio": 0.254,
+        "p50_microtexture": 8.9,
+        "palette_match_score": 0.611,
+        "reference_histogram_similarity": 0.712,
+        "spatial_structure_corr": 0.521,
+        "flat_facet_excess": 0.039,
+        "p50_microtexture_ratio": 1.518
+      }
+    }
+  ]
+}

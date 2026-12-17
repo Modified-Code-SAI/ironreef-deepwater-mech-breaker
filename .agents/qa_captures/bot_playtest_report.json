@@ -1,0 +1,19 @@
+{
+  "episodes": 100,
+  "survivalRate": 1,
+  "stalls": 0,
+  "nans": 0,
+  "maxZoneDeathShare": 0.15,
+  "distinctClipsPlayed": 7,
+  "whiffVfxCount": 23082,
+  "hitImpactCount": 5162,
+  "audioEventsCount": 31773,
+  "consoleErrors": 0,
+  "perf": {
+    "fps": 196,
+    "avgFrameMs": 5.11,
+    "p95FrameMs": 5.1,
+    "drawCalls": 1,
+    "triangles": 1
+  }
+}

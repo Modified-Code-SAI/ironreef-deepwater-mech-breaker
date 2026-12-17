@@ -16,3 +16,15 @@ desktop.ini
 *.log
 tmp/
 temp/
+# AAA Game Studio — Clean GitHub Release Hygiene
+*.blend
+*.blend1
+raw_*.glb
+raw_*.obj
+*.tmp
+__pycache__/
+*.pyc
+node_modules/
+.env.*
+.agents/qa_captures/*.webm
+.agents/qa_captures/motion_frame_*.png

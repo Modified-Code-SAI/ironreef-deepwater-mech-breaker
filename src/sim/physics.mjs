@@ -1,0 +1,281 @@
+// Pure deterministic 6-DOF underwater hydrodynamics & harpoon tether solver.
+// Implements neutral buoyancy + COB-above-COG righting torque, body-local anisotropic
+// quadratic drag, anisotropic added mass, velocity-coupled roll-banking, and seabed sliding.
+// Zero DOM / Zero Three.js dependencies.
+
+import {
+  GRAVITY,
+  MECH_CEILING_Y,
+  MECH_FRAMES,
+  WATER_DENSITY,
+} from './constants.mjs';
+import { clamp } from './prng.mjs';
+import { computeHydrostaticPressure } from './world_gen.mjs';
+
+export function buildBasisFromEuler(yaw, pitch, roll) {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const cr = Math.cos(roll);
+  const sr = Math.sin(roll);
+
+  // Convention: -Z forward, +Y up, +X right
+  const forward = [-sy * cp, sp, -cy * cp];
+  const right0 = [cy, 0, -sy];
+  const up0 = [sy * sp, cp, cy * sp];
+
+  const right = [
+    right0[0] * cr + up0[0] * sr,
+    right0[1] * cr + up0[1] * sr,
+    right0[2] * cr + up0[2] * sr,
+  ];
+  const up = [
+    up0[0] * cr - right0[0] * sr,
+    up0[1] * cr - right0[1] * sr,
+    up0[2] * cr - right0[2] * sr,
+  ];
+  return { right, up, forward };
+}
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+export function createMechPhysicsState(frameId = 'breaker', spawnPos = [0, -18, 0], yaw = 0) {
+  const spec = MECH_FRAMES[frameId] || MECH_FRAMES.breaker;
+  return {
+    frameId: spec.id,
+    pos: [spawnPos[0], spawnPos[1], spawnPos[2]],
+    vel: [0, 0, 0],
+    yaw,
+    pitch: 0,
+    roll: 0,
+    yawRate: 0,
+    pitchRate: 0,
+    rollRate: 0,
+    capacitor: spec.maxCapacitor,
+    boostCooldown: 0,
+    boostActiveTimer: 0,
+    isGroundedNearSeabed: false,
+    depthM: Math.max(0, -spawnPos[1]),
+    crushStress: 0,
+    pressureAtm: 1,
+    nearThermalVent: false,
+    tether: null, // { active, targetType, targetId, anchorPos: [x,y,z], restLength, reeling }
+  };
+}
+
+/**
+ * Step a single diver-mech body forward by dt seconds (fixed 60 Hz recommended).
+ * control: { surge [-1..1], strafe [-1..1], heave [-1..1], yawDelta, pitchDelta, boost, reelIn }
+ * upgrades: { pressure_hull: 0..4, cavitation_jets: 0..4, resonance_winch: 0..4 }
+ */
+export function stepUnderwaterBody(
+  body,
+  control,
+  worldSample,
+  dt,
+  {
+    alive = true,
+    staggered = false,
+    upgrades = null,
+    ventHeated = false,
+  } = {}
+) {
+  const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
+  const jetTier = upgrades?.cavitation_jets || 0;
+  const hullTier = upgrades?.pressure_hull || 0;
+  const surgeUpgradeMult = 1.0 + jetTier * 0.08;
+  const regenBonus = jetTier * 3.5;
+  const ratedDepth = spec.ratedDepthM + hullTier * 95;
+
+  // 1. Angular steering with hydrodynamic rotational damping + COB-above-COG righting torque
+  const inputYaw = alive && !staggered ? clamp(control.yawDelta || 0, -1.5, 1.5) : 0;
+  const inputPitch = alive && !staggered ? clamp(control.pitchDelta || 0, -1.5, 1.5) : 0;
+
+  const targetYawRate = inputYaw * spec.turnRateRadSec;
+  const targetPitchRate = inputPitch * spec.pitchRateRadSec;
+  body.yawRate += (targetYawRate - body.yawRate) * clamp(dt * 8.5, 0, 1);
+  body.pitchRate += (targetPitchRate - body.pitchRate) * clamp(dt * 8.0, 0, 1);
+
+  body.yaw += body.yawRate * dt;
+  // Passive COB-above-COG righting torque gently restores pitch toward neutral trim when hands-off
+  const pitchRighting = -Math.sin(body.pitch) * spec.cobOffsetY * 1.45;
+  body.pitch = clamp(body.pitch + (body.pitchRate + (Math.abs(inputPitch) < 0.02 ? pitchRighting : 0)) * dt, -1.08, 1.08);
+
+  const basis = buildBasisFromEuler(body.yaw, body.pitch, body.roll);
+
+  // 2. Relative fluid velocity in body-local frame (sway X, heave Y, surge forward)
+  const curr = worldSample?.currentVec || [0, 0, 0];
+  const relW = [
+    body.vel[0] - curr[0],
+    body.vel[1] - curr[1],
+    body.vel[2] - curr[2],
+  ];
+  const vLocalX = dot3(relW, basis.right);
+  const vLocalY = dot3(relW, basis.up);
+  const vLocalF = dot3(relW, basis.forward);
+
+  // Velocity-coupled roll banking into turns (clamped to <= 28 deg) balanced by COB-COG righting
+  const targetBank = alive
+    ? clamp(-body.yawRate * Math.max(0, vLocalF) * 0.032 - (control.strafe || 0) * 0.22, -spec.maxBankRad, spec.maxBankRad)
+    : 0;
+  const rollError = targetBank - body.roll;
+  const cobRollRighting = -Math.sin(body.roll) * spec.cobOffsetY * 1.1;
+  body.rollRate += (rollError * 11.0 + cobRollRighting - body.rollRate * 5.6) * dt;
+  body.roll = clamp(body.roll + body.rollRate * dt, -spec.maxBankRad * 1.15, spec.maxBankRad * 1.15);
+
+  // 3. Thruster propulsion forces in local frame
+  const surgeIn = alive && !staggered ? clamp(control.surge || 0, -1, 1) : 0;
+  const strafeIn = alive && !staggered ? clamp(control.strafe || 0, -1, 1) : 0;
+  const heaveIn = alive && !staggered ? clamp(control.heave || 0, -1, 1) : 0;
+
+  let forceLocalX = strafeIn * spec.thrustStrafeN * surgeUpgradeMult;
+  let forceLocalY = heaveIn * spec.thrustHeaveN * surgeUpgradeMult;
+  let forceLocalF = surgeIn * spec.thrustSurgeN * surgeUpgradeMult;
+
+  // 4. Directional Hydro-Jet Quick-Boost impulse
+  body.boostCooldown = Math.max(0, body.boostCooldown - dt);
+  body.boostActiveTimer = Math.max(0, body.boostActiveTimer - dt);
+
+  let boostTriggered = false;
+  if (alive && !staggered && control.boost && body.boostCooldown <= 0 && body.capacitor >= spec.boostCost) {
+    body.capacitor -= spec.boostCost;
+    body.boostCooldown = spec.boostCooldownSec;
+    body.boostActiveTimer = 0.42;
+    boostTriggered = true;
+
+    let bx = strafeIn;
+    let by = heaveIn;
+    let bf = surgeIn;
+    const bLen = Math.hypot(bx, by, bf);
+    if (bLen < 0.1) {
+      bx = 0;
+      by = 0;
+      bf = 1;
+    } else {
+      bx /= bLen;
+      by /= bLen;
+      bf /= bLen;
+    }
+    const imp = spec.boostImpulseMps * surgeUpgradeMult;
+    body.vel[0] += (basis.right[0] * bx + basis.up[0] * by + basis.forward[0] * bf) * imp;
+    body.vel[1] += (basis.right[1] * bx + basis.up[1] * by + basis.forward[1] * bf) * imp;
+    body.vel[2] += (basis.right[2] * bx + basis.up[2] * by + basis.forward[2] * bf) * imp;
+  }
+
+  // Capacitor regeneration (boosted near warm hydrothermal vents!)
+  const ventBonus = ventHeated ? 14.0 : 0;
+  body.nearThermalVent = !!ventHeated;
+  body.capacitor = clamp(
+    body.capacitor + (spec.capacitorRegenPerSec + regenBonus + ventBonus) * dt,
+    0,
+    spec.maxCapacitor
+  );
+
+  // 5. Anisotropic local-space quadratic fluid drag + linear skin damping
+  // F_d = -0.5 * rho * (Cd * A) * |v| * v
+  const dragX = -0.5 * WATER_DENSITY * spec.dragCdArea[0] * Math.abs(vLocalX) * vLocalX - spec.linearDamp[0] * spec.massKg * vLocalX;
+  const dragY = -0.5 * WATER_DENSITY * spec.dragCdArea[1] * Math.abs(vLocalY) * vLocalY - spec.linearDamp[1] * spec.massKg * vLocalY;
+  const dragF = -0.5 * WATER_DENSITY * spec.dragCdArea[2] * Math.abs(vLocalF) * vLocalF - spec.linearDamp[2] * spec.massKg * vLocalF;
+
+  forceLocalX += dragX;
+  forceLocalY += dragY;
+  forceLocalF += dragF;
+
+  // 6. Anisotropic added-mass inertia division (M_total = M_RB + M_A)
+  const accLocalX = forceLocalX / (spec.massKg * spec.addedMass[0]);
+  const accLocalY = forceLocalY / (spec.massKg * spec.addedMass[1]);
+  const accLocalF = forceLocalF / (spec.massKg * spec.addedMass[2]);
+
+  // Transform local acceleration back to world space
+  let ax = basis.right[0] * accLocalX + basis.up[0] * accLocalY + basis.forward[0] * accLocalF;
+  let ay = basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF;
+  let az = basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
+
+  // Neutral buoyancy equilibrium (W = B when alive; slight negative buoyancy sink if KO'd)
+  if (!alive) {
+    ay -= GRAVITY * 0.42;
+  }
+
+  // 7. Cabled Harpoon Spring-Tether Constraint (terrain slingshot or target reel-in)
+  if (body.tether && body.tether.active) {
+    const ap = body.tether.anchorPos;
+    const dx = ap[0] - body.pos[0];
+    const dy = ap[1] - body.pos[1];
+    const dz = ap[2] - body.pos[2];
+    const dist = Math.hypot(dx, dy, dz) || 0.001;
+    const dirX = dx / dist;
+    const dirY = dy / dist;
+    const dirZ = dz / dist;
+
+    if (body.tether.reeling || control.reelIn) {
+      const pullAcc = (spec.harpoon.pullForceN / (spec.massKg * 1.15));
+      ax += dirX * pullAcc;
+      ay += dirY * pullAcc;
+      az += dirZ * pullAcc;
+      body.tether.restLength = Math.max(5.5, dist - 22.0 * dt);
+    } else if (dist > body.tether.restLength) {
+      // Elastic tensioned cable for canyon slingshot swings
+      const stretch = dist - body.tether.restLength;
+      const tensionAcc = clamp(stretch * 36.0, 0, 85.0);
+      ax += dirX * tensionAcc;
+      ay += dirY * tensionAcc;
+      az += dirZ * tensionAcc;
+    }
+  }
+
+  // Semi-implicit Euler integration with safety velocity cap (no NaNs or supersonic explosions)
+  body.vel[0] += ax * dt;
+  body.vel[1] += ay * dt;
+  body.vel[2] += az * dt;
+
+  const maxSpeed = 62.0;
+  const speed = Math.hypot(body.vel[0], body.vel[1], body.vel[2]);
+  if (speed > maxSpeed) {
+    const s = maxSpeed / speed;
+    body.vel[0] *= s;
+    body.vel[1] *= s;
+    body.vel[2] *= s;
+  }
+
+  body.pos[0] += body.vel[0] * dt;
+  body.pos[1] += body.vel[1] * dt;
+  body.pos[2] += body.vel[2] * dt;
+
+  // 8. Ocean surface ceiling & swept seabed clearance collision sliding
+  if (body.pos[1] > MECH_CEILING_Y) {
+    body.pos[1] = MECH_CEILING_Y;
+    if (body.vel[1] > 0) body.vel[1] *= -0.15;
+  }
+
+  const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
+  body.isGroundedNearSeabed = body.pos[1] <= clearanceY + 2.8;
+  if (body.pos[1] < clearanceY) {
+    body.pos[1] = clearanceY;
+    const n = worldSample?.normal || [0, 1, 0];
+    const vn = dot3(body.vel, n);
+    if (vn < 0) {
+      // Slide cleanly along seabed normal with slight silt friction
+      body.vel[0] -= n[0] * vn * 1.05;
+      body.vel[1] -= n[1] * vn * 1.05;
+      body.vel[2] -= n[2] * vn * 1.05;
+      body.vel[0] *= 0.94;
+      body.vel[2] *= 0.94;
+    }
+  }
+
+  // 9. Hydrostatic crush-depth calculation
+  const hydro = computeHydrostaticPressure(-body.pos[1], ratedDepth);
+  body.depthM = hydro.depthM;
+  body.pressureAtm = hydro.atm;
+  body.crushStress = ventHeated ? hydro.crushStress * 0.25 : hydro.crushStress;
+
+  return {
+    boostTriggered,
+    speed: Math.hypot(body.vel[0], body.vel[1], body.vel[2]),
+    forwardSpeed: vLocalF,
+    crushDamagePerSec: hydro.isCrushing ? hydro.crushStress * 24.0 : 0,
+  };
+}

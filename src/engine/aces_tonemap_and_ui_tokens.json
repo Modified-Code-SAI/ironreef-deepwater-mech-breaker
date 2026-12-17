@@ -1,0 +1,73 @@
+{
+  "schema_version": "12.0",
+  "aces_tonemap_profiles": {
+    "stylized_anime_vs_pbr_world": {
+      "tone_mapping": "ACESFilmicToneMapping",
+      "exposure": 1.04,
+      "bloom_threshold": 1.12,
+      "bloom_strength": 0.3,
+      "bloom_radius": 0.42,
+      "character_face_normal_flatten": 0.72,
+      "character_rim_fresnel_power": 2.8,
+      "sao_enabled": false
+    },
+    "dark_fantasy_weathered_pbr": {
+      "tone_mapping": "ACESFilmicToneMapping",
+      "exposure": 0.98,
+      "bloom_threshold": 1.08,
+      "bloom_strength": 0.34,
+      "bloom_radius": 0.48,
+      "character_face_normal_flatten": 0.25,
+      "character_rim_fresnel_power": 3.2,
+      "sao_enabled": false
+    },
+    "photoreal_daylight": {
+      "tone_mapping": "ACESFilmicToneMapping",
+      "exposure": 1.0,
+      "bloom_threshold": 1.18,
+      "bloom_strength": 0.22,
+      "bloom_radius": 0.35,
+      "character_face_normal_flatten": 0.0,
+      "character_rim_fresnel_power": 4.0,
+      "sao_enabled": false
+    }
+  },
+  "ui_design_tokens": {
+    "budgets": {
+      "max_hud_screen_coverage_ratio": 0.18,
+      "min_open_viewport_ratio": 0.82,
+      "max_total_hud_words": 28,
+      "max_single_hud_element_words": 6,
+      "glance_read_target_ms": 150
+    },
+    "surfaces": {
+      "blade_bg": "rgba(10, 14, 22, 0.84)",
+      "gauge_track_bg": "rgba(8, 11, 18, 0.78)",
+      "lag_damage_fill": "#F8FAFC",
+      "danger_flash": "#EF4444"
+    },
+    "archetypes": {
+      "anime_kinetic": {
+        "display_font": "Russo One",
+        "numeric_font": "Chakra Petch",
+        "skew_deg": -9,
+        "primary_accent": "#F59E0B",
+        "secondary_accent": "#38BDF8"
+      },
+      "dark_fantasy": {
+        "display_font": "Cinzel",
+        "numeric_font": "Rajdhani",
+        "skew_deg": 0,
+        "primary_accent": "#E0AA3E",
+        "secondary_accent": "#39FF88"
+      },
+      "tactical_scifi": {
+        "display_font": "Orbitron",
+        "numeric_font": "Chakra Petch",
+        "skew_deg": -4,
+        "primary_accent": "#22D3EE",
+        "secondary_accent": "#A855F7"
+      }
+    }
+  }
+}

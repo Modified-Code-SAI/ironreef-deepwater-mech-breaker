@@ -1,0 +1,34 @@
+{
+  "ok": true,
+  "game_title": "Ironreef: Deepwater Mech-Breaker",
+  "repo_name": "ironreef-deepwater-mech-breaker",
+  "collision_fallback_names": [
+    "ironreef-deepwater-mech-breaker-game",
+    "ironreef-deepwater-mech-breaker-3d"
+  ],
+  "mcp_create_repository_args": {
+    "name": "ironreef-deepwater-mech-breaker",
+    "description": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo",
+    "private": false,
+    "autoInit": false
+  },
+  "release_files_prepared": [
+    ".nojekyll",
+    ".gitignore",
+    ".github/workflows/deploy-pages.yml"
+  ],
+  "payload_audit": {
+    "total_publish_mb": 94.034,
+    "binary_assets_mb": 93.195,
+    "binary_files_count": 76,
+    "within_10mb_budget": false,
+    "oversized_github_files": [],
+    "root_slash_asset_warnings": []
+  },
+  "github_mcp_execution_steps": [
+    "1. Connect to Antigravity's GitHub MCP Server: inspect active MCP tools (`get_me`, `search_repositories`, `create_repository` / `<server>_create_repository`). If GitHub MCP is not connected, prompt the user to enable/authenticate GitHub under `Customizations -> MCP Servers -> + Add MCP Server` (or `/mcp` in agy CLI).",
+    "2. Check if `ironreef-deepwater-mech-breaker` already exists on the user's GitHub account; if free, invoke GitHub MCP `create_repository` with `mcp_create_repository_args` (otherwise use `ironreef-deepwater-mech-breaker-game`).",
+    "3. Push the complete workspace (including binary Draco `.glb` and `.png` assets) to `main`: `git init -b main && git add -A && git commit -m \"Initial release: Ironreef: Deepwater Mech-Breaker\" && git remote add origin https://github.com/<owner>/<repo_name>.git && git push -u origin main` (or use GitHub MCP `push_files` for text files + base64 `create_or_update_file` for binaries if git CLI credentials are unavailable).",
+    "4. Verify `index.html` / root files on the remote via GitHub MCP `get_file_contents`, mark `persistent_studio_state.py milestone --id github_mcp_repo_published --status completed`, and report the live GitHub repo URL + GitHub Pages play link!"
+  ]
+}
