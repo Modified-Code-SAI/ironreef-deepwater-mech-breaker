@@ -1,22 +1,47 @@
-// Ironreef: 4-Ring Quadtree LOD Ocean Seabed Streamer, Swaying Giant Kelp Forests,
-// GPU-Instanced Schooling Reef Fish & Pooled Draco GLB Sector Landmarks.
+// Ironreef: 4-Ring Quadtree LOD Ocean Seabed Streamer, Multi-Biome PBR Splatting,
+// 4 Botanical Instanced Flora Layers, Pooled 3D Rock/Coral Scatter GLBs,
+// GPU-Instanced Schooling Reef Fish, Pulsing Abyssal Medusa Jellyfish & Sector Landmarks.
 // Enforces <= 4 ms/frame main-thread geometry upload budget and zero untextured primitive stand-ins.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { SECTOR_SIZE } from '../sim/constants.mjs';
 import { getSectorCoords, getSectorFeatures, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { enableWindFoliage } from '../engine/aaa_render_kernel.mjs';
-import { applyUnderwaterObjectShader, applyUnderwaterSeabedShader } from '../rendering/underwater_shader.mjs';
+import * as UwShader from '../rendering/underwater_shader.mjs';
 import {
   OCEAN_LOD_SPECS,
   PROP_GLB_PATHS,
+  SCATTER_GLB_PATHS,
+  SCATTER_VARIANT_KEYS,
   buildChunkGeometryData,
   computeDesiredChunkList,
 } from './ocean_chunk_worker.mjs';
+import {
+  QUALITY_SCATTER_TIERS,
+  createDeepFloraFallbackTexture,
+  createGiantKelpRibbonGeometry,
+  createKelpFrondFallbackTexture,
+  createMedusaJellyfishFallbackTexture,
+  createMedusaJellyfishGeometry,
+  createReefFishFallbackTexture,
+  createSculptedReefFishGeometry,
+  createSeaFanFallbackTexture,
+  createSeaFanGeometry,
+  createSeagrassFallbackTexture,
+  createSeagrassTuftGeometry,
+} from './ocean_flora_kit.mjs';
 
-export { OCEAN_LOD_SPECS, PROP_GLB_PATHS, computeDesiredChunkList };
+export {
+  OCEAN_LOD_SPECS,
+  PROP_GLB_PATHS,
+  QUALITY_SCATTER_TIERS,
+  SCATTER_GLB_PATHS,
+  computeDesiredChunkList,
+};
+
+const MAX_FLORA_MULT = QUALITY_SCATTER_TIERS.ultra.floraMult; // 1.35
+const MAX_ROCK_MULT = QUALITY_SCATTER_TIERS.ultra.rockMult;   // 1.30
 
 /**
  * Create a crisp 512x512 procedural seabed micro-detail CanvasTexture used as an immediate
@@ -59,209 +84,6 @@ function createProceduralSeabedTexture(size = 512) {
   return tex;
 }
 
-/**
- * Create a 512x512 painted botanical Giant Kelp frond texture (albedo + alpha cutout).
- */
-function createKelpFrondTexture(size = 512) {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, size, size);
-
-  // Central translucent olive-emerald stipe stalk
-  const stalkGrad = ctx.createLinearGradient(0, size, 0, 0);
-  stalkGrad.addColorStop(0.0, '#133b33');
-  stalkGrad.addColorStop(0.5, '#1f6e58');
-  stalkGrad.addColorStop(1.0, '#4bb887');
-  ctx.fillStyle = stalkGrad;
-  ctx.fillRect(size * 0.47, 16, size * 0.06, size - 16);
-
-  // Alternating rippled kelp blades + gas bladders (pneumatocysts)
-  for (let i = 0; i < 16; i++) {
-    const t = i / 15;
-    const y = size * (0.94 - t * 0.88);
-    const side = i % 2 === 0 ? 1 : -1;
-    const bladeLen = size * (0.28 + Math.sin(t * Math.PI) * 0.16);
-    const bladeWid = size * (0.048 + Math.sin(t * Math.PI) * 0.024);
-
-    ctx.save();
-    ctx.translate(size * 0.5, y);
-    ctx.rotate(side * (0.32 + (i % 3) * 0.08));
-
-    const bGrad = ctx.createLinearGradient(0, 0, side * bladeLen, 0);
-    bGrad.addColorStop(0.0, '#175947');
-    bGrad.addColorStop(0.65, '#2b8a6b');
-    bGrad.addColorStop(1.0, '#5fd19d');
-    ctx.fillStyle = bGrad;
-
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(
-      side * bladeLen * 0.35, -bladeWid * 1.1,
-      side * bladeLen * 0.72, bladeWid * 0.8,
-      side * bladeLen, -bladeWid * 0.25
-    );
-    ctx.bezierCurveTo(
-      side * bladeLen * 0.65, bladeWid * 1.15,
-      side * bladeLen * 0.28, bladeWid * 0.65,
-      0, bladeWid * 0.3
-    );
-    ctx.closePath();
-    ctx.fill();
-
-    // Small golden-green pneumatocyst bladder at leaf base
-    ctx.fillStyle = '#7bd99c';
-    ctx.beginPath();
-    ctx.ellipse(side * 12, 0, 7, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Build a crossed curved botanical kelp stalk BufferGeometry (1.0m unit height, scaled to 14m..28m).
- * Uses raw indexed BufferGeometry so zero banned primitives exist in scene audit.
- */
-function createKelpStalkGeometry() {
-  const segY = 10;
-  const width = 2.6;
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const indices = [];
-
-  // Two crossed planes (0 deg and 90 deg) with subtle organic S-twist
-  for (let p = 0; p < 2; p++) {
-    const baseAngle = p * Math.PI * 0.5;
-    const baseVert = positions.length / 3;
-    for (let iy = 0; iy <= segY; iy++) {
-      const ty = iy / segY;
-      const twist = baseAngle + ty * 0.85;
-      const halfW = width * 0.5 * (0.65 + 0.55 * Math.sin(ty * Math.PI));
-      const cx = Math.cos(twist);
-      const cz = Math.sin(twist);
-      const nx = -cz;
-      const nz = cx;
-
-      // Left edge vertex
-      positions.push(-cx * halfW, ty, -cz * halfW);
-      normals.push(nx, 0.15, nz);
-      uvs.push(0, ty);
-
-      // Right edge vertex
-      positions.push(cx * halfW, ty, cz * halfW);
-      normals.push(nx, 0.15, nz);
-      uvs.push(1, ty);
-    }
-
-    for (let iy = 0; iy < segY; iy++) {
-      const a = baseVert + iy * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-/**
- * Create a 512x512 iridescent reef-fish CanvasTexture for GPU-instanced schooling fish.
- */
-function createReefFishTexture(size = 512) {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const grad = ctx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0.0, '#164e63');
-  grad.addColorStop(0.35, '#22d3ee');
-  grad.addColorStop(0.7, '#fde047');
-  grad.addColorStop(1.0, '#f59e0b');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Subtle lateral striping
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(size * (0.14 + i * 0.12), 0, size * 0.04, size);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Sculpted streamlined fish BufferGeometry (fusiform diamond body + dorsal & forked tail fin, nose at -Z).
- */
-function createSchoolFishGeometry() {
-  const verts = [
-    // Nose (0)
-    0.0, 0.0, -0.55,
-    // Mid-dorsal (1), Mid-ventral (2), Mid-left (3), Mid-right (4)
-    0.0, 0.20, -0.10,
-    0.0, -0.16, -0.10,
-    -0.11, 0.02, -0.10,
-    0.11, 0.02, -0.10,
-    // Tail peduncle (5)
-    0.0, 0.0, 0.34,
-    // Forked caudal tail tips: top (6), bottom (7), center notch (8)
-    0.0, 0.22, 0.62,
-    0.0, -0.20, 0.62,
-    0.0, 0.0, 0.48,
-    // Dorsal crest fin (9)
-    0.0, 0.30, 0.10,
-  ];
-  const uvs = [
-    0.05, 0.5,
-    0.35, 0.9,
-    0.35, 0.1,
-    0.35, 0.5,
-    0.35, 0.5,
-    0.72, 0.5,
-    0.98, 0.92,
-    0.98, 0.08,
-    0.85, 0.5,
-    0.52, 0.98,
-  ];
-  const idx = [
-    // Front nose cone
-    0, 3, 1,  0, 1, 4,  0, 4, 2,  0, 2, 3,
-    // Rear body taper
-    1, 3, 5,  4, 1, 5,  2, 4, 5,  3, 2, 5,
-    // Forked caudal tail fin (double-sided)
-    5, 6, 8,  5, 8, 6,
-    5, 8, 7,  5, 7, 8,
-    // Dorsal fin
-    1, 9, 5,  1, 5, 9,
-  ];
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
 export class OceanChunkManager {
   constructor(scene, renderer, sharedUniforms, floatingOrigin, {
     seed = 1337,
@@ -270,6 +92,8 @@ export class OceanChunkManager {
     rootRadius = 3,
     sectorRadius = 2,
     enableFishSchools = true,
+    enableAbyssalJellyfish = true,
+    qualityTier = 'auto',
     dracoDecoderPath = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
   } = {}) {
     this.scene = scene;
@@ -281,6 +105,9 @@ export class OceanChunkManager {
     this.rootRadius = rootRadius;
     this.sectorRadius = sectorRadius;
 
+    this._qualityTier = QUALITY_SCATTER_TIERS[qualityTier] ? qualityTier : 'auto';
+    this._qualityConfig = QUALITY_SCATTER_TIERS[this._qualityTier];
+
     this.root = new THREE.Group();
     this.root.name = 'Ironreef_OceanWorld';
     this.scene.add(this.root);
@@ -289,41 +116,61 @@ export class OceanChunkManager {
     this.terrainGroup.name = 'Ironreef_TerrainChunks';
     this.kelpGroup = new THREE.Group();
     this.kelpGroup.name = 'Ironreef_KelpForests';
+    this.floraGroup = new THREE.Group();
+    this.floraGroup.name = 'Ironreef_BenthicFlora';
+    this.scatterGroup = new THREE.Group();
+    this.scatterGroup.name = 'Ironreef_RockScatter';
     this.propsGroup = new THREE.Group();
     this.propsGroup.name = 'Ironreef_SectorLandmarks';
-    this.root.add(this.terrainGroup, this.kelpGroup, this.propsGroup);
+    this.root.add(this.terrainGroup, this.kelpGroup, this.floraGroup, this.scatterGroup, this.propsGroup);
 
     // Chunk tracking
-    this._chunks = new Map();        // key -> { mesh, kelpMesh, data }
+    this._chunks = new Map();        // key -> chunk record (terrain, 4 flora layers, rock scatter meshes, raw scatter buffers)
     this._inFlightKeys = new Set();  // keys requested from workers
     this._desiredKeys = new Set();
     this._uploadQueue = [];          // completed worker payloads awaiting <=4ms main-thread GPU upload
     this._lastUploadMs = 0;
 
     // Sector landmark tracking & pooled GLB templates
-    this._loadedSectors = new Map(); // "sx:sz" -> { group, placements: [...] }
+    this._loadedSectors = new Map(); // "sx:sz" -> { key, sx, sz, group, meshes, features }
     this._propTemplates = new Map(); // propType -> THREE.Group template
     this._propLoading = new Set();
     this._pendingPropHydrations = []; // { sectorKey, feature }
+
+    // Pooled 3D rock/coral/basalt/sponge scatter templates (indexed by variantIdx 0..3)
+    this._scatterTemplates = new Array(SCATTER_VARIANT_KEYS.length).fill(null); // { geometry, material }
+    this._scatterLoading = new Set();
+
+    // Reusable scratch Object3D for instanced matrix generation
+    this._tmpDummy = new THREE.Object3D();
+
+    // Fallback wind-foliage hooks (only populated when applyUnderwaterFoliageShader is absent)
+    this._foliageWindHooks = [];
 
     // Subscribe to FloatingOriginManager shifts
     this._unsubOrigin = floatingOrigin
       ? floatingOrigin.onShift((dx, dy, dz) => this._onOriginShift(dx, dy, dz))
       : () => {};
 
-    // Initialize shared seabed PBR material + underwater shader
+    // Initialize shared seabed PBR material + multi-biome texture uniform refs + underwater shader
     this._initSeabedMaterial();
 
-    // Initialize Giant Kelp Forest instanced geometry + GPU wind sway
-    this._initKelpAssets();
+    // Initialize 4 botanical instanced geometry + material layers (kelp, seagrass, seafan, deep_flora)
+    this._initBotanicalAssets();
 
-    // Initialize GPU-instanced schooling reef fish
+    // Initialize GPU-instanced schooling reef fish (allocated at ultra capacity, scaled by tier)
     this._fishState = null;
     if (enableFishSchools) {
-      this._initReefFishSchools(180);
+      this._initReefFishSchools(QUALITY_SCATTER_TIERS.ultra.fishCount);
     }
 
-    // Initialize Draco + GLTFLoader & kick off async landmark template loading
+    // Initialize GPU-instanced pulsing bioluminescent deep-sea jellyfish
+    this._jellyState = null;
+    if (enableAbyssalJellyfish) {
+      this._initAbyssalJellyfish(QUALITY_SCATTER_TIERS.ultra.jellyCount);
+    }
+
+    // Initialize Draco + GLTFLoader & kick off async landmark + 3D rock scatter template loading
     this._initPropLoaders(dracoDecoderPath);
 
     // Initialize ES Module Web Worker pool (with safe fallback if Worker unavailable)
@@ -332,11 +179,15 @@ export class OceanChunkManager {
     this._initWorkers(workerCount);
   }
 
-  _initSeabedMaterial() {
-    const fallbackMap = createProceduralSeabedTexture(512);
-    const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy
+  _getMaxAnisotropy() {
+    return this.renderer?.capabilities?.getMaxAnisotropy
       ? this.renderer.capabilities.getMaxAnisotropy()
       : 4;
+  }
+
+  _initSeabedMaterial() {
+    const fallbackMap = createProceduralSeabedTexture(512);
+    const maxAniso = this._getMaxAnisotropy();
 
     if (fallbackMap) fallbackMap.anisotropy = maxAniso;
 
@@ -348,16 +199,33 @@ export class OceanChunkManager {
       metalness: 0.04,
     });
 
+    // Attach live multi-biome PBR texture uniform refs BEFORE applyUnderwaterSeabedShader
+    const biomeTextures = {
+      tKelpRockMap: { value: null },
+      tKelpRockNormal: { value: null },
+      tKelpRockOrm: { value: null },
+      tBasaltMap: { value: null },
+      tBasaltNormal: { value: null },
+      tBasaltOrm: { value: null },
+      tObsidianMap: { value: null },
+      tObsidianNormal: { value: null },
+      tObsidianOrm: { value: null },
+      uBiomeTexReady: { value: new THREE.Vector3(0, 0, 0) },
+    };
+    this.seabedMaterial.userData.biomeTextures = biomeTextures;
+    this._biomeTextures = biomeTextures;
+
     if (this.sharedUniforms) {
-      applyUnderwaterSeabedShader(this.seabedMaterial, this.sharedUniforms, {
+      UwShader.applyUnderwaterSeabedShader(this.seabedMaterial, this.sharedUniforms, {
         causticScale: 0.085,
         causticIntensity: 0.78,
         sonarBoost: 1.15,
         isSeabedTerrain: true,
+        biomeTextures,
       });
     }
 
-    // Stream baked 1024x1024 seabed PBR textures asynchronously if available in ./assets/textures/
+    // Stream baked 1024x1024 multi-biome seabed PBR textures asynchronously from ./assets/textures/
     if (typeof window !== 'undefined') {
       const loader = new THREE.TextureLoader();
       const configureTile = (tex, isSrgb) => {
@@ -368,82 +236,258 @@ export class OceanChunkManager {
         return tex;
       };
 
-      loader.load(
-        './assets/textures/coral_sand_albedo.png',
-        (tex) => {
-          configureTile(tex, true);
-          this.seabedMaterial.map = tex;
-          this.seabedMaterial.needsUpdate = true;
-        },
-        undefined,
-        () => {} // Graceful fallback keeps procedural 512px ribbed coral sand texture
-      );
-      loader.load(
-        './assets/textures/coral_sand_normal.png',
-        (tex) => {
-          configureTile(tex, false);
-          this.seabedMaterial.normalMap = tex;
-          this.seabedMaterial.normalScale = new THREE.Vector2(1.15, 1.15);
-          this.seabedMaterial.needsUpdate = true;
-        },
-        undefined,
-        () => {}
-      );
-      loader.load(
-        './assets/textures/coral_sand_orm.png',
-        (tex) => {
-          configureTile(tex, false);
-          this.seabedMaterial.roughnessMap = tex;
-          this.seabedMaterial.aoMap = tex;
-          this.seabedMaterial.aoMapIntensity = 0.75;
-          this.seabedMaterial.needsUpdate = true;
-        },
-        undefined,
-        () => {}
-      );
-    }
-  }
+      const loadTile = (url, isSrgb, onLoaded) => {
+        loader.load(
+          url,
+          (tex) => {
+            configureTile(tex, isSrgb);
+            onLoaded(tex);
+          },
+          undefined,
+          () => {}
+        );
+      };
 
-  _initKelpAssets() {
-    this._kelpGeo = createKelpStalkGeometry();
-    const kelpTex = createKelpFrondTexture(512);
-    this._kelpMat = new THREE.MeshStandardMaterial({
-      map: kelpTex,
-      color: 0xa7f3d0,
-      transparent: true,
-      alphaTest: 0.22,
-      side: THREE.DoubleSide,
-      roughness: 0.76,
-      metalness: 0.02,
-    });
+      // Base sunlit coral sand layer
+      loadTile('./assets/textures/coral_sand_albedo.png', true, (tex) => {
+        this.seabedMaterial.map = tex;
+        this.seabedMaterial.needsUpdate = true;
+      });
+      loadTile('./assets/textures/coral_sand_normal.png', false, (tex) => {
+        this.seabedMaterial.normalMap = tex;
+        this.seabedMaterial.normalScale = new THREE.Vector2(1.15, 1.15);
+        this.seabedMaterial.needsUpdate = true;
+      });
+      loadTile('./assets/textures/coral_sand_orm.png', false, (tex) => {
+        this.seabedMaterial.roughnessMap = tex;
+        this.seabedMaterial.aoMap = tex;
+        this.seabedMaterial.aoMapIntensity = 0.75;
+        this.seabedMaterial.needsUpdate = true;
+      });
 
-    // Enable GPU vertex-shader underwater current sway (`enableWindFoliage`)
-    this._kelpWindHook = enableWindFoliage(this._kelpMat, {
-      windSpeed: 1.15,
-      windStrength: 0.34,
-    });
+      // Mid-depth kelp rock layer -> uBiomeTexReady.x
+      loadTile('./assets/textures/kelp_rock_albedo.png', true, (tex) => {
+        biomeTextures.tKelpRockMap.value = tex;
+        biomeTextures.uBiomeTexReady.value.x = 1.0;
+      });
+      loadTile('./assets/textures/kelp_rock_normal.png', false, (tex) => {
+        biomeTextures.tKelpRockNormal.value = tex;
+      });
+      loadTile('./assets/textures/kelp_rock_orm.png', false, (tex) => {
+        biomeTextures.tKelpRockOrm.value = tex;
+      });
 
-    if (this.sharedUniforms) {
-      applyUnderwaterObjectShader(this._kelpMat, this.sharedUniforms, {
-        causticIntensity: 0.65,
-        sonarBoost: 0.7,
+      // Steep cliff & canyon triplanar basalt layer -> uBiomeTexReady.y
+      loadTile('./assets/textures/basalt_cliff_albedo.png', true, (tex) => {
+        biomeTextures.tBasaltMap.value = tex;
+        biomeTextures.uBiomeTexReady.value.y = 1.0;
+      });
+      loadTile('./assets/textures/basalt_cliff_normal.png', false, (tex) => {
+        biomeTextures.tBasaltNormal.value = tex;
+      });
+      loadTile('./assets/textures/basalt_cliff_orm.png', false, (tex) => {
+        biomeTextures.tBasaltOrm.value = tex;
+      });
+
+      // Abyssal hydrothermal vent obsidian layer -> uBiomeTexReady.z
+      loadTile('./assets/textures/vent_obsidian_albedo.png', true, (tex) => {
+        biomeTextures.tObsidianMap.value = tex;
+        biomeTextures.uBiomeTexReady.value.z = 1.0;
+      });
+      loadTile('./assets/textures/vent_obsidian_normal.png', false, (tex) => {
+        biomeTextures.tObsidianNormal.value = tex;
+      });
+      loadTile('./assets/textures/vent_obsidian_orm.png', false, (tex) => {
+        biomeTextures.tObsidianOrm.value = tex;
       });
     }
   }
 
-  _initReefFishSchools(totalFish = 180) {
-    const geo = createSchoolFishGeometry();
-    const tex = createReefFishTexture(512);
+  _applyFoliageShader(mat, opts) {
+    if (this.sharedUniforms && typeof UwShader.applyUnderwaterFoliageShader === 'function') {
+      UwShader.applyUnderwaterFoliageShader(mat, this.sharedUniforms, opts);
+      return;
+    }
+
+    // Standalone Wave-1 fallback: GPU wind sway + standard underwater object shader
+    const hook = enableWindFoliage(mat, {
+      windSpeed: opts.swaySpeed ?? 1.15,
+      windStrength: opts.swayAmplitude ?? 0.34,
+    });
+    if (hook) this._foliageWindHooks.push(hook);
+
+    if (this.sharedUniforms) {
+      UwShader.applyUnderwaterObjectShader(mat, this.sharedUniforms, {
+        causticIntensity: opts.causticIntensity ?? 0.65,
+        sonarBoost: opts.sonarBoost ?? 0.65,
+      });
+    }
+  }
+
+  _streamSpriteTextures(mat, baseName, normalScale = 0.85) {
+    if (typeof window === 'undefined') return;
+    const loader = new THREE.TextureLoader();
+    const maxAniso = this._getMaxAnisotropy();
+
+    loader.load(
+      `./assets/sprites/${baseName}_albedo.png`,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        mat.map = tex;
+        mat.needsUpdate = true;
+      },
+      undefined,
+      () => {}
+    );
+    loader.load(
+      `./assets/sprites/${baseName}_normal.png`,
+      (tex) => {
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.anisotropy = maxAniso;
+        mat.normalMap = tex;
+        mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+        mat.needsUpdate = true;
+      },
+      undefined,
+      () => {}
+    );
+  }
+
+  _initBotanicalAssets() {
+    // 1. Giant Kelp canopy ribbon forests
+    this._kelpGeo = createGiantKelpRibbonGeometry(THREE);
+    this._kelpMat = new THREE.MeshStandardMaterial({
+      map: createKelpFrondFallbackTexture(512, THREE),
+      color: 0xb7f5d2,
+      transparent: false,
+      alphaTest: 0.24,
+      side: THREE.DoubleSide,
+      roughness: 0.74,
+      metalness: 0.02,
+    });
+    this._applyFoliageShader(this._kelpMat, {
+      swaySpeed: 1.05,
+      swayAmplitude: 0.42,
+      subsurfaceColor: '#6ee7b7',
+      subsurfaceStrength: 0.62,
+      bendRadius: 5.8,
+      bendStrength: 1.55,
+      sightlineFadeRadius: 2.8,
+      causticIntensity: 0.68,
+      sonarBoost: 0.68,
+    });
+    this._streamSpriteTextures(this._kelpMat, 'kelp_giant_frond', 0.9);
+
+    // 2. Shallow shelf Seagrass / Eelgrass meadow tufts
+    this._seagrassGeo = createSeagrassTuftGeometry(THREE);
+    this._seagrassMat = new THREE.MeshStandardMaterial({
+      map: createSeagrassFallbackTexture(512, THREE),
+      color: 0xa7f3c8,
+      transparent: false,
+      alphaTest: 0.22,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
+    this._applyFoliageShader(this._seagrassMat, {
+      swaySpeed: 1.55,
+      swayAmplitude: 0.30,
+      subsurfaceColor: '#5eead4',
+      subsurfaceStrength: 0.56,
+      bendRadius: 4.5,
+      bendStrength: 1.35,
+      sightlineFadeRadius: 2.0,
+      causticIntensity: 0.74,
+      sonarBoost: 0.55,
+    });
+    this._streamSpriteTextures(this._seagrassMat, 'seagrass_eelgrass', 0.75);
+
+    // 3. Shallow coral-ledge Gorgonian Sea-Fans
+    this._seaFanGeo = createSeaFanGeometry(THREE);
+    this._seaFanMat = new THREE.MeshStandardMaterial({
+      map: createSeaFanFallbackTexture(512, THREE),
+      color: 0xffd6c9,
+      transparent: false,
+      alphaTest: 0.22,
+      side: THREE.DoubleSide,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+    this._applyFoliageShader(this._seaFanMat, {
+      swaySpeed: 0.88,
+      swayAmplitude: 0.20,
+      subsurfaceColor: '#fb7185',
+      subsurfaceStrength: 0.52,
+      bendRadius: 4.2,
+      bendStrength: 0.95,
+      sightlineFadeRadius: 2.2,
+      causticIntensity: 0.64,
+      sonarBoost: 0.72,
+    });
+    this._streamSpriteTextures(this._seaFanMat, 'gorgonian_seafan', 0.9);
+
+    // 4. Abyssal Whip-Corals & Hydrothermal Tube-Worm Colonies
+    this._deepFloraMat = new THREE.MeshStandardMaterial({
+      map: createDeepFloraFallbackTexture(512, THREE),
+      color: 0xcffafe,
+      emissive: new THREE.Color('#0891b2'),
+      emissiveIntensity: 0.42,
+      transparent: false,
+      alphaTest: 0.20,
+      side: THREE.DoubleSide,
+      roughness: 0.62,
+      metalness: 0.06,
+    });
+    this._applyFoliageShader(this._deepFloraMat, {
+      swaySpeed: 0.72,
+      swayAmplitude: 0.24,
+      subsurfaceColor: '#22d3ee',
+      subsurfaceStrength: 0.65,
+      bendRadius: 4.6,
+      bendStrength: 1.15,
+      sightlineFadeRadius: 2.2,
+      causticIntensity: 0.25,
+      sonarBoost: 0.85,
+    });
+    this._streamSpriteTextures(this._deepFloraMat, 'deep_whip_tubeworm', 0.85);
+  }
+
+  _initReefFishSchools(maxFish = 280) {
+    const geo = createSculptedReefFishGeometry(THREE);
+    const tex = createReefFishFallbackTexture(512, THREE);
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.35,
-      metalness: 0.25,
+      alphaTest: 0.18,
+      side: THREE.DoubleSide,
+      roughness: 0.34,
+      metalness: 0.24,
       emissive: new THREE.Color('#0ea5e9'),
-      emissiveIntensity: 0.14,
+      emissiveIntensity: 0.16,
     });
+
+    if (typeof window !== 'undefined') {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        './assets/sprites/reef_fish_atlas_albedo.png',
+        (loadedTex) => {
+          loadedTex.colorSpace = THREE.SRGBColorSpace;
+          loadedTex.anisotropy = this._getMaxAnisotropy();
+          mat.map = loadedTex;
+          mat.needsUpdate = true;
+        },
+        undefined,
+        () => {}
+      );
+    }
 
     // Inject GPU tail-swim undulation into fish vertex shader
     const fishTimeUniform = { value: 0.0 };
+    const prevKey = mat.customProgramCacheKey;
+    mat.customProgramCacheKey = function customProgramCacheKey() {
+      const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
+      return `${base}_ironreef_fish_v2`;
+    };
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uFishTime = fishTimeUniform;
       shader.vertexShader = shader.vertexShader
@@ -455,32 +499,40 @@ export class OceanChunkManager {
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-           float tailFactor = clamp((position.z + 0.35) / 0.95, 0.0, 1.0);
+           float tailFactor = clamp((position.z + 0.36) / 1.02, 0.0, 1.0);
            float phaseSeed = 0.0;
            #ifdef USE_INSTANCING
              phaseSeed = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.27;
            #endif
-           transformed.x += sin(uFishTime * 11.0 + phaseSeed - position.z * 6.5) * 0.11 * tailFactor * tailFactor;`
+           transformed.x += sin(uFishTime * 11.2 + phaseSeed - position.z * 6.8) * 0.115 * tailFactor * tailFactor;`
         );
     };
+
+    if (this.sharedUniforms) {
+      UwShader.applyUnderwaterObjectShader(mat, this.sharedUniforms, {
+        causticIntensity: 0.52,
+        sonarBoost: 0.75,
+      });
+    }
     mat.needsUpdate = true;
 
-    const instMesh = new THREE.InstancedMesh(geo, mat, totalFish);
+    const instMesh = new THREE.InstancedMesh(geo, mat, maxFish);
     instMesh.name = 'Ironreef_SchoolingReefFish';
     instMesh.castShadow = false;
     instMesh.receiveShadow = false;
     instMesh.frustumCulled = false;
     instMesh.userData.isCutoutCardCluster = true;
+    instMesh.count = Math.min(maxFish, this._qualityConfig.fishCount);
 
-    const schoolCount = 6;
+    const schoolCount = 7;
     const schools = [];
     for (let s = 0; s < schoolCount; s++) {
       const ang = (s / schoolCount) * Math.PI * 2;
       schools.push({
         anchorAngle: ang,
-        orbitRadius: 22 + (s % 3) * 18,
-        speed: 0.24 + (s % 2) * 0.09,
-        depthOffset: -10 - (s % 4) * 9,
+        orbitRadius: 20 + (s % 4) * 14,
+        speed: 0.22 + (s % 3) * 0.075,
+        depthOffset: -9 - (s % 4) * 9.5,
         phase: s * 1.4,
       });
     }
@@ -493,15 +545,15 @@ export class OceanChunkManager {
       return seed / 0xffffffff;
     };
 
-    for (let i = 0; i < totalFish; i++) {
+    for (let i = 0; i < maxFish; i++) {
       const schoolIdx = i % schoolCount;
       fishData.push({
         schoolIdx,
-        localR: 1.2 + rand() * 5.4,
+        localR: 1.2 + rand() * 5.8,
         localAngle: rand() * Math.PI * 2,
-        localY: (rand() - 0.5) * 4.5,
-        scale: 0.55 + rand() * 0.65,
-        speedJitter: 0.85 + rand() * 0.3,
+        localY: (rand() - 0.5) * 4.8,
+        scale: 0.52 + rand() * 0.68,
+        speedJitter: 0.84 + rand() * 0.32,
       });
       dummy.position.set(0, -18, 0);
       dummy.updateMatrix();
@@ -512,9 +564,130 @@ export class OceanChunkManager {
 
     this._fishState = {
       mesh: instMesh,
+      maxFish,
       fishTimeUniform,
       schools,
       fishData,
+      dummy,
+    };
+  }
+
+  _initAbyssalJellyfish(maxJellies = 48) {
+    const geo = createMedusaJellyfishGeometry(THREE);
+    const tex = createMedusaJellyfishFallbackTexture(512, THREE);
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      color: 0xe0f2fe,
+      emissive: new THREE.Color('#38bdf8'),
+      emissiveIntensity: 0.78,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      roughness: 0.25,
+      metalness: 0.05,
+    });
+
+    if (typeof window !== 'undefined') {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        './assets/sprites/abyssal_jellyfish_albedo.png',
+        (loadedTex) => {
+          loadedTex.colorSpace = THREE.SRGBColorSpace;
+          loadedTex.anisotropy = this._getMaxAnisotropy();
+          mat.map = loadedTex;
+          mat.needsUpdate = true;
+        },
+        undefined,
+        () => {}
+      );
+    }
+
+    // Inject GPU bell-contraction & tentacle-propulsion undulation (using uv.y encoding)
+    const jellyTimeUniform = { value: 0.0 };
+    const prevKey = mat.customProgramCacheKey;
+    mat.customProgramCacheKey = function customProgramCacheKey() {
+      const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
+      return `${base}_ironreef_jelly_v1`;
+    };
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uJellyTime = jellyTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uJellyTime;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float jPhase = 0.0;
+           #ifdef USE_INSTANCING
+             jPhase = instanceMatrix[3].x * 0.19 + instanceMatrix[3].z * 0.23;
+           #endif
+           float pulse = sin(uJellyTime * 2.15 + jPhase);
+           // uv.y >= 0.52 encodes umbrella bell; uv.y < 0.52 encodes trailing oral-arm tentacles
+           float bellMask = smoothstep(0.50, 0.58, uv.y);
+           float bellRim = (1.0 - smoothstep(0.56, 0.96, uv.y)) * bellMask;
+           float radialContract = 1.0 - pulse * 0.22 * bellRim;
+           transformed.x *= radialContract;
+           transformed.z *= radialContract;
+           transformed.y += pulse * 0.08 * bellMask;
+           float tentMask = 1.0 - bellMask;
+           float tipFactor = clamp(1.0 - uv.y / 0.48, 0.0, 1.0) * tentMask;
+           transformed.x += sin(uJellyTime * 2.6 + jPhase - tipFactor * 3.8) * 0.18 * tipFactor;
+           transformed.z += cos(uJellyTime * 2.2 + jPhase - tipFactor * 3.4) * 0.16 * tipFactor;`
+        );
+    };
+
+    if (this.sharedUniforms) {
+      UwShader.applyUnderwaterObjectShader(mat, this.sharedUniforms, {
+        causticIntensity: 0.15,
+        sonarBoost: 0.95,
+      });
+    }
+    mat.needsUpdate = true;
+
+    const instMesh = new THREE.InstancedMesh(geo, mat, maxJellies);
+    instMesh.name = 'Ironreef_AbyssalJellyfish';
+    instMesh.castShadow = false;
+    instMesh.receiveShadow = false;
+    instMesh.frustumCulled = false;
+    instMesh.visible = false;
+    instMesh.userData.isCutoutCardCluster = true;
+    instMesh.count = Math.min(maxJellies, this._qualityConfig.jellyCount);
+
+    const jellyData = [];
+    const dummy = new THREE.Object3D();
+    let seed = 881927;
+    const rand = () => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return seed / 0xffffffff;
+    };
+
+    for (let i = 0; i < maxJellies; i++) {
+      jellyData.push({
+        angle: rand() * Math.PI * 2,
+        radius: 14 + rand() * 78,
+        driftSpeed: 0.04 + rand() * 0.055,
+        yOffset: (rand() - 0.5) * 34.0,
+        bobAmp: 1.4 + rand() * 2.2,
+        bobSpeed: 0.55 + rand() * 0.45,
+        phase: rand() * Math.PI * 2,
+        scale: 0.72 + rand() * 1.18,
+      });
+      dummy.position.set(0, -120, 0);
+      dummy.updateMatrix();
+      instMesh.setMatrixAt(i, dummy.matrix);
+    }
+    instMesh.instanceMatrix.needsUpdate = true;
+    this.root.add(instMesh);
+
+    this._jellyState = {
+      mesh: instMesh,
+      maxJellies,
+      jellyTimeUniform,
+      jellyData,
       dummy,
     };
   }
@@ -529,6 +702,14 @@ export class OceanChunkManager {
     for (const [propType, url] of Object.entries(PROP_GLB_PATHS)) {
       this._loadPropTemplate(propType, url);
     }
+
+    for (let vIdx = 0; vIdx < SCATTER_VARIANT_KEYS.length; vIdx++) {
+      const key = SCATTER_VARIANT_KEYS[vIdx];
+      const url = SCATTER_GLB_PATHS[key];
+      if (url) {
+        this._loadScatterTemplate(vIdx, key, url);
+      }
+    }
   }
 
   _loadPropTemplate(propType, url) {
@@ -542,7 +723,7 @@ export class OceanChunkManager {
         const template = gltf.scene || new THREE.Group();
         template.name = `Template_${propType}`;
 
-        // Strip visible UCX_ collision hulls & attach shared underwater shader
+        // Strip visible UCX_ collision hulls & attach shared underwater shader with seabed sand skirt
         template.traverse((obj) => {
           if (!obj.isMesh) return;
           if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) {
@@ -555,9 +736,10 @@ export class OceanChunkManager {
         });
 
         if (this.sharedUniforms) {
-          applyUnderwaterObjectShader(template, this.sharedUniforms, {
+          UwShader.applyUnderwaterObjectShader(template, this.sharedUniforms, {
             causticIntensity: 0.62,
             sonarBoost: propType === 'salvage_vault' ? 1.8 : 1.25,
+            sandSkirtHeight: 0.72,
           });
         }
 
@@ -570,6 +752,191 @@ export class OceanChunkManager {
         this._propLoading.delete(propType);
       }
     );
+  }
+
+  _loadScatterTemplate(variantIdx, scatterKey, url) {
+    if (this._scatterTemplates[variantIdx] || this._scatterLoading.has(scatterKey) || !this._gltfLoader) return;
+    this._scatterLoading.add(scatterKey);
+
+    this._gltfLoader.load(
+      url,
+      (gltf) => {
+        this._scatterLoading.delete(scatterKey);
+        const root = gltf.scene;
+        if (!root) return;
+        root.updateMatrixWorld(true);
+
+        // Extract first visible non-UCX mesh { geometry, material }
+        let extractedMesh = null;
+        root.traverse((obj) => {
+          if (extractedMesh || !obj.isMesh || !obj.geometry || !obj.material) return;
+          if (!obj.visible) return;
+          if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) return;
+          extractedMesh = obj;
+        });
+        if (!extractedMesh) return;
+
+        // Bake mesh's local node transform relative to GLB root so InstancedMesh matrices stay canonical
+        const geometry = extractedMesh.geometry.clone();
+        if (extractedMesh.matrixWorld) {
+          geometry.applyMatrix4(extractedMesh.matrixWorld);
+        }
+        geometry.computeBoundingSphere();
+
+        const rawMat = Array.isArray(extractedMesh.material)
+          ? extractedMesh.material[0]
+          : extractedMesh.material;
+        const material = rawMat.clone();
+        if (this.sharedUniforms) {
+          UwShader.applyUnderwaterObjectShader(material, this.sharedUniforms, {
+            causticIntensity: 0.60,
+            sonarBoost: 1.12,
+            sandSkirtHeight: 0.72,
+          });
+        }
+
+        this._scatterTemplates[variantIdx] = {
+          key: scatterKey,
+          geometry,
+          material,
+        };
+
+        // Auto-hydrate all already-loaded chunks with this newly arrived 3D scatter GLB
+        this._hydrateScatterVariant(variantIdx);
+      },
+      undefined,
+      () => {
+        this._scatterLoading.delete(scatterKey);
+      }
+    );
+  }
+
+  _hydrateScatterVariant(variantIdx) {
+    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
+    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
+    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
+
+    for (const rec of this._chunks.values()) {
+      if (!rec.rockBuckets || !rec.rockBuckets[variantIdx]?.length) continue;
+      if (rec.rockMeshes[variantIdx]) continue;
+      const inst = this._buildRockVariantMesh(rec, variantIdx, ox, oy, oz);
+      if (inst) {
+        rec.rockMeshes[variantIdx] = inst;
+        this.scatterGroup.add(inst);
+      }
+    }
+  }
+
+  _buildRockVariantMesh(rec, variantIdx, ox, oy, oz) {
+    const tpl = this._scatterTemplates[variantIdx];
+    const items = rec.rockBuckets?.[variantIdx];
+    if (!tpl || !items || items.length === 0) return null;
+
+    const fullCount = items.length;
+    const inst = new THREE.InstancedMesh(tpl.geometry, tpl.material, fullCount);
+    inst.name = `RockScatter_${tpl.key}_${rec.key}`;
+    inst.castShadow = rec.lod === 0;
+    inst.receiveShadow = true;
+
+    const dummy = this._tmpDummy;
+    for (let i = 0; i < fullCount; i++) {
+      const it = items[i];
+      dummy.position.set(it.lx, it.y, it.lz);
+      dummy.rotation.set(it.tiltX, it.yaw, 0);
+      dummy.scale.setScalar(it.scale);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.position.set(rec.worldCenterX - ox, -oy, rec.worldCenterZ - oz);
+    inst.userData.fullCount = fullCount;
+
+    this._applyRockTierToMesh(inst, rec.lod);
+    return inst;
+  }
+
+  _applyFloraTierToMesh(instMesh, lod) {
+    if (!instMesh) return;
+    const fullCount = instMesh.userData.fullCount ?? instMesh.count;
+    if (lod >= 1 && !this._qualityConfig.lod1Scatter) {
+      instMesh.count = 0;
+      instMesh.visible = false;
+      return;
+    }
+    const ratio = Math.min(1.0, this._qualityConfig.floraMult / MAX_FLORA_MULT);
+    const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
+    instMesh.count = active;
+    instMesh.visible = active > 0;
+  }
+
+  _applyRockTierToMesh(instMesh, lod) {
+    if (!instMesh) return;
+    const fullCount = instMesh.userData.fullCount ?? instMesh.count;
+    if (lod >= 1 && !this._qualityConfig.lod1Scatter) {
+      instMesh.count = 0;
+      instMesh.visible = false;
+      return;
+    }
+    const ratio = Math.min(1.0, this._qualityConfig.rockMult / MAX_ROCK_MULT);
+    const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
+    instMesh.count = active;
+    instMesh.visible = active > 0;
+  }
+
+  /**
+   * Dynamically adjust flora density, 3D rock scatter counts, LOD1 scatter toggle,
+   * schooling reef fish count, and deep-sea jellyfish count without stalling the frame.
+   */
+  setQualityTier(tier = 'auto') {
+    const key = String(tier || 'auto').trim().toLowerCase();
+    const resolved = QUALITY_SCATTER_TIERS[key] ? key : 'auto';
+    this._qualityTier = resolved;
+    this._qualityConfig = QUALITY_SCATTER_TIERS[resolved];
+
+    for (const rec of this._chunks.values()) {
+      this._applyFloraTierToMesh(rec.kelpMesh, rec.lod);
+      this._applyFloraTierToMesh(rec.seagrassMesh, rec.lod);
+      this._applyFloraTierToMesh(rec.seaFanMesh, rec.lod);
+      this._applyFloraTierToMesh(rec.deepFloraMesh, rec.lod);
+      if (rec.rockMeshes) {
+        for (let v = 0; v < rec.rockMeshes.length; v++) {
+          this._applyRockTierToMesh(rec.rockMeshes[v], rec.lod);
+        }
+      }
+    }
+
+    if (this._fishState) {
+      this._fishState.mesh.count = Math.min(this._fishState.maxFish, this._qualityConfig.fishCount);
+    }
+    if (this._jellyState) {
+      this._jellyState.mesh.count = Math.min(this._jellyState.maxJellies, this._qualityConfig.jellyCount);
+    }
+
+    return { tier: this._qualityTier, config: this._qualityConfig };
+  }
+
+  /**
+   * Return all active hydrothermal vents across currently loaded sectors in world coordinates
+   * for `OceanVFXSystem.syncHydrothermalVentPlumes(...)`.
+   */
+  getActiveHydrothermalVents() {
+    const vents = [];
+    for (const sectorRec of this._loadedSectors.values()) {
+      const features = sectorRec.features || [];
+      for (let i = 0; i < features.length; i++) {
+        const f = features[i];
+        if (f.type === 'hydrothermal_vent') {
+          vents.push({
+            id: f.id,
+            x: f.x,
+            y: f.y,
+            z: f.z,
+            scale: f.scale || 1.0,
+          });
+        }
+      }
+    }
+    return vents;
   }
 
   _hydratePendingProps(loadedPropType) {
@@ -669,6 +1036,37 @@ export class OceanChunkManager {
     }
   }
 
+  _buildInstancedFloraBatch(geo, mat, items, name, lod, worldCenterX, worldCenterZ, ox, oy, oz, scaleMode) {
+    const count = items.length;
+    if (count === 0) return null;
+
+    const inst = new THREE.InstancedMesh(geo, mat, count);
+    inst.name = name;
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.userData.isCutoutCardCluster = true;
+    inst.userData.fullCount = count;
+
+    const dummy = this._tmpDummy;
+    for (let i = 0; i < count; i++) {
+      const it = items[i];
+      dummy.position.set(it.lx, it.y, it.lz);
+      dummy.rotation.set(0, it.yaw, 0);
+      if (scaleMode === 'kelp') {
+        const horiz = 0.95 + (it.scale / 28.0) * 0.45;
+        dummy.scale.set(horiz, it.scale, horiz);
+      } else {
+        dummy.scale.setScalar(it.scale);
+      }
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.position.set(worldCenterX - ox, -oy, worldCenterZ - oz);
+    this._applyFloraTierToMesh(inst, lod);
+    return inst;
+  }
+
   _uploadChunkToGPU(data) {
     if (!this._desiredKeys.has(data.key) || this._chunks.has(data.key)) return;
 
@@ -691,43 +1089,160 @@ export class OceanChunkManager {
     mesh.position.set(data.worldCenterX - ox, -oy, data.worldCenterZ - oz);
     this.terrainGroup.add(mesh);
 
-    // Optional Giant Kelp instanced forest batch for this chunk
+    // 1. Giant Kelp Forest instanced batch
     let kelpMesh = null;
     if (data.kelpTransforms && data.kelpTransforms.length >= 5) {
-      const count = Math.floor(data.kelpTransforms.length / 5);
-      kelpMesh = new THREE.InstancedMesh(this._kelpGeo, this._kelpMat, count);
-      kelpMesh.name = `KelpChunk_${data.key}`;
-      kelpMesh.castShadow = false;
-      kelpMesh.receiveShadow = true;
-      kelpMesh.userData.isCutoutCardCluster = true;
-
-      const dummy = new THREE.Object3D();
-      for (let i = 0; i < count; i++) {
-        const o = i * 5;
-        const lx = data.kelpTransforms[o + 0];
-        const y = data.kelpTransforms[o + 1];
-        const lz = data.kelpTransforms[o + 2];
-        const h = data.kelpTransforms[o + 3];
-        const yaw = data.kelpTransforms[o + 4];
-        dummy.position.set(lx, y, lz);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.scale.set(1.0 + (h / 28.0) * 0.45, h, 1.0 + (h / 28.0) * 0.45);
-        dummy.updateMatrix();
-        kelpMesh.setMatrixAt(i, dummy.matrix);
+      const items = [];
+      for (let o = 0; o + 4 < data.kelpTransforms.length; o += 5) {
+        items.push({
+          lx: data.kelpTransforms[o],
+          y: data.kelpTransforms[o + 1],
+          lz: data.kelpTransforms[o + 2],
+          scale: data.kelpTransforms[o + 3],
+          yaw: data.kelpTransforms[o + 4],
+        });
       }
-      kelpMesh.instanceMatrix.needsUpdate = true;
-      kelpMesh.position.set(data.worldCenterX - ox, -oy, data.worldCenterZ - oz);
-      this.kelpGroup.add(kelpMesh);
+      kelpMesh = this._buildInstancedFloraBatch(
+        this._kelpGeo,
+        this._kelpMat,
+        items,
+        `KelpChunk_${data.key}`,
+        data.lod,
+        data.worldCenterX,
+        data.worldCenterZ,
+        ox,
+        oy,
+        oz,
+        'kelp'
+      );
+      if (kelpMesh) this.kelpGroup.add(kelpMesh);
     }
 
-    this._chunks.set(data.key, {
+    // 2. Seagrass / Eelgrass meadow instanced batch
+    let seagrassMesh = null;
+    if (data.seagrassTransforms && data.seagrassTransforms.length >= 5) {
+      const items = [];
+      for (let o = 0; o + 4 < data.seagrassTransforms.length; o += 5) {
+        items.push({
+          lx: data.seagrassTransforms[o],
+          y: data.seagrassTransforms[o + 1],
+          lz: data.seagrassTransforms[o + 2],
+          scale: data.seagrassTransforms[o + 3],
+          yaw: data.seagrassTransforms[o + 4],
+        });
+      }
+      seagrassMesh = this._buildInstancedFloraBatch(
+        this._seagrassGeo,
+        this._seagrassMat,
+        items,
+        `SeagrassChunk_${data.key}`,
+        data.lod,
+        data.worldCenterX,
+        data.worldCenterZ,
+        ox,
+        oy,
+        oz,
+        'uniform'
+      );
+      if (seagrassMesh) this.floraGroup.add(seagrassMesh);
+    }
+
+    // 3 & 4. Shallow Gorgonian Sea-Fans (kind01=0) + Abyssal Whip-Corals/Tube-Worms (kind01=1)
+    let seaFanMesh = null;
+    let deepFloraMesh = null;
+    if (data.seaFanTransforms && data.seaFanTransforms.length >= 6) {
+      const shallowItems = [];
+      const deepItems = [];
+      for (let o = 0; o + 5 < data.seaFanTransforms.length; o += 6) {
+        const entry = {
+          lx: data.seaFanTransforms[o],
+          y: data.seaFanTransforms[o + 1],
+          lz: data.seaFanTransforms[o + 2],
+          scale: data.seaFanTransforms[o + 3],
+          yaw: data.seaFanTransforms[o + 4],
+        };
+        if (data.seaFanTransforms[o + 5] >= 0.5) {
+          deepItems.push(entry);
+        } else {
+          shallowItems.push(entry);
+        }
+      }
+      if (shallowItems.length > 0) {
+        seaFanMesh = this._buildInstancedFloraBatch(
+          this._seaFanGeo,
+          this._seaFanMat,
+          shallowItems,
+          `SeaFanChunk_${data.key}`,
+          data.lod,
+          data.worldCenterX,
+          data.worldCenterZ,
+          ox,
+          oy,
+          oz,
+          'uniform'
+        );
+        if (seaFanMesh) this.floraGroup.add(seaFanMesh);
+      }
+      if (deepItems.length > 0) {
+        deepFloraMesh = this._buildInstancedFloraBatch(
+          this._seaFanGeo,
+          this._deepFloraMat,
+          deepItems,
+          `DeepFloraChunk_${data.key}`,
+          data.lod,
+          data.worldCenterX,
+          data.worldCenterZ,
+          ox,
+          oy,
+          oz,
+          'uniform'
+        );
+        if (deepFloraMesh) this.floraGroup.add(deepFloraMesh);
+      }
+    }
+
+    // 5. Bucketed 3D Rock / Coral / Basalt / Sponge Scatter GLB InstancedMeshes (auto-hydrates on GLB arrival)
+    const variantCount = SCATTER_VARIANT_KEYS.length;
+    const rockBuckets = Array.from({ length: variantCount }, () => []);
+    if (data.rockScatterTransforms && data.rockScatterTransforms.length >= 7) {
+      for (let o = 0; o + 6 < data.rockScatterTransforms.length; o += 7) {
+        const vIdx = Math.max(0, Math.min(variantCount - 1, Math.round(data.rockScatterTransforms[o + 6])));
+        rockBuckets[vIdx].push({
+          lx: data.rockScatterTransforms[o],
+          y: data.rockScatterTransforms[o + 1],
+          lz: data.rockScatterTransforms[o + 2],
+          scale: data.rockScatterTransforms[o + 3],
+          yaw: data.rockScatterTransforms[o + 4],
+          tiltX: data.rockScatterTransforms[o + 5],
+        });
+      }
+    }
+
+    const rec = {
       key: data.key,
       lod: data.lod,
       worldCenterX: data.worldCenterX,
       worldCenterZ: data.worldCenterZ,
       mesh,
       kelpMesh,
-    });
+      seagrassMesh,
+      seaFanMesh,
+      deepFloraMesh,
+      rockBuckets,
+      rockMeshes: new Array(variantCount).fill(null),
+    };
+
+    for (let vIdx = 0; vIdx < variantCount; vIdx++) {
+      if (rockBuckets[vIdx].length > 0 && this._scatterTemplates[vIdx]) {
+        const inst = this._buildRockVariantMesh(rec, vIdx, ox, oy, oz);
+        if (inst) {
+          rec.rockMeshes[vIdx] = inst;
+          this.scatterGroup.add(inst);
+        }
+      }
+    }
+
+    this._chunks.set(data.key, rec);
   }
 
   _disposeChunk(key) {
@@ -738,6 +1253,27 @@ export class OceanChunkManager {
     if (rec.kelpMesh) {
       this.kelpGroup.remove(rec.kelpMesh);
       rec.kelpMesh.dispose();
+    }
+    if (rec.seagrassMesh) {
+      this.floraGroup.remove(rec.seagrassMesh);
+      rec.seagrassMesh.dispose();
+    }
+    if (rec.seaFanMesh) {
+      this.floraGroup.remove(rec.seaFanMesh);
+      rec.seaFanMesh.dispose();
+    }
+    if (rec.deepFloraMesh) {
+      this.floraGroup.remove(rec.deepFloraMesh);
+      rec.deepFloraMesh.dispose();
+    }
+    if (rec.rockMeshes) {
+      for (let v = 0; v < rec.rockMeshes.length; v++) {
+        const rm = rec.rockMeshes[v];
+        if (rm) {
+          this.scatterGroup.remove(rm);
+          rm.dispose();
+        }
+      }
     }
     this._chunks.delete(key);
   }
@@ -757,10 +1293,10 @@ export class OceanChunkManager {
           const group = new THREE.Group();
           group.name = `Sector_${sKey}`;
           this.propsGroup.add(group);
-          const sectorRec = { key: sKey, sx, sz, group, meshes: [] };
+          const features = getSectorFeatures(sx, sz, this.seed);
+          const sectorRec = { key: sKey, sx, sz, group, meshes: [], features };
           this._loadedSectors.set(sKey, sectorRec);
 
-          const features = getSectorFeatures(sx, sz, this.seed);
           for (let i = 0; i < features.length; i++) {
             this._instantiateSectorFeature(sectorRec, features[i]);
           }
@@ -788,13 +1324,14 @@ export class OceanChunkManager {
 
     // Reef fish inhabit sunlit coral & kelp waters (fade out in pitch-black trenches below 185m)
     const depthM = Math.max(0, -focusWorldY);
-    mesh.visible = depthM < 190.0;
+    mesh.visible = depthM < 190.0 && mesh.count > 0;
     if (!mesh.visible) return;
 
     const anchorX = Math.floor(focusWorldX / 64.0) * 64.0 + 32.0;
     const anchorZ = Math.floor(focusWorldZ / 64.0) * 64.0 + 32.0;
+    const activeCount = mesh.count;
 
-    for (let i = 0; i < fishData.length; i++) {
+    for (let i = 0; i < activeCount; i++) {
       const f = fishData[i];
       const sc = schools[f.schoolIdx];
       const orbitAng = sc.anchorAngle + elapsedSec * sc.speed * f.speedJitter + f.localAngle * 0.12;
@@ -818,22 +1355,69 @@ export class OceanChunkManager {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
+  _updateAbyssalJellyfish(elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
+    if (!this._jellyState) return;
+    const { mesh, jellyTimeUniform, jellyData, dummy } = this._jellyState;
+    jellyTimeUniform.value = elapsedSec;
+
+    const depthM = Math.max(0, -focusWorldY);
+    mesh.visible = depthM > 55.0 && mesh.count > 0;
+    if (!mesh.visible) return;
+
+    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
+    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
+    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
+
+    const anchorX = Math.floor(focusWorldX / 96.0) * 96.0 + 48.0;
+    const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
+    const activeCount = mesh.count;
+
+    for (let i = 0; i < activeCount; i++) {
+      const j = jellyData[i];
+      const theta = j.angle + elapsedSec * j.driftSpeed;
+      const wx = anchorX + Math.cos(theta) * j.radius;
+      const wz = anchorZ + Math.sin(theta) * j.radius;
+      const groundY = sampleSeabedHeight(wx, wz, this.seed);
+
+      // Gentle buoyant propulsion bob synced with GPU bell pulse
+      const bob = Math.sin(elapsedSec * j.bobSpeed + j.phase) * j.bobAmp;
+      const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + j.yOffset + bob));
+
+      dummy.position.set(wx - ox, desiredY - oy, wz - oz);
+      dummy.rotation.set(
+        Math.sin(elapsedSec * 0.45 + j.phase) * 0.14,
+        theta + j.phase,
+        Math.cos(elapsedSec * 0.38 + j.phase) * 0.12
+      );
+      dummy.scale.setScalar(j.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
   _onOriginShift(dx, dy, dz) {
+    const shiftPos = (obj) => {
+      if (!obj) return;
+      obj.position.x -= dx;
+      obj.position.y -= dy;
+      obj.position.z -= dz;
+    };
     for (const rec of this._chunks.values()) {
-      rec.mesh.position.x -= dx;
-      rec.mesh.position.y -= dy;
-      rec.mesh.position.z -= dz;
-      if (rec.kelpMesh) {
-        rec.kelpMesh.position.x -= dx;
-        rec.kelpMesh.position.y -= dy;
-        rec.kelpMesh.position.z -= dz;
+      shiftPos(rec.mesh);
+      shiftPos(rec.kelpMesh);
+      shiftPos(rec.seagrassMesh);
+      shiftPos(rec.seaFanMesh);
+      shiftPos(rec.deepFloraMesh);
+      if (rec.rockMeshes) {
+        for (let v = 0; v < rec.rockMeshes.length; v++) {
+          shiftPos(rec.rockMeshes[v]);
+        }
       }
     }
     for (const sectorRec of this._loadedSectors.values()) {
       for (const m of sectorRec.meshes) {
-        m.position.x -= dx;
-        m.position.y -= dy;
-        m.position.z -= dz;
+        shiftPos(m);
       }
     }
   }
@@ -843,7 +1427,7 @@ export class OceanChunkManager {
    *  1. Streams 4-ring Quadtree seabed chunks around focus world position
    *  2. Uploads completed worker buffers strictly within <= 4 ms/frame budget
    *  3. Streams deterministic 256m sector `.glb` landmarks
-   *  4. Animates Giant Kelp GPU sway + schooling Reef Fish
+   *  4. Animates fallback foliage sway, schooling Reef Fish & pulsing Abyssal Jellyfish
    */
   update(focusWorldPos, elapsedSec = 0) {
     const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
@@ -882,7 +1466,7 @@ export class OceanChunkManager {
     }
     this._lastUploadMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart;
 
-    // Evict stale chunks no longer in desired quadtree (only once replacements aren't all pending)
+    // Evict stale chunks no longer in desired quadtree
     for (const key of Array.from(this._chunks.keys())) {
       if (!this._desiredKeys.has(key)) {
         this._disposeChunk(key);
@@ -892,11 +1476,12 @@ export class OceanChunkManager {
     // 3. Stream deterministic sector landmarks
     this._updateSectors(wx, wz);
 
-    // 4. Animate Giant Kelp GPU wind sway & Reef Fish schools
-    if (this._kelpWindHook) {
-      this._kelpWindHook.updateWind(elapsedSec);
+    // 4. Animate fallback foliage wind hooks, schooling Reef Fish & pulsing Abyssal Jellyfish
+    for (let i = 0; i < this._foliageWindHooks.length; i++) {
+      this._foliageWindHooks[i].updateWind(elapsedSec);
     }
     this._updateReefFish(elapsedSec, wx, wy, wz);
+    this._updateAbyssalJellyfish(elapsedSec, wx, wy, wz);
   }
 
   /**
@@ -934,6 +1519,9 @@ export class OceanChunkManager {
       lastUploadMs: +this._lastUploadMs.toFixed(2),
       activeSectors: this._loadedSectors.size,
       loadedPropTemplates: Array.from(this._propTemplates.keys()),
+      loadedScatterTemplates: this._scatterTemplates.filter(Boolean).map((t) => t.key),
+      qualityTier: this._qualityTier,
+      activeVents: this.getActiveHydrothermalVents().length,
       workerCount: this._workers.length,
     };
   }
@@ -950,10 +1538,26 @@ export class OceanChunkManager {
     if (this._dracoLoader) this._dracoLoader.dispose();
     if (this._kelpGeo) this._kelpGeo.dispose();
     if (this._kelpMat) this._kelpMat.dispose();
+    if (this._seagrassGeo) this._seagrassGeo.dispose();
+    if (this._seagrassMat) this._seagrassMat.dispose();
+    if (this._seaFanGeo) this._seaFanGeo.dispose();
+    if (this._seaFanMat) this._seaFanMat.dispose();
+    if (this._deepFloraMat) this._deepFloraMat.dispose();
+    for (let i = 0; i < this._scatterTemplates.length; i++) {
+      const tpl = this._scatterTemplates[i];
+      if (tpl) {
+        tpl.geometry?.dispose?.();
+        tpl.material?.dispose?.();
+      }
+    }
     if (this.seabedMaterial) this.seabedMaterial.dispose();
     if (this._fishState) {
       this._fishState.mesh.geometry.dispose();
       this._fishState.mesh.material.dispose();
+    }
+    if (this._jellyState) {
+      this._jellyState.mesh.geometry.dispose();
+      this._jellyState.mesh.material.dispose();
     }
     if (this.root.parent) this.root.parent.remove(this.root);
   }
