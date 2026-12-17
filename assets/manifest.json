@@ -78,6 +78,66 @@
       "tolerance_pct": 12.0
     },
     {
+      "id": "prop_scatter_reef_boulder",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_reef_boulder.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 3.2,
+        "height": 2.1,
+        "depth": 2.8
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_scatter_coral_cluster",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_coral_cluster.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 2.6,
+        "height": 1.9,
+        "depth": 2.4
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_scatter_basalt_slab",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_basalt_slab.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 3.8,
+        "height": 2.4,
+        "depth": 3.0
+      },
+      "tolerance_pct": 12.0
+    },
+    {
+      "id": "prop_scatter_sponge_rubble",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_sponge_rubble.glb",
+      "draco": true,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 2.2,
+        "height": 1.8,
+        "depth": 2.1
+      },
+      "tolerance_pct": 12.0
+    },
+    {
       "id": "mech_pelagic_breaker",
       "category": "character",
       "path": "assets/models/mech_pelagic_breaker.glb",
