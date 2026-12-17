@@ -1,7 +1,9 @@
 // Ironreef: Underwater Atmospheric & Combat VFX Studio System.
-// Manages Snell's-window ocean canopy, Fresnel-faded god rays, dual Mech shoulder floodlights,
-// 2,500-mote GPU-wrapped marine snow & bioluminescent plankton, 64-segment cavitation wakes,
-// seabed silt plumes, harpoon tether beams, 3D sonar shell, and hollow-core stagger/overdrive auras.
+// Manages Snell's-window ocean canopy with seamless horizon fog fade, sun-aligned Fresnel-faded
+// god rays, dual Mech shoulder floodlights, 2,500-mote GPU-wrapped marine snow & bioluminescent
+// plankton, hydrothermal black-smoker billowing plumes + 1800K magma embers + micro-bubble columns,
+// 64-segment cavitation wakes, seabed silt plumes, harpoon tether beams, 3D sonar shell,
+// and hollow-core stagger/overdrive auras.
 
 import * as THREE from 'three';
 import {
@@ -19,7 +21,35 @@ const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
+const _vDown = new THREE.Vector3(0, -1, 0);
 const _quat = new THREE.Quaternion();
+
+const VFX_QUALITY_TIERS = Object.freeze({
+  ultra: Object.freeze({
+    tier: 'ultra',
+    godRayCount: 14,
+    marineSnowRatio: 1.0,
+    ventEmissionRate: 1.25,
+  }),
+  high: Object.freeze({
+    tier: 'high',
+    godRayCount: 12,
+    marineSnowRatio: 0.85,
+    ventEmissionRate: 1.0,
+  }),
+  auto: Object.freeze({
+    tier: 'auto',
+    godRayCount: 12,
+    marineSnowRatio: 0.85,
+    ventEmissionRate: 1.0,
+  }),
+  balanced: Object.freeze({
+    tier: 'balanced',
+    godRayCount: 7,
+    marineSnowRatio: 0.48,
+    ventEmissionRate: 0.55,
+  }),
+});
 
 /**
  * Convenience wrapper around AAA warm-rim character shading tuned for deepwater titanium mechs.
@@ -113,18 +143,22 @@ function createVolumetricBeamMaterial({
         float ndotv = abs(dot(vViewNrm / max(length(vViewNrm), 0.0001), vViewDir / max(length(vViewDir), 0.0001)));
         float edgeFade = pow(clamp(ndotv, 0.0001, 1.0), uFresnelPow);
 
-        // Smooth fade at both emitter tip and far end
-        float axialFade = smoothstep(0.0, uAxialStart, vUv.y) * (1.0 - smoothstep(uAxialEnd * 0.45, 1.0, vUv.y));
+        // Smooth fade at both emitter tip and far end (soft axial falloff)
+        float topFade = smoothstep(0.0, max(uAxialStart, 0.001), vUv.y);
+        float bottomFade = 1.0 - smoothstep(uAxialEnd * 0.38, 1.0, vUv.y);
+        float axialFade = topFade * bottomFade;
 
-        // Subtle shimmering caustic ribbons along sun shafts
+        // Multi-band shimmering caustic curtains along sun shafts
         float shimmer = 1.0;
         if (uIsGodRay > 0.5) {
-          shimmer = 0.72 + 0.28 * sin(vUv.x * 18.84955 + uTime * 1.15) * cos(vUv.y * 6.0 - uTime * 0.65);
+          float bandA = 0.5 + 0.5 * sin(vUv.x * 18.84955 + uTime * 1.12) * cos(vUv.y * 7.5 - uTime * 0.68);
+          float bandB = 0.5 + 0.5 * sin(vUv.x * 37.69911 - vUv.y * 12.0 - uTime * 1.55);
+          shimmer = 0.58 + 0.28 * bandA + 0.20 * bandB;
         }
 
         float alpha = clamp(edgeFade * axialFade * shimmer * uOpacity, 0.0, 0.85);
         if (alpha < 0.003) discard;
-        vec3 hdrCol = min(uColor * (0.85 + 0.35 * edgeFade), vec3(6.0));
+        vec3 hdrCol = clamp(max(uColor * (0.85 + 0.40 * edgeFade), vec3(0.0)), vec3(0.0), vec3(6.0));
         gl_FragColor = vec4(hdrCol, alpha);
       }
     `,
@@ -136,12 +170,19 @@ export class OceanVFXSystem {
     marineSnowCount = 2500,
     maxParticles = 1400,
     godRayCount = 14,
+    maxVentPuffs = 320,
   } = {}) {
     this.scene = scene;
     this.sharedUniforms = sharedUniforms;
     this.root = new THREE.Group();
     this.root.name = 'Ironreef_OceanVFX';
     this.scene.add(this.root);
+
+    this._maxMarineSnowCount = Math.max(100, Math.floor(marineSnowCount));
+    this._maxGodRayCount = Math.max(14, Math.floor(godRayCount));
+    this._activeGodRayCount = this._maxGodRayCount;
+    this._ventEmissionScale = 1.0;
+    this.qualityTier = 'auto';
 
     // Zero-allocation GPU combat burst / shockwave / flare / telegraph pool
     this.vfxPool = new AAAVFXPool(this.root, {
@@ -157,24 +198,33 @@ export class OceanVFXSystem {
     this._tethers = new Map();         // tetherId -> { group, cableMesh, pulseMesh, coreMat, pulseMat }
     this._auras = new Map();           // entityId -> { aura, root, mode }
     this._siltCooldowns = new Map();   // mechId -> remaining sec
+    this._ventTimers = new Map();      // ventKey -> { smokeCd, emberCd, bubbleCd }
+    this._seenVentKeys = new Set();
+    this._ambientBubbleCd = 0.25;
 
     this._elapsedSec = 0;
 
     // 1. Overhead Snell's-window refracting ocean surface canopy (y = 0)
     this._initOceanSurfaceCanopy();
 
-    // 2. Fresnel-faded volumetric sun god-ray shafts
-    this._initGodRays(godRayCount);
+    // 2. Fresnel-faded sun-aligned volumetric god-ray shafts
+    this._initGodRays(this._maxGodRayCount);
 
     // 3. 2,500-mote camera-wrapped 3D Marine Snow & Bioluminescent Plankton GPU Points
-    this._initMarineSnow(marineSnowCount);
+    this._initMarineSnow(this._maxMarineSnowCount);
 
-    // 4. Expanding 3D Active Sonar Acoustic Shell
+    // 4. Dedicated GPU billowing hydrothermal black-smoker mineral cloud pool
+    this._initVentPlumeSystem(maxVentPuffs);
+
+    // 5. Expanding 3D Active Sonar Acoustic Shell
     this._initSonarShell();
+
+    // Apply default 'auto' quality scaling
+    this.setQualityTier('auto');
   }
 
   _initOceanSurfaceCanopy() {
-    const geo = new THREE.PlaneGeometry(520, 520, 48, 48);
+    const geo = new THREE.PlaneGeometry(640, 640, 56, 56);
     geo.rotateX(Math.PI / 2); // Faces downward (-Y) toward underwater camera
 
     this.surfaceMat = new THREE.ShaderMaterial({
@@ -224,8 +274,9 @@ export class OceanVFXSystem {
           float dist = max(length(toSurf), 0.001);
           vec3 viewDir = toSurf / dist;
 
-          // Refracted normal with wave ripple perturbation
-          vec3 surfN = normalize(vec3(vWaveSlope.x, -1.0, vWaveSlope.y));
+          // Strictly NaN-safe refracted normal with wave ripple perturbation
+          vec3 rawSurfN = vec3(vWaveSlope.x, -1.0, vWaveSlope.y);
+          vec3 surfN = rawSurfN / max(length(rawSurfN), 0.0001);
           // Snell's Window critical cone: cos(48.6 deg) ~= 0.661
           float cosTheta = clamp(dot(viewDir, -surfN), 0.0, 1.0);
           float snellWindow = smoothstep(0.56, 0.76, cosTheta);
@@ -236,16 +287,20 @@ export class OceanVFXSystem {
           float causticRipple = 0.5 + 0.5 * sin(vWorldPos.x * 0.45 + uTime * 2.1) * cos(vWorldPos.z * 0.42 - uTime * 1.7);
 
           vec3 skyRefract = mix(uWaterColor * 1.45, vec3(0.52, 0.94, 0.98), 0.55) + uSunColor * (0.35 + 1.4 * sunGlint);
-          vec3 totalInternalReflect = mix(uFogColor * 0.85, uWaterColor * 0.65, causticRipple * 0.4);
+          vec3 totalInternalReflect = mix(uFogColor * 0.92, uWaterColor * 0.62, causticRipple * 0.38);
           vec3 col = mix(totalInternalReflect, skyRefract, snellWindow);
 
-          // Distance & depth veil so canopy merges seamlessly into deep abyssal fog
+          // Smooth outer horizon fade merging seamlessly into uFogColor with zero hard plane edge
           float horizDist = length(vWorldPos.xz - uCameraWorldPos.xz);
-          float edgeFade = 1.0 - smoothstep(140.0, 250.0, horizDist);
+          float horizonFade = 1.0 - smoothstep(90.0, 285.0, horizDist);
+          float colorMerge = smoothstep(0.0, 0.72, horizonFade);
+          col = mix(uFogColor, col, colorMerge);
+
           float depthAtten = exp(-clamp(max(-uCameraWorldPos.y, 0.0) * 0.011, 0.0, 8.0));
-          float alpha = clamp(edgeFade * (0.28 + 0.62 * snellWindow) * max(depthAtten, 0.12), 0.0, 0.92);
-          if (alpha < 0.01) discard;
-          gl_FragColor = vec4(min(col, vec3(8.0)), alpha);
+          float smoothAlpha = horizonFade * horizonFade;
+          float alpha = clamp(smoothAlpha * (0.28 + 0.62 * snellWindow) * max(depthAtten, 0.12), 0.0, 0.92);
+          if (alpha < 0.006) discard;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(8.0)), alpha);
         }
       `,
     });
@@ -264,24 +319,25 @@ export class OceanVFXSystem {
     this.godRayGroup.name = 'Ironreef_GodRays';
     this.godRaySlots = [];
 
-    // Open-ended tapered cone: narrow near surface wave crest, widening downward
-    const coneGeo = new THREE.CylinderGeometry(2.6, 13.5, 92, 20, 1, true);
-    coneGeo.translate(0, -46, 0); // pivot at ocean surface y=0
+    // Open-ended tapered volumetric cone: narrow at ocean surface wave opening (y=0), widening downward
+    const coneGeo = new THREE.CylinderGeometry(2.1, 14.8, 120, 24, 1, true);
+    coneGeo.translate(0, -60, 0); // pivot locked at ocean surface y = 0
 
     this.godRayMat = createVolumetricBeamMaterial({
       colorHex: '#67e8f9',
       opacity: 0.15,
       fresnelPower: 2.35,
-      axialStart: 0.16,
+      axialStart: 0.14,
       axialEnd: 0.92,
       isGodRay: true,
     });
 
     for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + (i % 3) * 0.37;
-      const rad = 18 + (i % 4) * 24 + ((i * 19) % 13);
-      const scaleXZ = 0.72 + ((i * 37) % 10) * 0.085;
-      const scaleY = 0.85 + ((i * 23) % 7) * 0.11;
+      const goldenAng = i * 2.399963229728653; // Golden-angle spiral avoids radial clumping
+      const rad = 14 + (i % 5) * 19 + ((i * 17) % 15);
+      // Varied beam widths (narrow sunlit shafts to wide cathedral columns) & depths
+      const scaleXZ = 0.56 + ((i * 37 + 5) % 11) * 0.095;
+      const scaleY = 0.84 + ((i * 23 + 3) % 8) * 0.085;
       const mesh = new THREE.Mesh(coneGeo, this.godRayMat);
       mesh.scale.set(scaleXZ, scaleY, scaleXZ);
       mesh.userData.isVFX = true;
@@ -289,9 +345,11 @@ export class OceanVFXSystem {
       this.godRayGroup.add(mesh);
       this.godRaySlots.push({
         mesh,
-        offsetX: Math.cos(ang) * rad,
-        offsetZ: Math.sin(ang) * rad,
-        phase: i * 1.17,
+        offsetX: Math.cos(goldenAng) * rad,
+        offsetZ: Math.sin(goldenAng) * rad,
+        baseScaleXZ: scaleXZ,
+        baseScaleY: scaleY,
+        phase: i * 1.31,
       });
     }
     this.root.add(this.godRayGroup);
@@ -404,7 +462,7 @@ export class OceanVFXSystem {
           vec3 col = mix(shallowCol, deepCol, deepFactor) * vPulse;
           float a = softDot * vAlpha * mix(0.42, 0.82, deepFactor);
           if (a < 0.008) discard;
-          gl_FragColor = vec4(min(col, vec3(5.0)), a);
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.0)), a);
         }
       `,
     });
@@ -414,6 +472,390 @@ export class OceanVFXSystem {
     this.marineSnowPoints.frustumCulled = false;
     this.marineSnowPoints.userData.isVFX = true;
     this.root.add(this.marineSnowPoints);
+  }
+
+  /**
+   * Dedicated zero-allocation GPU billowing dark mineral black-smoker puff pool.
+   * Uses NormalBlending so dense dark hydrothermal smoke clouds read crisply in deep trenches,
+   * rising 12-26m while expanding and showing warm 1800K chimney-mouth underglow.
+   */
+  _initVentPlumeSystem(maxPuffs = 320) {
+    this._maxVentPuffs = Math.max(64, Math.floor(maxPuffs));
+    this._puffCursor = 0;
+    this._puffPos = new Float32Array(this._maxVentPuffs * 3);
+    this._puffParams = new Float32Array(this._maxVentPuffs * 4); // age01, baseSize, spinPhase, heat01
+    this._puffVel = new Float32Array(this._maxVentPuffs * 3);
+    this._puffAge = new Float32Array(this._maxVentPuffs);
+    this._puffMaxAge = new Float32Array(this._maxVentPuffs);
+
+    for (let i = 0; i < this._maxVentPuffs; i++) {
+      this._puffPos[i * 3 + 1] = -99999;
+      this._puffParams[i * 4 + 0] = 1.0;
+      this._puffAge[i] = 0;
+      this._puffMaxAge[i] = 0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this._puffPos, 3));
+    geo.setAttribute('aPuff', new THREE.BufferAttribute(this._puffParams, 4));
+
+    this.ventPlumeMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTime: this.sharedUniforms.uTime,
+        uFogColor: this.sharedUniforms.uFogColor,
+        uFogDensity: this.sharedUniforms.uFogDensity,
+        uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2.0) : 1.0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec4 aPuff;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vAge01;
+        varying float vPhase;
+        varying float vHeat01;
+        varying float vCamDist;
+
+        void main() {
+          vAge01 = clamp(aPuff.x, 0.0, 1.0);
+          vPhase = aPuff.z;
+          vHeat01 = clamp(aPuff.w, 0.0, 1.0);
+
+          if (vAge01 >= 0.999) {
+            gl_PointSize = 0.0;
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
+
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vCamDist = max(-mvPos.z, 0.5);
+          // Expand plume smoothly as it rises 12..26m above chimney mouth
+          float expand = 1.0 + vAge01 * 2.85;
+          float worldDiam = aPuff.y * expand;
+          float ptSize = worldDiam * 195.0 * uPixelRatio / max(vCamDist, 2.2);
+          gl_PointSize = clamp(ptSize, 2.0, 96.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        varying float vAge01;
+        varying float vPhase;
+        varying float vHeat01;
+        varying float vCamDist;
+
+        void main() {
+          if (vAge01 >= 0.999) discard;
+          vec2 uv = gl_PointCoord - 0.5;
+          float r = length(uv);
+          if (r >= 0.5) discard;
+
+          // Billowing rotating procedural smoke lobes with strict 0-alpha outer border
+          float ang = vPhase + vAge01 * 1.45;
+          float ca = cos(ang);
+          float sa = sin(ang);
+          vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
+          float lobe = 0.5 + 0.28 * sin(ruv.x * 11.5 + vPhase) * cos(ruv.y * 10.5 - vPhase)
+                     + 0.22 * cos((ruv.x - ruv.y) * 16.0 + uTime * 0.9);
+          float radialSoft = smoothstep(0.50, 0.06, r + (0.5 - lobe) * 0.14);
+
+          float fadeIn = smoothstep(0.0, 0.14, vAge01);
+          float fadeOut = 1.0 - smoothstep(0.52, 1.0, vAge01);
+          float fogAtten = exp(-clamp(max(0.0, vCamDist - 25.0) * uFogDensity * 0.85, 0.0, 4.5));
+
+          // Dense dark volcanic sulfide mineral smoke + warm 1800K magma under-illumination near mouth
+          vec3 darkCore = vec3(0.045, 0.052, 0.068);
+          vec3 mineralRim = vec3(0.14, 0.16, 0.20);
+          vec3 smokeCol = mix(mineralRim, darkCore, smoothstep(0.42, 0.05, r));
+
+          float mouthGlow = (1.0 - smoothstep(0.0, 0.34, vAge01)) * vHeat01 * smoothstep(0.15, 0.45, uv.y + 0.32);
+          smokeCol += vec3(1.0, 0.38, 0.06) * mouthGlow * 0.95;
+
+          // Merge distant smoke softly into deep trench fog
+          smokeCol = mix(uFogColor * 0.85, smokeCol, clamp(fogAtten, 0.15, 1.0));
+
+          float alpha = clamp(radialSoft * fadeIn * fadeOut * fogAtten * 0.68, 0.0, 0.78);
+          if (alpha < 0.006) discard;
+          gl_FragColor = vec4(clamp(max(smokeCol, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
+        }
+      `,
+    });
+
+    this.ventPlumePoints = new THREE.Points(geo, this.ventPlumeMat);
+    this.ventPlumePoints.name = 'Ironreef_HydrothermalBlackSmokers';
+    this.ventPlumePoints.frustumCulled = false;
+    this.ventPlumePoints.userData.isVFX = true;
+    this.root.add(this.ventPlumePoints);
+  }
+
+  _spawnVentSmokePuff(sx, sy, sz, {
+    baseSize = 1.35,
+    riseSpeed = 3.2,
+    lifeSec = 5.6,
+    heat01 = 0.85,
+  } = {}) {
+    const i = this._puffCursor;
+    this._puffCursor = (this._puffCursor + 1) % this._maxVentPuffs;
+
+    this._puffPos[i * 3 + 0] = sx + (Math.random() - 0.5) * 0.9;
+    this._puffPos[i * 3 + 1] = sy + (Math.random() - 0.5) * 0.45;
+    this._puffPos[i * 3 + 2] = sz + (Math.random() - 0.5) * 0.9;
+
+    const driftAng = Math.random() * Math.PI * 2;
+    const driftSpd = 0.25 + Math.random() * 0.65;
+    this._puffVel[i * 3 + 0] = Math.cos(driftAng) * driftSpd;
+    this._puffVel[i * 3 + 1] = riseSpeed * (0.85 + Math.random() * 0.35);
+    this._puffVel[i * 3 + 2] = Math.sin(driftAng) * driftSpd;
+
+    const dur = Math.max(1.5, lifeSec * (0.82 + Math.random() * 0.36));
+    this._puffAge[i] = 0.001;
+    this._puffMaxAge[i] = dur;
+
+    this._puffParams[i * 4 + 0] = 0.001;
+    this._puffParams[i * 4 + 1] = baseSize * (0.8 + Math.random() * 0.45);
+    this._puffParams[i * 4 + 2] = Math.random() * Math.PI * 2;
+    this._puffParams[i * 4 + 3] = heat01;
+  }
+
+  _updateVentPlumePuffs(dt) {
+    if (!this.ventPlumePoints || dt <= 0) return;
+    let dirty = false;
+    const t = this._elapsedSec;
+    for (let i = 0; i < this._maxVentPuffs; i++) {
+      const maxAge = this._puffMaxAge[i];
+      if (maxAge <= 0) continue;
+      dirty = true;
+      const nextAge = this._puffAge[i] + dt;
+      if (nextAge >= maxAge) {
+        this._puffAge[i] = 0;
+        this._puffMaxAge[i] = 0;
+        this._puffPos[i * 3 + 1] = -99999;
+        this._puffParams[i * 4 + 0] = 1.0;
+        continue;
+      }
+      this._puffAge[i] = nextAge;
+      const age01 = nextAge / maxAge;
+      const phase = this._puffParams[i * 4 + 2];
+
+      // Gentle buoyant turbulent curl as smoke plume rises 12-26m above vent chimney
+      const curlX = Math.sin(t * 0.85 + phase + age01 * 4.5) * 0.55;
+      const curlZ = Math.cos(t * 0.78 + phase * 1.3 + age01 * 4.2) * 0.55;
+      const buoyDecel = 1.0 - age01 * 0.32;
+
+      this._puffPos[i * 3 + 0] += (this._puffVel[i * 3 + 0] + curlX) * dt;
+      this._puffPos[i * 3 + 1] += this._puffVel[i * 3 + 1] * buoyDecel * dt;
+      this._puffPos[i * 3 + 2] += (this._puffVel[i * 3 + 2] + curlZ) * dt;
+      this._puffParams[i * 4 + 0] = age01;
+    }
+
+    if (dirty) {
+      this.ventPlumePoints.geometry.attributes.position.needsUpdate = true;
+      this.ventPlumePoints.geometry.attributes.aPuff.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Synchronize active hydrothermal vent black-smoker clouds, 1800K magma embers,
+   * and rising silvery-cyan micro-bubble columns for vents within 260m of camera,
+   * plus gentle rising ambient reef micro-bubbles in shallow waters.
+   */
+  syncHydrothermalVentPlumes(worldVents = [], floatingOrigin = null, dt = 0.016) {
+    const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0.016;
+    const rate = Math.max(0.1, this._ventEmissionScale);
+
+    const camW = this.sharedUniforms.uCameraWorldPos.value;
+    const ox = this.sharedUniforms.uOriginOffset.value.x;
+    const oy = this.sharedUniforms.uOriginOffset.value.y;
+    const oz = this.sharedUniforms.uOriginOffset.value.z;
+    const maxDistSq = 260.0 * 260.0;
+
+    this._seenVentKeys.clear();
+    let activeCount = 0;
+
+    if (Array.isArray(worldVents)) {
+      for (let i = 0; i < worldVents.length; i++) {
+        const vent = worldVents[i];
+        if (!vent) continue;
+
+        const vx = Number.isFinite(vent.x) ? vent.x : (Array.isArray(vent.position) ? vent.position[0] : NaN);
+        const vy = Number.isFinite(vent.y) ? vent.y : (Array.isArray(vent.position) ? vent.position[1] : NaN);
+        const vz = Number.isFinite(vent.z) ? vent.z : (Array.isArray(vent.position) ? vent.position[2] : NaN);
+        if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
+
+        const dx = vx - camW.x;
+        const dy = vy - camW.y;
+        const dz = vz - camW.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq > maxDistSq) continue;
+
+        activeCount++;
+        const key = vent.id != null ? String(vent.id) : `${Math.round(vx)}:${Math.round(vz)}`;
+        this._seenVentKeys.add(key);
+
+        let timer = this._ventTimers.get(key);
+        if (!timer) {
+          timer = {
+            smokeCd: Math.random() * 0.12,
+            emberCd: Math.random() * 0.25,
+            bubbleCd: Math.random() * 0.28,
+          };
+          this._ventTimers.set(key, timer);
+        }
+
+        timer.smokeCd -= safeDt;
+        timer.emberCd -= safeDt;
+        timer.bubbleCd -= safeDt;
+
+        // Convert vent world coordinates to scene-local coordinates
+        if (floatingOrigin && typeof floatingOrigin.worldToScene === 'function') {
+          floatingOrigin.worldToScene(vx, vy, vz, _vA);
+        } else {
+          _vA.set(vx - ox, vy - oy, vz - oz);
+        }
+        const scale = Number.isFinite(vent.scale) && vent.scale > 0.1 ? vent.scale : 1.0;
+        const mouthX = _vA.x;
+        const mouthY = _vA.y + 8.6 * scale;
+        const mouthZ = _vA.z;
+
+        // 1. Billowing dark mineral black-smoker clouds rising 12-26m upward
+        if (timer.smokeCd <= 0) {
+          timer.smokeCd = (0.14 + Math.random() * 0.08) / rate;
+          const puffCount = rate >= 1.15 && distSq < 140 * 140 ? 2 : 1;
+          for (let p = 0; p < puffCount; p++) {
+            this._spawnVentSmokePuff(
+              mouthX + (Math.random() - 0.5) * 1.6 * scale,
+              mouthY + (Math.random() - 0.3) * 0.8 * scale,
+              mouthZ + (Math.random() - 0.5) * 1.6 * scale,
+              {
+                baseSize: (1.25 + Math.random() * 0.55) * Math.min(scale, 1.45),
+                riseSpeed: 2.8 + Math.random() * 1.6,
+                lifeSec: 4.8 + Math.random() * 2.0, // 2.8*4.8 ~= 13.4m to 4.4*6.8 ~= 26m+ with decel!
+                heat01: 0.9,
+              }
+            );
+          }
+        }
+
+        // 2. Glowing 1800K orange magma embers (#ff6b14) near chimney mouths
+        if (timer.emberCd <= 0 && distSq < 185 * 185) {
+          timer.emberCd = (0.26 + Math.random() * 0.14) / rate;
+          this.vfxPool.spawnBurst(
+            {
+              x: mouthX + (Math.random() - 0.5) * 1.4 * scale,
+              y: mouthY - 0.4 * scale,
+              z: mouthZ + (Math.random() - 0.5) * 1.4 * scale,
+            },
+            {
+              hex: '#ff6b14',
+              hdrBoost: 2.6,
+              count: Math.max(2, Math.round(4 * rate)),
+              speed: 1.6,
+              spread: 0.85,
+              upBias: 2.8,
+              lifeSec: 1.45,
+              gravity: 0.85, // Buoyant upward thermal draft
+            }
+          );
+        }
+
+        // 3. Rising silvery-cyan hydrothermal micro-bubble columns
+        if (timer.bubbleCd <= 0 && distSq < 210 * 210) {
+          timer.bubbleCd = (0.30 + Math.random() * 0.16) / rate;
+          this.vfxPool.spawnBurst(
+            {
+              x: mouthX + (Math.random() - 0.5) * 2.2 * scale,
+              y: _vA.y + 4.8 * scale,
+              z: mouthZ + (Math.random() - 0.5) * 2.2 * scale,
+            },
+            {
+              hex: '#a5f3fc',
+              hdrBoost: 1.35,
+              count: Math.max(2, Math.round(5 * rate)),
+              speed: 0.9,
+              spread: 0.65,
+              upBias: 2.4,
+              lifeSec: 2.15,
+              gravity: 2.1, // Crisp rising micro-bubble column
+            }
+          );
+        }
+      }
+    }
+
+    // Prune timers for vents no longer within 260m range
+    for (const key of this._ventTimers.keys()) {
+      if (!this._seenVentKeys.has(key)) {
+        this._ventTimers.delete(key);
+      }
+    }
+
+    // 4. Gentle rising ambient reef micro-bubbles in shallow sunlit waters (< 95m depth)
+    const camDepthM = Math.max(0, -camW.y);
+    if (camDepthM < 95.0) {
+      this._ambientBubbleCd -= safeDt;
+      if (this._ambientBubbleCd <= 0) {
+        this._ambientBubbleCd = (0.48 + Math.random() * 0.32) / rate;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 8.0 + Math.random() * 26.0;
+        const bWorldX = camW.x + Math.cos(ang) * rad;
+        const bWorldY = Math.min(-4.0, camW.y - 4.0 - Math.random() * 8.0);
+        const bWorldZ = camW.z + Math.sin(ang) * rad;
+        if (floatingOrigin && typeof floatingOrigin.worldToScene === 'function') {
+          floatingOrigin.worldToScene(bWorldX, bWorldY, bWorldZ, _vB);
+        } else {
+          _vB.set(bWorldX - ox, bWorldY - oy, bWorldZ - oz);
+        }
+        this.vfxPool.spawnBurst(_vB, {
+          hex: '#bae6fd',
+          hdrBoost: 0.95,
+          count: Math.max(2, Math.round(4 * rate)),
+          speed: 0.45,
+          spread: 0.55,
+          upBias: 1.55,
+          lifeSec: 2.4,
+          gravity: 1.65,
+        });
+      }
+    }
+
+    return activeCount;
+  }
+
+  /**
+   * Dynamically scale marine snow draw range, visible god-ray shaft count,
+   * and hydrothermal plume emission rate for 'auto' | 'ultra' | 'high' | 'balanced'.
+   */
+  setQualityTier(tier = 'auto') {
+    const raw = String(tier || 'auto').trim().toLowerCase();
+    const key = raw === 'performance' ? 'balanced' : (VFX_QUALITY_TIERS[raw] ? raw : 'auto');
+    const cfg = VFX_QUALITY_TIERS[key];
+    this.qualityTier = cfg.tier;
+
+    // 1. Scale marine snow GPU Points draw range cleanly with zero buffer reallocation
+    const snowCount = Math.max(100, Math.round(this._maxMarineSnowCount * cfg.marineSnowRatio));
+    if (this.marineSnowPoints?.geometry) {
+      this.marineSnowPoints.geometry.setDrawRange(0, snowCount);
+    }
+
+    // 2. Scale visible volumetric god-ray shaft count (ultra: 14, high/auto: 12, balanced: 7)
+    this._activeGodRayCount = Math.min(this.godRaySlots.length, cfg.godRayCount);
+    for (let i = 0; i < this.godRaySlots.length; i++) {
+      this.godRaySlots[i].mesh.visible = i < this._activeGodRayCount;
+    }
+
+    // 3. Scale hydrothermal plume & ambient bubble emission rate
+    this._ventEmissionScale = cfg.ventEmissionRate;
+
+    return {
+      tier: this.qualityTier,
+      marineSnowDrawCount: snowCount,
+      godRayCount: this._activeGodRayCount,
+      ventEmissionRate: this._ventEmissionScale,
+    };
   }
 
   _initSonarShell() {
@@ -448,7 +890,7 @@ export class OceanVFXSystem {
           float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 4.2);
           float a = rim * uAlpha * 0.16;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(min(uColor * 1.15, vec3(2.2)), a);
+          gl_FragColor = vec4(clamp(max(uColor * 1.15, vec3(0.0)), vec3(0.0), vec3(2.2)), a);
         }
       `,
     });
@@ -769,7 +1211,7 @@ export class OceanVFXSystem {
             float pulse = smoothstep(0.35, 0.95, wave);
             float alpha = 0.25 + 0.65 * pulse;
             vec3 col = mix(uColor, vec3(1.0, 0.72, 0.24), clamp(uTension * 0.65, 0.0, 0.85)) * (1.2 + pulse * 1.4);
-            gl_FragColor = vec4(min(col, vec3(6.0)), alpha);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
           }
         `,
       });
@@ -904,7 +1346,22 @@ export class OceanVFXSystem {
       if (cr.active) cr.mesh.position.set(cr.mesh.position.x - dx, cr.mesh.position.y - dy, cr.mesh.position.z - dz);
     }
 
-    // 2. Shift ribbon trail control point histories cleanly so wakes never streak across screen
+    // 2. Shift active hydrothermal black-smoker billowing puffs cleanly across origin recenter
+    if (this._puffPos && this._puffMaxAge) {
+      let puffDirty = false;
+      for (let i = 0; i < this._maxVentPuffs; i++) {
+        if (this._puffMaxAge[i] <= 0) continue;
+        this._puffPos[i * 3 + 0] -= dx;
+        this._puffPos[i * 3 + 1] -= dy;
+        this._puffPos[i * 3 + 2] -= dz;
+        puffDirty = true;
+      }
+      if (puffDirty && this.ventPlumePoints?.geometry?.attributes?.position) {
+        this.ventPlumePoints.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+    // 3. Shift ribbon trail control point histories cleanly so wakes never streak across screen
     const shiftTrail = (trail) => {
       for (let i = 0; i < trail.baseHistory.length; i++) {
         trail.baseHistory[i].x -= dx;
@@ -941,8 +1398,8 @@ export class OceanVFXSystem {
   }
 
   /**
-   * Per-frame update syncing ocean surface, god rays, marine snow, floodlights, sonar shell,
-   * overdrive auras, and pooled combat VFX.
+   * Per-frame update syncing ocean surface, sun-angled god rays, marine snow, floodlights,
+   * hydrothermal vent plumes, sonar shell, overdrive auras, and pooled combat VFX.
    */
   update(dt, elapsedSec, cameraScenePos, { highVisibilityMode = false } = {}) {
     const safeDt = Math.min(Math.max(dt || 0, 0), 0.1);
@@ -960,30 +1417,44 @@ export class OceanVFXSystem {
     this.surfaceMesh.position.set(cx, -oy, cz);
     this.surfaceMesh.visible = worldDepthM < 240.0;
 
-    // 2. Update Fresnel-faded god-ray shafts (active in sunlit coral & kelp depths)
+    // 2. Update sun-aligned Fresnel-faded god-ray shafts (active in sunlit coral & kelp depths)
     const godRayEnabled = this.sharedUniforms.uEnableGodRays.value > 0.5;
     const depthFade = 1.0 - THREE.MathUtils.smoothstep(worldDepthM, 42.0, 155.0);
     const causticStrength = this.sharedUniforms.uCausticStrength.value;
     const godRayAlpha = godRayEnabled ? 0.16 * depthFade * Math.min(1.2, causticStrength) : 0.0;
-    this.godRayGroup.visible = godRayAlpha > 0.004;
+    this.godRayGroup.visible = godRayAlpha > 0.004 && this._activeGodRayCount > 0;
     if (this.godRayGroup.visible) {
       this.godRayMat.uniforms.uTime.value = elapsedSec;
       this.godRayMat.uniforms.uOpacity.value = godRayAlpha;
-      this.godRayMat.uniforms.uColor.value.copy(this.sharedUniforms.uSunColor.value).lerp(this.sharedUniforms.uWaterColor.value, 0.42);
+      this.godRayMat.uniforms.uColor.value
+        .copy(this.sharedUniforms.uSunColor.value)
+        .lerp(this.sharedUniforms.uWaterColor.value, 0.38);
 
-      // Tilt god rays along refracted sun vector
-      _vA.copy(this.sharedUniforms.uSunDir.value).normalize();
-      _vB.set(-_vA.x * 0.42, -1.0, -_vA.z * 0.42).normalize();
-      _quat.setFromUnitVectors(new THREE.Vector3(0, -1, 0), _vB);
+      // Slant volumetric sun-shaft cones dynamically parallel to uSunDir downward from y = 0
+      _vA.copy(this.sharedUniforms.uSunDir.value);
+      if (_vA.lengthSq() < 1e-6) {
+        _vA.set(0.32, 0.91, 0.26);
+      }
+      _vA.normalize();
+      // Refracted underwater sun ray direction descending from surface y = 0
+      _vB.set(-_vA.x * 0.82, -Math.max(0.28, Math.abs(_vA.y)), -_vA.z * 0.82).normalize();
+      _quat.setFromUnitVectors(_vDown, _vB);
 
-      // Snap anchor grid subtly so shafts feel world-anchored while always surrounding player
-      const anchorX = Math.floor((cx + ox) / 36.0) * 36.0 - ox;
-      const anchorZ = Math.floor((cz + oz) / 36.0) * 36.0 - oz;
+      // Offset surface anchor slightly sunward so slanted shafts pass right through the camera's sightline
+      const sunLeadX = _vA.x * Math.min(worldDepthM, 75.0) * 0.65;
+      const sunLeadZ = _vA.z * Math.min(worldDepthM, 75.0) * 0.65;
+      const anchorX = Math.floor((cx + ox + sunLeadX) / 36.0) * 36.0 - ox;
+      const anchorZ = Math.floor((cz + oz + sunLeadZ) / 36.0) * 36.0 - oz;
       for (let i = 0; i < this.godRaySlots.length; i++) {
         const slot = this.godRaySlots[i];
-        const driftX = Math.sin(elapsedSec * 0.25 + slot.phase) * 3.5;
-        const driftZ = Math.cos(elapsedSec * 0.21 + slot.phase) * 3.5;
-        slot.mesh.position.set(anchorX + slot.offsetX + driftX, -oy - 0.5, anchorZ + slot.offsetZ + driftZ);
+        const visible = i < this._activeGodRayCount;
+        slot.mesh.visible = visible;
+        if (!visible) continue;
+        const driftX = Math.sin(elapsedSec * 0.24 + slot.phase) * 3.8;
+        const driftZ = Math.cos(elapsedSec * 0.19 + slot.phase) * 3.8;
+        const widthPulse = 1.0 + 0.08 * Math.sin(elapsedSec * 0.72 + slot.phase);
+        slot.mesh.scale.set(slot.baseScaleXZ * widthPulse, slot.baseScaleY, slot.baseScaleXZ * widthPulse);
+        slot.mesh.position.set(anchorX + slot.offsetX + driftX, -oy - 0.35, anchorZ + slot.offsetZ + driftZ);
         slot.mesh.quaternion.copy(_quat);
       }
     }
@@ -1033,7 +1504,8 @@ export class OceanVFXSystem {
       rec.aura.update(safeDt, elapsedSec);
     }
 
-    // 7. Prune inactive projectile wakes & advance pooled combat VFX
+    // 7. Advance hydrothermal black-smoker billowing plumes, prune stale wakes & step pooled VFX
+    this._updateVentPlumePuffs(safeDt);
     this.pruneStaleProjectileWakes();
     this.vfxPool.update(safeDt);
   }
@@ -1041,9 +1513,16 @@ export class OceanVFXSystem {
   dispose() {
     this.surfaceMesh.geometry.dispose();
     this.surfaceMat.dispose();
+    if (this.godRaySlots.length > 0) {
+      this.godRaySlots[0].mesh.geometry.dispose();
+    }
     this.godRayMat.dispose();
     this.marineSnowPoints.geometry.dispose();
     this.marineSnowMat.dispose();
+    if (this.ventPlumePoints) {
+      this.ventPlumePoints.geometry.dispose();
+      this.ventPlumeMat.dispose();
+    }
     this.sonarShellMesh.geometry.dispose();
     this.sonarShellMat.dispose();
     for (const id of Array.from(this._floodlights.keys())) {

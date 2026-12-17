@@ -1,5 +1,7 @@
 // Ironreef: Physically Based Underwater Atmosphere, Beer-Lambert Absorption,
-// Dual-Layer Chromatic Voronoi Caustics & Radial 3D SDF Active Sonar Shader.
+// Multi-Biome Triplanar Seabed Splatting, Organic Sand-Skirt Grounding,
+// GPU Reactive Foliage & Sightline Dither, Domain-Warped Chromatic Voronoi Caustics,
+// Mie Forward Sun-Scattering, and Radial 3D SDF Active Sonar Shader.
 // Strictly NaN-guarded GLSL (paired with NaNSanitizerShader & enableSAO: false).
 
 import * as THREE from 'three';
@@ -113,6 +115,185 @@ const _tmpHemiSky = new THREE.Color();
 const _tmpHemiGround = new THREE.Color();
 const _tmpSunDir = new THREE.Vector3();
 
+// Shared strictly NaN-safe GLSL noise, domain-warped Voronoi caustics, triplanar, and Bayer helpers
+const GLSL_UW_COMMON_HELPERS = /* glsl */ `
+  vec2 uwHash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+  }
+
+  float uwHash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float uwValueNoise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = uwHash21(i);
+    float b = uwHash21(i + vec2(1.0, 0.0));
+    float c = uwHash21(i + vec2(0.0, 1.0));
+    float d = uwHash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  // Multi-scale organic wave domain warping so caustics read crisp and watery (never blocky)
+  vec2 uwWaveWarp(vec2 p, float t) {
+    vec2 w1 = vec2(
+      sin(p.y * 1.32 + t * 0.88) + cos(p.x * 0.82 - t * 0.64),
+      cos(p.x * 1.24 - t * 0.78) + sin(p.y * 0.94 + t * 0.72)
+    ) * 0.25;
+    vec2 q = p + w1;
+    vec2 w2 = vec2(
+      sin(q.x * 2.35 - q.y * 1.85 + t * 1.38),
+      cos(q.y * 2.25 + q.x * 1.78 - t * 1.26)
+    ) * 0.11;
+    return p + w1 + w2;
+  }
+
+  // NaN-safe cellular Voronoi ridge evaluator for crisp refracted caustics
+  float uwVoronoiCaustic(vec2 uv, float phase) {
+    vec2 g = floor(uv);
+    vec2 f = fract(uv);
+    float md1 = 8.0;
+    float md2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 lattice = vec2(float(x), float(y));
+        vec2 h = uwHash22(g + lattice);
+        vec2 o = 0.5 + 0.42 * sin(phase + 6.2831853 * h);
+        vec2 r = lattice + o - f;
+        float d = dot(r, r);
+        if (d < md1) {
+          md2 = md1;
+          md1 = d;
+        } else if (d < md2) {
+          md2 = d;
+        }
+      }
+    }
+    float edge = sqrt(max(md2, 0.0001)) - sqrt(max(md1, 0.0001));
+    return smoothstep(0.30, 0.015, edge);
+  }
+
+  vec3 uwDualVoronoiChromatic(vec2 p, float t) {
+    vec2 wpA = uwWaveWarp(p + vec2(t * 0.21, t * 0.15), t);
+    vec2 wpB = uwWaveWarp(p * 1.46 + vec2(-t * 0.17, t * 0.24), -t * 0.85);
+    vec2 disp = vec2(0.028, -0.021);
+
+    float cR = uwVoronoiCaustic(wpA + disp, t * 1.12) * 0.56
+             + uwVoronoiCaustic(wpB + disp * 0.85, -t * 0.92) * 0.52;
+    float cG = uwVoronoiCaustic(wpA, t * 1.12) * 0.56
+             + uwVoronoiCaustic(wpB, -t * 0.92) * 0.52;
+    float cB = uwVoronoiCaustic(wpA - disp, t * 1.12) * 0.56
+             + uwVoronoiCaustic(wpB - disp * 0.85, -t * 0.92) * 0.52;
+
+    vec3 raw = max(vec3(cR, cG, cB), vec3(0.0001));
+    return pow(clamp(raw, 0.0001, 1.5), vec3(2.28));
+  }
+
+  vec3 uwBiomeSedimentColor(float depthM) {
+    vec3 coralSand = vec3(0.54, 0.51, 0.42);
+    vec3 kelpRock = vec3(0.22, 0.34, 0.28);
+    vec3 wreckSilt = vec3(0.22, 0.26, 0.30);
+    vec3 basaltSilt = vec3(0.13, 0.16, 0.21);
+    vec3 obsidianAsh = vec3(0.08, 0.09, 0.12);
+    vec3 c = mix(coralSand, kelpRock, smoothstep(28.0, 68.0, depthM));
+    c = mix(c, wreckSilt, smoothstep(110.0, 175.0, depthM));
+    c = mix(c, basaltSilt, smoothstep(200.0, 290.0, depthM));
+    c = mix(c, obsidianAsh, smoothstep(330.0, 430.0, depthM));
+    return c;
+  }
+`;
+
+const GLSL_UW_TRIPLANAR_HELPERS = /* glsl */ `
+  vec3 uwTriplanarBlend(vec3 n) {
+    vec3 w = max(abs(n) - 0.15, vec3(0.0001));
+    w = pow(w, vec3(4.0));
+    return w / max(w.x + w.y + w.z, 0.0001);
+  }
+
+  vec3 uwSampleTriplanar(sampler2D tex, vec3 wp, vec3 triW, float scale) {
+    vec3 cx = texture2D(tex, wp.zy * scale).rgb;
+    vec3 cy = texture2D(tex, wp.xz * scale).rgb;
+    vec3 cz = texture2D(tex, wp.xy * scale).rgb;
+    return cx * triW.x + cy * triW.y + cz * triW.z;
+  }
+
+  vec3 uwSampleTriplanarNormalDelta(sampler2D tex, vec3 wp, vec3 triW, float scale) {
+    vec2 tnx = texture2D(tex, wp.zy * scale).xy * 2.0 - 1.0;
+    vec2 tny = texture2D(tex, wp.xz * scale).xy * 2.0 - 1.0;
+    vec2 tnz = texture2D(tex, wp.xy * scale).xy * 2.0 - 1.0;
+    vec3 dx = vec3(0.0, tnx.y, tnx.x);
+    vec3 dy = vec3(tny.x, 0.0, tny.y);
+    vec3 dz = vec3(tnz.x, tnz.y, 0.0);
+    return dx * triW.x + dy * triW.y + dz * triW.z;
+  }
+`;
+
+const GLSL_UW_BAYER_HELPER = /* glsl */ `
+  float uwBayer4x4(vec2 pos) {
+    int bx = int(mod(floor(pos.x), 4.0));
+    int by = int(mod(floor(pos.y), 4.0));
+    int idx = by * 4 + bx;
+    float m = 0.0;
+    if (idx == 0) m = 0.0;
+    else if (idx == 1) m = 8.0;
+    else if (idx == 2) m = 2.0;
+    else if (idx == 3) m = 10.0;
+    else if (idx == 4) m = 12.0;
+    else if (idx == 5) m = 4.0;
+    else if (idx == 6) m = 14.0;
+    else if (idx == 7) m = 6.0;
+    else if (idx == 8) m = 3.0;
+    else if (idx == 9) m = 11.0;
+    else if (idx == 10) m = 1.0;
+    else if (idx == 11) m = 9.0;
+    else if (idx == 12) m = 15.0;
+    else if (idx == 13) m = 7.0;
+    else if (idx == 14) m = 13.0;
+    else m = 5.0;
+    return (m + 0.5) / 16.0;
+  }
+`;
+
+function asLiveUniformRef(ref, fallbackValue = null) {
+  if (ref && typeof ref === 'object' && 'value' in ref) {
+    return ref;
+  }
+  return { value: ref !== undefined ? ref : fallbackValue };
+}
+
+function bindSharedUnderwaterUniforms(shader, sharedUniforms) {
+  shader.uniforms.uTime = sharedUniforms.uTime;
+  shader.uniforms.uCameraWorldPos = sharedUniforms.uCameraWorldPos;
+  shader.uniforms.uOriginOffset = sharedUniforms.uOriginOffset;
+  shader.uniforms.uSunDir = sharedUniforms.uSunDir;
+  shader.uniforms.uSunColor = sharedUniforms.uSunColor;
+  shader.uniforms.uWaterColor = sharedUniforms.uWaterColor;
+  shader.uniforms.uFogColor = sharedUniforms.uFogColor;
+  shader.uniforms.uFogDensity = sharedUniforms.uFogDensity;
+  shader.uniforms.uCausticStrength = sharedUniforms.uCausticStrength;
+  shader.uniforms.uBiolumColor = sharedUniforms.uBiolumColor;
+  shader.uniforms.uBiolumIntensity = sharedUniforms.uBiolumIntensity;
+  shader.uniforms.uAbsorptionCoeff = sharedUniforms.uAbsorptionCoeff;
+  shader.uniforms.uSonarOrigin = sharedUniforms.uSonarOrigin;
+  shader.uniforms.uSonarRadius = sharedUniforms.uSonarRadius;
+  shader.uniforms.uSonarMaxRadius = sharedUniforms.uSonarMaxRadius;
+  shader.uniforms.uSonarAlpha = sharedUniforms.uSonarAlpha;
+  shader.uniforms.uSonarColor = sharedUniforms.uSonarColor;
+  shader.uniforms.uHighVisibility = sharedUniforms.uHighVisibility;
+  shader.uniforms.uEnableCaustics = sharedUniforms.uEnableCaustics;
+  shader.uniforms.uEnableBeerLambert = sharedUniforms.uEnableBeerLambert;
+  shader.uniforms.uEnableSonarWave = sharedUniforms.uEnableSonarWave;
+  shader.uniforms.uFocusMechWorldPos = sharedUniforms.uFocusMechWorldPos;
+  shader.uniforms.uFocusMechVelocity = sharedUniforms.uFocusMechVelocity;
+  shader.uniforms.uEnableSightlineFade = sharedUniforms.uEnableSightlineFade;
+}
+
 /**
  * Parse `?ab_disable=caustics,beer_lambert,god_rays,marine_snow,sonar_wave` query parameter.
  */
@@ -145,7 +326,7 @@ export function parseABDisableFlags(searchStr = null) {
 
 /**
  * Creates the shared Three.js uniform dictionary consumed by seabed terrain,
- * world landmarks, kelp forests, and underwater VFX systems.
+ * world landmarks, kelp forests, reactive foliage, and underwater VFX systems.
  */
 export function createUnderwaterUniforms({ searchStr = null } = {}) {
   const ab = parseABDisableFlags(searchStr);
@@ -170,6 +351,10 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
     uSonarMaxRadius: { value: 420.0 },
     uSonarAlpha: { value: 0.0 },
     uSonarColor: { value: new THREE.Color('#22D3EE') },
+    // Focus player mech world-space state for GPU foliage wake bending & sightline capsule fade
+    uFocusMechWorldPos: { value: new THREE.Vector3(0, -18, 0) },
+    uFocusMechVelocity: { value: new THREE.Vector3(0, 0, 0) },
+    uEnableSightlineFade: { value: 1.0 },
     // Accessibility & A/B effect switches
     uHighVisibility: { value: 0.0 },
     uEnableCaustics: { value: ab.caustics ? 1.0 : 0.0 },
@@ -211,35 +396,65 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
     } else if (key === 'sonar_wave') {
       uniforms.effectFlags.sonar_wave = on;
       uniforms.uEnableSonarWave.value = on ? 1.0 : 0.0;
+    } else if (key === 'sightline_fade') {
+      uniforms.uEnableSightlineFade.value = on ? 1.0 : 0.0;
+    }
+  };
+
+  uniforms.setFocusMechState = (pos, vel = null) => {
+    if (pos) {
+      const px = Array.isArray(pos) ? pos[0] : pos.x;
+      const py = Array.isArray(pos) ? pos[1] : pos.y;
+      const pz = Array.isArray(pos) ? pos[2] : pos.z;
+      if (Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)) {
+        uniforms.uFocusMechWorldPos.value.set(px, py, pz);
+      }
+    }
+    if (vel) {
+      const vx = Array.isArray(vel) ? vel[0] : vel.x;
+      const vy = Array.isArray(vel) ? vel[1] : vel.y;
+      const vz = Array.isArray(vel) ? vel[2] : vel.z;
+      if (Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(vz)) {
+        uniforms.uFocusMechVelocity.value.set(vx, vy, vz);
+      } else {
+        uniforms.uFocusMechVelocity.value.set(0, 0, 0);
+      }
     }
   };
 
   uniforms.triggerSonarPulse = (originWorldPos, maxRadiusM = 420.0, durationSec = 3.2) => {
     if (Array.isArray(originWorldPos)) {
-      uniforms.uSonarOrigin.value.set(originWorldPos[0] || 0, originWorldPos[1] || 0, originWorldPos[2] || 0);
+      const ox = Number.isFinite(originWorldPos[0]) ? originWorldPos[0] : 0;
+      const oy = Number.isFinite(originWorldPos[1]) ? originWorldPos[1] : 0;
+      const oz = Number.isFinite(originWorldPos[2]) ? originWorldPos[2] : 0;
+      uniforms.uSonarOrigin.value.set(ox, oy, oz);
     } else if (originWorldPos && typeof originWorldPos.x === 'number') {
-      uniforms.uSonarOrigin.value.set(originWorldPos.x, originWorldPos.y, originWorldPos.z);
+      const ox = Number.isFinite(originWorldPos.x) ? originWorldPos.x : 0;
+      const oy = Number.isFinite(originWorldPos.y) ? originWorldPos.y : 0;
+      const oz = Number.isFinite(originWorldPos.z) ? originWorldPos.z : 0;
+      uniforms.uSonarOrigin.value.set(ox, oy, oz);
     }
     sonarActive = true;
     sonarAge = 0;
-    sonarDuration = Math.max(0.6, durationSec);
-    sonarMaxR = Math.max(40.0, maxRadiusM);
+    sonarDuration = Math.max(0.6, Number.isFinite(durationSec) ? durationSec : 3.2);
+    sonarMaxR = Math.max(40.0, Number.isFinite(maxRadiusM) ? maxRadiusM : 420.0);
     uniforms.uSonarMaxRadius.value = sonarMaxR;
     uniforms.uSonarRadius.value = 1.0;
     uniforms.uSonarAlpha.value = 1.0;
   };
 
   uniforms.stepSonarPulse = (dt) => {
+    const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
     if (!sonarActive) {
       if (uniforms.uSonarAlpha.value > 0.001) {
-        uniforms.uSonarAlpha.value = Math.max(0.0, uniforms.uSonarAlpha.value - dt * 1.5);
+        uniforms.uSonarAlpha.value = Math.max(0.0, uniforms.uSonarAlpha.value - safeDt * 1.5);
       }
       return;
     }
-    sonarAge += Math.max(0, dt);
-    const t = Math.min(1.0, sonarAge / sonarDuration);
+    sonarAge += safeDt;
+    const t = Math.min(1.0, sonarAge / Math.max(sonarDuration, 0.0001));
     // Ease-out expansion so nearby obstacles read crisply first, then sweeps to full 420m horizon
-    const eased = 1.0 - Math.pow(1.0 - t, 1.85);
+    const eased = 1.0 - Math.pow(Math.max(0.0, 1.0 - t), 1.85);
     uniforms.uSonarRadius.value = eased * sonarMaxR;
     // Hold strong alpha through 72% of travel, then smoothly fade out
     const fadeOut = 1.0 - THREE.MathUtils.smoothstep(t, 0.62, 1.0);
@@ -251,24 +466,32 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
   };
 
   uniforms.setOriginOffset = (ox, oy, oz) => {
-    uniforms.uOriginOffset.value.set(ox, oy, oz);
+    const sx = Number.isFinite(ox) ? ox : 0;
+    const sy = Number.isFinite(oy) ? oy : 0;
+    const sz = Number.isFinite(oz) ? oz : 0;
+    uniforms.uOriginOffset.value.set(sx, sy, sz);
   };
 
   return uniforms;
 }
 
 /**
- * Injects physically based Beer-Lambert spectral absorption, dual-layer counter-scrolling
- * Voronoi chromatic caustics, camera-distance water scattering, and radial 3D SDF Active Sonar
+ * Injects physically based Beer-Lambert spectral absorption, dual-scale multi-biome triplanar
+ * seabed splatting (or organic sand-skirt grounding for seabed props), domain-warped dual-layer
+ * Voronoi chromatic caustics, Mie forward sun-scattering, and radial 3D SDF Active Sonar
  * bathymetric contour rings into any `MeshStandardMaterial` or `MeshPhysicalMaterial`.
  */
-export function applyUnderwaterSeabedShader(material, sharedUniforms, {
-  causticScale = 0.085,
-  causticIntensity = 0.72,
-  sonarBoost = 1.0,
-  receiveScatter = 1.0,
-  isSeabedTerrain = true,
-} = {}) {
+export function applyUnderwaterSeabedShader(material, sharedUniforms, options = {}) {
+  const {
+    causticScale = 0.085,
+    causticIntensity = 0.72,
+    sonarBoost = 1.0,
+    receiveScatter = 1.0,
+    isSeabedTerrain = true,
+    sandSkirtHeight = 0.0,
+    biomeTextures = null,
+  } = options;
+
   if (!material || material.userData?.hasIronreefUnderwaterShader) {
     return material;
   }
@@ -279,8 +502,12 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
   material.userData = material.userData || {};
   material.userData.hasIronreefUnderwaterShader = true;
 
+  const safeSkirtHeight = !isSeabedTerrain ? Math.max(0.0, Number(sandSkirtHeight) || 0.0) : 0.0;
+  const hasSandSkirt = !isSeabedTerrain && safeSkirtHeight > 0.0;
+
   const prevCompile = material.onBeforeCompile;
-  const cacheSuffix = `ironreef_uw_v1_${isSeabedTerrain ? 'ter' : 'obj'}`;
+  const modeTag = isSeabedTerrain ? 'ter' : (hasSandSkirt ? 'objskt' : 'obj');
+  const cacheSuffix = `ironreef_uw_v2_${modeTag}`;
   const prevCacheKey = material.customProgramCacheKey;
   material.customProgramCacheKey = function customProgramCacheKey() {
     let base = '';
@@ -299,32 +526,28 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
       prevCompile.call(this, shader, renderer);
     }
 
-    shader.uniforms.uTime = sharedUniforms.uTime;
-    shader.uniforms.uCameraWorldPos = sharedUniforms.uCameraWorldPos;
-    shader.uniforms.uOriginOffset = sharedUniforms.uOriginOffset;
-    shader.uniforms.uSunDir = sharedUniforms.uSunDir;
-    shader.uniforms.uSunColor = sharedUniforms.uSunColor;
-    shader.uniforms.uWaterColor = sharedUniforms.uWaterColor;
-    shader.uniforms.uFogColor = sharedUniforms.uFogColor;
-    shader.uniforms.uFogDensity = sharedUniforms.uFogDensity;
-    shader.uniforms.uCausticStrength = sharedUniforms.uCausticStrength;
-    shader.uniforms.uBiolumColor = sharedUniforms.uBiolumColor;
-    shader.uniforms.uBiolumIntensity = sharedUniforms.uBiolumIntensity;
-    shader.uniforms.uAbsorptionCoeff = sharedUniforms.uAbsorptionCoeff;
-    shader.uniforms.uSonarOrigin = sharedUniforms.uSonarOrigin;
-    shader.uniforms.uSonarRadius = sharedUniforms.uSonarRadius;
-    shader.uniforms.uSonarMaxRadius = sharedUniforms.uSonarMaxRadius;
-    shader.uniforms.uSonarAlpha = sharedUniforms.uSonarAlpha;
-    shader.uniforms.uSonarColor = sharedUniforms.uSonarColor;
-    shader.uniforms.uHighVisibility = sharedUniforms.uHighVisibility;
-    shader.uniforms.uEnableCaustics = sharedUniforms.uEnableCaustics;
-    shader.uniforms.uEnableBeerLambert = sharedUniforms.uEnableBeerLambert;
-    shader.uniforms.uEnableSonarWave = sharedUniforms.uEnableSonarWave;
+    bindSharedUnderwaterUniforms(shader, sharedUniforms);
 
     shader.uniforms.uUwCausticScale = { value: causticScale };
     shader.uniforms.uUwCausticIntensity = { value: causticIntensity };
     shader.uniforms.uUwSonarBoost = { value: sonarBoost };
     shader.uniforms.uUwReceiveScatter = { value: receiveScatter };
+
+    if (isSeabedTerrain) {
+      const bioTex = biomeTextures || material.userData?.biomeTextures || null;
+      shader.uniforms.tKelpRockMap = asLiveUniformRef(bioTex?.tKelpRockMap, null);
+      shader.uniforms.tKelpRockNormal = asLiveUniformRef(bioTex?.tKelpRockNormal, null);
+      shader.uniforms.tBasaltMap = asLiveUniformRef(bioTex?.tBasaltMap, null);
+      shader.uniforms.tBasaltNormal = asLiveUniformRef(bioTex?.tBasaltNormal, null);
+      shader.uniforms.tObsidianMap = asLiveUniformRef(bioTex?.tObsidianMap, null);
+      shader.uniforms.tObsidianNormal = asLiveUniformRef(bioTex?.tObsidianNormal, null);
+      shader.uniforms.uBiomeTexReady = asLiveUniformRef(
+        bioTex?.uBiomeTexReady,
+        new THREE.Vector3(0, 0, 0)
+      );
+    } else if (hasSandSkirt) {
+      shader.uniforms.uUwSandSkirtHeight = { value: safeSkirtHeight };
+    }
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -332,7 +555,8 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
         `#include <common>
          uniform vec3 uOriginOffset;
          varying vec3 vUwWorldPos;
-         varying vec3 vUwWorldNormal;`
+         varying vec3 vUwWorldNormal;
+         ${hasSandSkirt ? 'varying float vUwLocalY;' : ''}`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -343,6 +567,441 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
          #endif
          uwWorld4 = modelMatrix * uwWorld4;
          vUwWorldPos = uwWorld4.xyz + uOriginOffset;
+         ${hasSandSkirt ? 'vUwLocalY = transformed.y;' : ''}
+         vec3 uwNrmObj = objectNormal;
+         #ifdef USE_INSTANCING
+           uwNrmObj = mat3(instanceMatrix) * uwNrmObj;
+         #endif
+         vec3 uwNrmWorld = mat3(modelMatrix) * uwNrmObj;
+         float uwNrmLen = max(length(uwNrmWorld), 0.0001);
+         vUwWorldNormal = uwNrmWorld / uwNrmLen;`
+      );
+
+    const terrainUniformDecl = isSeabedTerrain
+      ? /* glsl */ `
+         uniform sampler2D tKelpRockMap;
+         uniform sampler2D tKelpRockNormal;
+         uniform sampler2D tBasaltMap;
+         uniform sampler2D tBasaltNormal;
+         uniform sampler2D tObsidianMap;
+         uniform sampler2D tObsidianNormal;
+         uniform vec3 uBiomeTexReady;
+         ${GLSL_UW_TRIPLANAR_HELPERS}
+        `
+      : '';
+
+    const skirtUniformDecl = hasSandSkirt
+      ? /* glsl */ `
+         uniform float uUwSandSkirtHeight;
+         varying float vUwLocalY;
+        `
+      : '';
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
+       uniform float uTime;
+       uniform vec3 uCameraWorldPos;
+       uniform vec3 uSunDir;
+       uniform vec3 uSunColor;
+       uniform vec3 uWaterColor;
+       uniform vec3 uFogColor;
+       uniform float uFogDensity;
+       uniform float uCausticStrength;
+       uniform vec3 uBiolumColor;
+       uniform float uBiolumIntensity;
+       uniform vec3 uAbsorptionCoeff;
+       uniform vec3 uSonarOrigin;
+       uniform float uSonarRadius;
+       uniform float uSonarMaxRadius;
+       uniform float uSonarAlpha;
+       uniform vec3 uSonarColor;
+       uniform float uHighVisibility;
+       uniform float uEnableCaustics;
+       uniform float uEnableBeerLambert;
+       uniform float uEnableSonarWave;
+       uniform float uUwCausticScale;
+       uniform float uUwCausticIntensity;
+       uniform float uUwSonarBoost;
+       uniform float uUwReceiveScatter;
+       ${terrainUniformDecl}
+       ${skirtUniformDecl}
+
+       varying vec3 vUwWorldPos;
+       varying vec3 vUwWorldNormal;
+       ${GLSL_UW_COMMON_HELPERS}`
+    );
+
+    if (isSeabedTerrain) {
+      // Multi-biome dual-scale & 3-axis world-space triplanar seabed splatting
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           {
+             vec3 uwN = vUwWorldNormal / max(length(vUwWorldNormal), 0.0001);
+             float uwDepth = max(-vUwWorldPos.y, 0.0);
+             // Wrap to 256m tile lattice so world-space UVs stay Float32-crisp past 50km
+             vec3 uwWrap = mod(vUwWorldPos, 256.0);
+             float uwMacroN = uwValueNoise2(vUwWorldPos.xz * 0.024);
+             float uwMicroN = uwValueNoise2(vUwWorldPos.xz * 0.11);
+             float biomeJitter = (uwMacroN - 0.5) * 18.0 + (uwMicroN - 0.5) * 6.0;
+
+             // 1. Coral sand dual macro+micro sampling breaks up UV tiling completely
+             #ifdef USE_MAP
+               vec2 sandMicroUv = uwWrap.xz * 0.125;      // 8m tile (32/256 exact wrap)
+               vec2 sandMacroUv = uwWrap.zx * 0.03125;    // 32m orthogonal macro tile (8/256 exact wrap)
+               vec3 sandMicro = texture2D(map, sandMicroUv).rgb;
+               vec3 sandMacro = texture2D(map, sandMacroUv).rgb;
+               vec3 sandDual = mix(sandMicro, sandMacro, 0.44);
+               vec3 vColTint = vec3(1.0);
+               #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
+                 vColTint = vColor.rgb;
+               #endif
+               diffuseColor.rgb = sandDual * diffuse * vColTint * (0.90 + 0.20 * uwMacroN);
+             #endif
+
+             // 2. Geological biome splat weights (depth + steep slope triplanar cliffs)
+             float slope = 1.0 - abs(uwN.y);
+             float cliffMask = smoothstep(0.18, 0.52, slope);
+             float kelpWeight = smoothstep(28.0, 62.0, uwDepth + biomeJitter)
+                              * (1.0 - smoothstep(125.0, 165.0, uwDepth + biomeJitter));
+             float basaltDepthW = smoothstep(155.0, 210.0, uwDepth + biomeJitter)
+                                * (1.0 - smoothstep(335.0, 380.0, uwDepth + biomeJitter));
+             float basaltWeight = clamp(max(cliffMask, basaltDepthW), 0.0, 1.0);
+             float obsidianWeight = smoothstep(310.0, 375.0, uwDepth + biomeJitter);
+             float macroShade = 0.86 + 0.26 * uwMacroN;
+
+             // Blend kelp_rock across mid-depths (28..165m) when slot is ready
+             if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.001) {
+               vec3 kelpMicro = texture2D(tKelpRockMap, uwWrap.xz * 0.125).rgb;
+               vec3 kelpMacro = texture2D(tKelpRockMap, uwWrap.zx * 0.03125).rgb;
+               vec3 kelpCol = mix(kelpMicro, kelpMacro, 0.40) * macroShade;
+               diffuseColor.rgb = mix(diffuseColor.rgb, kelpCol, clamp(kelpWeight * 0.88, 0.0, 1.0));
+             }
+
+             // Project basalt_cliff via WORLD-SPACE 3-AXIS TRIPLANAR MAPPING on steep slopes & 155..380m
+             vec3 triW = uwTriplanarBlend(uwN);
+             if (uBiomeTexReady.y > 0.5 && basaltWeight > 0.001) {
+               vec3 basaltFine = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.09375);  // 24/256
+               vec3 basaltCoarse = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.03125); // 8/256
+               vec3 basaltCol = mix(basaltFine, basaltCoarse, 0.42) * macroShade;
+               diffuseColor.rgb = mix(diffuseColor.rgb, basaltCol, clamp(basaltWeight * 0.94, 0.0, 1.0));
+             }
+
+             // Blend vent_obsidian in >310m trenches (triplanar-safe for steep trench walls)
+             if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.001) {
+               vec3 obsFine = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.09375);
+               vec3 obsCoarse = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.03125);
+               vec3 obsCol = mix(obsFine, obsCoarse, 0.38) * macroShade;
+               diffuseColor.rgb = mix(diffuseColor.rgb, obsCol, clamp(obsidianWeight * 0.95, 0.0, 1.0));
+             }
+           }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             vec3 uwN = vUwWorldNormal / max(length(vUwWorldNormal), 0.0001);
+             float uwDepth = max(-vUwWorldPos.y, 0.0);
+             vec3 uwWrap = mod(vUwWorldPos, 256.0);
+             float slope = 1.0 - abs(uwN.y);
+             float cliffMask = smoothstep(0.18, 0.52, slope);
+             float kelpWeight = smoothstep(28.0, 62.0, uwDepth) * (1.0 - smoothstep(125.0, 165.0, uwDepth));
+             float basaltDepthW = smoothstep(155.0, 210.0, uwDepth) * (1.0 - smoothstep(335.0, 380.0, uwDepth));
+             float basaltWeight = clamp(max(cliffMask, basaltDepthW), 0.0, 1.0);
+             float obsidianWeight = smoothstep(310.0, 375.0, uwDepth);
+
+             vec3 worldNDelta = vec3(0.0);
+             if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.01) {
+               vec2 kn = texture2D(tKelpRockNormal, uwWrap.xz * 0.125).xy * 2.0 - 1.0;
+               worldNDelta += vec3(kn.x, 0.0, kn.y) * kelpWeight * 0.45;
+             }
+             vec3 triW = uwTriplanarBlend(uwN);
+             if (uBiomeTexReady.y > 0.5 && basaltWeight > 0.01) {
+               worldNDelta += uwSampleTriplanarNormalDelta(tBasaltNormal, uwWrap, triW, 0.09375) * basaltWeight * 0.65;
+             }
+             if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.01) {
+               worldNDelta += uwSampleTriplanarNormalDelta(tObsidianNormal, uwWrap, triW, 0.09375) * obsidianWeight * 0.60;
+             }
+             if (dot(worldNDelta, worldNDelta) > 0.00001) {
+               vec3 viewNDelta = mat3(viewMatrix) * worldNDelta;
+               vec3 perturbed = normal + viewNDelta;
+               normal = perturbed / max(length(perturbed), 0.0001);
+             }
+           }`
+        );
+    } else if (hasSandSkirt) {
+      // Organic seabed sediment skirt & contact crevice darkening for grounded rocks, corals, wrecks, vents
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           {
+             float uwDepth = max(-vUwWorldPos.y, 0.0);
+             float skirtH = max(uUwSandSkirtHeight, 0.0001);
+             float skirtWave = (uwValueNoise2(vUwWorldPos.xz * 0.85) - 0.5) * 0.28 * skirtH;
+             float localNorm = clamp((vUwLocalY + skirtWave) / skirtH, 0.0, 1.0);
+             float sandSkirtBlend = 1.0 - smoothstep(0.0, 1.0, localNorm);
+             vec3 sedimentTint = uwBiomeSedimentColor(uwDepth);
+             // Contact crevice darkening right at seabed polygon intersection
+             float contactAO = mix(0.66, 1.0, smoothstep(0.0, 0.45, localNorm));
+             diffuseColor.rgb = mix(diffuseColor.rgb, sedimentTint, sandSkirtBlend * 0.70) * contactAO;
+           }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           {
+             float skirtH = max(uUwSandSkirtHeight, 0.0001);
+             float localNorm = clamp(vUwLocalY / skirtH, 0.0, 1.0);
+             float sandSkirtBlend = 1.0 - smoothstep(0.0, 1.0, localNorm);
+             roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.92), sandSkirtBlend * 0.86);
+           }`
+        );
+    }
+
+    // Common underwater Beer-Lambert, organic caustics, trench micro-fissures, Mie water scatter & Active Sonar
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `{
+        vec3 uwN = vUwWorldNormal / max(length(vUwWorldNormal), 0.0001);
+        vec3 uwSun = uSunDir / max(length(uSunDir), 0.0001);
+        float uwDepth = max(-vUwWorldPos.y, 0.0);
+        vec3 camToFrag = vUwWorldPos - uCameraWorldPos;
+        float uwCamDist = length(camToFrag);
+        vec3 camToFragDir = camToFrag / max(uwCamDist, 0.0001);
+
+        // 1. Physically based Beer-Lambert spectral RGB absorption (depth-attenuated sunlight)
+        vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
+        // Preserve deep visibility floor so floodlights, bioluminescence & high-vis stay crisp
+        vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), uHighVisibility);
+        vec3 blTint = max(blExt, blFloor);
+        if (uEnableBeerLambert > 0.5) {
+          outgoingLight *= mix(vec3(1.0), blTint, 0.72);
+        }
+
+        // 2. Domain-warped dual-layer counter-scrolling Voronoi cellular caustics with RGB chromatic dispersion
+        if (uEnableCaustics > 0.5 && uCausticStrength > 0.001) {
+          float upFacing = smoothstep(0.05, 0.85, dot(uwN, uwSun));
+          float depthFade = 1.0 - smoothstep(8.0, 145.0, uwDepth);
+          float distFade = 1.0 - smoothstep(95.0, 260.0, uwCamDist);
+          float cMask = upFacing * depthFade * distFade * uCausticStrength * uUwCausticIntensity;
+          if (cMask > 0.001) {
+            // Skew projection along sun ray so caustics sweep realistically across slopes
+            vec2 sunProj = vUwWorldPos.xz - uwSun.xz * (vUwWorldPos.y / max(uwSun.y, 0.25)) * 0.35;
+            vec3 cRgb = uwDualVoronoiChromatic(sunProj * uUwCausticScale, uTime);
+            vec3 causticLight = cRgb * uSunColor * mix(vec3(0.55, 0.88, 0.96), blExt, 0.45);
+            outgoingLight += causticLight * min(cMask, 0.65) * (0.20 + 0.42 * diffuseColor.rgb);
+          }
+        }
+
+        // 3. Warm glowing 1800K hydrothermal mineral micro-fissures below 380m in deep obsidian trenches
+        float trenchMask = smoothstep(380.0, 495.0, uwDepth);
+        if (trenchMask > 0.005) {
+          vec2 warpF = vec2(
+            uwValueNoise2(vUwWorldPos.xz * 0.09 + vec2(3.1, 1.7)),
+            uwValueNoise2(vUwWorldPos.xz * 0.09 + vec2(7.4, 5.2))
+          ) * 2.2;
+          float veinA = abs(sin((vUwWorldPos.x * 0.22 + warpF.x) + cos(vUwWorldPos.z * 0.24 + warpF.y)));
+          float veinB = uwValueNoise2(vUwWorldPos.xz * 0.42 + warpF * 0.65);
+          float microFissure = (1.0 - smoothstep(0.0, 0.14, veinA)) * smoothstep(0.46, 0.84, veinB);
+          float emberPulse = 0.78 + 0.22 * sin(uTime * 1.9 + vUwWorldPos.x * 0.17 - vUwWorldPos.z * 0.13);
+          // 1800K magma orange-red mineral glow
+          outgoingLight += vec3(1.0, 0.31, 0.04) * microFissure * trenchMask * emberPulse * 0.42;
+        }
+
+        // 4. Camera-distance water scattering + directional Mie forward sun-scattering
+        if (uEnableBeerLambert > 0.5 && uUwReceiveScatter > 0.5) {
+          float effDensity = uFogDensity * mix(1.0, 0.55, uHighVisibility);
+          float scatterDist = max(0.0, uwCamDist - 12.0);
+          float scatterT = 1.0 - exp(-clamp(scatterDist * effDensity, 0.0, 6.0));
+          float miePhase = pow(clamp(dot(camToFragDir, uwSun), 0.0001, 1.0), 5.0);
+          float mieDepthAtten = 1.0 - smoothstep(55.0, 230.0, uwDepth);
+          vec3 mieGlow = uSunColor * blExt * miePhase * mieDepthAtten * (0.24 + 0.32 * clamp(uCausticStrength, 0.0, 1.2));
+          vec3 scatterCol = mix(uWaterColor * 0.58, uFogColor, clamp(scatterDist / 120.0, 0.25, 1.0)) + mieGlow;
+          outgoingLight = mix(outgoingLight, scatterCol, clamp(scatterT * 0.52, 0.0, 0.68));
+        }
+
+        // 5. Radial 3D SDF Active Sonar Scan Ring + Bathymetric Contour Gridlines
+        if (uEnableSonarWave > 0.5) {
+          float sonarDist = length(vUwWorldPos - uSonarOrigin);
+          float ringWidth = mix(7.5, 18.0, clamp(uSonarRadius / max(uSonarMaxRadius, 1.0), 0.0, 1.0));
+          float delta = sonarDist - uSonarRadius;
+
+          // Crisp leading ping wave + decaying wake behind the wave front
+          float leadRing = exp(-clamp((delta * delta) / max(ringWidth * ringWidth * 0.22, 0.5), 0.0, 28.0));
+          float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 85.0), sonarDist)
+                          * step(sonarDist, uSonarRadius + 2.5);
+
+          // Topographic elevation contour lines every 4m + subtle world 16m sonar grid
+          float elevFrac = abs(fract(vUwWorldPos.y * 0.25 + 0.5) - 0.5);
+          float contourLine = 1.0 - smoothstep(0.018, 0.075, elevFrac);
+
+          vec2 gridCell = abs(fract(vUwWorldPos.xz * 0.0625 + 0.5) - 0.5);
+          float gridLine = 1.0 - smoothstep(0.015, 0.055, min(gridCell.x, gridCell.y));
+
+          float slopeEdge = 1.0 - clamp(uwN.y, 0.0, 1.0);
+          float pulseEnergy = uSonarAlpha * (
+            leadRing * (1.25 + slopeEdge * 0.85) +
+            trailBand * (contourLine * 0.85 + gridLine * 0.35 + slopeEdge * 0.22)
+          );
+
+          // High-Visibility accessibility mode keeps gentle persistent bathymetric contours in dark abyss
+          float hiVisContours = uHighVisibility * smoothstep(140.0, 320.0, uwDepth)
+            * (1.0 - smoothstep(40.0, 195.0, uwCamDist))
+            * (contourLine * 0.36 + slopeEdge * 0.16);
+
+          float totalSonar = (pulseEnergy + hiVisContours) * uUwSonarBoost;
+          outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.85);
+        }
+
+        // Final NaN/firefly clamp before HDR bloom
+        outgoingLight = clamp(max(outgoingLight, vec3(0.0)), vec3(0.0), vec3(18.0));
+      }
+      #include <opaque_fragment>`
+    );
+  };
+
+  material.needsUpdate = true;
+  return material;
+}
+
+/**
+ * Single NaN-safe GPU underwater foliage shader hook for giant kelp, seagrass, sea-fans,
+ * and abyssal whip-coral/tube-worms:
+ *  1. Root-locked (`uv.y == 0`) multi-axis 3D ocean-current wave sway + blade flutter.
+ *  2. GPU Mech-Wake Bending radially away from `uFocusMechWorldPos` + velocity trailing wake.
+ *  3. Backlit Subsurface Sunlight Glow + deep-water bioluminescent tip accent.
+ *  4. Third-Person Sightline Capsule Fade (4x4 Bayer screen-door dither) so dense flora never
+ *     blocks the player mech or crosshair while preserving clean alphaTest depth sorting.
+ *  5. Full Beer-Lambert extinction, organic caustics, Mie scatter, Active Sonar, and HDR clamp.
+ */
+export function applyUnderwaterFoliageShader(material, sharedUniforms, options = {}) {
+  const {
+    swaySpeed = 1.15,
+    swayAmplitude = 0.38,
+    subsurfaceColor = '#5eead4',
+    subsurfaceStrength = 0.58,
+    bendRadius = 5.4,
+    bendStrength = 1.45,
+    sightlineFadeRadius = 2.6,
+    causticIntensity = 0.65,
+    sonarBoost = 0.65,
+  } = options;
+
+  if (!material || material.userData?.hasIronreefFoliageShader) {
+    return material;
+  }
+  if (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial) {
+    return material;
+  }
+
+  material.userData = material.userData || {};
+  material.userData.hasIronreefFoliageShader = true;
+  material.userData.hasIronreefUnderwaterShader = true;
+
+  const prevCompile = material.onBeforeCompile;
+  const cacheSuffix = 'ironreef_uw_foliage_v1';
+  const prevCacheKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = function customProgramCacheKey() {
+    let base = '';
+    if (typeof prevCacheKey === 'function') {
+      try {
+        base = prevCacheKey.call(this) || '';
+      } catch (_) {
+        base = '';
+      }
+    }
+    return `${base}_${cacheSuffix}`;
+  };
+
+  const sssCol = new THREE.Color(subsurfaceColor);
+
+  material.onBeforeCompile = function onBeforeCompile(shader, renderer) {
+    if (typeof prevCompile === 'function') {
+      prevCompile.call(this, shader, renderer);
+    }
+
+    bindSharedUnderwaterUniforms(shader, sharedUniforms);
+
+    shader.uniforms.uFoliageSwaySpeed = { value: Number.isFinite(swaySpeed) ? swaySpeed : 1.15 };
+    shader.uniforms.uFoliageSwayAmp = { value: Number.isFinite(swayAmplitude) ? swayAmplitude : 0.38 };
+    shader.uniforms.uFoliageSubsurfaceCol = { value: sssCol };
+    shader.uniforms.uFoliageSubsurfaceStrength = {
+      value: Number.isFinite(subsurfaceStrength) ? subsurfaceStrength : 0.58,
+    };
+    shader.uniforms.uFoliageBendRadius = { value: Math.max(0.25, Number.isFinite(bendRadius) ? bendRadius : 5.4) };
+    shader.uniforms.uFoliageBendStrength = { value: Number.isFinite(bendStrength) ? bendStrength : 1.45 };
+    shader.uniforms.uFoliageSightlineRadius = {
+      value: Math.max(0.0, Number.isFinite(sightlineFadeRadius) ? sightlineFadeRadius : 2.6),
+    };
+    shader.uniforms.uUwCausticScale = { value: 0.085 };
+    shader.uniforms.uUwCausticIntensity = { value: Number.isFinite(causticIntensity) ? causticIntensity : 0.65 };
+    shader.uniforms.uUwSonarBoost = { value: Number.isFinite(sonarBoost) ? sonarBoost : 0.65 };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uTime;
+         uniform vec3 uOriginOffset;
+         uniform vec3 uFocusMechWorldPos;
+         uniform vec3 uFocusMechVelocity;
+         uniform float uFoliageSwaySpeed;
+         uniform float uFoliageSwayAmp;
+         uniform float uFoliageBendRadius;
+         uniform float uFoliageBendStrength;
+         varying vec3 vUwWorldPos;
+         varying vec3 vUwWorldNormal;
+         varying float vFoliageHeight01;`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vec4 uwScene4 = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           uwScene4 = instanceMatrix * uwScene4;
+         #endif
+         uwScene4 = modelMatrix * uwScene4;
+         vec3 uwScenePre = uwScene4.xyz;
+         vec3 uwWorldPre = uwScenePre + uOriginOffset;
+
+         // 1. Root-locked weight (uv.y == 0 stays anchored to seabed rock!)
+         float rootW = clamp(uv.y, 0.0, 1.0);
+         float swayW = rootW * rootW;
+         vFoliageHeight01 = rootW;
+
+         // Multi-axis 3D ocean-current swell + high-frequency blade flutter
+         float wavePhase = uwWorldPre.x * 0.14 + uwWorldPre.z * 0.11 + uTime * uFoliageSwaySpeed;
+         float swellX = sin(wavePhase) * 0.66 + cos(wavePhase * 0.53 + uwWorldPre.y * 0.18) * 0.34;
+         float swellZ = cos(wavePhase * 0.87 + 1.25) * 0.66 + sin(wavePhase * 0.47 - uwWorldPre.x * 0.09) * 0.34;
+         float flutter = sin(uTime * uFoliageSwaySpeed * 3.35 + uwWorldPre.y * 2.15 + uv.x * 6.2831853) * 0.17;
+         vec3 uwSwayDisp = vec3(
+           (swellX + flutter) * uFoliageSwayAmp,
+           -abs(swellX * swellZ) * uFoliageSwayAmp * 0.16,
+           (swellZ - flutter * 0.82) * uFoliageSwayAmp
+         ) * swayW;
+
+         // 2. GPU Mech-Wake Bending: radial push away from uFocusMechWorldPos + velocity wake
+         vec3 fromMech = uwWorldPre - uFocusMechWorldPos;
+         float mechDist = sqrt(max(dot(fromMech, fromMech), 0.0001));
+         float bendR = max(uFoliageBendRadius, 0.001);
+         float prox = 1.0 - smoothstep(0.35, bendR, mechDist);
+         vec3 radialVec = vec3(fromMech.x, fromMech.y * 0.25, fromMech.z);
+         float radialLen = max(length(radialVec), 0.0001);
+         vec3 radialPush = (radialVec / radialLen) * (prox * uFoliageBendStrength);
+         vec3 safeMechVel = clamp(uFocusMechVelocity, vec3(-32.0), vec3(32.0));
+         vec3 wakePush = safeMechVel * 0.08 * prox;
+         vec3 uwWakeDisp = clamp(radialPush + wakePush, vec3(-3.6), vec3(3.6)) * swayW;
+
+         vec3 uwDisplacedScenePos = uwScenePre + uwSwayDisp + uwWakeDisp;
+         vec4 mvPosition = viewMatrix * vec4(uwDisplacedScenePos, 1.0);
+         gl_Position = projectionMatrix * mvPosition;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vUwWorldPos = uwDisplacedScenePos + uOriginOffset;
          vec3 uwNrmObj = objectNormal;
          #ifdef USE_INSTANCING
            uwNrmObj = mat3(instanceMatrix) * uwNrmObj;
@@ -376,59 +1035,41 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
          uniform float uEnableCaustics;
          uniform float uEnableBeerLambert;
          uniform float uEnableSonarWave;
+         uniform vec3 uFocusMechWorldPos;
+         uniform float uEnableSightlineFade;
+         uniform vec3 uFoliageSubsurfaceCol;
+         uniform float uFoliageSubsurfaceStrength;
+         uniform float uFoliageSightlineRadius;
          uniform float uUwCausticScale;
          uniform float uUwCausticIntensity;
          uniform float uUwSonarBoost;
-         uniform float uUwReceiveScatter;
 
          varying vec3 vUwWorldPos;
          varying vec3 vUwWorldNormal;
-
-         vec2 uwHash22(vec2 p) {
-           vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-           p3 += dot(p3, p3.yzx + 33.33);
-           return fract((p3.xx + p3.yz) * p3.zy);
-         }
-
-         // NaN-safe cellular Voronoi ridge evaluator for crisp refracted caustics
-         float uwVoronoiCaustic(vec2 uv, float phase) {
-           vec2 g = floor(uv);
-           vec2 f = fract(uv);
-           float md1 = 8.0;
-           float md2 = 8.0;
-           for (int y = -1; y <= 1; y++) {
-             for (int x = -1; x <= 1; x++) {
-               vec2 lattice = vec2(float(x), float(y));
-               vec2 h = uwHash22(g + lattice);
-               vec2 o = 0.5 + 0.42 * sin(phase + 6.2831853 * h);
-               vec2 r = lattice + o - f;
-               float d = dot(r, r);
-               if (d < md1) {
-                 md2 = md1;
-                 md1 = d;
-               } else if (d < md2) {
-                 md2 = d;
+         varying float vFoliageHeight01;
+         ${GLSL_UW_COMMON_HELPERS}
+         ${GLSL_UW_BAYER_HELPER}`
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        `#include <alphatest_fragment>
+         // 4. Third-Person Sightline Capsule Fade (4x4 Bayer screen-door dither)
+         if (uEnableSightlineFade > 0.5 && uFoliageSightlineRadius > 0.001) {
+           vec3 segAB = uFocusMechWorldPos - uCameraWorldPos;
+           float segLenSq = dot(segAB, segAB);
+           if (segLenSq > 0.25) {
+             vec3 segAP = vUwWorldPos - uCameraWorldPos;
+             float tSeg = dot(segAP, segAB) / max(segLenSq, 0.0001);
+             if (tSeg >= 0.05 && tSeg <= 0.92) {
+               vec3 closestPt = uCameraWorldPos + segAB * tSeg;
+               float capsuleDist = length(vUwWorldPos - closestPt);
+               if (capsuleDist < uFoliageSightlineRadius) {
+                 float fadeT = smoothstep(uFoliageSightlineRadius * 0.28, uFoliageSightlineRadius, capsuleDist);
+                 float bayer = uwBayer4x4(gl_FragCoord.xy);
+                 if (fadeT < bayer) discard;
                }
              }
            }
-           float edge = sqrt(max(md2, 0.00001)) - sqrt(max(md1, 0.00001));
-           return smoothstep(0.32, 0.02, edge);
-         }
-
-         vec3 uwDualVoronoiChromatic(vec2 p, float t) {
-           vec2 driftA = vec2(t * 0.24, t * 0.17);
-           vec2 driftB = vec2(-t * 0.19, t * 0.27);
-           vec2 disp = vec2(0.032, -0.024);
-
-           float cR = uwVoronoiCaustic(p + driftA + disp, t * 1.15) * 0.58
-                    + uwVoronoiCaustic(p * 1.43 + driftB + disp * 0.8, -t * 0.95) * 0.52;
-           float cG = uwVoronoiCaustic(p + driftA, t * 1.15) * 0.58
-                    + uwVoronoiCaustic(p * 1.43 + driftB, -t * 0.95) * 0.52;
-           float cB = uwVoronoiCaustic(p + driftA - disp, t * 1.15) * 0.58
-                    + uwVoronoiCaustic(p * 1.43 + driftB - disp * 0.8, -t * 0.95) * 0.52;
-
-           vec3 raw = max(vec3(cR, cG, cB), vec3(0.0001));
-           return pow(clamp(raw, 0.0001, 1.5), vec3(2.35));
          }`
       )
       .replace(
@@ -437,79 +1078,67 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, {
           vec3 uwN = vUwWorldNormal / max(length(vUwWorldNormal), 0.0001);
           vec3 uwSun = uSunDir / max(length(uSunDir), 0.0001);
           float uwDepth = max(-vUwWorldPos.y, 0.0);
-          float uwCamDist = length(vUwWorldPos - uCameraWorldPos);
+          vec3 camToFrag = vUwWorldPos - uCameraWorldPos;
+          float uwCamDist = length(camToFrag);
+          vec3 viewToFrag = camToFrag / max(uwCamDist, 0.0001);
 
-          // 1. Physically based Beer-Lambert spectral RGB absorption (depth-attenuated sunlight)
+          // 1. Physically based Beer-Lambert spectral RGB absorption
           vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
-          // Preserve deep visibility floor so floodlights, bioluminescence & high-vis stay crisp
           vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), uHighVisibility);
           vec3 blTint = max(blExt, blFloor);
           if (uEnableBeerLambert > 0.5) {
             outgoingLight *= mix(vec3(1.0), blTint, 0.72);
           }
 
-          // 2. Dual-layer counter-scrolling Voronoi cellular caustics with RGB chromatic dispersion
+          // 3. Backlit Subsurface Sunlight Glow + subtle deep-water bioluminescent tip accent
+          float sssPhase = pow(clamp(dot(viewToFrag, uwSun), 0.0001, 1.0), 2.4);
+          vec3 sssGlow = uFoliageSubsurfaceCol * sssPhase * uFoliageSubsurfaceStrength * blExt
+                       * (0.38 + 0.62 * diffuseColor.rgb);
+          outgoingLight += sssGlow;
+
+          float tipMask = smoothstep(0.55, 1.0, clamp(vFoliageHeight01, 0.0, 1.0));
+          float deepTip = 0.18 + 0.62 * smoothstep(55.0, 240.0, uwDepth);
+          outgoingLight += uBiolumColor * uBiolumIntensity * tipMask * deepTip;
+
+          // 4. Organic domain-warped Voronoi caustics dancing on swaying blades
           if (uEnableCaustics > 0.5 && uCausticStrength > 0.001) {
-            float upFacing = smoothstep(0.05, 0.85, dot(uwN, uwSun));
-            float depthFade = (1.0 - smoothstep(8.0, 145.0, uwDepth));
-            float distFade = 1.0 - smoothstep(95.0, 260.0, uwCamDist);
+            float upFacing = 0.35 + 0.65 * smoothstep(-0.2, 0.85, abs(dot(uwN, uwSun)));
+            float depthFade = 1.0 - smoothstep(8.0, 145.0, uwDepth);
+            float distFade = 1.0 - smoothstep(85.0, 220.0, uwCamDist);
             float cMask = upFacing * depthFade * distFade * uCausticStrength * uUwCausticIntensity;
             if (cMask > 0.001) {
-              // Skew projection along sun ray so caustics sweep realistically across slopes
               vec2 sunProj = vUwWorldPos.xz - uwSun.xz * (vUwWorldPos.y / max(uwSun.y, 0.25)) * 0.35;
               vec3 cRgb = uwDualVoronoiChromatic(sunProj * uUwCausticScale, uTime);
               vec3 causticLight = cRgb * uSunColor * mix(vec3(0.55, 0.88, 0.96), blExt, 0.45);
-              outgoingLight += causticLight * min(cMask, 0.65) * (0.20 + 0.42 * diffuseColor.rgb);
+              outgoingLight += causticLight * min(cMask, 0.58) * (0.20 + 0.48 * diffuseColor.rgb);
             }
           }
 
-          // 3. Subtle abyssal hydrothermal & vent mineral glow in deep trenches
-          float trenchMask = smoothstep(370.0, 520.0, uwDepth);
-          if (trenchMask > 0.01) {
-            float fissure = smoothstep(0.65, 0.92, sin(vUwWorldPos.x * 0.19) * cos(vUwWorldPos.z * 0.21));
-            outgoingLight += vec3(0.85, 0.28, 0.06) * fissure * trenchMask * 0.16;
-          }
-
-          // 4. Camera-distance water scattering (keep near-field < 12m crystal-clear so PBR micro-texture pops)
-          if (uEnableBeerLambert > 0.5 && uUwReceiveScatter > 0.5) {
+          // 5. Camera-distance water scattering + directional Mie forward sun-scattering
+          if (uEnableBeerLambert > 0.5) {
             float effDensity = uFogDensity * mix(1.0, 0.55, uHighVisibility);
-            float scatterDist = max(0.0, uwCamDist - 12.0);
+            float scatterDist = max(0.0, uwCamDist - 10.0);
             float scatterT = 1.0 - exp(-clamp(scatterDist * effDensity, 0.0, 6.0));
-            vec3 scatterCol = mix(uWaterColor * 0.58, uFogColor, clamp(scatterDist / 120.0, 0.25, 1.0));
+            float miePhase = pow(clamp(dot(viewToFrag, uwSun), 0.0001, 1.0), 5.0);
+            float mieDepthAtten = 1.0 - smoothstep(55.0, 230.0, uwDepth);
+            vec3 mieGlow = uSunColor * blExt * miePhase * mieDepthAtten * (0.24 + 0.30 * clamp(uCausticStrength, 0.0, 1.2));
+            vec3 scatterCol = mix(uWaterColor * 0.58, uFogColor, clamp(scatterDist / 120.0, 0.25, 1.0)) + mieGlow;
             outgoingLight = mix(outgoingLight, scatterCol, clamp(scatterT * 0.52, 0.0, 0.68));
           }
 
-          // 5. Radial 3D SDF Active Sonar Scan Ring + Bathymetric Contour Gridlines
+          // 6. Active Sonar 3D SDF Scan Ring sweep
           if (uEnableSonarWave > 0.5) {
             float sonarDist = length(vUwWorldPos - uSonarOrigin);
             float ringWidth = mix(7.5, 18.0, clamp(uSonarRadius / max(uSonarMaxRadius, 1.0), 0.0, 1.0));
             float delta = sonarDist - uSonarRadius;
-
-            // Crisp leading ping wave + decaying wake behind the wave front
             float leadRing = exp(-clamp((delta * delta) / max(ringWidth * ringWidth * 0.22, 0.5), 0.0, 28.0));
-            float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 85.0), sonarDist)
+            float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 80.0), sonarDist)
                             * step(sonarDist, uSonarRadius + 2.5);
-
-            // Topographic elevation contour lines every 4m + subtle world 16m sonar grid
             float elevFrac = abs(fract(vUwWorldPos.y * 0.25 + 0.5) - 0.5);
             float contourLine = 1.0 - smoothstep(0.018, 0.075, elevFrac);
-
-            vec2 gridCell = abs(fract(vUwWorldPos.xz * 0.0625 + 0.5) - 0.5);
-            float gridLine = 1.0 - smoothstep(0.015, 0.055, min(gridCell.x, gridCell.y));
-
-            float slopeEdge = 1.0 - clamp(uwN.y, 0.0, 1.0);
-            float pulseEnergy = uSonarAlpha * (
-              leadRing * (1.25 + slopeEdge * 0.85) +
-              trailBand * (contourLine * 0.85 + gridLine * 0.35 + slopeEdge * 0.22)
-            );
-
-            // High-Visibility accessibility mode keeps gentle persistent bathymetric contours in dark abyss
-            float hiVisContours = uHighVisibility * smoothstep(140.0, 320.0, uwDepth)
-              * (1.0 - smoothstep(40.0, 195.0, uwCamDist))
-              * (contourLine * 0.36 + slopeEdge * 0.16);
-
-            float totalSonar = (pulseEnergy + hiVisContours) * uUwSonarBoost;
-            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.85);
+            float pulseEnergy = uSonarAlpha * (leadRing * 1.15 + trailBand * contourLine * 0.65);
+            float totalSonar = pulseEnergy * uUwSonarBoost;
+            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.75);
           }
 
           // Final NaN/firefly clamp before HDR bloom
