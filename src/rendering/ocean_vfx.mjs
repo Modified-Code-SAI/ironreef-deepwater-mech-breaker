@@ -20,9 +20,341 @@ import {
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
+const _vD = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _vDown = new THREE.Vector3(0, -1, 0);
+const _vFwdZ = new THREE.Vector3(0, 0, 1);
 const _quat = new THREE.Quaternion();
+const _mat4 = new THREE.Matrix4();
+const _colorTmp = new THREE.Color();
+const _scaleTmp = new THREE.Vector3();
+
+/**
+ * Zero-allocation ring-buffered underwater refraction shockwave pool.
+ * Renders billboarded Fresnel/chromatic-caustic distortion rings with strict 0-alpha borders.
+ */
+export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
+  const count = Math.max(4, Math.floor(maxWaves));
+  const geo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
+  const slots = [];
+  let cursor = 0;
+
+  for (let i = 0; i < count; i++) {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color('#22d3ee') },
+        uProgress: { value: 1.0 },
+        uOpacity: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uProgress;
+        uniform float uOpacity;
+        varying vec2 vUv;
+
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r >= 0.995) discard;
+
+          // Expanding crisp underwater cavitation refraction wave + trailing inner caustic harmonic
+          float ringR = mix(0.18, 0.86, uProgress);
+          float bandW = mix(0.22, 0.085, uProgress);
+          float mainRing = exp(-pow((r - ringR) / max(bandW, 0.01), 2.0));
+          float innerRing = exp(-pow((r - ringR * 0.72) / max(bandW * 0.65, 0.01), 2.0)) * 0.45;
+          float edgeMask = 1.0 - smoothstep(0.84, 0.99, r);
+
+          // Chromatic water-refraction edge shift (cyan outer, white-gold hot crest)
+          float ang = atan(p.y, p.x);
+          float caustic = 0.82 + 0.18 * sin(ang * 10.0 + uProgress * 12.0);
+          vec3 col = mix(uColor * 1.35, vec3(0.95, 0.99, 1.0), mainRing * 0.52) * caustic;
+          col += vec3(0.28, 0.85, 1.0) * innerRing * 0.6;
+
+          float alpha = clamp((mainRing + innerRing) * edgeMask * uOpacity, 0.0, 0.92);
+          if (alpha < 0.005) discard;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = `Ironreef_RefractionWave_${i}`;
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.userData.isVFX = true;
+    parent.add(mesh);
+    slots.push({ mesh, mat, age: 0, dur: 0.42, baseScale: 1.6, active: false });
+  }
+
+  return {
+    slots,
+    spawn(scenePos, camera = null, { colorHex = '#22d3ee', scale = 1.6, durationSec = 0.42 } = {}) {
+      const slot = slots[cursor];
+      cursor = (cursor + 1) % count;
+      const sx = Array.isArray(scenePos) ? scenePos[0] : (scenePos?.x ?? 0);
+      const sy = Array.isArray(scenePos) ? scenePos[1] : (scenePos?.y ?? 0);
+      const sz = Array.isArray(scenePos) ? scenePos[2] : (scenePos?.z ?? 0);
+
+      slot.active = true;
+      slot.age = 0;
+      slot.dur = Math.max(0.12, durationSec);
+      slot.baseScale = Math.max(0.4, scale);
+      slot.mesh.position.set(sx, sy, sz);
+      if (camera && camera.quaternion) {
+        slot.mesh.quaternion.copy(camera.quaternion);
+      }
+      slot.mesh.scale.setScalar(slot.baseScale * 0.55);
+      slot.mat.uniforms.uColor.value.set(colorHex);
+      slot.mat.uniforms.uProgress.value = 0.0;
+      slot.mat.uniforms.uOpacity.value = 0.88;
+      slot.mesh.visible = true;
+    },
+    update(dt, camScenePos = null) {
+      if (dt <= 0) return;
+      const hasCamPos = camScenePos != null;
+      const cx = hasCamPos ? (Array.isArray(camScenePos) ? camScenePos[0] : (camScenePos.x ?? 0)) : 0;
+      const cy = hasCamPos ? (Array.isArray(camScenePos) ? camScenePos[1] : (camScenePos.y ?? 0)) : 0;
+      const cz = hasCamPos ? (Array.isArray(camScenePos) ? camScenePos[2] : (camScenePos.z ?? 0)) : 0;
+
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        if (!s.active) continue;
+        s.age += dt;
+        const t = Math.min(1.0, s.age / s.dur);
+        if (t >= 1.0) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        const ease = 1.0 - Math.pow(1.0 - t, 3.0);
+        s.mesh.scale.setScalar(s.baseScale * (0.55 + ease * 2.55));
+        s.mat.uniforms.uProgress.value = ease;
+        s.mat.uniforms.uOpacity.value = (1.0 - t * t) * 0.88;
+        if (hasCamPos) {
+          s.mesh.lookAt(cx, cy, cz);
+        }
+      }
+    },
+    shiftOrigin(dx, dy, dz) {
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        if (!s.active) continue;
+        s.mesh.position.set(s.mesh.position.x - dx, s.mesh.position.y - dy, s.mesh.position.z - dz);
+      }
+    },
+    dispose() {
+      for (let i = 0; i < count; i++) {
+        if (slots[i].mesh.parent) slots[i].mesh.parent.remove(slots[i].mesh);
+        slots[i].mat.dispose();
+      }
+      geo.dispose();
+    },
+  };
+}
+
+/**
+ * Zero-allocation instanced velocity-stretched spark burst pool.
+ * Single draw call using crossed tapered diamond quads stretched along each spark's velocity vector.
+ */
+export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
+  const count = Math.max(32, Math.floor(maxSparks));
+
+  // Custom crossed-quad tapered spark needle along +Z (reads sharply from every viewing angle)
+  const positions = new Float32Array([
+    // Horizontal diamond blade
+    0, 0, 0.55,
+    0.09, 0, 0.04,
+    0, 0, -0.55,
+    -0.09, 0, 0.04,
+    // Vertical diamond blade
+    0, 0, 0.55,
+    0, 0.09, 0.04,
+    0, 0, -0.55,
+    0, -0.09, 0.04,
+  ]);
+  const indices = new Uint16Array([
+    0, 1, 2, 0, 2, 3,
+    4, 5, 6, 4, 6, 7,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+
+  const instMesh = new THREE.InstancedMesh(geo, mat, count);
+  instMesh.name = 'Ironreef_VelocitySparks';
+  instMesh.frustumCulled = false;
+  instMesh.castShadow = false;
+  instMesh.receiveShadow = false;
+  instMesh.userData.isVFX = true;
+
+  const pPos = new Float32Array(count * 3);
+  const pVel = new Float32Array(count * 3);
+  const pLife = new Float32Array(count);
+  const pMaxLife = new Float32Array(count);
+  const pScale = new Float32Array(count);
+  const pGrav = new Float32Array(count);
+
+  _mat4.makeScale(0, 0, 0);
+  _colorTmp.setHex(0x22d3ee);
+  for (let i = 0; i < count; i++) {
+    pLife[i] = 0;
+    pMaxLife[i] = 1;
+    instMesh.setMatrixAt(i, _mat4);
+    instMesh.setColorAt(i, _colorTmp);
+  }
+  instMesh.instanceMatrix.needsUpdate = true;
+  if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
+  parent.add(instMesh);
+
+  let cursor = 0;
+  let activeCount = 0;
+
+  return {
+    mesh: instMesh,
+    spawn(scenePos, {
+      colorHex = '#22d3ee',
+      count: burstCount = 14,
+      speed = 13.0,
+      scale = 1.0,
+      lifeSec = 0.46,
+      gravity = -2.2,
+    } = {}) {
+      const sx = Array.isArray(scenePos) ? scenePos[0] : (scenePos?.x ?? 0);
+      const sy = Array.isArray(scenePos) ? scenePos[1] : (scenePos?.y ?? 0);
+      const sz = Array.isArray(scenePos) ? scenePos[2] : (scenePos?.z ?? 0);
+      const nSparks = Math.min(count, Math.max(1, Math.floor(burstCount)));
+
+      _colorTmp.set(colorHex);
+      for (let k = 0; k < nSparks; k++) {
+        const i = cursor;
+        cursor = (cursor + 1) % count;
+        if (pLife[i] <= 0) activeCount++;
+
+        const theta = Math.random() * Math.PI * 2;
+        const cosPhi = Math.random() * 2 - 1;
+        const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+        const spd = speed * (0.48 + Math.random() * 0.85);
+
+        pPos[i * 3 + 0] = sx + (Math.random() - 0.5) * 0.18;
+        pPos[i * 3 + 1] = sy + (Math.random() - 0.5) * 0.18;
+        pPos[i * 3 + 2] = sz + (Math.random() - 0.5) * 0.18;
+
+        pVel[i * 3 + 0] = sinPhi * Math.cos(theta) * spd;
+        pVel[i * 3 + 1] = cosPhi * spd + 1.4;
+        pVel[i * 3 + 2] = sinPhi * Math.sin(theta) * spd;
+
+        const dur = Math.max(0.12, lifeSec * (0.65 + Math.random() * 0.55));
+        pLife[i] = dur;
+        pMaxLife[i] = dur;
+        pScale[i] = scale * (0.72 + Math.random() * 0.65);
+        pGrav[i] = gravity;
+
+        // Alternate bright incandescent white-core sparks with saturated tint sparks
+        if (k % 3 === 0) {
+          _vD.set(
+            Math.min(2.2, _colorTmp.r * 1.4 + 0.55),
+            Math.min(2.2, _colorTmp.g * 1.4 + 0.55),
+            Math.min(2.2, _colorTmp.b * 1.4 + 0.55)
+          );
+          instMesh.setColorAt(i, _colorTmp.setRGB(_vD.x, _vD.y, _vD.z));
+          _colorTmp.set(colorHex);
+        } else {
+          instMesh.setColorAt(i, _colorTmp);
+        }
+      }
+      if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
+    },
+    update(dt) {
+      if (dt <= 0 || activeCount <= 0) return;
+      const drag = Math.max(0.1, 1.0 - Math.min(0.88, dt * 3.1));
+      let anyDirty = false;
+      let aliveNow = 0;
+
+      for (let i = 0; i < count; i++) {
+        const rem = pLife[i];
+        if (rem <= 0) continue;
+        anyDirty = true;
+        const nextRem = rem - dt;
+        if (nextRem <= 0) {
+          pLife[i] = 0;
+          _mat4.makeScale(0, 0, 0);
+          instMesh.setMatrixAt(i, _mat4);
+          continue;
+        }
+        pLife[i] = nextRem;
+        aliveNow++;
+
+        const o = i * 3;
+        pVel[o + 0] *= drag;
+        pVel[o + 1] = pVel[o + 1] * drag + pGrav[i] * dt;
+        pVel[o + 2] *= drag;
+
+        pPos[o + 0] += pVel[o + 0] * dt;
+        pPos[o + 1] += pVel[o + 1] * dt;
+        pPos[o + 2] += pVel[o + 2] * dt;
+
+        const vx = pVel[o + 0];
+        const vy = pVel[o + 1];
+        const vz = pVel[o + 2];
+        const spd = Math.hypot(vx, vy, vz);
+        const life01 = nextRem / pMaxLife[i];
+        const sc = pScale[i];
+
+        if (spd > 0.01) {
+          _vC.set(vx / spd, vy / spd, vz / spd);
+          _quat.setFromUnitVectors(_vFwdZ, _vC);
+        } else {
+          _quat.identity();
+        }
+        _vA.set(pPos[o + 0], pPos[o + 1], pPos[o + 2]);
+        const width = sc * (0.45 + 0.55 * life01);
+        const stretch = sc * Math.min(4.2, 0.42 + spd * 0.15) * (0.35 + 0.65 * life01);
+        _scaleTmp.set(width, width, stretch);
+        _mat4.compose(_vA, _quat, _scaleTmp);
+        instMesh.setMatrixAt(i, _mat4);
+      }
+
+      activeCount = aliveNow;
+      if (anyDirty) {
+        instMesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    shiftOrigin(dx, dy, dz) {
+      if (activeCount <= 0) return;
+      for (let i = 0; i < count; i++) {
+        if (pLife[i] <= 0) continue;
+        pPos[i * 3 + 0] -= dx;
+        pPos[i * 3 + 1] -= dy;
+        pPos[i * 3 + 2] -= dz;
+      }
+    },
+    dispose() {
+      if (instMesh.parent) instMesh.parent.remove(instMesh);
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
 
 const VFX_QUALITY_TIERS = Object.freeze({
   ultra: Object.freeze({
@@ -191,6 +523,21 @@ export class OceanVFXSystem {
       maxTelegraphs: 18,
     });
 
+    // Zero-allocation underwater refraction shockwaves & velocity-stretched spark bursts
+    this.refractionShockwaves = createRefractionShockwavePool(this.root, { maxWaves: 18 });
+    this.velocitySparks = createVelocitySparkBurstPool(this.root, { maxSparks: 280 });
+
+    // Shared projectile geometry/material cache (low-draw-call, zero per-shot shader compiles)
+    this._projAssetCache = null;
+
+    // Pooled tactical world VFX group (Lift-Bag rigs, sea-mines, salvage drops, decoys, sightlines, Charybdis nodes & vortex)
+    this.tacticalGroup = new THREE.Group();
+    this.tacticalGroup.name = 'Ironreef_TacticalWorldVFX';
+    this.root.add(this.tacticalGroup);
+    this._tacticalVfxVisible = true;
+    this._tacticalPools = null;
+    this._leakCooldowns = new Map();
+
     // Subsystem collections
     this._mechWakes = new Map();       // mechId -> { left: SlashRibbonTrail, right: SlashRibbonTrail }
     this._projectileWakes = new Map(); // projId -> { trail: SlashRibbonTrail, lastSeenTime: number }
@@ -219,6 +566,9 @@ export class OceanVFXSystem {
 
     // 5. Expanding 3D Active Sonar Acoustic Shell
     this._initSonarShell();
+
+    // 6. Pre-allocated Tactical World VFX Pools
+    this._initTacticalWorldPools();
 
     // Apply default 'auto' quality scaling
     this.setQualityTier('auto');
@@ -1299,28 +1649,893 @@ export class OceanVFXSystem {
   /**
    * Spawn underwater cavitation impact burst + shockwave ring + 12-ray flare.
    */
-  spawnCavitationImpact(scenePos, camera = null, { hex = '#22d3ee', isCrit = false, radius = 5.5 } = {}) {
+  spawnCavitationImpact(scenePos, camera = null, { hex, colorHex, isCrit = false, radius = 5.5, scale = 1.0 } = {}) {
+    const col = hex || colorHex || '#22d3ee';
+    const sc = Number.isFinite(scale) && scale > 0 ? scale : 1.0;
+    const effRadius = radius * (sc > 1.25 ? Math.min(sc * 0.65, 2.4) : 1.0);
     this.vfxPool.spawnBurst(scenePos, {
-      hex,
+      hex: col,
       hdrBoost: isCrit ? 3.2 : 2.0,
-      count: isCrit ? 34 : 18,
-      speed: isCrit ? 9.5 : 6.0,
+      count: isCrit ? 34 : Math.min(36, Math.round(18 * Math.min(sc, 1.8))),
+      speed: (isCrit ? 9.5 : 6.0) * Math.min(1.4, 0.8 + sc * 0.2),
       spread: 1.1,
       upBias: 1.2,
       lifeSec: 0.62,
       gravity: 1.4, // Buoyant cavitation bubbles drift upward!
     });
     this.vfxPool.spawnShockwaveRing(scenePos, {
-      hex: isCrit ? '#f59e0b' : hex,
-      maxRadius: isCrit ? radius * 1.45 : radius,
+      hex: isCrit ? '#f59e0b' : col,
+      maxRadius: isCrit ? effRadius * 1.45 : effRadius,
       durationSec: isCrit ? 0.48 : 0.34,
       yOffset: 0.0,
     });
     this.vfxPool.spawnImpactFlare(scenePos, camera, {
       hex: isCrit ? '#ffd28a' : '#bae6fd',
-      scale: isCrit ? 3.4 : 2.1,
+      scale: (isCrit ? 3.4 : 2.1) * Math.min(1.6, 0.75 + sc * 0.25),
       durationSec: 0.18,
     });
+  }
+
+  /**
+   * Spawn a zero-allocation underwater refraction shockwave + velocity-stretched spark burst.
+   */
+  spawnShockwaveAndSparks(scenePos, camera = null, { colorHex = '#22d3ee', scale = 1.6, sparkCount = 14 } = {}) {
+    if (!scenePos) return;
+    const sc = Number.isFinite(scale) && scale > 0 ? scale : 1.6;
+    const count = Number.isFinite(sparkCount) && sparkCount > 0 ? Math.floor(sparkCount) : 14;
+    if (this.refractionShockwaves) {
+      this.refractionShockwaves.spawn(scenePos, camera, {
+        colorHex,
+        scale: sc,
+        durationSec: 0.36 + Math.min(sc * 0.06, 0.24),
+      });
+    }
+    if (this.velocitySparks) {
+      this.velocitySparks.spawn(scenePos, {
+        colorHex,
+        count,
+        speed: 9.5 + sc * 3.4,
+        scale: Math.min(1.8, 0.72 + sc * 0.24),
+        lifeSec: 0.40 + Math.min(sc * 0.06, 0.24),
+        gravity: -2.2,
+      });
+    }
+  }
+
+  /**
+   * Lazily build and cache shared geometries & ShaderMaterials for distinct custom projectiles.
+   */
+  _ensureProjectileAssetCache() {
+    if (this._projAssetCache) return this._projAssetCache;
+
+    const uTime = this.sharedUniforms?.uTime || { value: 0.0 };
+
+    const makeFresnelGlowMat = ({ coreHex, rimHex, pulseFreq = 0.0, pulseAmp = 0.0, opacity = 0.94, additive = true }) =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        uniforms: {
+          uTime,
+          uCoreCol: { value: new THREE.Color(coreHex) },
+          uRimCol: { value: new THREE.Color(rimHex) },
+          uPulseFreq: { value: pulseFreq },
+          uPulseAmp: { value: pulseAmp },
+          uOpacity: { value: opacity },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vN;
+          varying vec3 vV;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vec3 n = normalMatrix * normal;
+            vN = n / max(length(n), 0.0001);
+            vV = (-mv.xyz) / max(length(mv.xyz), 0.0001);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uCoreCol;
+          uniform vec3 uRimCol;
+          uniform float uPulseFreq;
+          uniform float uPulseAmp;
+          uniform float uOpacity;
+          varying vec3 vN;
+          varying vec3 vV;
+          varying vec2 vUv;
+          void main() {
+            float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
+            float core = pow(ndotv, 1.55);
+            float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 1.85);
+            float pulse = 1.0 + sin(uTime * uPulseFreq + vUv.y * 12.0) * uPulseAmp;
+            vec3 col = mix(uRimCol * 1.35, uCoreCol * 1.95, core) * pulse;
+            col += uRimCol * rim * 1.15 * pulse;
+            float alpha = clamp((0.36 + core * 0.64 + rim * 0.45) * uOpacity, 0.0, 0.98);
+            if (alpha < 0.01) discard;
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
+          }
+        `,
+      });
+
+    // Geometries aligned along +Z (matching Object3D.lookAt(pos + velDir) in src/main.mjs)
+    const cavOuterGeo = new THREE.CylinderGeometry(0.025, 0.145, 2.25, 10, 1, false);
+    cavOuterGeo.rotateX(Math.PI * 0.5);
+    const cavCoreGeo = new THREE.CylinderGeometry(0.014, 0.068, 1.85, 8, 1, false);
+    cavCoreGeo.rotateX(Math.PI * 0.5);
+    cavCoreGeo.translate(0, 0, 0.14);
+
+    const plasmaOuterGeo = new THREE.CylinderGeometry(0.06, 0.21, 2.85, 10, 1, false);
+    plasmaOuterGeo.rotateX(Math.PI * 0.5);
+    const plasmaCoreGeo = new THREE.CylinderGeometry(0.03, 0.095, 2.35, 8, 1, false);
+    plasmaCoreGeo.rotateX(Math.PI * 0.5);
+    plasmaCoreGeo.translate(0, 0, 0.16);
+
+    const railNeedleGeo = new THREE.CylinderGeometry(0.012, 0.052, 3.85, 8, 1, false);
+    railNeedleGeo.rotateX(Math.PI * 0.5);
+    const railSheathGeo = new THREE.CylinderGeometry(0.04, 0.11, 3.25, 8, 1, true);
+    railSheathGeo.rotateX(Math.PI * 0.5);
+    railSheathGeo.translate(0, 0, -0.2);
+
+    const mortarOrbGeo = new THREE.SphereGeometry(0.46, 16, 12);
+    const mortarRimGeo = new THREE.TorusGeometry(0.64, 0.065, 8, 24);
+
+    const empBodyGeo = new THREE.SphereGeometry(0.42, 16, 12);
+    empBodyGeo.scale(0.82, 0.82, 2.35);
+    const empAuraGeo = new THREE.TorusGeometry(0.58, 0.055, 8, 24);
+
+    const lanceCoreGeo = new THREE.CylinderGeometry(0.035, 0.115, 3.6, 10, 1, false);
+    lanceCoreGeo.rotateX(Math.PI * 0.5);
+    const lanceSheathGeo = new THREE.CylinderGeometry(0.09, 0.24, 3.2, 10, 1, true);
+    lanceSheathGeo.rotateX(Math.PI * 0.5);
+
+    const plasmaOrbGeo = new THREE.SphereGeometry(0.58, 16, 12);
+    const plasmaOrbHaloGeo = new THREE.SphereGeometry(0.76, 14, 10);
+
+    const mats = {
+      cavAlphaOuter: makeFresnelGlowMat({ coreHex: '#e0f2fe', rimHex: '#22d3ee', pulseFreq: 18.0, pulseAmp: 0.12, opacity: 0.90 }),
+      cavBravoOuter: makeFresnelGlowMat({ coreHex: '#fef3c7', rimHex: '#f59e0b', pulseFreq: 18.0, pulseAmp: 0.12, opacity: 0.90 }),
+      cavCore: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthWrite: false, blending: THREE.AdditiveBlending }),
+      plasmaOuter: makeFresnelGlowMat({ coreHex: '#fde68a', rimHex: '#f97316', pulseFreq: 22.0, pulseAmp: 0.20, opacity: 0.94 }),
+      plasmaCore: new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.98, depthWrite: false, blending: THREE.AdditiveBlending }),
+      railNeedle: new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.98, depthWrite: false, blending: THREE.AdditiveBlending }),
+      railSheath: makeFresnelGlowMat({ coreHex: '#67e8f9', rimHex: '#06b6d4', pulseFreq: 28.0, pulseAmp: 0.18, opacity: 0.65 }),
+      mortarFriendly: makeFresnelGlowMat({ coreHex: '#fef08a', rimHex: '#f97316', pulseFreq: 14.0, pulseAmp: 0.26, opacity: 0.95 }),
+      mortarEnemy: makeFresnelGlowMat({ coreHex: '#fca5a5', rimHex: '#ef4444', pulseFreq: 16.0, pulseAmp: 0.30, opacity: 0.96 }),
+      mortarRimFriendly: makeFresnelGlowMat({ coreHex: '#fbbf24', rimHex: '#ea580c', pulseFreq: 16.0, pulseAmp: 0.35, opacity: 0.78 }),
+      mortarRimEnemy: makeFresnelGlowMat({ coreHex: '#fb7185', rimHex: '#dc2626', pulseFreq: 20.0, pulseAmp: 0.38, opacity: 0.82 }),
+      empShell: makeFresnelGlowMat({ coreHex: '#38bdf8', rimHex: '#a855f7', pulseFreq: 24.0, pulseAmp: 0.32, opacity: 0.94 }),
+      empRing: makeFresnelGlowMat({ coreHex: '#c084fc', rimHex: '#22d3ee', pulseFreq: 28.0, pulseAmp: 0.35, opacity: 0.80 }),
+      shockCore: makeFresnelGlowMat({ coreHex: '#e0f2fe', rimHex: '#22d3ee', pulseFreq: 26.0, pulseAmp: 0.16, opacity: 0.96 }),
+      shockSheath: makeFresnelGlowMat({ coreHex: '#f0abfc', rimHex: '#d946ef', pulseFreq: 22.0, pulseAmp: 0.26, opacity: 0.72 }),
+      orbCore: makeFresnelGlowMat({ coreHex: '#fda4af', rimHex: '#e11d48', pulseFreq: 12.0, pulseAmp: 0.22, opacity: 0.95 }),
+      orbHalo: makeFresnelGlowMat({ coreHex: '#c084fc', rimHex: '#9333ea', pulseFreq: 16.0, pulseAmp: 0.28, opacity: 0.46 }),
+    };
+
+    this._projAssetCache = {
+      geos: {
+        cavOuterGeo,
+        cavCoreGeo,
+        plasmaOuterGeo,
+        plasmaCoreGeo,
+        railNeedleGeo,
+        railSheathGeo,
+        mortarOrbGeo,
+        mortarRimGeo,
+        empBodyGeo,
+        empAuraGeo,
+        lanceCoreGeo,
+        lanceSheathGeo,
+        plasmaOrbGeo,
+        plasmaOrbHaloGeo,
+      },
+      mats,
+    };
+    return this._projAssetCache;
+  }
+
+  /**
+   * Create visually distinct, low-draw-call VFX projectile meshes (all marked userData.isVFX = true).
+   */
+  createCustomProjectileMesh(type, team = 'alpha') {
+    const { geos, mats } = this._ensureProjectileAssetCache();
+    const group = new THREE.Group();
+    group.name = `Ironreef_Proj_${type}_${team}`;
+    group.userData.isVFX = true;
+
+    const addPart = (geo, mat, rotX = 0, rotY = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      if (rotX) m.rotation.x = rotX;
+      if (rotY) m.rotation.y = rotY;
+      m.userData.isVFX = true;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      group.add(m);
+      return m;
+    };
+
+    if (type === 'cavitation_bolt') {
+      addPart(geos.cavOuterGeo, team === 'bravo' ? mats.cavBravoOuter : mats.cavAlphaOuter);
+      addPart(geos.cavCoreGeo, mats.cavCore);
+    } else if (type === 'plasma_lance') {
+      addPart(geos.plasmaOuterGeo, mats.plasmaOuter);
+      addPart(geos.plasmaCoreGeo, mats.plasmaCore);
+    } else if (type === 'rail_flechette') {
+      addPart(geos.railNeedleGeo, mats.railNeedle);
+      addPart(geos.railSheathGeo, mats.railSheath);
+    } else if (type === 'depth_mortar' || type === 'enemy_mortar') {
+      const isEnemy = type === 'enemy_mortar' || team === 'hostile';
+      addPart(geos.mortarOrbGeo, isEnemy ? mats.mortarEnemy : mats.mortarFriendly);
+      addPart(geos.mortarRimGeo, isEnemy ? mats.mortarRimEnemy : mats.mortarRimFriendly, Math.PI * 0.5, 0);
+    } else if (type === 'emp_torpedo') {
+      addPart(geos.empBodyGeo, mats.empShell);
+      const ringA = addPart(geos.empAuraGeo, mats.empRing);
+      ringA.position.z = 0.25;
+      const ringB = addPart(geos.empAuraGeo, mats.empRing, Math.PI * 0.25, Math.PI * 0.25);
+      ringB.position.z = -0.25;
+    } else if (type === 'shock_lance') {
+      addPart(geos.lanceCoreGeo, mats.shockCore);
+      addPart(geos.lanceSheathGeo, mats.shockSheath);
+    } else if (type === 'plasma_orb') {
+      addPart(geos.plasmaOrbGeo, mats.orbCore);
+      addPart(geos.plasmaOrbHaloGeo, mats.orbHalo);
+    } else {
+      addPart(geos.cavOuterGeo, team === 'bravo' ? mats.cavBravoOuter : mats.cavAlphaOuter);
+      addPart(geos.cavCoreGeo, mats.cavCore);
+    }
+
+    return group;
+  }
+
+  /**
+   * Toggle visibility of the pooled tactical world VFX group (e.g., hide cleanly during LookDev presets).
+   */
+  setTacticalVfxVisible(visible) {
+    this._tacticalVfxVisible = Boolean(visible);
+    if (this.tacticalGroup) {
+      this.tacticalGroup.visible = this._tacticalVfxVisible && this.root.visible;
+    }
+  }
+
+  /**
+   * Pre-allocate zero-GC tactical world VFX pools inside `this.tacticalGroup`.
+   */
+  _initTacticalWorldPools() {
+    const uTime = this.sharedUniforms?.uTime || { value: 0.0 };
+    const markVfx = (obj) => {
+      obj.userData.isVFX = true;
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      return obj;
+    };
+
+    // Shared geometries
+    const buoyGeo = new THREE.SphereGeometry(1.15, 16, 12);
+    buoyGeo.scale(1.0, 1.35, 1.0);
+    const collarGeo = new THREE.CylinderGeometry(0.68, 0.82, 0.95, 12);
+    const beaconColGeo = new THREE.CylinderGeometry(0.65, 1.55, 68.0, 16, 1, true);
+    beaconColGeo.translate(0, 34.0, 0);
+    const zoneRingGeo = new THREE.RingGeometry(0.92, 1.0, 40);
+    zoneRingGeo.rotateX(-Math.PI * 0.5);
+
+    const mineBodyGeo = new THREE.IcosahedronGeometry(1.05, 1);
+    const mineHaloGeo = new THREE.SphereGeometry(1.75, 16, 12);
+    const mineRingGeo = new THREE.TorusGeometry(1.45, 0.075, 8, 24);
+
+    const canisterGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.45, 10);
+    const canisterRingGeo = new THREE.TorusGeometry(1.15, 0.06, 8, 24);
+    const canisterBeamGeo = new THREE.CylinderGeometry(0.18, 0.62, 18.0, 12, 1, true);
+    canisterBeamGeo.translate(0, 9.0, 0);
+
+    const decoyCoreGeo = new THREE.OctahedronGeometry(0.55, 0);
+    const decoyRingGeo = new THREE.TorusGeometry(1.35, 0.055, 8, 28);
+    decoyRingGeo.rotateX(Math.PI * 0.5);
+
+    const sightCoreGeo = new THREE.CylinderGeometry(0.06, 0.14, 1.0, 8, 1, true);
+    sightCoreGeo.translate(0, 0.5, 0);
+    sightCoreGeo.rotateX(Math.PI * 0.5);
+    const sightOuterGeo = new THREE.CylinderGeometry(0.18, 0.36, 1.0, 10, 1, true);
+    sightOuterGeo.translate(0, 0.5, 0);
+    sightOuterGeo.rotateX(Math.PI * 0.5);
+
+    const weakNodeGeo = new THREE.SphereGeometry(1.45, 16, 12);
+    const weakNodeRingGeo = new THREE.TorusGeometry(2.15, 0.11, 8, 28);
+
+    const vortexFunnelGeo = new THREE.CylinderGeometry(28.0, 4.5, 34.0, 32, 4, true);
+    const vortexRingGeo = new THREE.RingGeometry(0.70, 1.0, 48);
+    vortexRingGeo.rotateX(-Math.PI * 0.5);
+
+    // 1. Extraction Lift-Bag Rigs (pool 8)
+    const extractions = [];
+    for (let i = 0; i < 8; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_ExtractionRig_${i}`;
+      const rigGroup = markVfx(new THREE.Group());
+
+      const buoyMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: new THREE.Color('#f59e0b'),
+        emissiveIntensity: 1.15,
+        roughness: 0.35,
+        metalness: 0.25,
+      });
+      const collarMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        emissive: new THREE.Color('#0ea5e9'),
+        emissiveIntensity: 0.45,
+        roughness: 0.45,
+        metalness: 0.65,
+      });
+      const buoyMesh = markVfx(new THREE.Mesh(buoyGeo, buoyMat));
+      buoyMesh.position.y = 2.0;
+      const collarMesh = markVfx(new THREE.Mesh(collarGeo, collarMat));
+      collarMesh.position.y = 0.65;
+      rigGroup.add(buoyMesh, collarMesh);
+
+      const beaconMat = createVolumetricBeamMaterial({
+        colorHex: '#f59e0b',
+        opacity: 0.16,
+        fresnelPower: 1.85,
+        axialStart: 0.04,
+        axialEnd: 0.94,
+        isGodRay: false,
+      });
+      const beaconMesh = markVfx(new THREE.Mesh(beaconColGeo, beaconMat));
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ringMesh = markVfx(new THREE.Mesh(zoneRingGeo, ringMat));
+      ringMesh.position.y = 0.25;
+
+      group.add(rigGroup, beaconMesh, ringMesh);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      extractions.push({ group, rigGroup, buoyMat, beaconMesh, beaconMat, ringMesh, ringMat });
+    }
+
+    // 2. Magnetic Sea-Mines (pool 24)
+    const mineBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2530,
+      emissive: new THREE.Color('#450a0a'),
+      emissiveIntensity: 0.45,
+      roughness: 0.42,
+      metalness: 0.78,
+    });
+    const seaMines = [];
+    for (let i = 0; i < 24; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_SeaMine_${i}`;
+      const body = markVfx(new THREE.Mesh(mineBodyGeo, mineBodyMat));
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const halo = markVfx(new THREE.Mesh(mineHaloGeo, haloMat));
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf87171,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ring = markVfx(new THREE.Mesh(mineRingGeo, ringMat));
+      ring.rotation.x = Math.PI * 0.5;
+
+      group.add(body, halo, ring);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      seaMines.push({ group, body, halo, haloMat, ring, ringMat });
+    }
+
+    // 3. Salvage Drop Canisters (pool 16)
+    const canisterBodyMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: new THREE.Color('#d97706'),
+      emissiveIntensity: 1.05,
+      roughness: 0.32,
+      metalness: 0.62,
+    });
+    const salvageDrops = [];
+    for (let i = 0; i < 16; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_SalvageDrop_${i}`;
+      const body = markVfx(new THREE.Mesh(canisterGeo, canisterBodyMat));
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ring = markVfx(new THREE.Mesh(canisterRingGeo, ringMat));
+      const beamMat = createVolumetricBeamMaterial({
+        colorHex: '#fbbf24',
+        opacity: 0.20,
+        fresnelPower: 1.9,
+        axialStart: 0.05,
+        axialEnd: 0.92,
+      });
+      const beam = markVfx(new THREE.Mesh(canisterBeamGeo, beamMat));
+      group.add(body, ring, beam);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      salvageDrops.push({ group, body, ring, ringMat, beamMat });
+    }
+
+    // 4. Acoustic Decoys (pool 10)
+    const decoyCoreMat = new THREE.MeshBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const decoys = [];
+    for (let i = 0; i < 10; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_AcousticDecoy_${i}`;
+      const core = markVfx(new THREE.Mesh(decoyCoreGeo, decoyCoreMat));
+      const rings = [];
+      for (let r = 0; r < 3; r++) {
+        const rMat = new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const rMesh = markVfx(new THREE.Mesh(decoyRingGeo, rMat));
+        group.add(rMesh);
+        rings.push({ mesh: rMesh, mat: rMat });
+      }
+      group.add(core);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      decoys.push({ group, core, rings });
+    }
+
+    // 5. Siren Angler Targeting Sightlines (pool 8)
+    const sightlines = [];
+    for (let i = 0; i < 8; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_SirenSightline_${i}`;
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffd5e5,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const core = markVfx(new THREE.Mesh(sightCoreGeo, coreMat));
+      const outer = markVfx(new THREE.Mesh(sightOuterGeo, outerMat));
+      group.add(core, outer);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      sightlines.push({ group, core, outer, coreMat, outerMat });
+    }
+
+    // 6. Charybdis Leviathan Bioluminescent Weak Nodes (pool 8)
+    const weakNodes = [];
+    for (let i = 0; i < 8; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_LeviathanWeakNode_${i}`;
+      const sphereMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sphere = markVfx(new THREE.Mesh(weakNodeGeo, sphereMat));
+      const ring = markVfx(new THREE.Mesh(weakNodeRingGeo, ringMat));
+      group.add(sphere, ring);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      weakNodes.push({ group, sphere, ring, sphereMat, ringMat });
+    }
+
+    // 7. Charybdis Maelstrom Vortex Funnels (pool 2)
+    const vortexes = [];
+    for (let i = 0; i < 2; i++) {
+      const group = markVfx(new THREE.Group());
+      group.name = `Ironreef_MaelstromVortex_${i}`;
+      const funnelMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime,
+          uColorA: { value: new THREE.Color('#06b6d4') },
+          uColorB: { value: new THREE.Color('#8b5cf6') },
+          uOpacity: { value: 0.58 },
+        },
+        vertexShader: /* glsl */ `
+          uniform float uTime;
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            vec3 p = position;
+            float twist = uTime * 3.8 + uv.y * 5.2;
+            float wobble = sin(twist + atan(p.z, p.x) * 3.0) * (0.45 + uv.y * 1.1);
+            p.x += wobble;
+            p.z += cos(twist + atan(p.z, p.x) * 3.0) * (0.45 + uv.y * 1.1);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          void main() {
+            float spiral = sin(vUv.x * 37.69911 + vUv.y * 16.0 - uTime * 8.5);
+            float ribbons = smoothstep(0.15, 0.92, 0.5 + 0.5 * spiral);
+            float vFade = smoothstep(0.0, 0.16, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
+            vec3 col = mix(uColorB, uColorA, ribbons) * (1.15 + ribbons * 0.95);
+            float alpha = clamp(ribbons * vFade * uOpacity, 0.0, 0.85);
+            if (alpha < 0.008) discard;
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.0)), alpha);
+          }
+        `,
+      });
+      const funnel = markVfx(new THREE.Mesh(vortexFunnelGeo, funnelMat));
+      const ringAMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const ringA = markVfx(new THREE.Mesh(vortexRingGeo, ringAMat));
+      ringA.scale.setScalar(22.0);
+      const ringB = markVfx(new THREE.Mesh(vortexRingGeo, ringAMat));
+      ringB.scale.setScalar(13.5);
+      ringB.position.y = -4.5;
+      group.add(funnel, ringA, ringB);
+      group.visible = false;
+      this.tacticalGroup.add(group);
+      vortexes.push({ group, funnel, funnelMat, ringA, ringB, ringAMat });
+    }
+
+    this._tacticalPools = {
+      sharedGeos: [
+        buoyGeo, collarGeo, beaconColGeo, zoneRingGeo,
+        mineBodyGeo, mineHaloGeo, mineRingGeo,
+        canisterGeo, canisterRingGeo, canisterBeamGeo,
+        decoyCoreGeo, decoyRingGeo,
+        sightCoreGeo, sightOuterGeo,
+        weakNodeGeo, weakNodeRingGeo,
+        vortexFunnelGeo, vortexRingGeo,
+      ],
+      sharedMats: [mineBodyMat, canisterBodyMat, decoyCoreMat],
+      extractions,
+      seaMines,
+      salvageDrops,
+      decoys,
+      sightlines,
+      weakNodes,
+      vortexes,
+    };
+  }
+
+  _worldPosToScene(pos, floatingOrigin, outVec) {
+    const wx = Array.isArray(pos) ? (pos[0] || 0) : (pos?.x || 0);
+    const wy = Array.isArray(pos) ? (pos[1] || 0) : (pos?.y || 0);
+    const wz = Array.isArray(pos) ? (pos[2] || 0) : (pos?.z || 0);
+    if (floatingOrigin && typeof floatingOrigin.worldToScene === 'function') {
+      floatingOrigin.worldToScene(wx, wy, wz, outVec);
+    } else {
+      const ox = this.sharedUniforms?.uOriginOffset?.value?.x || 0;
+      const oy = this.sharedUniforms?.uOriginOffset?.value?.y || 0;
+      const oz = this.sharedUniforms?.uOriginOffset?.value?.z || 0;
+      outVec.set(wx - ox, wy - oy, wz - oz);
+    }
+    return outVec;
+  }
+
+  /**
+   * Synchronize pooled tactical world VFX: Lift-Bag extraction rigs, Magnetic Sea-Mines,
+   * Salvage Drop Canisters, Acoustic Decoys, Siren Angler Sightlines, Charybdis Weak Nodes
+   * & Maelstrom Vortex, and critical hull damage distress leaks. Zero per-frame allocations!
+   */
+  syncTacticalWorldVFX(
+    { extractions = [], seaMines = [], salvageDrops = [], decoys = [], enemies = [], players = [] } = {},
+    floatingOrigin = null,
+    elapsedSec = this._elapsedSec,
+    dt = 0.016
+  ) {
+    if (!this._tacticalPools || !this.tacticalGroup) return;
+    if (!this.root.visible || !this._tacticalVfxVisible) {
+      this.tacticalGroup.visible = false;
+      return;
+    }
+    this.tacticalGroup.visible = true;
+
+    const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0.016;
+    const t = Number.isFinite(elapsedSec) ? elapsedSec : this._elapsedSec;
+    const pools = this._tacticalPools;
+
+    // 1. Surface Lift-Bag Extraction Rigs
+    let extUsed = 0;
+    if (Array.isArray(extractions)) {
+      for (let i = 0; i < extractions.length && extUsed < pools.extractions.length; i++) {
+        const ex = extractions[i];
+        if (!ex || !ex.pos || ex.status === 'completed') continue;
+        const slot = pools.extractions[extUsed++];
+        this._worldPosToScene(ex.pos, floatingOrigin, _vA);
+        slot.group.position.copy(_vA);
+        slot.group.visible = true;
+
+        const isActive = ex.status === 'active';
+        const dur = Math.max(1.0, Number(ex.durationSec) || 35.0);
+        const prog = isActive ? THREE.MathUtils.clamp((Number(ex.progressSec) || 0) / dur, 0, 1) : 0;
+        const bob = Math.sin(t * (isActive ? 4.2 : 1.8) + i) * 0.45;
+
+        // Lift-bag rises smoothly with extraction progress
+        slot.rigGroup.position.set(0, 1.2 + prog * 18.0 + bob, 0);
+        slot.rigGroup.rotation.y = t * (isActive ? 1.4 : 0.4) + i;
+        const bagInflate = 1.0 + prog * 0.45;
+        slot.rigGroup.scale.set(bagInflate, 1.0 + prog * 0.35, bagInflate);
+
+        if (isActive) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+          slot.buoyMat.color.setHex(0x22d3ee);
+          slot.buoyMat.emissive.setHex(0x38bdf8);
+          slot.buoyMat.emissiveIntensity = 1.35 + prog * 1.6 + pulse * 0.5;
+          slot.beaconMat.uniforms.uColor.value.setHex(0x22d3ee).lerp(_colorTmp.setHex(0xfbbf24), 1.0 - prog);
+          slot.beaconMat.uniforms.uOpacity.value = 0.22 + prog * 0.34 + pulse * 0.08;
+          slot.ringMat.color.setHex(0x22d3ee);
+          slot.ringMat.opacity = 0.45 + pulse * 0.32;
+        } else {
+          slot.buoyMat.color.setHex(0xf59e0b);
+          slot.buoyMat.emissive.setHex(0xd97706);
+          slot.buoyMat.emissiveIntensity = 0.95;
+          slot.beaconMat.uniforms.uColor.value.setHex(0xf59e0b);
+          slot.beaconMat.uniforms.uOpacity.value = 0.12 + 0.04 * Math.sin(t * 2.2 + i);
+          slot.ringMat.color.setHex(0xf59e0b);
+          slot.ringMat.opacity = 0.28;
+        }
+        slot.beaconMat.uniforms.uTime.value = t;
+        const zoneRad = Number(ex.radiusM) > 1 ? Number(ex.radiusM) : 18.0;
+        slot.ringMesh.scale.setScalar(zoneRad);
+      }
+    }
+    for (let i = extUsed; i < pools.extractions.length; i++) {
+      pools.extractions[i].group.visible = false;
+    }
+
+    // 2. Magnetic Sea-Mines
+    let mineUsed = 0;
+    if (Array.isArray(seaMines)) {
+      for (let i = 0; i < seaMines.length && mineUsed < pools.seaMines.length; i++) {
+        const m = seaMines[i];
+        if (!m || !m.pos || m.detonated || m.alive === false) continue;
+        const slot = pools.seaMines[mineUsed++];
+        this._worldPosToScene(m.pos, floatingOrigin, _vA);
+        const bob = Math.sin(t * 1.6 + i * 1.3) * 0.38;
+        slot.group.position.set(_vA.x, _vA.y + bob, _vA.z);
+        slot.group.visible = true;
+
+        const isArmed = (Number(m.armedTimer) || 0) > 0 || Boolean(m.triggered) || Boolean(m.armed);
+        const freq = isArmed ? 11.2 : 2.6; // 4x+ faster warning pulse when armed/triggered
+        const pulse = 0.5 + 0.5 * Math.sin(t * freq + i);
+        slot.body.rotation.y = t * (isArmed ? 2.4 : 0.45) + i;
+        slot.halo.scale.setScalar((isArmed ? 1.15 : 0.92) + pulse * (isArmed ? 0.55 : 0.16));
+        slot.haloMat.color.setHex(isArmed ? 0xff2a2a : 0xdc2626);
+        slot.haloMat.opacity = isArmed ? 0.26 + pulse * 0.52 : 0.10 + pulse * 0.16;
+        slot.ring.rotation.z = t * (isArmed ? 3.8 : 0.8);
+        slot.ringMat.opacity = isArmed ? 0.55 + pulse * 0.42 : 0.28 + pulse * 0.24;
+      }
+    }
+    for (let i = mineUsed; i < pools.seaMines.length; i++) {
+      pools.seaMines[i].group.visible = false;
+    }
+
+    // 3. Salvage Drop Canisters
+    let dropUsed = 0;
+    if (Array.isArray(salvageDrops)) {
+      for (let i = 0; i < salvageDrops.length && dropUsed < pools.salvageDrops.length; i++) {
+        const d = salvageDrops[i];
+        if (!d || !d.pos || d.claimed || d.collected || d.alive === false) continue;
+        const slot = pools.salvageDrops[dropUsed++];
+        this._worldPosToScene(d.pos, floatingOrigin, _vA);
+        const bob = Math.sin(t * 2.4 + i * 1.7) * 0.42;
+        slot.group.position.set(_vA.x, _vA.y + bob, _vA.z);
+        slot.group.visible = true;
+        slot.body.rotation.y = t * 1.2 + i;
+        slot.body.rotation.z = Math.sin(t * 1.8 + i) * 0.16;
+        slot.ring.rotation.x = t * 1.6 + i;
+        slot.ring.rotation.y = t * 2.1;
+        slot.beamMat.uniforms.uOpacity.value = 0.16 + 0.08 * Math.sin(t * 3.2 + i);
+      }
+    }
+    for (let i = dropUsed; i < pools.salvageDrops.length; i++) {
+      pools.salvageDrops[i].group.visible = false;
+    }
+
+    // 4. Acoustic Decoys
+    let decoyUsed = 0;
+    if (Array.isArray(decoys)) {
+      for (let i = 0; i < decoys.length && decoyUsed < pools.decoys.length; i++) {
+        const dc = decoys[i];
+        if (!dc || !dc.pos || dc.alive === false || (dc.ttl !== undefined && dc.ttl <= 0)) continue;
+        const slot = pools.decoys[decoyUsed++];
+        this._worldPosToScene(dc.pos, floatingOrigin, _vA);
+        slot.group.position.copy(_vA);
+        slot.group.visible = true;
+        slot.core.rotation.y = t * 3.5;
+        for (let r = 0; r < slot.rings.length; r++) {
+          const phase = (t * 1.45 + r / slot.rings.length) % 1.0;
+          const ringObj = slot.rings[r];
+          ringObj.mesh.position.y = (phase - 0.5) * 3.2;
+          ringObj.mesh.scale.setScalar(0.55 + phase * 2.4);
+          ringObj.mat.opacity = (1.0 - phase) * 0.78;
+        }
+      }
+    }
+    for (let i = decoyUsed; i < pools.decoys.length; i++) {
+      pools.decoys[i].group.visible = false;
+    }
+
+    // 5 & 6. Siren Angler Sightlines + Charybdis Weak Nodes & Maelstrom Vortex + Enemy Hull Leaks
+    let sightUsed = 0;
+    let nodeUsed = 0;
+    let vortexUsed = 0;
+    if (Array.isArray(enemies)) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || !e.pos) continue;
+
+        // Siren Angler Sightline
+        if (e.archetype === 'siren_angler' && (Number(e.telegraphTimer) || 0) > 0 && sightUsed < pools.sightlines.length) {
+          const slot = pools.sightlines[sightUsed++];
+          this._worldPosToScene(e.pos, floatingOrigin, _vA);
+          const dir = Array.isArray(e.telegraphDir) ? e.telegraphDir : [0, 0, -1];
+          const dLen = Math.hypot(dir[0] || 0, dir[1] || 0, dir[2] || 0) || 1;
+          const beamLen = 78.0;
+          _vB.set(
+            _vA.x + (dir[0] / dLen) * beamLen,
+            _vA.y + (dir[1] / dLen) * beamLen,
+            _vA.z + (dir[2] / dLen) * beamLen
+          );
+          slot.group.position.copy(_vA);
+          slot.group.lookAt(_vB);
+          slot.group.visible = true;
+
+          const flicker = 0.68 + 0.32 * Math.sin(t * 28.0 + i);
+          slot.core.scale.set(flicker, flicker, beamLen);
+          slot.outer.scale.set(1.0 + 0.25 * flicker, 1.0 + 0.25 * flicker, beamLen);
+          slot.coreMat.color.setHex(e.telegraphTimer < 0.35 ? 0xffffff : 0x67e8f9);
+          slot.outerMat.color.setHex(e.telegraphTimer < 0.35 ? 0xff1e42 : 0xf43f5e);
+          slot.outerMat.opacity = 0.38 + 0.34 * flicker;
+        }
+
+        // Charybdis Leviathan Multi-Segment Weak Nodes & Maelstrom Vortex
+        if (e.archetype === 'charybdis_leviathan') {
+          if (Array.isArray(e.weakNodes)) {
+            for (let w = 0; w < e.weakNodes.length && nodeUsed < pools.weakNodes.length; w++) {
+              const wn = e.weakNodes[w];
+              if (!wn || wn.alive === false || (wn.hp !== undefined && wn.hp <= 0)) continue;
+              const seg = Array.isArray(e.segments) ? e.segments[wn.segIndex] : null;
+              const segPos = seg ? (Array.isArray(seg) ? seg : seg.pos || seg) : e.pos;
+              const slot = pools.weakNodes[nodeUsed++];
+              this._worldPosToScene(segPos, floatingOrigin, _vA);
+              slot.group.position.copy(_vA);
+              slot.group.visible = true;
+
+              const pulse = 0.5 + 0.5 * Math.sin(t * 6.5 + w * 1.4);
+              slot.sphere.scale.setScalar(0.92 + pulse * 0.34);
+              slot.ring.rotation.x = t * 2.2 + w;
+              slot.ring.rotation.y = t * 1.7;
+              slot.ring.scale.setScalar(0.95 + pulse * 0.25);
+              slot.sphereMat.opacity = 0.65 + pulse * 0.30;
+            }
+          }
+
+          if ((Number(e.vortexTimer) || 0) > 0 && vortexUsed < pools.vortexes.length) {
+            const slot = pools.vortexes[vortexUsed++];
+            this._worldPosToScene(e.pos, floatingOrigin, _vA);
+            slot.group.position.copy(_vA);
+            slot.group.rotation.y = t * 2.8;
+            slot.group.visible = true;
+            const pulse = 0.92 + 0.14 * Math.sin(t * 8.0);
+            slot.ringA.scale.setScalar(22.0 * pulse);
+            slot.ringB.scale.setScalar(13.5 * (1.08 - (pulse - 0.92)));
+            slot.funnelMat.uniforms.uOpacity.value = 0.45 + 0.20 * Math.min(1, e.vortexTimer);
+          }
+        }
+
+        // Critical Hull Damage Leaks (< 30% HP) for alive enemies
+        if (e.maxHp > 0 && e.hp / e.maxHp < 0.30) {
+          this._stepHullLeakEmitter(`en:${e.id}`, e.pos, floatingOrigin, safeDt, '#fb923c');
+        }
+      }
+    }
+    for (let i = sightUsed; i < pools.sightlines.length; i++) {
+      pools.sightlines[i].group.visible = false;
+    }
+    for (let i = nodeUsed; i < pools.weakNodes.length; i++) {
+      pools.weakNodes[i].group.visible = false;
+    }
+    for (let i = vortexUsed; i < pools.vortexes.length; i++) {
+      pools.vortexes[i].group.visible = false;
+    }
+
+    // 7. Critical Hull Damage Leaks (< 30% HP) for alive players
+    if (Array.isArray(players)) {
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (!p || !p.alive || !p.pos) continue;
+        if (p.maxHp > 0 && p.hp / p.maxHp < 0.30) {
+          this._stepHullLeakEmitter(`pl:${p.id}`, p.pos, floatingOrigin, safeDt, '#38bdf8');
+        }
+      }
+    }
+  }
+
+  _stepHullLeakEmitter(key, worldPos, floatingOrigin, dt, sparkHex) {
+    const rem = (this._leakCooldowns.get(key) || 0) - dt;
+    if (rem > 0) {
+      this._leakCooldowns.set(key, rem);
+      return;
+    }
+    this._leakCooldowns.set(key, 0.18 + Math.random() * 0.08);
+    if (this._leakCooldowns.size > 64) this._leakCooldowns.clear();
+
+    this._worldPosToScene(worldPos, floatingOrigin, _vA);
+    // Subtle rising distress bubbles + intermittent electrical hull spark
+    this.vfxPool.spawnBurst(_vA, {
+      hex: '#bae6fd',
+      hdrBoost: 1.05,
+      count: 3,
+      speed: 1.25,
+      spread: 0.75,
+      upBias: 2.2,
+      lifeSec: 1.05,
+      gravity: 1.85,
+    });
+    if (Math.random() < 0.45) {
+      this.vfxPool.spawnBurst(_vA, {
+        hex: sparkHex,
+        hdrBoost: 2.2,
+        count: 4,
+        speed: 4.5,
+        spread: 1.0,
+        upBias: 0.8,
+        lifeSec: 0.34,
+        gravity: -1.8,
+      });
+    }
   }
 
   /**
@@ -1347,6 +2562,8 @@ export class OceanVFXSystem {
     for (const cr of this.vfxPool.crescents) {
       if (cr.active) cr.mesh.position.set(cr.mesh.position.x - dx, cr.mesh.position.y - dy, cr.mesh.position.z - dz);
     }
+    if (this.refractionShockwaves) this.refractionShockwaves.shiftOrigin(dx, dy, dz);
+    if (this.velocitySparks) this.velocitySparks.shiftOrigin(dx, dy, dz);
 
     // 2. Shift active hydrothermal black-smoker billowing puffs cleanly across origin recenter
     if (this._puffPos && this._puffMaxAge) {
@@ -1517,6 +2734,12 @@ export class OceanVFXSystem {
     this._updateVentPlumePuffs(safeDt);
     this.pruneStaleProjectileWakes();
     this.vfxPool.update(safeDt);
+    _vD.set(cx, cy, cz);
+    if (this.refractionShockwaves) this.refractionShockwaves.update(safeDt, _vD);
+    if (this.velocitySparks) this.velocitySparks.update(safeDt);
+    if (this.tacticalGroup) {
+      this.tacticalGroup.visible = this._tacticalVfxVisible && this.root.visible;
+    }
   }
 
   dispose() {
@@ -1534,6 +2757,46 @@ export class OceanVFXSystem {
     }
     this.sonarShellMesh.geometry.dispose();
     this.sonarShellMat.dispose();
+    if (this.refractionShockwaves) this.refractionShockwaves.dispose();
+    if (this.velocitySparks) this.velocitySparks.dispose();
+    if (this._projAssetCache) {
+      for (const g of Object.values(this._projAssetCache.geos)) g.dispose();
+      for (const m of Object.values(this._projAssetCache.mats)) m.dispose();
+      this._projAssetCache = null;
+    }
+    if (this._tacticalPools) {
+      for (const g of this._tacticalPools.sharedGeos) g.dispose();
+      for (const m of this._tacticalPools.sharedMats) m.dispose();
+      for (const s of this._tacticalPools.extractions) {
+        s.buoyMat.dispose();
+        s.beaconMat.dispose();
+        s.ringMat.dispose();
+      }
+      for (const s of this._tacticalPools.seaMines) {
+        s.haloMat.dispose();
+        s.ringMat.dispose();
+      }
+      for (const s of this._tacticalPools.salvageDrops) {
+        s.ringMat.dispose();
+        s.beamMat.dispose();
+      }
+      for (const s of this._tacticalPools.decoys) {
+        for (const r of s.rings) r.mat.dispose();
+      }
+      for (const s of this._tacticalPools.sightlines) {
+        s.coreMat.dispose();
+        s.outerMat.dispose();
+      }
+      for (const s of this._tacticalPools.weakNodes) {
+        s.sphereMat.dispose();
+        s.ringMat.dispose();
+      }
+      for (const s of this._tacticalPools.vortexes) {
+        s.funnelMat.dispose();
+        s.ringAMat.dispose();
+      }
+      this._tacticalPools = null;
+    }
     for (const id of Array.from(this._floodlights.keys())) {
       this.detachMechFloodlights(id);
     }

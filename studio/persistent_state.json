@@ -1,6 +1,6 @@
 {
   "schema_version": "9.0",
-  "updated_at_utc": "2026-12-17T03:01:49Z",
+  "updated_at_utc": "2026-12-17T06:04:00Z",
   "title": "Ironreef: Deepwater Mech-Breaker",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
@@ -20,8 +20,8 @@
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "18/18 deterministic ocean, 6-DOF fluid physics, harpoon stagger, and Co-op/2v2 snapshot unit tests passing",
-      "updated_at_utc": "2026-12-17T01:41:24Z"
+      "summary": "64/64 deterministic ocean, 6-DOF fluid physics, Deepwater Extraction Overhaul, UI, and host-failover unit tests passing",
+      "updated_at_utc": "2026-12-17T06:04:00Z"
     },
     "external_assets_and_pbr_forge": {
       "status": "pending",
@@ -49,13 +49,13 @@
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "6/6 views passed verify_graphics_vs_reference.py (mean sim 0.807 >= 0.78, [MOTION OK]), 100-bot survival 100%, 25/25 unit tests, 0 console errors",
-      "updated_at_utc": "2026-12-17T02:56:00Z"
+      "summary": "6/6 views passed verify_graphics_vs_reference.py (mean sim 0.864 >= 0.78, [MOTION OK] meanDelta=12.95), 100-bot survival 100% (p95=4.3ms), 64/64 unit tests, 0 console errors",
+      "updated_at_utc": "2026-12-17T06:04:00Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "Isolated game-verifier Studio Director Audit PASSED (9.26/10 across all 7 pillars, 22/22 visual_parity_checks true, 10/10 discipline proofs implemented)",
-      "updated_at_utc": "2026-12-17T03:01:49Z"
+      "summary": "Isolated game-verifier Studio Director Audit PASSED (9.31/10 across all 7 pillars, 22/22 visual_parity_checks true, 10/10 discipline proofs & 12-domain extraction overhaul verified)",
+      "updated_at_utc": "2026-12-17T06:04:00Z"
     }
   },
   "asset_provenance": [],
@@ -69,6 +69,18 @@
       "triangles": 185000,
       "avg_ms": 5.11,
       "p95_ms": 5.1
+    },
+    {
+      "timestamp_utc": "2026-12-17T06:04:00Z",
+      "label": "deepwater_extraction_overhaul_director_qa",
+      "fps_bot_report": 294,
+      "avg_ms_bot_report": 3.4,
+      "p95_ms_bot_report": 4.3,
+      "fps_live_post_reload": 247,
+      "avg_ms_live_post_reload": 4.05,
+      "p95_ms_live_post_reload": 5.5,
+      "active_chunks": 91,
+      "active_sectors": 25
     }
   ],
   "reusable_lessons": [

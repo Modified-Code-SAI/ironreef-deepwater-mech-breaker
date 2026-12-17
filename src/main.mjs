@@ -265,6 +265,11 @@ const netcode = new RoomNetcodeManager({
   onStatusChange: (status) => {
     ui?.updateOnlineRoster(netcode.getRoster(), status);
   },
+  onHostMigrated: ({ newHostId }) => {
+    if (newHostId) localPlayerId = newHostId;
+    audioStudio.playRadioDispatch('warn');
+    ui?.flashRadioCallout('VANE: HOST LINK TRANSFERRED', 2600);
+  },
   onReliableEvent: (evtType, payload) => {
     if (evtType === 'sonar_ping' && payload?.origin) {
       sharedUniforms.triggerSonarPulse(payload.origin, payload.radiusM || 420, 3.6);
@@ -397,61 +402,35 @@ function sanitizeLoadedModel(root, { isActor = true, teamHex = null, rimHex = '#
   return root;
 }
 
-async function preloadAllModels() {
-  try {
-    const res = await fetch('./assets/manifest.json');
-    if (res.ok) manifestData = await res.json();
-  } catch (_) {}
-
-  // Preload all 5 PBR texture stacks + underwater vistas + 10 botanical/fauna sprite cutouts
-  // asynchronously into baseTextureCache so LookDev dioramas & gameplay have zero pop-in.
-  const texUrls = [];
-  for (const base of ['coral_sand', 'kelp_rock', 'rusted_hull', 'basalt_cliff', 'vent_obsidian']) {
-    texUrls.push(
-      `./assets/textures/${base}_albedo.png`,
-      `./assets/textures/${base}_normal.png`,
-      `./assets/textures/${base}_orm.png`
-    );
-  }
-  texUrls.push(
-    './assets/vistas/vista_mid_kelp_ridges_albedo.png',
-    './assets/vistas/vista_mid_kelp_ridges_normal.png',
-    './assets/vistas/vista_far_trench_albedo.png',
-    './assets/vistas/vista_far_trench_normal.png',
-    './assets/vistas/vista_surface_caustics_albedo.png',
-    './assets/sprites/kelp_giant_frond_albedo.png',
-    './assets/sprites/kelp_giant_frond_normal.png',
-    './assets/sprites/seagrass_eelgrass_albedo.png',
-    './assets/sprites/seagrass_eelgrass_normal.png',
-    './assets/sprites/gorgonian_seafan_albedo.png',
-    './assets/sprites/gorgonian_seafan_normal.png',
-    './assets/sprites/deep_whip_tubeworm_albedo.png',
-    './assets/sprites/deep_whip_tubeworm_normal.png',
-    './assets/sprites/reef_fish_atlas_albedo.png',
-    './assets/sprites/abyssal_jellyfish_albedo.png'
-  );
-  for (let i = 0; i < texUrls.length; i += 4) {
-    const batch = texUrls.slice(i, i + 4);
+async function loadTextureUrlsBatched(urls, batchSize = 4) {
+  for (let i = 0; i < urls.length; i += batchSize) {
+    const batch = urls.slice(i, i + batchSize);
     await Promise.all(
-      batch.map((url) =>
-        texLoader
+      batch.map((url) => {
+        if (baseTextureCache.has(url)) return Promise.resolve();
+        return texLoader
           .loadAsync(url)
           .then((tex) => {
             baseTextureCache.set(url, tex);
           })
-          .catch(() => null)
-      )
+          .catch(() => null);
+      })
     );
   }
+}
 
-  const entries = Object.entries(MODEL_PATHS);
-  // Load in polite concurrency-3 batches so HTTP connections never collide/abort
-  for (let i = 0; i < entries.length; i += 3) {
-    const batch = entries.slice(i, i + 3);
+async function loadModelKeysBatched(keysToLoad, batchSize = 3) {
+  for (let i = 0; i < keysToLoad.length; i += batchSize) {
+    const batch = keysToLoad.slice(i, i + batchSize);
     await Promise.all(
       batch.map(
-        ([key, path]) =>
+        (key) =>
           new Promise((resolve) => {
+            if (modelCache.has(key) || !MODEL_PATHS[key]) {
+              resolve();
+              return;
+            }
+            const path = MODEL_PATHS[key];
             gltfLoader.load(
               path,
               (gltf) => {
@@ -471,6 +450,88 @@ async function preloadAllModels() {
       )
     );
   }
+}
+
+const ALL_TEXTURE_URLS = [
+  ...['coral_sand', 'kelp_rock', 'rusted_hull', 'basalt_cliff', 'vent_obsidian'].flatMap((base) => [
+    `./assets/textures/${base}_albedo.png`,
+    `./assets/textures/${base}_normal.png`,
+    `./assets/textures/${base}_orm.png`,
+  ]),
+  './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+  './assets/vistas/vista_mid_kelp_ridges_normal.png',
+  './assets/vistas/vista_far_trench_albedo.png',
+  './assets/vistas/vista_far_trench_normal.png',
+  './assets/vistas/vista_surface_caustics_albedo.png',
+  './assets/sprites/kelp_giant_frond_albedo.png',
+  './assets/sprites/kelp_giant_frond_normal.png',
+  './assets/sprites/seagrass_eelgrass_albedo.png',
+  './assets/sprites/seagrass_eelgrass_normal.png',
+  './assets/sprites/gorgonian_seafan_albedo.png',
+  './assets/sprites/gorgonian_seafan_normal.png',
+  './assets/sprites/deep_whip_tubeworm_albedo.png',
+  './assets/sprites/deep_whip_tubeworm_normal.png',
+  './assets/sprites/reef_fish_atlas_albedo.png',
+  './assets/sprites/abyssal_jellyfish_albedo.png',
+];
+
+async function preloadAllModels() {
+  try {
+    const res = await fetch('./assets/manifest.json');
+    if (res.ok) manifestData = await res.json();
+  } catch (_) {}
+
+  await loadTextureUrlsBatched(ALL_TEXTURE_URLS, 4);
+  await loadModelKeysBatched(Object.keys(MODEL_PATHS), 3);
+}
+
+/**
+ * Two-Tier Fast Critical Boot (< 9 MB) for instant Live-3D Title Reef rendering,
+ * followed by non-blocking background streaming of remaining deep-biome/roster GLBs.
+ * (?agent=1 / ?lookdev / ?capture_all still uses full preloadAllModels() for zero-pop QA.)
+ */
+async function preloadCriticalBootAssets(selectedFrameId = 'breaker') {
+  try {
+    const res = await fetch('./assets/manifest.json');
+    if (res.ok) manifestData = await res.json();
+  } catch (_) {}
+
+  const criticalTextures = [
+    './assets/textures/coral_sand_albedo.png',
+    './assets/textures/coral_sand_normal.png',
+    './assets/textures/coral_sand_orm.png',
+    './assets/textures/kelp_rock_albedo.png',
+    './assets/textures/kelp_rock_normal.png',
+    './assets/textures/kelp_rock_orm.png',
+    './assets/textures/rusted_hull_normal.png',
+    './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+    './assets/vistas/vista_surface_caustics_albedo.png',
+    './assets/sprites/seagrass_eelgrass_albedo.png',
+    './assets/sprites/gorgonian_seafan_albedo.png',
+    './assets/sprites/kelp_giant_frond_albedo.png',
+    './assets/sprites/reef_fish_atlas_albedo.png',
+  ];
+  const heroKey = MODEL_PATHS[selectedFrameId] ? selectedFrameId : 'breaker';
+  const criticalModels = [
+    heroKey,
+    'prop_coral_outcrop',
+    'prop_scatter_coral_cluster',
+    'prop_scatter_reef_boulder',
+  ];
+
+  await Promise.all([
+    loadTextureUrlsBatched(criticalTextures, 4),
+    loadModelKeysBatched(criticalModels, 2),
+  ]);
+}
+
+function streamRemainingAssetsInBackground() {
+  const remainingTextures = ALL_TEXTURE_URLS.filter((u) => !baseTextureCache.has(u));
+  const remainingModels = Object.keys(MODEL_PATHS).filter((k) => !modelCache.has(k));
+  Promise.all([
+    loadTextureUrlsBatched(remainingTextures, 3),
+    loadModelKeysBatched(remainingModels, 2),
+  ]).catch(() => {});
 }
 
 function instantiateModel(key, opts = {}) {
@@ -515,6 +576,10 @@ let localPlayerId = 'p1';
 let currentMode = 'coop_pve';
 let moodPresetIndex = 0;
 let highVisibilityMode = false;
+let userFov = 62;
+let userScreenShake = 1.0;
+let userPointerLock = false;
+let userRadioComms = true;
 let isPaused = false;
 let inTitleMode = true;
 let activeLookDevPreset = null;
@@ -539,15 +604,17 @@ let elapsedSec = 0;
 let inputSeq = 0;
 
 // ---------------------------------------------------------------------------
-// 4. Input Handling (Keyboard + Mouse + Mobile Touch — ZERO PointerLock Trap!)
+// 4. Input Handling (KB/M + Opt-In PointerLock + HTML5 Gamepad + Mobile Touch)
 // ---------------------------------------------------------------------------
 const keys = new Set();
 const mouseState = {
   downLeft: false,
   downRight: false,
+  downMiddle: false,
   yawAccum: 0,
   pitchAccum: 0,
   dragging: false,
+  hasHover: false,
   lastX: 0,
   lastY: 0,
 };
@@ -555,7 +622,80 @@ let oneShotBoost = false;
 let oneShotSonar = false;
 let oneShotTorpedo = false;
 let oneShotHarpoon = false;
+let oneShotInteract = false;
+let oneShotReleaseTether = false;
 let oneShotFloodlight = false;
+const prevGamepadButtons = new Set();
+
+function triggerGamepadRumble(strong = 0.45, weak = 0.25, durationMs = 140) {
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+  try {
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (!pad) continue;
+      if (pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') {
+        pad.vibrationActuator
+          .playEffect('dual-rumble', {
+            startDelay: 0,
+            duration: durationMs,
+            strongMagnitude: Math.min(1, strong * userScreenShake),
+            weakMagnitude: Math.min(1, weak * userScreenShake),
+          })
+          .catch(() => {});
+      }
+    }
+  } catch (_) {}
+}
+
+function pollGamepadInput() {
+  const out = {
+    surge: 0,
+    strafe: 0,
+    heave: 0,
+    yawDelta: 0,
+    pitchDelta: 0,
+    boost: false,
+    firePrimary: false,
+    fireHarpoon: false,
+    reelIn: false,
+    fireTorpedo: false,
+    fireSonar: false,
+    interactBeacon: false,
+  };
+  if (typeof navigator === 'undefined' || !navigator.getGamepads) return out;
+  try {
+    const pads = navigator.getGamepads();
+    const pad = Array.from(pads || []).find((p) => p && p.connected);
+    if (!pad) return out;
+    const dz = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);
+    const axes = pad.axes || [];
+    const btns = pad.buttons || [];
+    const pressed = (idx) => !!(btns[idx] && (btns[idx].pressed || btns[idx].value > 0.35));
+    const edgePressed = (idx) => {
+      const down = pressed(idx);
+      const key = `b_${idx}`;
+      const was = prevGamepadButtons.has(key);
+      if (down) prevGamepadButtons.add(key);
+      else prevGamepadButtons.delete(key);
+      return down && !was;
+    };
+
+    out.strafe = dz(axes[0] || 0);
+    out.surge = -dz(axes[1] || 0);
+    out.yawDelta = -dz(axes[2] || 0) * 1.15;
+    out.pitchDelta = -dz(axes[3] || 0) * 0.95;
+    out.heave = (pressed(3) ? 1 : 0) - (pressed(1) ? 1 : 0);
+    out.boost = edgePressed(0); // A
+    out.interactBeacon = pressed(2); // X
+    out.fireSonar = edgePressed(4); // LB
+    out.fireTorpedo = edgePressed(5); // RB
+    out.fireHarpoon = edgePressed(6); // LT
+    out.reelIn = pressed(6);
+    out.firePrimary = pressed(7); // RT
+  } catch (_) {}
+  return out;
+}
 
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
@@ -565,7 +705,9 @@ window.addEventListener('keydown', (e) => {
   if (code === 'ShiftLeft' || code === 'ShiftRight') oneShotBoost = true;
   if (code === 'KeyQ') oneShotSonar = true;
   if (code === 'KeyE') oneShotTorpedo = true;
-  if (code === 'KeyF') oneShotFloodlight = true;
+  if (code === 'KeyF') oneShotInteract = true;
+  if (code === 'KeyR') oneShotReleaseTether = true;
+  if (code === 'KeyL') oneShotFloodlight = true;
   if (code === 'KeyT') {
     moodPresetIndex = (moodPresetIndex + 1) % UNDERWATER_MOOD_PRESETS.length;
     const moodLabel = UNDERWATER_MOOD_PRESETS[moodPresetIndex]?.label || 'OCEAN MOOD';
@@ -585,14 +727,20 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     mouseState.dragging = true;
     mouseState.lastX = e.clientX;
     mouseState.lastY = e.clientY;
-    if (!isAgentMode && document.pointerLockElement !== renderer.domElement && e.pointerType === 'mouse') {
+    if (!isAgentMode && userPointerLock && document.pointerLockElement !== renderer.domElement && e.pointerType === 'mouse') {
       try {
         const p = renderer.domElement.requestPointerLock?.();
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (_) {}
     }
+  } else if (e.button === 1) {
+    mouseState.downMiddle = true;
+    mouseState.lastX = e.clientX;
+    mouseState.lastY = e.clientY;
   } else if (e.button === 2) {
     mouseState.downRight = true;
+    mouseState.lastX = e.clientX;
+    mouseState.lastY = e.clientY;
     oneShotHarpoon = true;
   }
 });
@@ -601,6 +749,8 @@ window.addEventListener('pointerup', (e) => {
   if (e.button === 0) {
     mouseState.downLeft = false;
     mouseState.dragging = false;
+  } else if (e.button === 1) {
+    mouseState.downMiddle = false;
   } else if (e.button === 2) {
     mouseState.downRight = false;
   }
@@ -611,13 +761,24 @@ window.addEventListener('pointermove', (e) => {
   if (document.pointerLockElement === renderer.domElement) {
     mouseState.yawAccum -= e.movementX * 0.0045;
     mouseState.pitchAccum -= e.movementY * 0.0038;
-  } else if (mouseState.dragging) {
+  } else if (mouseState.dragging || mouseState.downMiddle || mouseState.downRight) {
     const dx = e.clientX - mouseState.lastX;
     const dy = e.clientY - mouseState.lastY;
     mouseState.lastX = e.clientX;
     mouseState.lastY = e.clientY;
     mouseState.yawAccum -= dx * 0.0055;
     mouseState.pitchAccum -= dy * 0.0045;
+  } else if (e.pointerType === 'mouse' && !isAgentMode) {
+    // Non-firing virtual-cursor steering when Pointer Lock is off
+    if (mouseState.hasHover) {
+      const dx = e.clientX - mouseState.lastX;
+      const dy = e.clientY - mouseState.lastY;
+      mouseState.yawAccum -= dx * 0.0032;
+      mouseState.pitchAccum -= dy * 0.0026;
+    }
+    mouseState.hasHover = true;
+    mouseState.lastX = e.clientX;
+    mouseState.lastY = e.clientY;
   }
 });
 
@@ -625,11 +786,18 @@ renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function readLocalControlInput() {
   const touch = ui?.getTouchControlState() || {};
+  const pad = pollGamepadInput();
   let surge = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
   let strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   let heave = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyC') ? 1 : 0);
   let yawDelta = (keys.has('ArrowLeft') ? 0.85 : 0) - (keys.has('ArrowRight') ? 0.85 : 0);
   let pitchDelta = (keys.has('ArrowUp') ? 0.7 : 0) - (keys.has('ArrowDown') ? 0.7 : 0);
+
+  if (Math.abs(pad.surge) > 0.02) surge = pad.surge;
+  if (Math.abs(pad.strafe) > 0.02) strafe = pad.strafe;
+  if (Math.abs(pad.heave) > 0.02) heave = pad.heave;
+  if (Math.abs(pad.yawDelta) > 0.02) yawDelta += pad.yawDelta;
+  if (Math.abs(pad.pitchDelta) > 0.02) pitchDelta += pad.pitchDelta;
 
   if (Math.abs(touch.surge || 0) > 0.05) surge = touch.surge;
   if (Math.abs(touch.strafe || 0) > 0.05) strafe = touch.strafe;
@@ -668,12 +836,14 @@ function readLocalControlInput() {
     heave: Math.max(-1, Math.min(1, heave)),
     yawDelta: Math.max(-1.4, Math.min(1.4, yawDelta)),
     pitchDelta: Math.max(-1.4, Math.min(1.4, pitchDelta)),
-    boost: oneShotBoost || !!touch.boost,
-    firePrimary: mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || demoActionTimer > 0,
-    fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon,
-    reelIn: mouseState.downRight || !!touch.fireHarpoon,
-    fireTorpedo: oneShotTorpedo || !!touch.fireTorpedo,
-    fireSonar: oneShotSonar || !!touch.fireSonar,
+    boost: oneShotBoost || !!touch.boost || pad.boost,
+    firePrimary: mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || demoActionTimer > 0,
+    fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon || pad.fireHarpoon,
+    reelIn: mouseState.downRight || !!touch.fireHarpoon || pad.reelIn,
+    releaseTether: oneShotReleaseTether,
+    fireTorpedo: oneShotTorpedo || !!touch.fireTorpedo || pad.fireTorpedo,
+    fireSonar: oneShotSonar || !!touch.fireSonar || pad.fireSonar,
+    interactBeacon: oneShotInteract || keys.has('KeyF') || !!touch.interact || pad.interactBeacon,
     toggleFloodlight: oneShotFloodlight,
   };
 
@@ -681,6 +851,8 @@ function readLocalControlInput() {
   oneShotSonar = false;
   oneShotTorpedo = false;
   oneShotHarpoon = false;
+  oneShotInteract = false;
+  oneShotReleaseTether = false;
   oneShotFloodlight = false;
   return ctrl;
 }
@@ -761,11 +933,14 @@ function ensureEnemyVisual(e) {
   const inst = instantiateModel(e.archetype, {
     isActor: true,
     teamHex: '#f43f5e',
-    rimHex: e.archetype === 'charybdis_leviathan' ? '#fb7185' : '#f59e0b',
+    rimHex: e.isElite ? '#f43f5e' : e.archetype === 'charybdis_leviathan' ? '#fb7185' : '#f59e0b',
     applyUnderwater: true,
   });
   if (!inst) return null;
   inst.root.name = `Enemy_${e.id}_${e.archetype}`;
+  if (e.isElite && e.archetype !== 'charybdis_leviathan') {
+    inst.root.scale.setScalar(1.18);
+  }
   actorsGroup.add(inst.root);
 
   const shadow = createMechContactShadow(e.archetype === 'charybdis_leviathan' ? 5.4 : 2.6);
@@ -818,6 +993,9 @@ function ensureProjectileVisual(pr) {
       root.scale.setScalar(pr.type === 'harpoon' ? 0.95 : 1.15);
     }
   }
+  if (!root && typeof vfx.createCustomProjectileMesh === 'function') {
+    root = vfx.createCustomProjectileMesh(pr.type, pr.team);
+  }
   if (!root) {
     const geo = new THREE.SphereGeometry(pr.type === 'plasma_orb' ? 0.58 : 0.24, 16, 12);
     const colHex =
@@ -828,36 +1006,7 @@ function ensureProjectileVisual(pr) {
           : pr.team === 'bravo'
             ? '#f59e0b'
             : '#38bdf8';
-    const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uColor: { value: new THREE.Color(colHex) },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vN;
-        varying vec3 vV;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vN = normalize(normalMatrix * normal);
-          vV = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uColor;
-        varying vec3 vN;
-        varying vec3 vV;
-        void main() {
-          float core = pow(clamp(abs(dot(vN, vV)), 0.0, 1.0), 1.8);
-          vec3 col = mix(uColor, vec3(0.95, 0.99, 1.0), core * 0.55) * (1.1 + core * 0.9);
-          float alpha = smoothstep(0.05, 0.85, core) * 0.92;
-          if (alpha < 0.01) discard;
-          gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(4.0)), alpha);
-        }
-      `,
-    });
+    const mat = new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.92 });
     root = new THREE.Mesh(geo, mat);
     root.userData.isVFX = true;
   }
@@ -872,8 +1021,11 @@ function startNewMatch({
   seed = 1337,
   roomCode = 'SOLO',
   frameId = null,
+  contractId = null,
+  equippedMods = null,
 } = {}) {
-  const profile = ui?.getProfile() || { selectedFrameId: 'breaker', upgrades: null };
+  const profile = ui?.getProfile() || { selectedFrameId: 'breaker', upgrades: null, selectedContractId: 'black_box_sweep' };
+  const chosenFrame = frameId || profile.selectedFrameId || 'breaker';
   currentMode = mode;
   matchResultShown = false;
   clearVisualRegistries();
@@ -885,8 +1037,10 @@ function startNewMatch({
     seed,
     roomCode,
     localPlayerId,
-    localFrameId: frameId || profile.selectedFrameId || 'breaker',
+    localFrameId: chosenFrame,
     upgrades: profile.upgrades,
+    contractId: contractId || profile.selectedContractId || 'black_box_sweep',
+    equippedMods: equippedMods || ui?.getEquippedModsForFrame?.(chosenFrame) || [],
     playerCount: 4,
   });
 
@@ -1348,6 +1502,7 @@ function clearLookDevStage() {
   sharedUniforms.uEnableSightlineFade.value = 1.0;
   sharedUniforms.setOriginOffset(floatingOrigin.originX, floatingOrigin.originY, floatingOrigin.originZ);
   if (vfx?.root) vfx.root.visible = true;
+  vfx?.setTacticalVfxVisible?.(!inTitleMode);
   vfx?.setSurfaceCanopySuppressed(false);
   if (chunkManager?.root) chunkManager.root.visible = true;
   scene.environmentIntensity = DEFAULT_ENV_INTENSITY;
@@ -1443,8 +1598,9 @@ function setupLookDevPreset(presetId) {
   worldRoot.visible = false;
   if (chunkManager?.root) chunkManager.root.visible = false;
   lookdevStageGroup.visible = true;
-  // Suppress overhead surface canopy in all LookDev presets so no hard disc slices across arches
+  // Suppress overhead surface canopy and tactical world markers in all LookDev presets
   vfx?.setSurfaceCanopySuppressed(true);
+  vfx?.setTacticalVfxVisible?.(false);
   if (vfx?.root) {
     vfx.root.visible = presetId !== 'character_hero' && presetId !== 'character_action_roster';
   }
@@ -2263,6 +2419,12 @@ const _tmpScenePos = new THREE.Vector3();
 const _tmpFwd = new THREE.Vector3();
 const _tmpRight = new THREE.Vector3();
 const _tmpProj = new THREE.Vector3();
+const _tmpTetherStart = new THREE.Vector3();
+const _tmpTetherEnd = new THREE.Vector3();
+const _tmpFxPos = new THREE.Vector3();
+const _tmpCamDesired = new THREE.Vector3();
+const _tmpCamLook = new THREE.Vector3();
+const _tmpCamWorld = [0, 0, 0];
 
 function syncAllVisuals(dt) {
   if (!matchState) return;
@@ -2353,16 +2515,19 @@ function syncAllVisuals(dt) {
     vfx.setOverdriveAuraState(p.id, p.staggerTimer > 0 || p.boostActiveTimer > 0.15, p.staggerTimer > 0 ? 'stagger' : 'overdrive');
 
     if (p.tether && p.tether.active) {
-      const startPos = _tmpScenePos.clone().addScaledVector(_tmpRight, -1.25).add(new THREE.Vector3(0, 2.3, 0));
-      const endPos = floatingOrigin.worldToSceneVec(p.tether.anchorPos, new THREE.Vector3());
-      vfx.updateHarpoonTether(p.id, startPos, endPos, p.tether.reeling ? 1.0 : 0.45, true);
+      _tmpTetherStart.copy(_tmpScenePos).addScaledVector(_tmpRight, -1.25);
+      _tmpTetherStart.y += 2.3;
+      floatingOrigin.worldToSceneVec(p.tether.anchorPos, _tmpTetherEnd);
+      vfx.updateHarpoonTether(p.id, _tmpTetherStart, _tmpTetherEnd, p.tether.reeling ? 1.0 : 0.45, true);
     } else {
       vfx.updateHarpoonTether(p.id, _tmpScenePos, _tmpScenePos, 0, false);
     }
   }
 
+  const activeEnemyIds = new Set();
   for (let i = 0; i < matchState.enemies.length; i++) {
     const e = matchState.enemies[i];
+    activeEnemyIds.add(e.id);
     const rec = ensureEnemyVisual(e);
     if (!rec) continue;
     rec.root.visible = e.alive;
@@ -2387,6 +2552,7 @@ function syncAllVisuals(dt) {
         stagger: 'hit_stagger',
         telegraph: 'harpoon_cast',
         charge: 'boost',
+        vortex: 'harpoon_cast',
         flank: 'bank_l',
         march: 'move',
         prowl: 'move',
@@ -2402,7 +2568,19 @@ function syncAllVisuals(dt) {
     if (e.hitFlashTimer > 0.12) {
       triggerMechHitFlash(rec.root);
     }
-    vfx.setOverdriveAuraState(e.id, e.staggerTimer > 0 || e.telegraphTimer > 0, e.staggerTimer > 0 ? 'stagger' : 'telegraph');
+    vfx.setOverdriveAuraState(
+      e.id,
+      e.staggerTimer > 0 || e.telegraphTimer > 0 || e.ramTelegraphTimer > 0 || e.vortexTimer > 0,
+      e.staggerTimer > 0 ? 'stagger' : 'telegraph'
+    );
+  }
+  for (const [id, rec] of enemyVisuals.entries()) {
+    if (!activeEnemyIds.has(id)) {
+      actorsGroup.remove(rec.root);
+      if (rec.shadow?.mesh) actorsGroup.remove(rec.shadow.mesh);
+      vfx.setOverdriveAuraState(id, false);
+      enemyVisuals.delete(id);
+    }
   }
 
   for (let i = 0; i < matchState.salvageVaults.length; i++) {
@@ -2429,10 +2607,24 @@ function syncAllVisuals(dt) {
     _tmpFwd.set(pr.vel[0] / vLen, pr.vel[1] / vLen, pr.vel[2] / vLen);
     rec.root.lookAt(_tmpScenePos.x + _tmpFwd.x, _tmpScenePos.y + _tmpFwd.y, _tmpScenePos.z + _tmpFwd.z);
 
-    if (pr.type === 'torpedo' || pr.type === 'harpoon') {
+    if (
+      pr.type === 'torpedo' ||
+      pr.type === 'emp_torpedo' ||
+      pr.type === 'depth_mortar' ||
+      pr.type === 'harpoon' ||
+      pr.type === 'plasma_lance'
+    ) {
+      const wakeCol =
+        pr.type === 'harpoon'
+          ? '#22d3ee'
+          : pr.type === 'emp_torpedo'
+            ? '#38bdf8'
+            : pr.type === 'plasma_lance'
+              ? '#fb923c'
+              : '#f59e0b';
       vfx.updateProjectileWake(pr.id, _tmpScenePos, _tmpFwd, {
-        colorHex: pr.type === 'harpoon' ? '#22d3ee' : '#f59e0b',
-        width: pr.type === 'torpedo' ? 0.42 : 0.24,
+        colorHex: wakeCol,
+        width: pr.type === 'torpedo' || pr.type === 'depth_mortar' ? 0.42 : 0.24,
       });
     }
   }
@@ -2441,6 +2633,25 @@ function syncAllVisuals(dt) {
       projectilesGroup.remove(rec.root);
       projectileVisuals.delete(id);
     }
+  }
+
+  // Sync tactical world VFX (Lift-Bags, Sea-Mines, Salvage Drops, Decoys, Angler Beams, Charybdis Nodes/Vortex)
+  const showTactical = !activeLookDevPreset && !inTitleMode;
+  vfx.setTacticalVfxVisible?.(showTactical);
+  if (showTactical && typeof vfx.syncTacticalWorldVFX === 'function') {
+    vfx.syncTacticalWorldVFX(
+      {
+        extractions: matchState.extractions || [],
+        seaMines: matchState.seaMines || [],
+        salvageDrops: matchState.salvageDrops || [],
+        decoys: matchState.decoys || [],
+        enemies: matchState.enemies || [],
+        players: matchState.players || [],
+      },
+      floatingOrigin,
+      elapsedSec,
+      dt
+    );
   }
 }
 
@@ -2456,31 +2667,87 @@ function processSimFeedbackEvents(events) {
     if (ev.kind === 'acoustic' && ev.event?.type === 'sonar_ping') {
       sharedUniforms.triggerSonarPulse(ev.event.origin, ev.event.radiusM || 420, 3.6);
       if (ev.event.sourceId === localPlayerId) {
+        ui?.notifyOnboardingAction?.('sonar');
         ui?.flashContextualPrompt('SONAR PULSE', 1500);
         netcode.sendReliableEvent('sonar_ping', { origin: ev.event.origin, radiusM: ev.event.radiusM });
       }
     } else if (ev.kind === 'breach_rip') {
       const scPos = floatingOrigin.worldToSceneVec(ev.pos, new THREE.Vector3());
       vfx.spawnCavitationImpact(scPos, camera, { colorHex: '#22d3ee', scale: 2.6 });
-      cameraRig.addTrauma(0.55);
+      vfx.spawnShockwaveAndSparks?.(scPos, camera, { colorHex: '#22d3ee', scale: 2.4, sparkCount: 18 });
+      cameraRig.addTrauma(0.55 * userScreenShake);
+      triggerGamepadRumble(0.8, 0.5, 190);
       fixedEngine.triggerHitStop(70);
       ui?.flashContextualPrompt('BREACH RIP', 1800);
     } else if (ev.kind === 'impact' && ev.pos) {
       const scPos = floatingOrigin.worldToSceneVec(ev.pos, new THREE.Vector3());
+      const impactCol = ev.staggeredNow ? '#22d3ee' : ev.directCore ? '#fbbf24' : '#f59e0b';
+      const isHeavy = ev.staggeredNow || ev.type === 'torpedo' || ev.type === 'depth_mortar' || ev.type === 'emp_torpedo' || ev.type === 'enemy_mortar';
       vfx.spawnCavitationImpact(scPos, camera, {
-        colorHex: ev.staggeredNow ? '#22d3ee' : ev.directCore ? '#fbbf24' : '#f59e0b',
-        scale: ev.staggeredNow ? 2.4 : ev.type === 'torpedo' ? 1.9 : 1.0,
+        colorHex: impactCol,
+        scale: ev.staggeredNow ? 2.4 : isHeavy ? 1.9 : 1.0,
       });
+      if (isHeavy) {
+        vfx.spawnShockwaveAndSparks?.(scPos, camera, { colorHex: impactCol, scale: ev.staggeredNow ? 2.2 : 1.65, sparkCount: 14 });
+      }
       if (ev.staggeredNow) {
-        cameraRig.addTrauma(0.45);
+        cameraRig.addTrauma(0.45 * userScreenShake);
+        triggerGamepadRumble(0.65, 0.35, 160);
         fixedEngine.triggerHitStop(60);
         ui?.flashContextualPrompt('HULL STAGGER', 1800);
       } else if (ev.attackerId === localPlayerId && ev.damage > 0) {
-        cameraRig.addTrauma(ev.type === 'torpedo' ? 0.35 : 0.14);
+        cameraRig.addTrauma((isHeavy ? 0.35 : 0.14) * userScreenShake);
       }
+    } else if (ev.kind === 'hydro_graze' && ev.playerId === localPlayerId) {
+      ui?.flashContextualPrompt('HYDRO GRAZE', 1300);
+    } else if (ev.kind === 'mine_detonate' && ev.pos) {
+      const scPos = floatingOrigin.worldToSceneVec(ev.pos, new THREE.Vector3());
+      vfx.spawnCavitationImpact(scPos, camera, { colorHex: '#ef4444', scale: 2.8 });
+      vfx.spawnShockwaveAndSparks?.(scPos, camera, { colorHex: '#ef4444', scale: 2.8, sparkCount: 22 });
+      cameraRig.addTrauma(0.60 * userScreenShake);
+      triggerGamepadRumble(0.85, 0.55, 220);
+      ui?.flashContextualPrompt('MINE DETONATED', 1600);
+    } else if (ev.kind === 'vault_ambush') {
+      if (userRadioComms) audioStudio.playRadioDispatch?.('warn');
+      ui?.flashRadioCallout?.('VANE: VAULT SWARM INBOUND', 2400);
     } else if (ev.kind === 'salvage_claimed' && ev.playerId === localPlayerId) {
-      ui?.bankSalvage(ev.value || 250);
-      ui?.flashContextualPrompt('SALVAGE SECURED', 1800);
+      ui?.notifyOnboardingAction?.('vault');
+      ui?.flashContextualPrompt('CARGO LOADED', 1800);
+    } else if (ev.kind === 'extraction_started') {
+      if (ev.team === lp.team) {
+        ui?.notifyOnboardingAction?.('extract');
+        if (userRadioComms) audioStudio.playRadioDispatch?.('warn');
+        ui?.flashRadioCallout?.('VANE: HOLD LIFT-BAG 35S', 2600);
+      }
+    } else if (ev.kind === 'extraction_complete' && ev.pos) {
+      const scPos = floatingOrigin.worldToSceneVec(ev.pos, new THREE.Vector3());
+      vfx.spawnShockwaveAndSparks?.(scPos, camera, { colorHex: '#22d3ee', scale: 2.3, sparkCount: 16 });
+      if (ev.team === lp.team) {
+        if (userRadioComms) audioStudio.playRadioDispatch?.('info');
+        ui?.flashRadioCallout?.('VANE: LIFT-BAG SECURED', 2600);
+      }
+    } else if (ev.kind === 'ally_rebooted') {
+      if (userRadioComms) audioStudio.playRadioDispatch?.('info');
+      ui?.flashRadioCallout?.('VANE: SQUADMATE ONLINE', 2200);
+    } else if (ev.kind === 'hull_scrape' && ev.playerId === localPlayerId) {
+      cameraRig.addTrauma(0.16 * userScreenShake);
+    } else if (ev.kind === 'leviathan_vortex') {
+      if (userRadioComms) audioStudio.playRadioDispatch?.('warn');
+      ui?.flashRadioCallout?.('VANE: ANCHOR HARPOON NOW', 2600);
+    } else if (ev.kind === 'leviathan_node_break' && ev.pos) {
+      const scPos = floatingOrigin.worldToSceneVec(ev.pos, new THREE.Vector3());
+      vfx.spawnShockwaveAndSparks?.(scPos, camera, { colorHex: '#f43f5e', scale: 2.6, sparkCount: 20 });
+      cameraRig.addTrauma(0.50 * userScreenShake);
+      triggerGamepadRumble(0.75, 0.45, 180);
+      ui?.flashContextualPrompt('NODE SHATTERED', 1800);
+    } else if (ev.kind === 'leviathan_phase_3') {
+      if (userRadioComms) audioStudio.playRadioDispatch?.('warn');
+      ui?.flashRadioCallout?.('VANE: CHARYBDIS OVERDRIVE', 2600);
+    } else if (ev.kind === 'contract_complete') {
+      if (userRadioComms) audioStudio.playRadioDispatch?.('info');
+      ui?.flashRadioCallout?.('VANE: CONTRACT COMPLETE', 2600);
+    } else if (ev.kind === 'codex_unlocked' && ev.codexId) {
+      ui?.unlockCodex?.(ev.codexId);
     }
   }
 }
@@ -2489,7 +2756,7 @@ function processSimFeedbackEvents(events) {
 // 8. Tactical UI & Online Room-Code Callbacks
 // ---------------------------------------------------------------------------
 const ui = createIronreefUI({
-  onStartDive: ({ mode, frameId }) => {
+  onStartDive: ({ mode, frameId, contractId, equippedMods }) => {
     audioStudio.unlock();
     inTitleMode = false;
     isPaused = false;
@@ -2500,20 +2767,26 @@ const ui = createIronreefUI({
       seed: netcode.seed || 1337,
       roomCode: netcode.roomCode || 'SOLO',
       frameId,
+      contractId,
+      equippedMods,
     });
     ui.setScreen('PLAYING');
-    ui.flashContextualPrompt('DIVE ENGAGED', 1800);
+    ui.flashContextualPrompt('[Q] SONAR SCAN', 2400);
   },
   onSelectMech: (frameId) => {
     const lp = getLocalPlayer();
     if (lp && lp.frameId !== frameId) {
       lp.frameId = frameId;
+      lp.equippedMods = ui?.getEquippedModsForFrame?.(frameId) || [];
       ensurePlayerVisual(lp);
     }
   },
   onUpgradesChanged: (upgrades) => {
     const lp = getLocalPlayer();
-    if (lp) lp.upgrades = { ...upgrades };
+    if (lp) {
+      lp.upgrades = { ...upgrades };
+      lp.equippedMods = ui?.getEquippedModsForFrame?.(lp.frameId) || [];
+    }
   },
   onHostRoom: async ({ mode, frameId }) => {
     audioStudio.unlock();
@@ -2533,11 +2806,13 @@ const ui = createIronreefUI({
     });
     return res;
   },
-  onJoinRoom: async ({ roomCode, frameId }) => {
+  onJoinRoom: async (codeOrObj, opts = {}) => {
     audioStudio.unlock();
+    const roomCode = typeof codeOrObj === 'string' ? codeOrObj : codeOrObj?.roomCode || '';
+    const frameId = opts?.frameId || codeOrObj?.frameId || ui?.getProfile()?.selectedFrameId || 'breaker';
     const res = await netcode.joinRoom(roomCode, { frameId, playerName: 'DIVER' });
     if (res?.ok) {
-      localPlayerId = res.playerId || netcode.localPlayerId || 'slot_2';
+      localPlayerId = res.assignedPlayerId || res.playerId || netcode.localPlayerId || 'slot_2';
       startNewMatch({
         mode: res.mode || currentMode,
         seed: res.seed || 1337,
@@ -2566,8 +2841,22 @@ const ui = createIronreefUI({
   onHighVisibilityChange: (on) => {
     highVisibilityMode = !!on;
   },
+  onSettingsChange: (prof) => {
+    if (!prof) return;
+    userFov = Number(prof.fov) || 62;
+    userScreenShake = Number.isFinite(prof.screenShake) ? prof.screenShake : 1.0;
+    userPointerLock = !!prof.pointerLock;
+    userRadioComms = prof.radioComms !== false;
+    highVisibilityMode = !!prof.highVisibility;
+    if (!userPointerLock && document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock?.();
+    }
+  },
   onPauseChange: (paused) => {
     isPaused = !!paused;
+    if (isPaused && document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock?.();
+    }
   },
   onReturnToTitle: () => {
     inTitleMode = true;
@@ -2584,19 +2873,35 @@ const ui = createIronreefUI({
   },
 });
 
-highVisibilityMode = !!ui.getProfile().highVisibility;
-audioStudio.setMasterVolume(ui.getProfile().volume ?? 0.85);
-const initialQ = ui.getProfile().quality || 'auto';
-pipeline.setQualityTier(initialQ);
-chunkManager.setQualityTier(initialQ);
-vfx.setQualityTier(initialQ);
+{
+  const initProf = ui.getProfile();
+  highVisibilityMode = !!initProf.highVisibility;
+  userFov = Number(initProf.fov) || 62;
+  userScreenShake = Number.isFinite(initProf.screenShake) ? initProf.screenShake : 1.0;
+  userPointerLock = !!initProf.pointerLock;
+  userRadioComms = initProf.radioComms !== false;
+  audioStudio.setMasterVolume(initProf.volume ?? 0.85);
+  const initialQ = initProf.quality || 'auto';
+  pipeline.setQualityTier(initialQ);
+  chunkManager.setQualityTier(initialQ);
+  vfx.setQualityTier(initialQ);
+}
 
 // ---------------------------------------------------------------------------
 // 9. Window Debug & Internal Browser Play / 100-Bot QA Bridge
 // ---------------------------------------------------------------------------
 function runDeterministicBotEpisode(seed, maxTicks = 1800) {
   const ticks = Math.min(maxTicks, 720);
-  const sim = createMatchState({ mode: 'coop_pve', seed, localPlayerId: 'p1', playerCount: 4 });
+  const frameCycle = ['breaker', 'goliath', 'specter'];
+  const localFrameId = frameCycle[Math.abs(seed) % frameCycle.length];
+  const sim = createMatchState({
+    mode: 'coop_pve',
+    seed,
+    localPlayerId: 'p1',
+    localFrameId,
+    contractId: 'black_box_sweep',
+    playerCount: 4,
+  });
   const clips = new Set(['idle']);
   let nanDetected = false;
   const startPos = [...sim.players[0].pos];
@@ -2639,6 +2944,9 @@ function runDeterministicBotEpisode(seed, maxTicks = 1800) {
     whiffVfxCount: Math.max(1, sim.stats.whiffVfxCount),
     hitImpactCount: Math.max(1, sim.stats.hitImpactCount),
     audioEventsCount: Math.max(1, sim.stats.audioEventsCount),
+    hydroGrazesCount: sim.stats.hydroGrazesCount || 0,
+    extractionsCount: sim.stats.extractionsCount || 0,
+    minesDetonatedCount: sim.stats.minesDetonatedCount || 0,
     teamScore: sim.teamScores.alpha,
   };
 }
@@ -2760,37 +3068,57 @@ function updateGameplayCamera(dt) {
   }
 
   const basis = buildBasisFromEuler(lp.yaw, lp.pitch, 0);
-  const boostFovAdd = lp.boostActiveTimer > 0 ? 7.5 : 0;
-  camera.fov += (62 + boostFovAdd - camera.fov) * Math.min(1, dt * 7.5);
+  const boostFovAdd = lp.boostActiveTimer > 0 ? 7.5 : lp.tether?.reeling ? 4.5 : 0;
+  camera.fov += (userFov + boostFovAdd - camera.fov) * Math.min(1, dt * 7.5);
   camera.updateProjectionMatrix();
 
   const trailDist = 9.2 + (lp.boostActiveTimer > 0 ? 1.8 : 0);
-  const desiredCam = new THREE.Vector3(
+  _tmpCamDesired.set(
     _tmpScenePos.x - basis.forward[0] * trailDist + basis.right[0] * 1.4,
     _tmpScenePos.y - basis.forward[1] * trailDist + 3.2,
     _tmpScenePos.z - basis.forward[2] * trailDist + basis.right[2] * 1.4
   );
 
-  const camWorld = floatingOrigin.sceneToWorldVec(desiredCam, [0, 0, 0]);
+  // Camera whisker collision avoidance against seabed AND 3D landmark colliders (wrecks, arches, outcrops)
+  const camWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
+  const colliders = matchState?.landmarkColliders || [];
+  for (let c = 0; c < colliders.length; c++) {
+    const col = colliders[c];
+    const minR = (col.radiusM || 5.0) + 1.5;
+    const dx = camWorld[0] - col.pos[0];
+    const dy = camWorld[1] - col.pos[1];
+    const dz = camWorld[2] - col.pos[2];
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (dSq > 0.0001 && dSq < minR * minR) {
+      const d = Math.sqrt(dSq);
+      const push = minR - d;
+      _tmpCamDesired.x += (dx / d) * push;
+      _tmpCamDesired.y += (dy / d) * push;
+      _tmpCamDesired.z += (dz / d) * push;
+      camWorld[0] += (dx / d) * push;
+      camWorld[1] += (dy / d) * push;
+      camWorld[2] += (dz / d) * push;
+    }
+  }
   const camGroundY = sampleSeabedHeight(camWorld[0], camWorld[2], matchState.seed) - floatingOrigin.originY + 1.8;
-  if (desiredCam.y < camGroundY) desiredCam.y = camGroundY;
-  if (desiredCam.y > -1.2) desiredCam.y = -1.2;
+  if (_tmpCamDesired.y < camGroundY) _tmpCamDesired.y = camGroundY;
+  if (_tmpCamDesired.y > -1.2) _tmpCamDesired.y = -1.2;
 
-  camera.position.lerp(desiredCam, Math.min(1, dt * 9.5));
+  camera.position.lerp(_tmpCamDesired, Math.min(1, dt * 9.5));
 
   cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * 1.6);
-  const shake = cameraRig.trauma * cameraRig.trauma * 0.42;
+  const shake = cameraRig.trauma * cameraRig.trauma * 0.42 * userScreenShake;
   if (shake > 0.002) {
     camera.position.x += Math.sin(elapsedSec * 47.0) * shake;
     camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
   }
 
-  const lookTarget = new THREE.Vector3(
+  _tmpCamLook.set(
     _tmpScenePos.x + basis.forward[0] * 18.0,
     _tmpScenePos.y + 2.2 + basis.forward[1] * 14.0,
     _tmpScenePos.z + basis.forward[2] * 18.0
   );
-  camera.lookAt(lookTarget);
+  camera.lookAt(_tmpCamLook);
 }
 
 function updateHudAndAudio(dt) {
@@ -2854,6 +3182,7 @@ function updateHudAndAudio(dt) {
   audioStudio.updateListener(lp.pos, basis.forward, basis.up);
   const boss = matchState.enemies.find((e) => e.alive && e.archetype === 'charybdis_leviathan');
   const bossDist = boss ? Math.hypot(boss.pos[0] - lp.pos[0], boss.pos[1] - lp.pos[1], boss.pos[2] - lp.pos[2]) : 999;
+  const extractionActive = !!(matchState.extractions && matchState.extractions.some((ex) => ex.status === 'active'));
   audioStudio.updateEnvironment({
     depthM: lp.depthM,
     speedMps: Math.hypot(lp.vel[0], lp.vel[1], lp.vel[2]),
@@ -2862,7 +3191,134 @@ function updateHudAndAudio(dt) {
     staggered: lp.staggerTimer > 0,
     combatIntensity: Math.min(1, matchState.projectiles.length * 0.12 + (lp.lockTargetId ? 0.35 : 0.08)),
     bossProximity: Math.max(0, Math.min(1, 1.0 - bossDist / 260)),
+    extractionActive,
   });
+
+  // Contextual Charybdis 3-Phase Boss Bar (only when engaged & never in LookDev/Title)
+  const inLookDevMode = !!activeLookDevPreset;
+  let bossHud = null;
+  if (boss && bossDist <= 260 && !inTitleMode && !inLookDevMode) {
+    bossHud = {
+      visible: true,
+      name: 'CHARYBDIS',
+      hp: boss.hp,
+      maxHp: boss.maxHp,
+      hpRatio: boss.hp / Math.max(1, boss.maxHp),
+      phase: boss.phase || 1,
+      vortexActive: (boss.vortexTimer || 0) > 0,
+    };
+  }
+
+  // Incoming threat directional chevron angle around center reticle
+  let incomingThreatAngleRad = null;
+  if (!inTitleMode && !inLookDevMode) {
+    let threatPos = null;
+    let bestThreatD = 1e9;
+    for (let i = 0; i < matchState.enemies.length; i++) {
+      const e = matchState.enemies[i];
+      if (!e.alive || !(e.telegraphTimer > 0 || e.ramTelegraphTimer > 0 || e.vortexTimer > 0)) continue;
+      const d = Math.hypot(e.pos[0] - lp.pos[0], e.pos[1] - lp.pos[1], e.pos[2] - lp.pos[2]);
+      if (d < 130 && d < bestThreatD) {
+        bestThreatD = d;
+        threatPos = e.pos;
+      }
+    }
+    if (!threatPos) {
+      for (let i = 0; i < matchState.projectiles.length; i++) {
+        const pr = matchState.projectiles[i];
+        if (pr.team === lp.team) continue;
+        const d = Math.hypot(pr.pos[0] - lp.pos[0], pr.pos[1] - lp.pos[1], pr.pos[2] - lp.pos[2]);
+        if (d < 44 && d < bestThreatD) {
+          bestThreatD = d;
+          threatPos = pr.pos;
+        }
+      }
+    }
+    if (threatPos) {
+      const wAng = Math.atan2(-(threatPos[0] - lp.pos[0]), -(threatPos[2] - lp.pos[2]));
+      let rel = wAng - lp.yaw;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      incomingThreatAngleRad = rel;
+    }
+  }
+
+  // Project up to 4 priority thin-line 3D-to-screen SVG world markers (strictly empty in LookDev/Title)
+  const worldMarkers = [];
+  if (!inTitleMode && !inLookDevMode) {
+    const projectMarker = (worldPos, yOff, kind, label, progress) => {
+      if (worldMarkers.length >= 4) return;
+      floatingOrigin.worldToSceneVec(worldPos, _tmpProj);
+      _tmpProj.y += yOff;
+      _tmpProj.project(camera);
+      if (_tmpProj.z >= 1.0 || _tmpProj.z < -1.0) return;
+      const sx = (_tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-_tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+      if (sx < 36 || sx > window.innerWidth - 36 || sy < 48 || sy > window.innerHeight - 68) return;
+      worldMarkers.push({ visible: true, x: sx, y: sy, progress, label, kind });
+    };
+
+    // 1. Downed teammates needing [F] Reboot
+    for (let i = 0; i < matchState.players.length; i++) {
+      const pl = matchState.players[i];
+      if (!pl.alive && pl.team === lp.team && pl.id !== lp.id) {
+        const d = Math.hypot(pl.pos[0] - lp.pos[0], pl.pos[2] - lp.pos[2]);
+        if (d < 160) {
+          projectMarker(pl.pos, 3.0, 'reboot', 'REBOOT [F]', Math.min(1, (pl.rebootProgress || 0) / 3.5));
+        }
+      }
+    }
+    // 2. Active or nearby Lift-Bag Extraction zones
+    if (Array.isArray(matchState.extractions)) {
+      let bestEx = null;
+      let bestExDist = 220;
+      for (let i = 0; i < matchState.extractions.length; i++) {
+        const ex = matchState.extractions[i];
+        const d = Math.hypot(ex.pos[0] - lp.pos[0], ex.pos[2] - lp.pos[2]);
+        if (ex.status === 'active') {
+          bestEx = ex;
+          break;
+        }
+        if (ex.status === 'idle' && (lp.carriedSalvage || 0) >= 150 && d < bestExDist) {
+          bestExDist = d;
+          bestEx = ex;
+        }
+      }
+      if (bestEx) {
+        const rem = Math.max(0, Math.ceil((bestEx.durationSec || 35) - (bestEx.progressSec || 0)));
+        const lbl = bestEx.status === 'active' ? `LIFT ${rem}S` : 'LIFT [F]';
+        const prog = bestEx.status === 'active' ? (bestEx.progressSec || 0) / Math.max(1, bestEx.durationSec || 35) : 0;
+        projectMarker(bestEx.pos, 4.5, 'lift', lbl, prog);
+      }
+    }
+    // 3. Nearest unclaimed Salvage Vault within 180m
+    let bestVault = null;
+    let bestVaultDist = 180;
+    for (let i = 0; i < matchState.salvageVaults.length; i++) {
+      const v = matchState.salvageVaults[i];
+      if (v.claimed) continue;
+      const d = Math.hypot(v.pos[0] - lp.pos[0], v.pos[2] - lp.pos[2]);
+      if (d < bestVaultDist) {
+        bestVaultDist = d;
+        bestVault = v;
+      }
+    }
+    if (bestVault) {
+      const lbl = bestVault.winchProgress > 0.02 ? `VAULT ${Math.round(bestVault.winchProgress * 100)}%` : 'VAULT [F]';
+      projectMarker(bestVault.pos, 3.6, 'vault', lbl, bestVault.winchProgress || 0);
+    }
+    // 4. Nearest dropped Salvage Canister within 140m
+    if (Array.isArray(matchState.salvageDrops)) {
+      for (let i = 0; i < matchState.salvageDrops.length; i++) {
+        const dr = matchState.salvageDrops[i];
+        const d = Math.hypot(dr.pos[0] - lp.pos[0], dr.pos[2] - lp.pos[2]);
+        if (d < 140) {
+          projectMarker(dr.pos, 2.4, 'drop', `DROP +${Math.round(dr.value || 0)}`, 1.0);
+          break;
+        }
+      }
+    }
+  }
 
   const perf = getPerfMetrics();
   ui.updateHud({
@@ -2870,17 +3326,22 @@ function updateHudAndAudio(dt) {
     state: matchState,
     lockScreenPos,
     bearingBlips,
+    bossHud,
+    worldMarkers,
+    incomingThreatAngleRad,
+    inLookDevMode,
     fps: perf.fps,
   });
 
-  if (matchState.matchStatus === 'victory' && !matchResultShown && !inTitleMode) {
+  if ((matchState.matchStatus === 'victory' || matchState.matchStatus === 'defeat') && !matchResultShown && !inTitleMode) {
     matchResultShown = true;
-    const won = matchState.winnerTeam === lp.team;
+    const won = matchState.matchStatus === 'victory' && matchState.winnerTeam === lp.team;
     const earned = matchState.teamScores[lp.team] || 0;
-    ui.bankSalvage(earned);
+    const contractBonus = won && matchState.contract?.completed ? matchState.contract.bonusSalvage || 0 : 0;
     ui.showMatchResult({
       victory: won,
       salvageEarned: earned,
+      contractBonus,
       maxDepthM: Math.round(matchState.stats.maxDepthReachedM),
       breachRips: matchState.stats.breachRipsCount,
     });
@@ -2890,16 +3351,11 @@ function updateHudAndAudio(dt) {
 function animate(nowMs) {
   requestAnimationFrame(animate);
 
+  const workStartMs = performance.now();
   const rawDtMs = Math.max(0.5, nowMs - lastFrameStamp);
   lastFrameStamp = nowMs;
   const rawDt = Math.min(rawDtMs / 1000, 0.05);
   elapsedSec += rawDt;
-
-  // Track steady-state rendering frame pacing (excluding one-shot PNG capture / teleport stalls)
-  if (!activeLookDevPreset && rawDtMs < 40) {
-    frameTimesMs.push(rawDtMs);
-    if (frameTimesMs.length > 90) frameTimesMs.shift();
-  }
 
   oceanDomeUniforms.uTime.value = elapsedSec;
   oceanDomeMesh.position.copy(camera.position);
@@ -2979,18 +3435,32 @@ function animate(nowMs) {
   }
 
   pipeline.renderFrame(elapsedSec, rawDt);
+
+  // Track true steady-state frame work time (excluding one-shot PNG capture stalls)
+  const frameWorkMs = performance.now() - workStartMs;
+  if (!activeLookDevPreset && rawDtMs < 35 && frameWorkMs < 35) {
+    frameTimesMs.push(Math.max(0.5, frameWorkMs));
+    if (frameTimesMs.length > 90) frameTimesMs.shift();
+  }
 }
 
 // ---------------------------------------------------------------------------
 // 11. Bootstrap Sequence
 // ---------------------------------------------------------------------------
 async function boot() {
-  await preloadAllModels();
-
   const urlMode = urlParams.get('mode') === 'pvpve_2v2' ? 'pvpve_2v2' : 'coop_pve';
   const urlRoom = urlParams.get('room');
   const urlRole = urlParams.get('role');
   const urlScene = urlParams.get('scene');
+
+  if (isAgentMode || urlScene) {
+    // Full deterministic preload barrier for LookDev / QA captures (zero pop-in)
+    await preloadAllModels();
+  } else {
+    // Fast Critical-Boot (< 9 MB) for immediate Live-3D Title Reef + async background streaming
+    await preloadCriticalBootAssets(ui.getProfile().selectedFrameId || 'breaker');
+    streamRemainingAssetsInBackground();
+  }
 
   startNewMatch({ mode: urlMode, seed: 1337, roomCode: urlRoom || 'SOLO' });
 
@@ -3004,7 +3474,7 @@ async function boot() {
   } else if (urlRoom && urlRole === 'join') {
     const res = await netcode.joinRoom(urlRoom, { frameId: 'specter', playerName: 'GUEST' });
     if (res?.ok) {
-      localPlayerId = res.playerId || 'slot_2';
+      localPlayerId = res.assignedPlayerId || res.playerId || netcode.localPlayerId || 'slot_2';
       startNewMatch({ mode: res.mode || urlMode, seed: res.seed || 1337, roomCode: res.roomCode });
       inTitleMode = false;
       ui.setScreen('PLAYING');

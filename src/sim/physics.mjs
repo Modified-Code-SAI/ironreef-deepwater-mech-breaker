@@ -5,6 +5,7 @@
 
 import {
   GRAVITY,
+  HYDRO_GRAZE_WINDOW_SEC,
   MECH_CEILING_Y,
   MECH_FRAMES,
   WATER_DENSITY,
@@ -58,6 +59,11 @@ export function createMechPhysicsState(frameId = 'breaker', spawnPos = [0, -18, 
     boostCooldown: 0,
     boostActiveTimer: 0,
     isGroundedNearSeabed: false,
+    groundSkimming: false,
+    inSlipstream: false,
+    inKelpCanopy: false,
+    ventScalded: false,
+    grazeWindowTimer: 0,
     depthM: Math.max(0, -spawnPos[1]),
     crushStress: 0,
     pressureAtm: 1,
@@ -81,6 +87,11 @@ export function stepUnderwaterBody(
     staggered = false,
     upgrades = null,
     ventHeated = false,
+    slipstreamVec = null,
+    inKelpCanopy = false,
+    ventScalded = false,
+    colliders = null,
+    hasPhaseCloakMod = false,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
@@ -89,6 +100,10 @@ export function stepUnderwaterBody(
   const surgeUpgradeMult = 1.0 + jetTier * 0.08;
   const regenBonus = jetTier * 3.5;
   const ratedDepth = spec.ratedDepthM + hullTier * 95;
+  const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
+
+  body.inKelpCanopy = !!inKelpCanopy;
+  body.ventScalded = !!ventScalded;
 
   // 1. Angular steering with hydrodynamic rotational damping + COB-above-COG righting torque
   const inputYaw = alive && !staggered ? clamp(control.yawDelta || 0, -1.5, 1.5) : 0;
@@ -107,11 +122,22 @@ export function stepUnderwaterBody(
   const basis = buildBasisFromEuler(body.yaw, body.pitch, body.roll);
 
   // 2. Relative fluid velocity in body-local frame (sway X, heave Y, surge forward)
-  const curr = worldSample?.currentVec || [0, 0, 0];
+  const baseCurr = worldSample?.currentVec || [0, 0, 0];
+  let currX = baseCurr[0];
+  let currY = baseCurr[1];
+  let currZ = baseCurr[2];
+  if (slipstreamVec && Math.hypot(slipstreamVec[0], slipstreamVec[1], slipstreamVec[2]) > 0.1) {
+    currX += slipstreamVec[0];
+    currY += slipstreamVec[1];
+    currZ += slipstreamVec[2];
+    body.inSlipstream = true;
+  } else {
+    body.inSlipstream = false;
+  }
   const relW = [
-    body.vel[0] - curr[0],
-    body.vel[1] - curr[1],
-    body.vel[2] - curr[2],
+    body.vel[0] - currX,
+    body.vel[1] - currY,
+    body.vel[2] - currZ,
   ];
   const vLocalX = dot3(relW, basis.right);
   const vLocalY = dot3(relW, basis.up);
@@ -135,15 +161,58 @@ export function stepUnderwaterBody(
   let forceLocalY = heaveIn * spec.thrustHeaveN * surgeUpgradeMult;
   let forceLocalF = surgeIn * spec.thrustSurgeN * surgeUpgradeMult;
 
-  // 4. Directional Hydro-Jet Quick-Boost impulse
+  // Ground-Skim traction: skimming within 4m of seabed clearance boosts forward surge by +12%
+  if (alive && body.pos[1] - clearanceY < 4.0 && surgeIn > 0.1) {
+    forceLocalF *= 1.12;
+    body.groundSkimming = true;
+  } else {
+    body.groundSkimming = false;
+  }
+
+  // Harpoon Slingshot Release: detach terrain tether for tangential whip velocity boost
+  if (
+    alive &&
+    body.tether &&
+    body.tether.active &&
+    body.tether.targetType === 'terrain' &&
+    (control.releaseTether || (control.boost && (body.tether.age || 0) > 0.15))
+  ) {
+    const ap = body.tether.anchorPos;
+    const rx = body.pos[0] - ap[0];
+    const ry = body.pos[1] - ap[1];
+    const rz = body.pos[2] - ap[2];
+    const rLen = Math.hypot(rx, ry, rz) || 1;
+    const ux = rx / rLen;
+    const uy = ry / rLen;
+    const uz = rz / rLen;
+    const vDotR = body.vel[0] * ux + body.vel[1] * uy + body.vel[2] * uz;
+    const tVx = body.vel[0] - ux * vDotR;
+    const tVy = body.vel[1] - uy * vDotR;
+    const tVz = body.vel[2] - uz * vDotR;
+    const slingshotBonus = body.frameId === 'specter' ? 0.35 : 0.18;
+    if (Math.hypot(tVx, tVy, tVz) > 0.5) {
+      body.vel[0] += tVx * slingshotBonus;
+      body.vel[1] += tVy * slingshotBonus;
+      body.vel[2] += tVz * slingshotBonus;
+    } else {
+      body.vel[0] *= 1 + slingshotBonus;
+      body.vel[1] *= 1 + slingshotBonus;
+      body.vel[2] *= 1 + slingshotBonus;
+    }
+    body.tether = null;
+  }
+
+  // 4. Directional Hydro-Jet Quick-Boost impulse & Hydro-Graze window
   body.boostCooldown = Math.max(0, body.boostCooldown - dt);
   body.boostActiveTimer = Math.max(0, body.boostActiveTimer - dt);
+  body.grazeWindowTimer = Math.max(0, (body.grazeWindowTimer || 0) - dt);
 
   let boostTriggered = false;
   if (alive && !staggered && control.boost && body.boostCooldown <= 0 && body.capacitor >= spec.boostCost) {
     body.capacitor -= spec.boostCost;
     body.boostCooldown = spec.boostCooldownSec;
     body.boostActiveTimer = 0.42;
+    body.grazeWindowTimer = HYDRO_GRAZE_WINDOW_SEC + (hasPhaseCloakMod ? 0.12 : 0);
     boostTriggered = true;
 
     let bx = strafeIn;
@@ -244,13 +313,52 @@ export function stepUnderwaterBody(
   body.pos[1] += body.vel[1] * dt;
   body.pos[2] += body.vel[2] * dt;
 
-  // 8. Ocean surface ceiling & swept seabed clearance collision sliding
+  // 8. Smooth 3D Landmark & Boss Sphere Sliding Collisions
+  let hullScraped = false;
+  let scrapePos = null;
+  if (Array.isArray(colliders) && colliders.length > 0) {
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (!col || !col.pos) continue;
+      const colR = col.radiusM || 0;
+      const minDist = spec.radiusM + colR;
+      const dx = body.pos[0] - col.pos[0];
+      const dy = body.pos[1] - col.pos[1];
+      const dz = body.pos[2] - col.pos[2];
+      const distSq = dx * dx + dy * dy + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        const nx = dist > 1e-5 ? dx / dist : 0;
+        const ny = dist > 1e-5 ? dy / dist : 1;
+        const nz = dist > 1e-5 ? dz / dist : 0;
+        body.pos[0] = col.pos[0] + nx * minDist;
+        body.pos[1] = col.pos[1] + ny * minDist;
+        body.pos[2] = col.pos[2] + nz * minDist;
+        const vn = body.vel[0] * nx + body.vel[1] * ny + body.vel[2] * nz;
+        if (vn < 0) {
+          const closingSpeed = -vn;
+          body.vel[0] = (body.vel[0] - nx * vn) * 0.92;
+          body.vel[1] = (body.vel[1] - ny * vn) * 0.92;
+          body.vel[2] = (body.vel[2] - nz * vn) * 0.92;
+          if (closingSpeed > 7.5) {
+            hullScraped = true;
+            scrapePos = [
+              col.pos[0] + nx * colR,
+              col.pos[1] + ny * colR,
+              col.pos[2] + nz * colR,
+            ];
+          }
+        }
+      }
+    }
+  }
+
+  // 9. Ocean surface ceiling & swept seabed clearance collision sliding
   if (body.pos[1] > MECH_CEILING_Y) {
     body.pos[1] = MECH_CEILING_Y;
     if (body.vel[1] > 0) body.vel[1] *= -0.15;
   }
 
-  const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
   body.isGroundedNearSeabed = body.pos[1] <= clearanceY + 2.8;
   if (body.pos[1] < clearanceY) {
     body.pos[1] = clearanceY;
@@ -266,7 +374,7 @@ export function stepUnderwaterBody(
     }
   }
 
-  // 9. Hydrostatic crush-depth calculation
+  // 10. Hydrostatic crush-depth calculation
   const hydro = computeHydrostaticPressure(-body.pos[1], ratedDepth);
   body.depthM = hydro.depthM;
   body.pressureAtm = hydro.atm;
@@ -277,5 +385,8 @@ export function stepUnderwaterBody(
     speed: Math.hypot(body.vel[0], body.vel[1], body.vel[2]),
     forwardSpeed: vLocalF,
     crushDamagePerSec: hydro.isCrushing ? hydro.crushStress * 24.0 : 0,
+    hullScraped,
+    scrapePos,
+    ventScaldDamagePerSec: ventScalded ? 38.0 : 0,
   };
 }

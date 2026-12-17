@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { getSectorCoords, getSectorFeatures, sampleSeabedHeight } from '../sim/world_gen.mjs';
+import { getSectorCoords, getSectorFeatures, sampleOceanWorld, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { enableWindFoliage } from '../engine/aaa_render_kernel.mjs';
 import * as UwShader from '../rendering/underwater_shader.mjs';
 import {
@@ -42,6 +42,12 @@ export {
 
 const MAX_FLORA_MULT = QUALITY_SCATTER_TIERS.ultra.floraMult; // 1.35
 const MAX_ROCK_MULT = QUALITY_SCATTER_TIERS.ultra.rockMult;   // 1.30
+const SLIPSTREAM_TIER_COUNTS = Object.freeze({
+  ultra: 96,
+  high: 72,
+  auto: 72,
+  balanced: 36,
+});
 
 /**
  * Create a crisp 512x512 procedural seabed micro-detail CanvasTexture used as an immediate
@@ -169,6 +175,10 @@ export class OceanChunkManager {
     if (enableAbyssalJellyfish) {
       this._initAbyssalJellyfish(QUALITY_SCATTER_TIERS.ultra.jellyCount);
     }
+
+    // Initialize lightweight GPU-instanced Basalt Canyon slipstream current ribbons (<= 0.2ms GPU)
+    this._slipstreamState = null;
+    this._initBasaltSlipstreams(SLIPSTREAM_TIER_COUNTS.ultra);
 
     // Initialize Draco + GLTFLoader & kick off async landmark + 3D rock scatter template loading
     this._initPropLoaders(dracoDecoderPath);
@@ -692,6 +702,221 @@ export class OceanChunkManager {
     };
   }
 
+  /**
+   * Lightweight single-draw-call instanced Basalt Canyon slipstream current ribbons.
+   * Uses a custom 8-segment tapered ribbon BufferGeometry and pure GPU scrolling wave shader
+   * (<= 0.2ms GPU, zero per-frame CPU allocations, hidden whenever `this.root.visible === false`).
+   */
+  _initBasaltSlipstreams(maxRibbons = 96) {
+    const segs = 8;
+    const vertsPerRow = 2;
+    const positions = new Float32Array((segs + 1) * vertsPerRow * 3);
+    const uvs = new Float32Array((segs + 1) * vertsPerRow * 2);
+    const indices = new Uint16Array(segs * 6);
+    const lengthM = 16.0;
+    const halfWidthM = 0.58;
+
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const z = (u - 0.5) * lengthM; // aligned along +Z current heading
+      const taper = Math.sin(u * Math.PI);
+      const w = halfWidthM * (0.28 + 0.72 * taper);
+      const vOff = i * 2;
+
+      positions[(vOff + 0) * 3 + 0] = -w;
+      positions[(vOff + 0) * 3 + 1] = 0;
+      positions[(vOff + 0) * 3 + 2] = z;
+
+      positions[(vOff + 1) * 3 + 0] = w;
+      positions[(vOff + 1) * 3 + 1] = 0;
+      positions[(vOff + 1) * 3 + 2] = z;
+
+      uvs[(vOff + 0) * 2 + 0] = u;
+      uvs[(vOff + 0) * 2 + 1] = 0;
+      uvs[(vOff + 1) * 2 + 0] = u;
+      uvs[(vOff + 1) * 2 + 1] = 1;
+    }
+
+    let idx = 0;
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices[idx++] = a;
+      indices[idx++] = b;
+      indices[idx++] = c;
+      indices[idx++] = b;
+      indices[idx++] = d;
+      indices[idx++] = c;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(new THREE.BufferAttribute(indices, 1));
+    geo.computeVertexNormals();
+
+    const slipTimeUniform = { value: 0.0 };
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: slipTimeUniform,
+        uColor: { value: new THREE.Color('#38bdf8') },
+        uOpacity: { value: 0.34 },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          float phase = 0.0;
+          #ifdef USE_INSTANCING
+            phase = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.17;
+          #endif
+          vPhase = phase;
+          vec3 p = position;
+          // Continuous hydrodynamic slipstream undulation & forward glide along +Z
+          float wave = sin(uv.x * 9.42477 - uTime * 4.2 + phase);
+          p.x += wave * 0.28 * sin(uv.x * 3.14159);
+          p.y += cos(uv.x * 6.28318 - uTime * 3.1 + phase) * 0.22;
+          p.z += (fract(uTime * 0.28 + phase * 0.15915) - 0.5) * 14.0;
+          #ifdef USE_INSTANCING
+            vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+          #else
+            vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          #endif
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          float endFade = smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x));
+          float edgeFade = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+          float streak = 0.52 + 0.48 * sin(vUv.x * 18.0 - uTime * 7.5 + vPhase);
+          float alpha = clamp(endFade * edgeFade * streak * uOpacity, 0.0, 0.72);
+          if (alpha < 0.008) discard;
+          vec3 col = mix(uColor * 0.85, vec3(0.78, 0.97, 1.0), streak * edgeFade * 0.55);
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.5)), alpha);
+        }
+      `,
+    });
+
+    const instMesh = new THREE.InstancedMesh(geo, mat, maxRibbons);
+    instMesh.name = 'Ironreef_BasaltSlipstreams';
+    instMesh.castShadow = false;
+    instMesh.receiveShadow = false;
+    instMesh.frustumCulled = false;
+    instMesh.visible = false;
+    instMesh.userData.isVFX = true;
+    instMesh.count = 0;
+
+    // Pre-allocated deterministic polar offsets around focus cell (zero per-frame allocations)
+    const offsets = [];
+    let s = 314159265 >>> 0;
+    const rand = () => {
+      s = (1664525 * s + 1013904223) >>> 0;
+      return s / 0xffffffff;
+    };
+    for (let i = 0; i < maxRibbons; i++) {
+      const ang = i * 2.399963229728653;
+      const rad = 12.0 + Math.sqrt((i + 0.5) / maxRibbons) * 145.0;
+      offsets.push({
+        dx: Math.cos(ang) * rad,
+        dz: Math.sin(ang) * rad,
+        heightAboveFloor: 4.5 + rand() * 24.0,
+        scaleLen: 0.75 + rand() * 0.85,
+        scaleWidth: 0.72 + rand() * 0.65,
+        roll: (rand() - 0.5) * 0.9,
+      });
+    }
+
+    this.root.add(instMesh);
+    this._slipstreamState = {
+      mesh: instMesh,
+      maxRibbons,
+      tierCap: SLIPSTREAM_TIER_COUNTS[this._qualityTier] ?? 72,
+      slipTimeUniform,
+      offsets,
+      dummy: new THREE.Object3D(),
+      lastCellX: NaN,
+      lastCellZ: NaN,
+      lastSeed: this.seed,
+      activeCount: 0,
+    };
+  }
+
+  _updateBasaltSlipstreams(elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
+    const st = this._slipstreamState;
+    if (!st) return;
+    if (!this.root.visible || st.tierCap <= 0) {
+      st.mesh.visible = false;
+      return;
+    }
+
+    st.slipTimeUniform.value = elapsedSec;
+
+    // Recompute instanced transforms ONLY when crossing a 48m cell or changing seed (0.00ms steady-state CPU!)
+    const cellX = Math.floor(focusWorldX / 48.0);
+    const cellZ = Math.floor(focusWorldZ / 48.0);
+    if (cellX === st.lastCellX && cellZ === st.lastCellZ && this.seed === st.lastSeed) {
+      st.mesh.visible = st.activeCount > 0;
+      return;
+    }
+
+    st.lastCellX = cellX;
+    st.lastCellZ = cellZ;
+    st.lastSeed = this.seed;
+
+    const anchorX = (cellX + 0.5) * 48.0;
+    const anchorZ = (cellZ + 0.5) * 48.0;
+    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
+    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
+    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
+    const cap = Math.min(st.maxRibbons, st.tierCap);
+    const dummy = st.dummy;
+    let placed = 0;
+
+    for (let i = 0; i < st.offsets.length && placed < cap; i++) {
+      const o = st.offsets[i];
+      const wx = anchorX + o.dx;
+      const wz = anchorZ + o.dz;
+      const sample = sampleOceanWorld(wx, wz, this.seed);
+      if (sample.biomeId !== 'basalt_canyon') continue;
+
+      const cv = sample.currentVec;
+      const cLen = Math.hypot(cv[0], cv[1], cv[2]);
+      if (cLen < 0.25) continue;
+
+      const yaw = Math.atan2(cv[0], cv[2]);
+      const pitch = -Math.asin(Math.max(-0.5, Math.min(0.5, cv[1] / cLen)));
+      const wy = Math.min(-18.0, sample.seabedY + o.heightAboveFloor);
+
+      dummy.position.set(wx - ox, wy - oy, wz - oz);
+      dummy.rotation.set(pitch, yaw, o.roll);
+      dummy.scale.set(o.scaleWidth, 1.0, o.scaleLen * Math.min(1.65, 0.75 + cLen * 0.14));
+      dummy.updateMatrix();
+      st.mesh.setMatrixAt(placed, dummy.matrix);
+      placed++;
+    }
+
+    st.activeCount = placed;
+    st.mesh.count = placed;
+    st.mesh.visible = placed > 0;
+    if (placed > 0) {
+      st.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   _initPropLoaders(dracoDecoderPath) {
     if (typeof window === 'undefined') return;
     this._gltfLoader = new GLTFLoader();
@@ -911,6 +1136,10 @@ export class OceanChunkManager {
     if (this._jellyState) {
       this._jellyState.mesh.count = Math.min(this._jellyState.maxJellies, this._qualityConfig.jellyCount);
     }
+    if (this._slipstreamState) {
+      this._slipstreamState.tierCap = SLIPSTREAM_TIER_COUNTS[resolved] ?? 72;
+      this._slipstreamState.lastCellX = NaN; // force clean recount on next update
+    }
 
     return { tier: this._qualityTier, config: this._qualityConfig };
   }
@@ -937,6 +1166,35 @@ export class OceanChunkManager {
       }
     }
     return vents;
+  }
+
+  /**
+   * Return active Basalt Canyon slipstream current vents/streams across currently loaded sectors
+   * for gameplay/VFX coupling.
+   */
+  getActiveSlipstreamVents() {
+    const streams = [];
+    for (const sectorRec of this._loadedSectors.values()) {
+      const cx = (sectorRec.sx + 0.5) * 256.0;
+      const cz = (sectorRec.sz + 0.5) * 256.0;
+      const sample = sampleOceanWorld(cx, cz, this.seed);
+      if (sample.biomeId !== 'basalt_canyon') continue;
+      const cv = sample.currentVec;
+      const spd = Math.hypot(cv[0], cv[1], cv[2]);
+      if (spd < 0.25) continue;
+      streams.push({
+        id: `slipstream_${sectorRec.key}`,
+        x: cx,
+        y: sample.seabedY + 12.0,
+        z: cz,
+        dirX: cv[0] / spd,
+        dirY: cv[1] / spd,
+        dirZ: cv[2] / spd,
+        speedMps: spd,
+        biomeId: sample.biomeId,
+      });
+    }
+    return streams;
   }
 
   _hydratePendingProps(loadedPropType) {
@@ -1420,6 +1678,9 @@ export class OceanChunkManager {
         shiftPos(m);
       }
     }
+    if (this._slipstreamState) {
+      this._slipstreamState.lastCellX = NaN;
+    }
   }
 
   /**
@@ -1482,6 +1743,7 @@ export class OceanChunkManager {
     }
     this._updateReefFish(elapsedSec, wx, wy, wz);
     this._updateAbyssalJellyfish(elapsedSec, wx, wy, wz);
+    this._updateBasaltSlipstreams(elapsedSec, wx, wy, wz);
   }
 
   /**
@@ -1558,6 +1820,11 @@ export class OceanChunkManager {
     if (this._jellyState) {
       this._jellyState.mesh.geometry.dispose();
       this._jellyState.mesh.material.dispose();
+    }
+    if (this._slipstreamState) {
+      this._slipstreamState.mesh.geometry.dispose();
+      this._slipstreamState.mesh.material.dispose();
+      this._slipstreamState = null;
     }
     if (this.root.parent) this.root.parent.remove(this.root);
   }

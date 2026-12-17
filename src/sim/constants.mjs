@@ -17,6 +17,85 @@ export const DIRECT_CORE_MULT = 2.2;
 export const HARPOON_SPEED_MPS = 48.0;
 export const HARPOON_MAX_RANGE_M = 88.0;
 export const EXTRACTION_WINCH_SEC = 35.0;
+export const SQUAD_REINFORCEMENTS_DEFAULT = 3;
+export const ALLY_REBOOT_HOLD_SEC = 3.5;
+export const ALLY_REBOOT_RADIUS_M = 18.0;
+export const BLEEDOUT_RESPAWN_SEC = 9.0;
+export const VAULT_CRACK_SEC = 10.0;
+export const HYDRO_GRAZE_WINDOW_SEC = 0.22;
+export const HYDRO_GRAZE_RADIUS_M = 4.5;
+export const HYDRO_GRAZE_CAPACITOR_BONUS = 12;
+
+export const EXPEDITION_CONTRACTS = Object.freeze({
+  black_box_sweep: {
+    id: 'black_box_sweep',
+    label: 'BLACK-BOX SWEEP',
+    targetDesc: 'CRACK 2 VAULTS',
+    goalCount: 2,
+    bonusSalvage: 450,
+  },
+  graveyard_clear: {
+    id: 'graveyard_clear',
+    label: 'MINEFIELD PURGE',
+    targetDesc: 'CLEAR 4 MINES/ELITES',
+    goalCount: 4,
+    bonusSalvage: 550,
+  },
+  leviathan_bounty: {
+    id: 'leviathan_bounty',
+    label: 'CHARYBDIS BOUNTY',
+    targetDesc: 'BREAK LEVIATHAN',
+    goalCount: 1,
+    bonusSalvage: 1100,
+  },
+});
+
+export const FRAME_MODULES = Object.freeze({
+  breaker_twin_overclock: {
+    id: 'breaker_twin_overclock',
+    frameId: 'breaker',
+    label: 'CAVITATION OVERCLOCK',
+    desc: '+18% Fire Rate & 6.5s Sonar Tag',
+    cost: 400,
+  },
+  goliath_slag_injector: {
+    id: 'goliath_slag_injector',
+    frameId: 'goliath',
+    label: 'THERMAL SLAG CORES',
+    desc: '+35% Burn DoT & 38m Shock-Pulse',
+    cost: 450,
+  },
+  specter_phase_cloak: {
+    id: 'specter_phase_cloak',
+    frameId: 'specter',
+    label: 'PHASE DECOY CAPACITOR',
+    desc: '+0.12s Graze & Wider EMP Jam',
+    cost: 425,
+  },
+});
+
+export const BLACK_BOX_CODEX = Object.freeze({
+  log_armada: {
+    id: 'log_armada',
+    title: 'AEGIS ARMADA COLLAPSE',
+    text: 'Orbital tether failure dragged three Pelagic dreadnoughts into the fracture shelf. Their black-box cores still ping beneath two hundred meters of rusted steel.',
+  },
+  log_syndicate: {
+    id: 'log_syndicate',
+    title: 'PELAGIC VS HADAL',
+    text: 'Pelagic Union salvagers run fast vanguard frames to secure surface lift-bags first. Hadal Cartel raiders track acoustic winches to ambush loaded pods.',
+  },
+  log_constructs: {
+    id: 'log_constructs',
+    title: 'AEGIS DEFENSE GRID',
+    text: 'Autonomous Manta swarms, Dredge-Walkers, and Siren Anglers still enforce pre-collapse exclusion zones. Loud sonar pings and vault winches draw their intercept packs.',
+  },
+  log_charybdis: {
+    id: 'log_charybdis',
+    title: 'PROJECT CHARYBDIS',
+    text: 'A biomechanical trench leviathan evolved around hydrothermal reactor leaks. Anchor harpoons to basalt arches when its phase-two maelstrom begins pulling.',
+  },
+});
 
 export const BIOMES = Object.freeze({
   coral_shelf: {
@@ -412,7 +491,7 @@ export const MATCH_MODES = Object.freeze({
     label: 'CO-OP PvE (1–4P)',
     maxPlayers: 4,
     teams: ['alpha'],
-    targetSalvage: 1800,
+    targetSalvage: 2200,
     friendlyFire: false,
   },
   pvpve_2v2: {
@@ -420,7 +499,7 @@ export const MATCH_MODES = Object.freeze({
     label: '2v2 PvPvE',
     maxPlayers: 4,
     teams: ['alpha', 'bravo'],
-    targetSalvage: 2000,
+    targetSalvage: 2500,
     friendlyFire: false,
   },
 });

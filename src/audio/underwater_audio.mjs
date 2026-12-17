@@ -58,6 +58,7 @@ export class IronreefAudioStudio {
     this.depthM = 20;
     this.combatIntensity = 0.12;
     this.bossProximity = 0.0;
+    this.extractionActive = false;
     this.staggered = false;
     this.crushStress = 0;
     this.speedMps = 0;
@@ -85,6 +86,7 @@ export class IronreefAudioStudio {
     this._scoreStep = 0;
     this._nextGroanTime = 0;
     this._nextPressureAlertTime = 0;
+    this._nextHullScrapeTime = 0;
     this._whizbyCooldownMap = new Map();
     this._activeEchoTimeouts = new Set();
   }
@@ -342,6 +344,7 @@ export class IronreefAudioStudio {
     staggered = false,
     combatIntensity = 0.15,
     bossProximity = 0.0,
+    extractionActive = false,
   } = {}) {
     this.depthM = Math.max(0, depthM);
     this.speedMps = Math.max(0, speedMps);
@@ -349,6 +352,7 @@ export class IronreefAudioStudio {
     this.staggered = !!staggered;
     this.combatIntensity = clamp(combatIntensity, 0, 1);
     this.bossProximity = clamp(bossProximity, 0, 1);
+    this.extractionActive = Boolean(extractionActive);
 
     if (!this.unlocked || !this.ctx || !this.submix) return;
     const now = this.ctx.currentTime;
@@ -365,19 +369,20 @@ export class IronreefAudioStudio {
     this._thrusterHumOsc.frequency.setTargetAtTime(56 + speed01 * 92 + (boostActive ? 44 : 0), now, 0.06);
     this._thrusterHumGain.gain.setTargetAtTime(0.01 + speed01 * 0.065 + (boostActive ? 0.04 : 0), now, 0.06);
 
-    // 3. Crossfade 4-stem adaptive deep-ocean score by depth & combat intensity
+    // 3. Crossfade 4-stem adaptive deep-ocean score by depth, combat, boss & active extraction
     const depth01 = clamp(this.depthM / 460, 0, 1);
-    const tension = clamp(Math.max(this.combatIntensity, this.bossProximity * 0.9), 0, 1);
+    const extBoost = this.extractionActive ? 0.72 : 0.0;
+    const tension = clamp(Math.max(this.combatIntensity, this.bossProximity * 0.9, extBoost), 0, 1);
 
     // Stem 1: Abyssal Sub-Drone rises deeper in the ocean
     this.submix.stems.subDrone.gain.setTargetAtTime(0.32 + depth01 * 0.52 + tension * 0.18, now, 0.25);
     // Stem 2: Bioluminescent Pad lush in sunlit/mid-water, eerie lower gain in high combat
     this.submix.stems.biolumPad.gain.setTargetAtTime(0.48 * (1.0 - tension * 0.35), now, 0.25);
-    // Stem 3: Sonar Pulse Ostinato engages above 0.20 tension or deeper than 140m
-    const ostGain = clamp((tension - 0.12) * 1.15 + depth01 * 0.22, 0, 0.72);
+    // Stem 3: Sonar Pulse Ostinato engages above 0.20 tension, deeper than 140m, or active Lift-Bag holdout
+    const ostGain = clamp((tension - 0.12) * 1.15 + depth01 * 0.22 + (this.extractionActive ? 0.22 : 0), 0, 0.78);
     this.submix.stems.sonarOstinato.gain.setTargetAtTime(ostGain, now, 0.22);
-    // Stem 4: Leviathan Brass/Percussion surges in heavy combat or Leviathan boss encounters
-    const brassGain = clamp((tension - 0.45) * 1.7 + this.bossProximity * 0.55, 0, 0.85);
+    // Stem 4: Leviathan Brass/Percussion surges in heavy combat, boss encounters, or active extraction holdout
+    const brassGain = clamp((tension - 0.45) * 1.7 + this.bossProximity * 0.55 + (this.extractionActive ? 0.30 : 0), 0, 0.88);
     this.submix.stems.leviathanBrass.gain.setTargetAtTime(brassGain, now, 0.22);
 
     // 4. Pressurized hull stress groans & dry cockpit warning when crushStress > 0
@@ -677,7 +682,163 @@ export class IronreefAudioStudio {
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const jitter = 0.92 + Math.random() * 0.16;
-    const out = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 180);
+    const out = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 195);
+
+    if (type === 'plasma_lance') {
+      // Superheated low-mid plasma boil + resonant upward-to-downward sweep
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195 * jitter, now);
+      osc.frequency.exponentialRampToValueAtTime(360 * jitter, now + 0.055);
+      osc.frequency.exponentialRampToValueAtTime(108 * jitter, now + 0.24);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(540 * jitter, now);
+      bp.frequency.exponentialRampToValueAtTime(1250 * jitter, now + 0.08);
+      bp.frequency.exponentialRampToValueAtTime(340, now + 0.25);
+      bp.Q.value = 3.2;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.46, now + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(bp);
+      bp.connect(env);
+      env.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.30);
+
+      if (this.base._noiseBuf) {
+        const boil = ctx.createBufferSource();
+        boil.buffer = this.base._noiseBuf;
+        const boilBp = ctx.createBiquadFilter();
+        boilBp.type = 'bandpass';
+        boilBp.frequency.setValueAtTime(920, now);
+        boilBp.Q.value = 2.4;
+        const boilEnv = ctx.createGain();
+        boilEnv.gain.setValueAtTime(0.28, now);
+        boilEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        boil.connect(boilBp);
+        boilBp.connect(boilEnv);
+        boilEnv.connect(out);
+        boil.start(now);
+        boil.stop(now + 0.24);
+      }
+      return;
+    }
+
+    if (type === 'rail_flechette') {
+      // Sharp supersonic transient snap + electromagnetic rail crack
+      const snap = ctx.createOscillator();
+      snap.type = 'square';
+      snap.frequency.setValueAtTime(3350 * jitter, now);
+      snap.frequency.exponentialRampToValueAtTime(520 * jitter, now + 0.055);
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.value = 2100;
+      hp.Q.value = 2.6;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.36, now);
+      env.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      snap.connect(hp);
+      hp.connect(env);
+      env.connect(out);
+      snap.start(now);
+      snap.stop(now + 0.085);
+
+      if (this.base._noiseBuf) {
+        const crack = ctx.createBufferSource();
+        crack.buffer = this.base._noiseBuf;
+        const crackBp = ctx.createBiquadFilter();
+        crackBp.type = 'bandpass';
+        crackBp.frequency.value = 3200;
+        crackBp.Q.value = 1.8;
+        const crackEnv = ctx.createGain();
+        crackEnv.gain.setValueAtTime(0.32, now);
+        crackEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+        crack.connect(crackBp);
+        crackBp.connect(crackEnv);
+        crackEnv.connect(out);
+        crack.start(now);
+        crack.stop(now + 0.055);
+      }
+      return;
+    }
+
+    if (type === 'depth_mortar' || type === 'enemy_mortar') {
+      // Deep pneumatic tube launch thump + pressurized water expulsion
+      const thump = ctx.createOscillator();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(142 * jitter, now);
+      thump.frequency.exponentialRampToValueAtTime(40, now + 0.22);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.62, now + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      thump.connect(env);
+      env.connect(out);
+      thump.start(now);
+      thump.stop(now + 0.28);
+
+      if (this.base._noiseBuf) {
+        const puff = ctx.createBufferSource();
+        puff.buffer = this.base._noiseBuf;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(460, now);
+        lp.frequency.exponentialRampToValueAtTime(130, now + 0.20);
+        const pEnv = ctx.createGain();
+        pEnv.gain.setValueAtTime(0.34, now);
+        pEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        puff.connect(lp);
+        lp.connect(pEnv);
+        pEnv.connect(out);
+        puff.start(now);
+        puff.stop(now + 0.24);
+      }
+      return;
+    }
+
+    if (type === 'emp_torpedo') {
+      // Electric downward sweep + sub-bass pulse
+      const zapA = ctx.createOscillator();
+      const zapB = ctx.createOscillator();
+      zapA.type = 'sawtooth';
+      zapB.type = 'square';
+      zapA.frequency.setValueAtTime(1020 * jitter, now);
+      zapA.frequency.exponentialRampToValueAtTime(175, now + 0.28);
+      zapB.frequency.setValueAtTime(1045 * jitter, now);
+      zapB.frequency.exponentialRampToValueAtTime(160, now + 0.28);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1150, now);
+      bp.frequency.exponentialRampToValueAtTime(240, now + 0.28);
+      bp.Q.value = 3.0;
+      const zEnv = ctx.createGain();
+      zEnv.gain.setValueAtTime(0.001, now);
+      zEnv.gain.linearRampToValueAtTime(0.38, now + 0.012);
+      zEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      zapA.connect(bp);
+      zapB.connect(bp);
+      bp.connect(zEnv);
+      zEnv.connect(out);
+      zapA.start(now);
+      zapB.start(now);
+      zapA.stop(now + 0.32);
+      zapB.stop(now + 0.32);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(84, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 0.26);
+      const sEnv = ctx.createGain();
+      sEnv.gain.setValueAtTime(0.45, now);
+      sEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      sub.connect(sEnv);
+      sEnv.connect(out);
+      sub.start(now);
+      sub.stop(now + 0.30);
+      return;
+    }
 
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
@@ -872,6 +1033,486 @@ export class IronreefAudioStudio {
   }
 
   // -------------------------------------------------------------------------
+  // Overhaul Tactical Combat, Extraction, Boss & Radio Synthesis Cues
+  // -------------------------------------------------------------------------
+
+  /**
+   * Crisp harmonic dry-cockpit Hydro-Graze evasion chime (1480 Hz -> 2220 Hz).
+   */
+  playHydroGraze() {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const oscA = ctx.createOscillator();
+    oscA.type = 'sine';
+    oscA.frequency.setValueAtTime(1480, now);
+    oscA.frequency.exponentialRampToValueAtTime(2220, now + 0.09);
+    const gA = ctxGainEnv(ctx, now, 0.24, 0.22);
+    oscA.connect(gA);
+    gA.connect(this.submix.dryCockpit);
+    oscA.start(now);
+    oscA.stop(now + 0.24);
+
+    const oscB = ctx.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.setValueAtTime(2220, now + 0.045);
+    oscB.frequency.exponentialRampToValueAtTime(2960, now + 0.14);
+    const gB = ctxGainEnv(ctx, now + 0.045, 0.16, 0.20);
+    oscB.connect(gB);
+    gB.connect(this.submix.dryCockpit);
+    oscB.start(now + 0.045);
+    oscB.stop(now + 0.26);
+  }
+
+  /**
+   * Massive underwater sea-mine detonation: 48 Hz -> 18 Hz sub-bass shockwave,
+   * -8 dB priority duck, and roaring cavitation explosion on priorityImpact bus.
+   */
+  playMineDetonate(worldPos = null, intensity = 1.25) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const amp = clamp(intensity, 0.4, 1.6);
+
+    this.triggerPriorityDuck(-8, 0.010, 0.42);
+    const out = this._makeSpatialPanner(worldPos, this.submix.priorityImpact, 460);
+
+    // Sub-bass pressure shockwave (48 Hz -> 18 Hz)
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(48, now);
+    sub.frequency.exponentialRampToValueAtTime(18, now + 0.85);
+    const subEnv = ctx.createGain();
+    subEnv.gain.setValueAtTime(0.001, now);
+    subEnv.gain.linearRampToValueAtTime(0.88 * amp, now + 0.014);
+    subEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
+    sub.connect(subEnv);
+    subEnv.connect(out);
+    sub.start(now);
+    sub.stop(now + 1.02);
+
+    // Metallic mine casing blast overtone
+    const metal = ctx.createOscillator();
+    metal.type = 'sawtooth';
+    metal.frequency.setValueAtTime(165, now);
+    metal.frequency.exponentialRampToValueAtTime(42, now + 0.35);
+    const mlp = ctx.createBiquadFilter();
+    mlp.type = 'lowpass';
+    mlp.frequency.value = 520;
+    const mEnv = ctx.createGain();
+    mEnv.gain.setValueAtTime(0.36 * amp, now);
+    mEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.40);
+    metal.connect(mlp);
+    mlp.connect(mEnv);
+    mEnv.connect(out);
+    metal.start(now);
+    metal.stop(now + 0.42);
+
+    // Cavitation roar tail
+    if (this.base._noiseBuf) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = this.base._noiseBuf;
+      nSrc.playbackRate.value = 0.72;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1650, now);
+      lp.frequency.exponentialRampToValueAtTime(120, now + 1.05);
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.64 * amp, now);
+      nEnv.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
+      nSrc.connect(lp);
+      lp.connect(nEnv);
+      nEnv.connect(out);
+      nSrc.start(now);
+      nSrc.stop(now + 1.15);
+    }
+  }
+
+  /**
+   * Surface Lift-Bag Extraction Winch: heavy metallic cable ratchet + rising transponder ping.
+   */
+  playExtractionWinch(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const wetOut = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 280);
+
+    // 3 heavy metallic cable ratchet clicks
+    for (let k = 0; k < 3; k++) {
+      const t0 = now + k * 0.085;
+      const clack = ctx.createOscillator();
+      clack.type = 'square';
+      clack.frequency.setValueAtTime(240 + k * 35, t0);
+      clack.frequency.exponentialRampToValueAtTime(95, t0 + 0.045);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 680;
+      bp.Q.value = 4.2;
+      const g = ctxGainEnv(ctx, t0, 0.34, 0.055);
+      clack.connect(bp);
+      bp.connect(g);
+      g.connect(wetOut);
+      clack.start(t0);
+      clack.stop(t0 + 0.065);
+    }
+
+    // Rising dry-cockpit extraction transponder ping
+    const ping = ctx.createOscillator();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(920, now + 0.14);
+    ping.frequency.exponentialRampToValueAtTime(1640, now + 0.34);
+    const pg = ctxGainEnv(ctx, now + 0.14, 0.22, 0.32);
+    ping.connect(pg);
+    pg.connect(this.submix.dryCockpit);
+    ping.start(now + 0.14);
+    ping.stop(now + 0.48);
+  }
+
+  /**
+   * Extraction Complete: triumphant pressurized cockpit seal + harmonic chord on dryCockpit & priorityImpact.
+   */
+  playExtractionComplete(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-5, 0.015, 0.45);
+
+    // Pressurized airlock seal hiss
+    if (this.base._noiseBuf) {
+      const hiss = ctx.createBufferSource();
+      hiss.buffer = this.base._noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1850, now);
+      bp.frequency.exponentialRampToValueAtTime(620, now + 0.34);
+      bp.Q.value = 2.0;
+      const hg = ctxGainEnv(ctx, now, 0.18, 0.36);
+      hiss.connect(bp);
+      bp.connect(hg);
+      hg.connect(this.submix.dryCockpit);
+      hiss.start(now);
+      hiss.stop(now + 0.38);
+    }
+
+    // Triumphant D-major9 chord swell
+    const chord = [293.66, 440.0, 587.33, 739.99, 880.0];
+    for (let i = 0; i < chord.length; i++) {
+      const t0 = now + i * 0.045;
+      const osc = ctx.createOscillator();
+      osc.type = i < 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(chord[i], t0);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.16, t0 + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.92);
+      osc.connect(g);
+      g.connect(this.submix.dryCockpit);
+      osc.start(t0);
+      osc.stop(t0 + 0.96);
+    }
+
+    if (worldPos) {
+      const out = this._makeSpatialPanner(worldPos, this.submix.priorityImpact, 320);
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, now);
+      sub.frequency.exponentialRampToValueAtTime(55, now + 0.36);
+      const sg = ctxGainEnv(ctx, now, 0.34, 0.42);
+      sub.connect(sg);
+      sg.connect(out);
+      sub.start(now);
+      sub.stop(now + 0.45);
+    }
+  }
+
+  /**
+   * Ally Tether Rebooted: rising hydro-turbine & capacitor restart sweep + cockpit green-light chime.
+   */
+  playAllyRebooted(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const wetOut = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 220);
+
+    const turb = ctx.createOscillator();
+    turb.type = 'sawtooth';
+    turb.frequency.setValueAtTime(115, now);
+    turb.frequency.exponentialRampToValueAtTime(860, now + 0.48);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(380, now);
+    lp.frequency.exponentialRampToValueAtTime(1900, now + 0.48);
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(0.001, now);
+    tg.gain.linearRampToValueAtTime(0.30, now + 0.12);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    turb.connect(lp);
+    lp.connect(tg);
+    tg.connect(wetOut);
+    turb.start(now);
+    turb.stop(now + 0.58);
+
+    // Dry cockpit confirmation double-chirp
+    const notes = [1046.5, 1567.98];
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + 0.32 + i * 0.08;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i], t0);
+      const g = ctxGainEnv(ctx, t0, 0.18, 0.16);
+      osc.connect(g);
+      g.connect(this.submix.dryCockpit);
+      osc.start(t0);
+      osc.stop(t0 + 0.18);
+    }
+  }
+
+  /**
+   * Brief metallic bandpass hull-grind scrape against wrecks/canyon rock.
+   */
+  playHullScrape(worldPos = null, intensity = 0.85) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    if (now < this._nextHullScrapeTime) return;
+    this._nextHullScrapeTime = now + 0.22;
+
+    const amp = clamp(intensity, 0.2, 1.3);
+    const out = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 140);
+
+    const grind = ctx.createOscillator();
+    grind.type = 'sawtooth';
+    grind.frequency.setValueAtTime(185 + Math.random() * 65, now);
+    grind.frequency.linearRampToValueAtTime(112, now + 0.18);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(980, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.19);
+    bp.Q.value = 4.6;
+
+    const g = ctxGainEnv(ctx, now, 0.26 * amp, 0.21);
+    grind.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+    grind.start(now);
+    grind.stop(now + 0.23);
+
+    if (this.base._noiseBuf) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = this.base._noiseBuf;
+      const nBp = ctx.createBiquadFilter();
+      nBp.type = 'bandpass';
+      nBp.frequency.value = 1350;
+      nBp.Q.value = 3.5;
+      const ng = ctxGainEnv(ctx, now, 0.22 * amp, 0.18);
+      nSrc.connect(nBp);
+      nBp.connect(ng);
+      ng.connect(out);
+      nSrc.start(now);
+      nSrc.stop(now + 0.20);
+    }
+  }
+
+  /**
+   * Charybdis Maelstrom Vortex: deep 36 Hz whirlpool rumble & swirling abyssal current roar.
+   */
+  playLeviathanVortex(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-5, 0.020, 0.55);
+    const out = this._makeSpatialPanner(worldPos, this.submix.priorityImpact, 520);
+
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(36, now);
+    sub.frequency.linearRampToValueAtTime(42, now + 0.75);
+    sub.frequency.linearRampToValueAtTime(32, now + 1.65);
+
+    const over = ctx.createOscillator();
+    over.type = 'triangle';
+    over.frequency.setValueAtTime(54, now);
+    over.frequency.linearRampToValueAtTime(63, now + 0.85);
+    over.frequency.linearRampToValueAtTime(48, now + 1.65);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 180;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.64, now + 0.28);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+    sub.connect(lp);
+    over.connect(lp);
+    lp.connect(g);
+    g.connect(out);
+    sub.start(now);
+    over.start(now);
+    sub.stop(now + 1.80);
+    over.stop(now + 1.80);
+
+    if (this.base._noiseBuf) {
+      const swirl = ctx.createBufferSource();
+      swirl.buffer = this.base._noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(220, now);
+      bp.frequency.linearRampToValueAtTime(560, now + 0.85);
+      bp.frequency.exponentialRampToValueAtTime(160, now + 1.70);
+      bp.Q.value = 1.9;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.38, now + 0.25);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 1.72);
+      swirl.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      swirl.start(now);
+      swirl.stop(now + 1.76);
+    }
+  }
+
+  /**
+   * Charybdis Weak Node Break: crystalline carapace shatter + priority impact duck.
+   */
+  playLeviathanNodeBreak(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-7, 0.012, 0.36);
+    const out = this._makeSpatialPanner(worldPos, this.submix.priorityImpact, 460);
+
+    // Sub-bass carapace rupture
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(132, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.48);
+    const sg = ctxGainEnv(ctx, now, 0.72, 0.54);
+    sub.connect(sg);
+    sg.connect(out);
+    sub.start(now);
+    sub.stop(now + 0.58);
+
+    // Crystalline glass-chitin shatter cluster
+    const shards = [1880, 2640, 3420, 4180];
+    for (let i = 0; i < shards.length; i++) {
+      const t0 = now + i * 0.028;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(shards[i], t0);
+      osc.frequency.exponentialRampToValueAtTime(shards[i] * 0.76, t0 + 0.26);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = shards[i];
+      bp.Q.value = 6.5;
+      const g = ctxGainEnv(ctx, t0, 0.26, 0.28);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      osc.start(t0);
+      osc.stop(t0 + 0.30);
+    }
+  }
+
+  /**
+   * Charybdis Phase 3 Enrage: multi-harmonic abyssal boss roar + priority duck.
+   */
+  playLeviathanPhase3(worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    this.triggerPriorityDuck(-7, 0.014, 0.58);
+    const out = this._makeSpatialPanner(worldPos, this.submix.priorityImpact, 600);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(740, now);
+    lp.frequency.linearRampToValueAtTime(420, now + 0.65);
+    lp.frequency.exponentialRampToValueAtTime(155, now + 1.85);
+    lp.Q.value = 3.2;
+
+    const masterEnv = ctx.createGain();
+    masterEnv.gain.setValueAtTime(0.001, now);
+    masterEnv.gain.linearRampToValueAtTime(0.68, now + 0.14);
+    masterEnv.gain.exponentialRampToValueAtTime(0.001, now + 1.92);
+    lp.connect(masterEnv);
+    masterEnv.connect(out);
+
+    const harmonics = [46.0, 69.2, 92.5, 139.0];
+    for (let i = 0; i < harmonics.length; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(harmonics[i] * 1.12, now);
+      osc.frequency.exponentialRampToValueAtTime(harmonics[i] * 0.68, now + 1.85);
+      const hg = ctx.createGain();
+      hg.gain.value = 0.32 / (i + 1);
+      osc.connect(hg);
+      hg.connect(lp);
+      osc.start(now);
+      osc.stop(now + 1.95);
+    }
+  }
+
+  /**
+   * Handler Vane Tactical Radio Dispatch: bandpass-filtered (550-2400 Hz) walkie-talkie
+   * squelch chirp on the `dryCockpit` bus.
+   */
+  playRadioDispatch(urgency = 'info') {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const level = String(urgency || 'info').toLowerCase();
+
+    // 550-2400 Hz tactical radio bandpass chain (HPF 550 Hz -> LPF 2400 Hz)
+    const hpf = ctx.createBiquadFilter();
+    hpf.type = 'highpass';
+    hpf.frequency.value = 550;
+    hpf.Q.value = 0.8;
+
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 2400;
+    lpf.Q.value = 0.9;
+
+    hpf.connect(lpf);
+    lpf.connect(this.submix.dryCockpit);
+
+    // Opening radio static squelch burst
+    if (this.base._noiseBuf) {
+      const sq = ctx.createBufferSource();
+      sq.buffer = this.base._noiseBuf;
+      const sqGain = ctxGainEnv(ctx, now, 0.14, 0.065);
+      sq.connect(sqGain);
+      sqGain.connect(hpf);
+      sq.start(now);
+      sq.stop(now + 0.075);
+    }
+
+    // Carrier squelch chirp pitched by urgency ('info' | 'warning' | 'critical')
+    const tones =
+      level === 'critical'
+        ? [1760, 1320, 1760]
+        : level === 'warning'
+          ? [1480, 1180]
+          : [1320, 1680];
+
+    for (let i = 0; i < tones.length; i++) {
+      const t0 = now + 0.025 + i * 0.055;
+      const osc = ctx.createOscillator();
+      osc.type = level === 'critical' ? 'square' : 'triangle';
+      osc.frequency.setValueAtTime(tones[i], t0);
+      const g = ctxGainEnv(ctx, t0, 0.13, 0.048);
+      osc.connect(g);
+      g.connect(hpf);
+      osc.start(t0);
+      osc.stop(t0 + 0.055);
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // 4-Stem Adaptive Deep-Ocean Score Scheduler
   // -------------------------------------------------------------------------
 
@@ -990,7 +1631,7 @@ export class IronreefAudioStudio {
 
     for (let i = 0; i < recentEvents.length; i++) {
       const evt = recentEvents[i];
-      if (!evt || !evt.audio) continue;
+      if (!evt || evt.audio === false) continue;
 
       switch (evt.kind) {
         case 'sonar_echoes': {
@@ -1007,7 +1648,7 @@ export class IronreefAudioStudio {
         case 'impact': {
           const arch = evt.staggeredNow
             ? 'stagger_break'
-            : evt.type === 'torpedo'
+            : evt.type === 'torpedo' || evt.type === 'emp_torpedo' || evt.type === 'depth_mortar' || evt.type === 'enemy_mortar'
               ? 'torpedo'
               : 'metallic_hit';
           this.playUnderwaterImpact(arch, evt.pos, evt.directCore || evt.killed ? 1.25 : 0.85);
@@ -1024,6 +1665,36 @@ export class IronreefAudioStudio {
           break;
         case 'salvage_claimed':
           this.playSalvageClaimed(evt.pos);
+          break;
+        case 'hydro_graze':
+          this.playHydroGraze();
+          break;
+        case 'mine_detonate':
+          this.playMineDetonate(evt.pos, evt.intensity ?? 1.25);
+          break;
+        case 'extraction_winch':
+          this.playExtractionWinch(evt.pos);
+          break;
+        case 'extraction_complete':
+          this.playExtractionComplete(evt.pos);
+          break;
+        case 'ally_rebooted':
+          this.playAllyRebooted(evt.pos);
+          break;
+        case 'hull_scrape':
+          this.playHullScrape(evt.pos, evt.intensity ?? 0.85);
+          break;
+        case 'leviathan_vortex':
+          this.playLeviathanVortex(evt.pos || evt.origin);
+          break;
+        case 'leviathan_node_break':
+          this.playLeviathanNodeBreak(evt.pos);
+          break;
+        case 'leviathan_phase_3':
+          this.playLeviathanPhase3(evt.pos || evt.origin);
+          break;
+        case 'radio_dispatch':
+          this.playRadioDispatch(evt.urgency || 'info');
           break;
         default:
           break;

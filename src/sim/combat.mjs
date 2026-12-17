@@ -34,7 +34,47 @@ export function segmentSphereHit(p0, p1, center, radius) {
   const t2 = (-b + disc) / (2 * a);
   if (t1 >= 0 && t1 <= 1) return t1;
   if (t2 >= 0 && t2 <= 1) return t2;
+  if (t1 < 0 && t2 > 1) return 0; // segment lies completely inside sphere
   return -1;
+}
+
+/**
+ * First-order ballistic intercept direction toward a moving target, clamped to t in [0, 1.5].
+ */
+export function computePredictiveAimDir(
+  shooterPos,
+  projSpeed,
+  targetPos,
+  targetVel = [0, 0, 0],
+  fallbackDir = [0, 0, -1]
+) {
+  const dx = targetPos[0] - shooterPos[0];
+  const dy = targetPos[1] - shooterPos[1];
+  const dz = targetPos[2] - shooterPos[2];
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 1e-4 || !(projSpeed > 1e-3)) {
+    const fl = Math.hypot(fallbackDir[0], fallbackDir[1], fallbackDir[2]) || 1;
+    return [fallbackDir[0] / fl, fallbackDir[1] / fl, fallbackDir[2] / fl];
+  }
+  const vx = targetVel ? targetVel[0] || 0 : 0;
+  const vy = targetVel ? targetVel[1] || 0 : 0;
+  const vz = targetVel ? targetVel[2] || 0 : 0;
+
+  let t = clamp(dist / projSpeed, 0, 1.5);
+  const rx1 = dx + vx * t;
+  const ry1 = dy + vy * t;
+  const rz1 = dz + vz * t;
+  t = clamp(Math.hypot(rx1, ry1, rz1) / projSpeed, 0, 1.5);
+
+  const ax = dx + vx * t;
+  const ay = dy + vy * t;
+  const az = dz + vz * t;
+  const aLen = Math.hypot(ax, ay, az);
+  if (aLen < 1e-5) {
+    const fl = Math.hypot(fallbackDir[0], fallbackDir[1], fallbackDir[2]) || 1;
+    return [fallbackDir[0] / fl, fallbackDir[1] / fl, fallbackDir[2] / fl];
+  }
+  return [ax / aLen, ay / aLen, az / aLen];
 }
 
 /**
@@ -52,26 +92,41 @@ export function applyCombatHit(
     isHarpoon = false,
     isTorpedo = false,
     frontShieldReduction = 0,
+    pierceShieldFactor = 0,
+    flankCritMult = 1.0,
+    isWeakNode = false,
   }
 ) {
   if (!target.alive) {
-    return { applied: false, damage: 0, staggeredNow: false, killed: false, hitStopMs: 0, directCore: false };
+    return { applied: false, damage: 0, staggeredNow: false, killed: false, hitStopMs: 0, directCore: false, flankCrit: false };
   }
 
   let mult = 1.0;
   let directCore = false;
   let blockedByFrontShield = false;
+  let flankCrit = false;
+
+  const incomingDot = target.forwardVec
+    ? -(hitDir[0] * target.forwardVec[0] + hitDir[1] * target.forwardVec[1] + hitDir[2] * target.forwardVec[2])
+    : 0;
+
+  const effectiveShield =
+    target.shieldBrokenTimer > 0
+      ? 0
+      : frontShieldReduction * clamp(1 - pierceShieldFactor, 0, 1);
 
   if (target.staggerTimer > 0) {
     mult *= DIRECT_CORE_MULT;
     directCore = true;
-  } else if (frontShieldReduction > 0 && target.forwardVec) {
-    // Check if attack arrived from the front 85-degree reactive shield arc
-    const incomingDot = -(hitDir[0] * target.forwardVec[0] + hitDir[1] * target.forwardVec[1] + hitDir[2] * target.forwardVec[2]);
-    if (incomingDot > 0.42) {
-      mult *= 1.0 - frontShieldReduction;
-      blockedByFrontShield = true;
-    }
+  } else if (effectiveShield > 0 && target.forwardVec && incomingDot > 0.42) {
+    // Attack arrived from the front 85-degree reactive shield arc
+    mult *= 1.0 - effectiveShield;
+    blockedByFrontShield = true;
+  }
+
+  if (flankCritMult > 1.0 && (isWeakNode || (target.forwardVec && incomingDot < 0))) {
+    mult *= flankCritMult;
+    flankCrit = true;
   }
 
   const finalDamage = Math.max(1, Math.round(rawDamage * mult));
@@ -83,7 +138,8 @@ export function applyCombatHit(
 
   let staggeredNow = false;
   if (target.staggerTimer <= 0 && target.hp > 0) {
-    const resGain = blockedByFrontShield ? resonanceImpact * 0.5 : resonanceImpact;
+    const sonarTagMult = target.sonarTaggedTimer > 0 ? 1.2 : 1.0;
+    const resGain = (blockedByFrontShield ? resonanceImpact * 0.5 : resonanceImpact) * sonarTagMult;
     target.resonance = clamp((target.resonance || 0) + resGain, 0, target.maxResonance || 100);
     target.resonanceDecayTimer = STAGGER_DECAY_DELAY_SEC;
     if (target.resonance >= (target.maxResonance || 100)) {
@@ -110,6 +166,7 @@ export function applyCombatHit(
     damage: finalDamage,
     directCore,
     blockedByFrontShield,
+    flankCrit,
     staggeredNow,
     killed,
     hitStopMs,
@@ -117,11 +174,63 @@ export function applyCombatHit(
 }
 
 /**
- * Decay stagger resonance and stagger overload timer per fixed tick.
+ * Apply radial splash damage with linear falloff (1.0 -> 0.35 at edge) across valid alive targets.
+ */
+export function applySplashDamage(centerPos, splashRadiusM, candidates, hitOptions = {}) {
+  const results = [];
+  if (!(splashRadiusM > 0) || !Array.isArray(candidates)) return results;
+  for (let i = 0; i < candidates.length; i++) {
+    const target = candidates[i];
+    if (!target || !target.alive) continue;
+    if (hitOptions.excludeId && target.id === hitOptions.excludeId) continue;
+    if (hitOptions.attackerTeam && !hitOptions.hitFriendly && target.team === hitOptions.attackerTeam) continue;
+
+    const dx = target.pos[0] - centerPos[0];
+    const dy = target.pos[1] - centerPos[1];
+    const dz = target.pos[2] - centerPos[2];
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > splashRadiusM) continue;
+
+    const falloff = clamp(1.0 - 0.65 * (dist / splashRadiusM), 0.35, 1.0);
+    const invD = dist > 1e-4 ? 1 / dist : 0;
+    const hitDir = dist > 1e-4 ? [dx * invD, dy * invD, dz * invD] : [0, 0, -1];
+    const frontShield =
+      typeof hitOptions.getFrontShield === 'function'
+        ? hitOptions.getFrontShield(target)
+        : hitOptions.frontShieldReduction || 0;
+
+    const result = applyCombatHit(target, {
+      ...hitOptions,
+      rawDamage: (hitOptions.rawDamage ?? 25) * falloff,
+      resonanceImpact: (hitOptions.resonanceImpact ?? 10) * falloff,
+      hitDir,
+      frontShieldReduction: frontShield,
+    });
+    if (result.applied) {
+      results.push({ target, result, dist });
+    }
+  }
+  return results;
+}
+
+/**
+ * Decay stagger resonance, stagger overload timer, and tactical status timers per fixed tick.
  */
 export function stepStaggerTimers(entity, dt) {
   if (entity.hitFlashTimer > 0) {
     entity.hitFlashTimer = Math.max(0, entity.hitFlashTimer - dt);
+  }
+  if (entity.sonarTaggedTimer > 0) {
+    entity.sonarTaggedTimer = Math.max(0, entity.sonarTaggedTimer - dt);
+  }
+  if (entity.burnTimer > 0) {
+    entity.burnTimer = Math.max(0, entity.burnTimer - dt);
+  }
+  if (entity.jammedTimer > 0) {
+    entity.jammedTimer = Math.max(0, entity.jammedTimer - dt);
+  }
+  if (entity.shieldBrokenTimer > 0) {
+    entity.shieldBrokenTimer = Math.max(0, entity.shieldBrokenTimer - dt);
   }
   if (entity.staggerTimer > 0) {
     entity.staggerTimer = Math.max(0, entity.staggerTimer - dt);
@@ -204,6 +313,9 @@ export function executeHarpoonBreachRip(attacker, target, upgrades = null) {
     isHarpoon: true,
   });
   const salvageRipped = res.applied && (res.directCore || res.killed) ? Math.round(140 * dmgMult) : 0;
+  if (res.applied && typeof attacker.capacitor === 'number') {
+    attacker.capacitor = clamp(attacker.capacitor + spec.maxCapacitor * 0.35, 0, spec.maxCapacitor);
+  }
   return {
     ...res,
     breachRip: true,

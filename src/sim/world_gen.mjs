@@ -4,6 +4,7 @@
 import {
   ATM_PA,
   BIOMES,
+  EXTRACTION_WINCH_SEC,
   GRAVITY,
   SECTOR_SIZE,
   WATER_DENSITY,
@@ -221,6 +222,24 @@ export function sampleOceanWorld(wx, wz, seed = 1337) {
   };
 }
 
+const LANDMARK_COLLIDER_RADII = Object.freeze({
+  sunken_wreck: 11.5,
+  basalt_arch: 7.5,
+  coral_outcrop: 4.8,
+  hydrothermal_vent: 4.2,
+});
+
+function attachLandmarkCollisionProps(feature) {
+  const colR = LANDMARK_COLLIDER_RADII[feature.type];
+  if (colR) {
+    feature.colliderRadiusM = colR;
+  }
+  if (feature.type === 'hydrothermal_vent') {
+    feature.scaldRadiusM = 6.0;
+  }
+  return feature;
+}
+
 /**
  * Deterministic landmark / prop / salvage vault placement per 256m x 256m sector.
  * Guarantees every player in an online room shares identical wrecks, basalt arches,
@@ -387,7 +406,230 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
     salvageValue: Math.round(250 * vs.biome.salvageMult),
   });
 
+  for (let i = 0; i < features.length; i++) {
+    attachLandmarkCollisionProps(features[i]);
+  }
+
   return features;
+}
+
+/**
+ * Deterministic tactical entities per 256m x 256m sector:
+ * Surface Lift-Bag Extraction Zones, tethered Magnetic Sea-Mines, biome-matched
+ * enemy patrols (with deep-sea Elites > 250m), 3D landmark colliders, and active vents.
+ */
+export function getSectorTacticalEntities(sectorX, sectorZ, seed = 1337) {
+  const features = getSectorFeatures(sectorX, sectorZ, seed);
+  const sHash = Math.floor(hash2i(sectorX, sectorZ, seed + 51827) * 0x7fffffff);
+  const rng = mulberry32((sHash ^ (seed >>> 0) ^ 0x5bd1e995) >>> 0);
+  const originX = sectorX * SECTOR_SIZE;
+  const originZ = sectorZ * SECTOR_SIZE;
+
+  const extractionZones = [];
+  const seaMines = [];
+  const enemySpawns = [];
+  const colliders = [];
+  const vents = [];
+
+  // 1. Extract 3D landmark colliders and active hydrothermal vents from sector features
+  let hasWreckOrCanyon = false;
+  for (let i = 0; i < features.length; i++) {
+    const f = features[i];
+    if (f.type === 'sunken_wreck' || f.biomeId === 'sunken_wreck' || f.biomeId === 'basalt_canyon') {
+      hasWreckOrCanyon = true;
+    }
+    if (f.colliderRadiusM > 0) {
+      colliders.push({
+        id: f.id,
+        type: f.type,
+        pos: [f.x, f.y + f.colliderRadiusM * 0.6, f.z],
+        radiusM: f.colliderRadiusM,
+      });
+    }
+    if (f.type === 'hydrothermal_vent') {
+      vents.push({
+        id: f.id,
+        pos: [f.x, f.y, f.z],
+        heatRadiusM: f.heatRadiusM || 28,
+        scaldRadiusM: f.scaldRadiusM || 6.0,
+      });
+    }
+  }
+
+  // 2. Surface Lift-Bag Extraction Drop-Zones on shallow/mid shelves (depthM <= 165m)
+  if (sectorX === 0 && sectorZ === 0) {
+    const ex = -28;
+    const ez = -44;
+    const ey = sampleSeabedHeight(ex, ez, seed) + 2.0;
+    extractionZones.push({
+      id: 'ext_0_0_shelf',
+      pos: [ex, ey, ez],
+      radiusM: 22.0,
+      status: 'idle',
+      ownerTeam: null,
+      ownerId: null,
+      progressSec: 0,
+      durationSec: EXTRACTION_WINCH_SEC,
+      cooldownSec: 0,
+      lastPingStep: 0,
+      ambush50Spawned: false,
+    });
+  } else {
+    const ex = originX + (0.22 + rng() * 0.56) * SECTOR_SIZE;
+    const ez = originZ + (0.22 + rng() * 0.56) * SECTOR_SIZE;
+    const es = sampleOceanWorld(ex, ez, seed);
+    if (es.depthM <= 165 && (((sectorX + sectorZ) & 1) === 0 || rng() < 0.5)) {
+      extractionZones.push({
+        id: `ext_${sectorX}_${sectorZ}`,
+        pos: [ex, es.seabedY + 2.0, ez],
+        radiusM: 22.0,
+        status: 'idle',
+        ownerTeam: null,
+        ownerId: null,
+        progressSec: 0,
+        durationSec: EXTRACTION_WINCH_SEC,
+        cooldownSec: 0,
+        lastPingStep: 0,
+        ambush50Spawned: false,
+      });
+    }
+  }
+
+  // 3. Tethered Magnetic Sea-Mines in sunken_wreck / basalt_canyon sectors
+  const centerSample = sampleOceanWorld(originX + SECTOR_SIZE * 0.5, originZ + SECTOR_SIZE * 0.5, seed);
+  if (centerSample.biomeId === 'sunken_wreck' || centerSample.biomeId === 'basalt_canyon') {
+    hasWreckOrCanyon = true;
+  }
+
+  if (sectorX === 0 && sectorZ === -1) {
+    // 2 guaranteed mines flanking the Dreadnought wreck around [48, y+8, -175]
+    const guaranteed = [
+      { id: 'mine_0_-1_wreck_0', x: 60, z: -168, hover: 8.0 },
+      { id: 'mine_0_-1_wreck_1', x: 36, z: -183, hover: 8.5 },
+    ];
+    for (let i = 0; i < guaranteed.length; i++) {
+      const gm = guaranteed[i];
+      const gy = sampleSeabedHeight(gm.x, gm.z, seed);
+      seaMines.push({
+        id: gm.id,
+        pos: [gm.x, Math.min(-10, gy + gm.hover), gm.z],
+        radiusM: 2.0,
+        triggerRadiusM: 10.5,
+        blastRadiusM: 18.0,
+        damage: 165,
+        resonance: 55,
+        armedTimer: 0,
+        triggered: false,
+        alive: true,
+      });
+    }
+  }
+
+  if (hasWreckOrCanyon) {
+    const extraCount = sectorX === 0 && sectorZ === -1 ? 1 : 2 + Math.floor(rng() * 3); // 2-4 mines per sector
+    for (let i = 0; i < extraCount; i++) {
+      const mx = originX + (0.14 + rng() * 0.72) * SECTOR_SIZE;
+      const mz = originZ + (0.14 + rng() * 0.72) * SECTOR_SIZE;
+      const my = sampleSeabedHeight(mx, mz, seed);
+      const hover = 6.0 + rng() * 8.0; // 6..14m above seabed
+      seaMines.push({
+        id: `mine_${sectorX}_${sectorZ}_${i}`,
+        pos: [mx, Math.min(-10, my + hover), mz],
+        radiusM: 2.0,
+        triggerRadiusM: 10.5,
+        blastRadiusM: 18.0,
+        damage: 165,
+        resonance: 55,
+        armedTimer: 0,
+        triggered: false,
+        alive: true,
+      });
+    }
+  }
+
+  // 4. Biome-matched patrols (2-3 per sector outside (0,0), Elites when depthM > 250m)
+  if (!(sectorX === 0 && sectorZ === 0)) {
+    const patrolCount = 2 + Math.floor(rng() * 2); // 2-3
+    for (let i = 0; i < patrolCount; i++) {
+      const px = originX + (0.15 + rng() * 0.7) * SECTOR_SIZE;
+      const pz = originZ + (0.15 + rng() * 0.7) * SECTOR_SIZE;
+      const ps = sampleOceanWorld(px, pz, seed);
+      const roll = rng();
+      let archetype = 'manta_drone';
+      if (ps.biomeId === 'coral_shelf') {
+        archetype = 'manta_drone';
+      } else if (ps.biomeId === 'kelp_forest') {
+        archetype = roll < 0.65 ? 'manta_drone' : 'siren_angler';
+      } else if (ps.biomeId === 'sunken_wreck') {
+        archetype = roll < 0.45 ? 'dredge_walker' : roll < 0.75 ? 'manta_drone' : 'siren_angler';
+      } else if (ps.biomeId === 'basalt_canyon') {
+        archetype = roll < 0.52 ? 'siren_angler' : 'dredge_walker';
+      } else {
+        archetype = roll < 0.5 ? 'dredge_walker' : 'siren_angler';
+      }
+      const py =
+        archetype === 'dredge_walker'
+          ? ps.seabedY + 3.0
+          : Math.min(-12, ps.seabedY + 8.0 + rng() * 10.0);
+      enemySpawns.push({
+        id: `sec_${sectorX}_${sectorZ}_e${i}`,
+        archetype,
+        pos: [px, py, pz],
+        isElite: ps.depthM > 250,
+        biomeId: ps.biomeId,
+      });
+    }
+  }
+
+  return { extractionZones, seaMines, enemySpawns, colliders, vents };
+}
+
+/**
+ * Sample 3D tactical underwater environment cues without mutating sampleOceanWorld's
+ * backward-compatible return schema.
+ */
+export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents = []) {
+  const world = sampleOceanWorld(wx, wz, seed);
+  const inKelpCanopy = world.kelpDensity > 0.35 && (wy - world.seabedY) < 22;
+
+  let inSlipstream = false;
+  let slipstreamVec = [0, 0, 0];
+  if (world.biomeId === 'basalt_canyon') {
+    inSlipstream = true;
+    const cx = world.currentVec[0];
+    const cz = world.currentVec[2];
+    const cLen = Math.hypot(cx, cz);
+    const dirX = cLen > 1e-4 ? cx / cLen : 1;
+    const dirZ = cLen > 1e-4 ? cz / cLen : 0;
+    const jetSpeed = 14.0 + 4.0 * clamp(world.slope * 1.5, 0, 1); // 14-18 m/s
+    slipstreamVec = [dirX * jetSpeed, 0, dirZ * jetSpeed];
+  }
+
+  let ventHeated = false;
+  let ventScalded = false;
+  if (Array.isArray(activeVents)) {
+    for (let i = 0; i < activeVents.length; i++) {
+      const v = activeVents[i];
+      if (!v) continue;
+      const vx = Array.isArray(v.pos) ? v.pos[0] : v.x;
+      const vy = Array.isArray(v.pos) ? v.pos[1] : v.y;
+      const vz = Array.isArray(v.pos) ? v.pos[2] : v.z;
+      const dist = Math.hypot(wx - vx, wy - vy, wz - vz);
+      const heatR = v.heatRadiusM || 28;
+      const scaldR = v.scaldRadiusM || 6.0;
+      if (dist <= heatR) ventHeated = true;
+      if (dist <= scaldR) ventScalded = true;
+    }
+  }
+
+  return {
+    world,
+    inKelpCanopy,
+    inSlipstream,
+    slipstreamVec,
+    ventHeated,
+    ventScalded,
+  };
 }
 
 export function getSectorCoords(wx, wz) {

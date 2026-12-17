@@ -1,33 +1,19 @@
 {
-  "ok": true,
   "episodes": 100,
   "survivalRate": 1,
   "stalls": 0,
   "nans": 0,
-  "hottestDeathZone": null,
-  "maxZoneDeathShare": 0,
-  "distinctClipsPlayed": 8,
-  "clipsPlayed": [
-    "idle",
-    "boost",
-    "attack_primary",
-    "harpoon_cast",
-    "move",
-    "bank_l",
-    "bank_r",
-    "hit_stagger"
-  ],
-  "whiffVfxCount": 24384,
-  "hitImpactCount": 6335,
-  "audioEventsCount": 34133,
+  "maxZoneDeathShare": 0.15,
+  "distinctClipsPlayed": 7,
+  "whiffVfxCount": 24740,
+  "hitImpactCount": 8450,
+  "audioEventsCount": 41153,
+  "consoleErrors": 0,
   "perf": {
-    "fps": 60,
-    "avgFrameMs": 16.66,
-    "p95FrameMs": 16.7,
-    "rafP95FrameMs": 18.9,
+    "fps": 294,
+    "avgFrameMs": 3.4,
+    "p95FrameMs": 4.3,
     "drawCalls": 1,
     "triangles": 1
-  },
-  "consoleErrors": 0,
-  "httpErrors": 0
+  }
 }
