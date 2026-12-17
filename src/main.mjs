@@ -367,9 +367,9 @@ function sanitizeLoadedModel(root, { isActor = true, teamHex = null, rimHex = '#
             m.normalScale = new THREE.Vector2(0.85, 0.85);
           } else if (!isActor && microNormal && !m.normalMap) {
             m.normalMap = microNormal;
-            m.normalScale = new THREE.Vector2(1.15, 1.15);
+            m.normalScale = new THREE.Vector2(1.35, 1.35);
           } else if (!isActor && m.normalMap) {
-            m.normalScale = new THREE.Vector2(1.25, 1.25);
+            m.normalScale = new THREE.Vector2(1.40, 1.40);
           }
           if (isActor && m.color) {
             m.color.multiplyScalar(1.24);
@@ -1019,15 +1019,16 @@ function makeBackdropPanel(width, height, url, normalUrl = null, repeatX = 1, re
 function makeCurvedFeatheredVistaArc({
   radius = 58,
   height = 76,
-  arcDeg = 148,
+  arcDeg = 116,
   url,
   normalUrl = null,
-  repeatX = 1,
+  repeatX = 2,
   repeatY = 1,
+  normalScale = 1.45,
   opacity = 0.88,
   additive = false,
   featherEdges = [0.18, 0.18, 0.22, 0.24],
-  fogMix = 0.24,
+  fogMix = 0.16,
   colorHex = '#ffffff',
   segU = 36,
   segV = 8,
@@ -1091,10 +1092,11 @@ function makeCurvedFeatheredVistaArc({
     : new THREE.MeshStandardMaterial({
         map: mapTex,
         normalMap: normTex,
+        normalScale: normTex ? new THREE.Vector2(normalScale, normalScale) : undefined,
         color: new THREE.Color(colorHex),
         transparent: true,
         opacity,
-        roughness: 0.85,
+        roughness: 0.82,
         metalness: 0.06,
         depthWrite: false,
         fog: false,
@@ -1456,24 +1458,24 @@ function setupLookDevPreset(presetId) {
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
 
-    // Oblique high-contrast raking sunlight + lower ambient/fill so sand ripples & hull micro-normals cast crisp relief!
-    scene.environmentIntensity = 1.35;
-    if (hemiLight) hemiLight.intensity = 0.84;
-    if (bounceLight) bounceLight.intensity = 0.48;
-    heroFrontFill.intensity = 0.65;
-    heroWarmRim.intensity = 1.25;
+    // Calibrated sunlit underwater key + balanced fill (target lum ~ 78-86 with crisp sand & hull micro-relief!)
+    scene.environmentIntensity = 1.75;
+    if (hemiLight) hemiLight.intensity = 1.40;
+    if (bounceLight) bounceLight.intensity = 0.72;
+    heroFrontFill.intensity = 1.55;
+    heroWarmRim.intensity = 1.45;
     if (sunLight) {
-      sunLight.intensity = 3.6;
+      sunLight.intensity = 3.8;
       sunLight.position.set(34, 42, -16);
     }
 
-    // High-frequency ribbed coral-sand multi-biome seabed floor with crisp microtexture & vivid caustics
+    // High-frequency ribbed coral-sand multi-biome seabed floor with crisp fine/mid grain & vivid caustics
     const floor = makeTexturedSeabedDeck(125, 125, 'coral_sand', 36, true, {
-      normalScale: 2.3,
-      causticIntensity: 1.38,
+      normalScale: 2.35,
+      causticIntensity: 1.35,
       causticScale: 0.27,
     });
-    floor.material.color.set('#7e9da4');
+    floor.material.color.set('#b8d0d5');
     floor.position.set(6, -19.5, -28);
     lookdevStageGroup.add(floor);
 
@@ -1534,16 +1536,18 @@ function setupLookDevPreset(presetId) {
     // Sunken warship wreck positioned cleanly in LOWER-RIGHT third
     addStageProp('prop_sunken_wreck', [8.4, -18.4, -22.5], Math.PI * 0.68, 1.18);
 
-    // Curved 4-edge alpha-feathered 2.5D vistas (ZERO rectangular borders or top arc seam!)
+    // Curved 4-edge alpha-feathered 2.5D vistas (high texel density repeatX=2, ZERO rectangular borders or top arc seam!)
     const vistaBack = makeCurvedFeatheredVistaArc({
       radius: 56,
       height: 76,
-      arcDeg: 146,
+      arcDeg: 118,
+      repeatX: 2,
+      normalScale: 1.45,
       url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
       normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
-      opacity: 0.88,
-      featherEdges: [0.18, 0.18, 0.22, 0.28],
-      fogMix: 0.22,
+      opacity: 0.90,
+      featherEdges: [0.16, 0.16, 0.22, 0.28],
+      fogMix: 0.14,
     });
     vistaBack.position.set(12, -3, 6);
     lookdevStageGroup.add(vistaBack);
@@ -1551,12 +1555,14 @@ function setupLookDevPreset(presetId) {
     const vistaFar = makeCurvedFeatheredVistaArc({
       radius: 74,
       height: 92,
-      arcDeg: 158,
+      arcDeg: 126,
+      repeatX: 2,
+      normalScale: 1.45,
       url: './assets/vistas/vista_far_trench_albedo.png',
       normalUrl: './assets/vistas/vista_far_trench_normal.png',
-      opacity: 0.86,
-      featherEdges: [0.18, 0.18, 0.20, 0.26],
-      fogMix: 0.34,
+      opacity: 0.88,
+      featherEdges: [0.16, 0.16, 0.20, 0.26],
+      fogMix: 0.20,
     });
     vistaFar.position.set(16, -2, 8);
     lookdevStageGroup.add(vistaFar);
@@ -1650,21 +1656,21 @@ function setupLookDevPreset(presetId) {
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
 
-    // Dramatic oblique sunlight from upper-left with low ambient fill so bottom-center/right stays rich dark volcanic rock!
-    scene.environmentIntensity = 1.15;
-    if (hemiLight) hemiLight.intensity = 0.78;
-    if (bounceLight) bounceLight.intensity = 0.35;
-    heroFrontFill.intensity = 0.55;
-    heroWarmRim.intensity = 1.15;
+    // Balanced sunlit upper-left key + rich volcanic trench contrast (target lum ~ 60-66 matching Plate 2!)
+    scene.environmentIntensity = 1.60;
+    if (hemiLight) hemiLight.intensity = 1.30;
+    if (bounceLight) bounceLight.intensity = 0.62;
+    heroFrontFill.intensity = 1.25;
+    heroWarmRim.intensity = 1.35;
     if (sunLight) {
-      sunLight.intensity = 3.5;
+      sunLight.intensity = 3.8;
       sunLight.position.set(-34, 46, -12);
     }
 
-    // Asymmetric 5-biome seabed: dark volcanic canyon across center & right, sunlit coral ledge ONLY on far-left!
+    // Asymmetric 5-biome seabed: sunlit coral sand terrace on far-left stepping down into volcanic trench on right
     const floor = makeTexturedSeabedDeck(160, 160, 'coral_sand', 34, true, {
-      normalScale: 2.25,
-      causticIntensity: 1.32,
+      normalScale: 2.3,
+      causticIntensity: 1.25,
       causticScale: 0.25,
       heightFn: (x, z) => {
         const wz = z - 40.0;
@@ -1676,18 +1682,18 @@ function setupLookDevPreset(presetId) {
       },
       vertexColorFn: (x, _h, z) => {
         const wz = z - 40.0;
-        // Sunlit reef sand confined to far-left terrace (x < -7); center & right transition cleanly to dark volcanic obsidian!
-        const darkT = THREE.MathUtils.smoothstep(x, -9.5, 2.5);
-        const deepBackT = THREE.MathUtils.smoothstep(-wz, 22.0, 56.0) * 0.45;
+        // Left terraced coral shelf (#7fa4ae) grades smoothly to volcanic basalt/obsidian (#263c4b) across right canyon!
+        const darkT = THREE.MathUtils.smoothstep(x, -9.5, 3.5);
+        const deepBackT = THREE.MathUtils.smoothstep(-wz, 24.0, 60.0) * 0.38;
         const k = Math.min(1.0, Math.max(darkT, deepBackT));
         return [
-          THREE.MathUtils.lerp(0.62, 0.10, k),
-          THREE.MathUtils.lerp(0.68, 0.14, k),
-          THREE.MathUtils.lerp(0.68, 0.19, k),
+          THREE.MathUtils.lerp(1.00, 0.30, k),
+          THREE.MathUtils.lerp(1.02, 0.37, k),
+          THREE.MathUtils.lerp(1.00, 0.43, k),
         ];
       },
     });
-    floor.material.color.set('#587680');
+    floor.material.color.set('#7fa4ae');
     floor.position.set(0, -23.5, -40);
     lookdevStageGroup.add(floor);
 
@@ -1789,16 +1795,18 @@ function setupLookDevPreset(presetId) {
     vistaSunbeams.position.set(-10, 12, 4);
     lookdevStageGroup.add(vistaSunbeams);
 
-    // Curved 4-edge alpha-feathered 2.5D vistas (ZERO rectangular borders!)
+    // Curved 4-edge alpha-feathered 2.5D vistas (high texel density repeatX=2, ZERO rectangular borders!)
     const vistaMid = makeCurvedFeatheredVistaArc({
       radius: 54,
       height: 74,
-      arcDeg: 148,
+      arcDeg: 118,
+      repeatX: 2,
+      normalScale: 1.45,
       url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
       normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
-      opacity: 0.74,
-      featherEdges: [0.18, 0.18, 0.22, 0.26],
-      fogMix: 0.34,
+      opacity: 0.80,
+      featherEdges: [0.16, 0.16, 0.22, 0.26],
+      fogMix: 0.16,
     });
     vistaMid.position.set(-6, -8, 6);
     lookdevStageGroup.add(vistaMid);
@@ -1806,12 +1814,14 @@ function setupLookDevPreset(presetId) {
     const vistaFar = makeCurvedFeatheredVistaArc({
       radius: 86,
       height: 98,
-      arcDeg: 162,
+      arcDeg: 126,
+      repeatX: 2,
+      normalScale: 1.45,
       url: './assets/vistas/vista_far_trench_albedo.png',
       normalUrl: './assets/vistas/vista_far_trench_normal.png',
-      opacity: 0.84,
-      featherEdges: [0.18, 0.18, 0.20, 0.24],
-      fogMix: 0.44,
+      opacity: 0.86,
+      featherEdges: [0.16, 0.16, 0.20, 0.24],
+      fogMix: 0.20,
     });
     vistaFar.position.set(4, -12, 4);
     lookdevStageGroup.add(vistaFar);
@@ -1843,23 +1853,23 @@ function setupLookDevPreset(presetId) {
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
 
-    // Strong oblique raking sunlight + lower ambient fill so sand ripples, caustics & hull plates show crisp micro-texture!
-    scene.environmentIntensity = 1.28;
-    if (hemiLight) hemiLight.intensity = 0.82;
-    if (bounceLight) bounceLight.intensity = 0.42;
-    heroFrontFill.intensity = 0.58;
-    heroWarmRim.intensity = 1.15;
+    // Sunlit target luminance window (lum ~ 70-78) with oblique raking sun & crisp pebble/ripple sand micro-relief!
+    scene.environmentIntensity = 1.75;
+    if (hemiLight) hemiLight.intensity = 1.50;
+    if (bounceLight) bounceLight.intensity = 0.72;
+    heroFrontFill.intensity = 1.65;
+    heroWarmRim.intensity = 1.40;
     if (sunLight) {
-      sunLight.intensity = 3.8;
+      sunLight.intensity = 3.9;
       sunLight.position.set(-28, 36, -10);
     }
 
     const floor = makeTexturedSeabedDeck(84, 84, 'coral_sand', 38, true, {
       normalScale: 2.35,
-      causticIntensity: 1.42,
+      causticIntensity: 1.40,
       causticScale: 0.28,
     });
-    floor.material.color.set('#809da3');
+    floor.material.color.set('#bdd2d6');
     floor.position.set(0, -14, -16);
     lookdevStageGroup.add(floor);
 
@@ -1904,16 +1914,18 @@ function setupLookDevPreset(presetId) {
       { pos: [-2.8, -13.9, -6.2], yaw: 0.5, scale: 0.70 },
     ]);
 
-    // Subtle curved 4-edge feathered far vista receding into background valley fog
+    // Subtle curved 4-edge feathered far vista receding into background valley fog (high texel density repeatX=2)
     const vistaDetailFar = makeCurvedFeatheredVistaArc({
       radius: 44,
       height: 52,
-      arcDeg: 138,
+      arcDeg: 112,
+      repeatX: 2,
+      normalScale: 1.45,
       url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
       normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
-      opacity: 0.72,
-      featherEdges: [0.22, 0.22, 0.24, 0.26],
-      fogMix: 0.42,
+      opacity: 0.78,
+      featherEdges: [0.18, 0.18, 0.24, 0.26],
+      fogMix: 0.18,
     });
     vistaDetailFar.position.set(0, -4, 4);
     lookdevStageGroup.add(vistaDetailFar);

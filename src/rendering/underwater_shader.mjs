@@ -647,18 +647,18 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float uwMicroN = uwValueNoise2(vUwWorldPos.xz * 0.11);
              float biomeJitter = (uwMacroN - 0.5) * 18.0 + (uwMicroN - 0.5) * 6.0;
 
-             // 1. Coral sand dual macro+micro sampling breaks up UV tiling completely
+             // 1. Coral sand crisp fine+mid dual sampling preserves shell/pebble micro-grain without tiling!
              #ifdef USE_MAP
-               vec2 sandMicroUv = uwWrap.xz * 0.125;      // 8m tile (32/256 exact wrap)
-               vec2 sandMacroUv = uwWrap.zx * 0.03125;    // 32m orthogonal macro tile (8/256 exact wrap)
-               vec3 sandMicro = texture2D(map, sandMicroUv).rgb;
-               vec3 sandMacro = texture2D(map, sandMacroUv).rgb;
-               vec3 sandDual = mix(sandMicro, sandMacro, 0.44);
+               vec2 sandFineUv = uwWrap.xz * 0.375;       // 2.67m crisp pebble/shell grain (96/256 exact wrap)
+               vec2 sandMidUv = uwWrap.zx * 0.125;        // 8m orthogonal mid tile (32/256 exact wrap)
+               vec3 sandFine = texture2D(map, sandFineUv).rgb;
+               vec3 sandMid = texture2D(map, sandMidUv).rgb;
+               vec3 sandDual = clamp(mix(sandFine, sandMid, 0.22) + (sandFine - sandMid) * 0.55, vec3(0.02), vec3(1.6));
                vec3 vColTint = vec3(1.0);
                #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
                  vColTint = vColor.rgb;
                #endif
-               diffuseColor.rgb = sandDual * diffuse * vColTint * (0.90 + 0.20 * uwMacroN);
+               diffuseColor.rgb = sandDual * diffuse * vColTint * (0.92 + 0.18 * uwMacroN);
              #endif
 
              // 2. Geological biome splat weights (depth + steep slope triplanar cliffs)
@@ -674,26 +674,26 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
 
              // Blend kelp_rock across mid-depths (28..165m) when slot is ready
              if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.001) {
-               vec3 kelpMicro = texture2D(tKelpRockMap, uwWrap.xz * 0.125).rgb;
-               vec3 kelpMacro = texture2D(tKelpRockMap, uwWrap.zx * 0.03125).rgb;
-               vec3 kelpCol = mix(kelpMicro, kelpMacro, 0.40) * macroShade;
+               vec3 kelpFine = texture2D(tKelpRockMap, uwWrap.xz * 0.25).rgb;
+               vec3 kelpMid = texture2D(tKelpRockMap, uwWrap.zx * 0.0625).rgb;
+               vec3 kelpCol = clamp(mix(kelpFine, kelpMid, 0.26) + (kelpFine - kelpMid) * 0.40, vec3(0.02), vec3(1.5)) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, kelpCol, clamp(kelpWeight * 0.88, 0.0, 1.0));
              }
 
              // Project basalt_cliff via WORLD-SPACE 3-AXIS TRIPLANAR MAPPING on steep slopes & 155..380m
              vec3 triW = uwTriplanarBlend(uwN);
              if (uBiomeTexReady.y > 0.5 && basaltWeight > 0.001) {
-               vec3 basaltFine = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.09375);  // 24/256
-               vec3 basaltCoarse = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.03125); // 8/256
-               vec3 basaltCol = mix(basaltFine, basaltCoarse, 0.42) * macroShade;
+               vec3 basaltFine = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.1875);   // 48/256 crisp crag grain
+               vec3 basaltCoarse = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.0625); // 16/256
+               vec3 basaltCol = clamp(mix(basaltFine, basaltCoarse, 0.28) + (basaltFine - basaltCoarse) * 0.35, vec3(0.02), vec3(1.5)) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, basaltCol, clamp(basaltWeight * 0.94, 0.0, 1.0));
              }
 
              // Blend vent_obsidian in >310m trenches (triplanar-safe for steep trench walls)
              if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.001) {
-               vec3 obsFine = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.09375);
-               vec3 obsCoarse = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.03125);
-               vec3 obsCol = mix(obsFine, obsCoarse, 0.38) * macroShade;
+               vec3 obsFine = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.1875);
+               vec3 obsCoarse = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.0625);
+               vec3 obsCol = clamp(mix(obsFine, obsCoarse, 0.28) + (obsFine - obsCoarse) * 0.35, vec3(0.02), vec3(1.5)) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, obsCol, clamp(obsidianWeight * 0.95, 0.0, 1.0));
              }
            }`
@@ -713,16 +713,23 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float obsidianWeight = smoothstep(310.0, 375.0, uwDepth);
 
              vec3 worldNDelta = vec3(0.0);
+             #ifdef USE_NORMALMAP
+               float shallowSandW = 1.0 - clamp(kelpWeight + basaltWeight + obsidianWeight, 0.0, 1.0);
+               if (shallowSandW > 0.05) {
+                 vec2 sn = texture2D(normalMap, uwWrap.xz * 0.375).xy * 2.0 - 1.0;
+                 worldNDelta += vec3(sn.x, 0.0, sn.y) * shallowSandW * 0.68;
+               }
+             #endif
              if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.01) {
-               vec2 kn = texture2D(tKelpRockNormal, uwWrap.xz * 0.125).xy * 2.0 - 1.0;
-               worldNDelta += vec3(kn.x, 0.0, kn.y) * kelpWeight * 0.45;
+               vec2 kn = texture2D(tKelpRockNormal, uwWrap.xz * 0.25).xy * 2.0 - 1.0;
+               worldNDelta += vec3(kn.x, 0.0, kn.y) * kelpWeight * 0.55;
              }
              vec3 triW = uwTriplanarBlend(uwN);
              if (uBiomeTexReady.y > 0.5 && basaltWeight > 0.01) {
-               worldNDelta += uwSampleTriplanarNormalDelta(tBasaltNormal, uwWrap, triW, 0.09375) * basaltWeight * 0.65;
+               worldNDelta += uwSampleTriplanarNormalDelta(tBasaltNormal, uwWrap, triW, 0.1875) * basaltWeight * 0.72;
              }
              if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.01) {
-               worldNDelta += uwSampleTriplanarNormalDelta(tObsidianNormal, uwWrap, triW, 0.09375) * obsidianWeight * 0.60;
+               worldNDelta += uwSampleTriplanarNormalDelta(tObsidianNormal, uwWrap, triW, 0.1875) * obsidianWeight * 0.68;
              }
              if (dot(worldNDelta, worldNDelta) > 0.00001) {
                vec3 viewNDelta = mat3(viewMatrix) * worldNDelta;
