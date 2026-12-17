@@ -12,10 +12,10 @@
   "unit_tests_passed": true,
   "bot_playtest_passed": true,
   "bot_episodes_run": 100,
-  "max_zone_death_share": 0.15,
-  "distinct_clips_played": 7,
-  "whiff_vfx_count": 23082,
-  "audio_events_count": 31773,
+  "max_zone_death_share": 0,
+  "distinct_clips_played": 8,
+  "whiff_vfx_count": 24384,
+  "audio_events_count": 34133,
   "console_errors": 0,
   "current_pass": 3,
   "reference_graphics_verified": true,
@@ -24,6 +24,6 @@
   "visual_audio_audit_passed": true,
   "verified_reload_animation": true,
   "director_verdict_path": "studio/director_verdict.json",
-  "motion_filmstrip_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\live_motion_filmstrip.png",
-  "comparison_sheet_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\reference_vs_chrome_comparison.png"
+  "motion_filmstrip_path": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\improve_ocean_environment_visuals\\.agents\\qa_captures\\live_motion_filmstrip.png",
+  "comparison_sheet_path": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\improve_ocean_environment_visuals\\.agents\\qa_captures\\reference_vs_chrome_comparison.png"
 }

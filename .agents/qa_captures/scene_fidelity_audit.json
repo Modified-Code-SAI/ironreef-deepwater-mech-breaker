@@ -1,8 +1,8 @@
 {
   "ok": true,
   "uiClean": true,
-  "texturedMeshCount": 1866,
-  "vistaLayerCount": 20,
+  "texturedMeshCount": 512,
+  "vistaLayerCount": 68,
   "untexturedPrimitiveCount": 0,
   "untexturedPrimitives": [],
   "untexturedCharacterCount": 0,
