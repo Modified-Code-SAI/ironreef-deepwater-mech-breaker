@@ -308,7 +308,17 @@
     { "id": "portrait_mech_breaker", "category": "portrait", "path": "assets/portraits/mech_breaker.png" },
     { "id": "portrait_mech_goliath", "category": "portrait", "path": "assets/portraits/mech_goliath.png" },
     { "id": "portrait_mech_specter", "category": "portrait", "path": "assets/portraits/mech_specter.png" },
-    { "id": "portrait_boss_charybdis", "category": "portrait", "path": "assets/portraits/boss_charybdis.png" }
+    { "id": "portrait_boss_charybdis", "category": "portrait", "path": "assets/portraits/boss_charybdis.png" },
+    { "id": "sprite_kelp_giant_frond_albedo", "category": "sprite", "path": "assets/sprites/kelp_giant_frond_albedo.png" },
+    { "id": "sprite_kelp_giant_frond_normal", "category": "sprite", "path": "assets/sprites/kelp_giant_frond_normal.png" },
+    { "id": "sprite_seagrass_eelgrass_albedo", "category": "sprite", "path": "assets/sprites/seagrass_eelgrass_albedo.png" },
+    { "id": "sprite_seagrass_eelgrass_normal", "category": "sprite", "path": "assets/sprites/seagrass_eelgrass_normal.png" },
+    { "id": "sprite_gorgonian_seafan_albedo", "category": "sprite", "path": "assets/sprites/gorgonian_seafan_albedo.png" },
+    { "id": "sprite_gorgonian_seafan_normal", "category": "sprite", "path": "assets/sprites/gorgonian_seafan_normal.png" },
+    { "id": "sprite_deep_whip_tubeworm_albedo", "category": "sprite", "path": "assets/sprites/deep_whip_tubeworm_albedo.png" },
+    { "id": "sprite_deep_whip_tubeworm_normal", "category": "sprite", "path": "assets/sprites/deep_whip_tubeworm_normal.png" },
+    { "id": "sprite_reef_fish_atlas_albedo", "category": "sprite", "path": "assets/sprites/reef_fish_atlas_albedo.png" },
+    { "id": "sprite_abyssal_jellyfish_albedo", "category": "sprite", "path": "assets/sprites/abyssal_jellyfish_albedo.png" }
   ],
   "visual_references": [
     {

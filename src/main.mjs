@@ -35,6 +35,7 @@ import {
 
 import {
   UNDERWATER_MOOD_PRESETS,
+  applyUnderwaterFoliageShader,
   applyUnderwaterObjectShader,
   applyUnderwaterSeabedShader,
   createUnderwaterUniforms,
@@ -48,6 +49,12 @@ import {
 } from './rendering/ocean_vfx.mjs';
 import { FloatingOriginManager } from './world/floating_origin.mjs';
 import { OceanChunkManager } from './world/ocean_chunk_manager.mjs';
+import {
+  createGiantKelpRibbonGeometry,
+  createSculptedReefFishGeometry,
+  createSeaFanGeometry,
+  createSeagrassTuftGeometry,
+} from './world/ocean_flora_kit.mjs';
 
 import { RoomNetcodeManager } from './net/room_netcode.mjs';
 import { IronreefAudioStudio } from './audio/underwater_audio.mjs';
@@ -69,6 +76,10 @@ const MODEL_PATHS = Object.freeze({
   prop_coral_outcrop: './assets/models/prop_coral_outcrop.glb',
   prop_sunken_wreck: './assets/models/prop_sunken_wreck.glb',
   prop_hydrothermal_vent: './assets/models/prop_hydrothermal_vent.glb',
+  prop_scatter_reef_boulder: './assets/models/prop_scatter_reef_boulder.glb',
+  prop_scatter_coral_cluster: './assets/models/prop_scatter_coral_cluster.glb',
+  prop_scatter_basalt_slab: './assets/models/prop_scatter_basalt_slab.glb',
+  prop_scatter_sponge_rubble: './assets/models/prop_scatter_sponge_rubble.glb',
 });
 
 // ---------------------------------------------------------------------------
@@ -115,14 +126,47 @@ scene.traverse((obj) => {
 });
 for (const obj of toRemove) scene.remove(obj);
 
-// Depth-graded Underwater Ocean Water-Column Dome (marked isVistaLayer=true)
+const sharedUniforms = createUnderwaterUniforms({ searchStr: window.location.search });
+
+// Seamless Depth-Graded Underwater Water-Column Dome (marked isVistaLayer=true)
+// Horizon (y == 0) matches scene.fog.color / sharedUniforms.uFogColor IDENTICALLY, smoothly grading
+// upward to sunlit cyan-turquoise zenith + directional Mie sun halo along uSunDir, and downward
+// into deep abyssal indigo — zero dark horizontal horizon band on desktop or 390x844 mobile!
 const oceanDomeUniforms = {
-  uTopCol: { value: new THREE.Color('#199fb2') },
-  uMidCol: { value: new THREE.Color('#0c5472') },
+  uTopCol: { value: new THREE.Color('#2abed0') },
+  uMidCol: { value: new THREE.Color('#0b6e7d') },
   uDeepCol: { value: new THREE.Color('#041b30') },
+  uWaterCol: sharedUniforms.uWaterColor,
+  uSunDir: sharedUniforms.uSunDir,
+  uSunColor: sharedUniforms.uSunColor,
+  uCausticStrength: sharedUniforms.uCausticStrength,
   uTime: { value: 0 },
 };
-const oceanDomeGeo = new THREE.SphereGeometry(520, 32, 20);
+const _domeZenithTint = new THREE.Color('#5be3ee');
+const _domeAbyssTint = new THREE.Color('#031024');
+function syncOceanDomeFromAtmosphere({ fogColor = null, waterColor = null, causticStrength = null } = {}) {
+  const fogCol = fogColor || (scene.fog?.color ? scene.fog.color : sharedUniforms.uFogColor.value);
+  const watCol = waterColor || sharedUniforms.uWaterColor.value;
+  const caust = causticStrength != null ? causticStrength : sharedUniforms.uCausticStrength.value;
+  const sunlitFactor = THREE.MathUtils.clamp(caust, 0.0, 1.25);
+
+  // Horizon (y == 0) matches scene.fog.color IDENTICALLY (1.0x)
+  oceanDomeUniforms.uMidCol.value.copy(fogCol);
+
+  // Smoothly lift overhead zenith toward sunlit cyan-turquoise in shallow/mid waters
+  oceanDomeUniforms.uTopCol.value
+    .copy(watCol)
+    .lerp(_domeZenithTint, 0.24 + 0.34 * Math.min(1.0, sunlitFactor))
+    .multiplyScalar(1.04 + 0.16 * Math.min(1.0, sunlitFactor));
+
+  // Grade downward cleanly into deep abyssal indigo
+  oceanDomeUniforms.uDeepCol.value
+    .copy(fogCol)
+    .multiplyScalar(0.46)
+    .lerp(_domeAbyssTint, 0.36);
+}
+
+const oceanDomeGeo = new THREE.SphereGeometry(520, 40, 24);
 const oceanDomeMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
@@ -139,18 +183,37 @@ const oceanDomeMat = new THREE.ShaderMaterial({
     uniform vec3 uTopCol;
     uniform vec3 uMidCol;
     uniform vec3 uDeepCol;
+    uniform vec3 uWaterCol;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform float uCausticStrength;
     uniform float uTime;
     varying vec3 vDir;
     void main() {
-      float y = vDir.y;
+      vec3 d = vDir / max(length(vDir), 0.0001);
+      float y = d.y;
+
+      // Exact C1-smooth horizon lock: at y == 0, col == uMidCol (== scene.fog.color) identically!
+      float upT = smoothstep(0.0, 0.82, max(y, 0.0));
+      float upCurve = pow(max(upT, 0.0001), 0.82) * step(0.0001, y);
+      float downT = smoothstep(0.0, 0.72, max(-y, 0.0));
       vec3 col = y >= 0.0
-        ? mix(uMidCol, uTopCol, pow(clamp(y, 0.0, 1.0), 0.55))
-        : mix(uMidCol, uDeepCol, pow(clamp(-y, 0.0, 1.0), 0.50));
-      // Subtle sun-shaft radiance at the overhead water zenith
-      float sunSpot = pow(max(y, 0.0), 4.0);
-      float rays = 0.5 + 0.5 * sin(atan(vDir.z, vDir.x) * 9.0 + uTime * 0.45);
-      col += uTopCol * sunSpot * (0.28 + 0.14 * rays);
-      gl_FragColor = vec4(col, 1.0);
+        ? mix(uMidCol, mix(uWaterCol, uTopCol, 0.65), upCurve)
+        : mix(uMidCol, uDeepCol, downT);
+
+      // Directional Mie forward-scattering solar halo & subtle overhead sun-shaft radiance
+      // Strictly attenuated to 0 at y <= 0.02 so the horizon band remains 100% seamless
+      vec3 sunD = uSunDir / max(length(uSunDir), 0.0001);
+      float sunDot = clamp(dot(d, sunD), 0.0, 1.0);
+      float horizonLock = smoothstep(0.02, 0.26, y);
+      float sunVis = clamp(0.14 + uCausticStrength * 0.86, 0.0, 1.25);
+      float mieBroad = pow(max(sunDot, 0.0001), 5.0) * 0.28;
+      float mieCore = pow(max(sunDot, 0.0001), 22.0) * 0.36;
+      float sunSpot = pow(max(y, 0.0001), 3.4);
+      float rays = 0.5 + 0.5 * sin(atan(d.z, d.x) * 9.0 + uTime * 0.45);
+      col += (uSunColor * (mieBroad + mieCore) + uTopCol * sunSpot * (0.20 + 0.11 * rays)) * horizonLock * sunVis;
+
+      gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.5)), 1.0);
     }
   `,
 });
@@ -176,7 +239,6 @@ const heroWarmRim = new THREE.DirectionalLight('#ffcb77', 1.65);
 heroWarmRim.position.set(-28, 18, -24);
 scene.add(heroWarmRim);
 
-const sharedUniforms = createUnderwaterUniforms({ searchStr: window.location.search });
 const floatingOrigin = new FloatingOriginManager({ threshold: 512 });
 
 const vfx = new OceanVFXSystem(scene, sharedUniforms);
@@ -248,7 +310,21 @@ function loadTex(url, isSrgb = true, repeatX = 1, repeatY = repeatX) {
   return t;
 }
 
-function sanitizeLoadedModel(root, { isActor = true, teamHex = null, rimHex = '#67e8f9', applyUnderwater = true } = {}) {
+function loadSpriteTex(url, isSrgb = true) {
+  const key = `sprite_${url}_${isSrgb ? 's' : 'l'}`;
+  if (textureCache.has(key)) return textureCache.get(key);
+  const base = baseTextureCache.get(url);
+  const t = base ? base.clone() : texLoader.load(url);
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  if (base) t.needsUpdate = true;
+  textureCache.set(key, t);
+  return t;
+}
+
+function sanitizeLoadedModel(root, { isActor = true, teamHex = null, rimHex = '#67e8f9', applyUnderwater = true, sandSkirtHeight = 0.0 } = {}) {
   root.traverse((obj) => {
     if (!obj.isMesh) return;
     const name = String(obj.name || '');
@@ -297,7 +373,9 @@ function sanitizeLoadedModel(root, { isActor = true, teamHex = null, rimHex = '#
     });
   }
   if (applyUnderwater) {
-    applyUnderwaterObjectShader(root, sharedUniforms);
+    applyUnderwaterObjectShader(root, sharedUniforms, {
+      sandSkirtHeight: !isActor ? sandSkirtHeight : 0.0,
+    });
   }
   return root;
 }
@@ -308,8 +386,8 @@ async function preloadAllModels() {
     if (res.ok) manifestData = await res.json();
   } catch (_) {}
 
-  // Preload all 5 PBR texture stacks + underwater vistas asynchronously into baseTextureCache
-  // so loadTex() can synchronously clone decoded images for any repeat count with zero black frames.
+  // Preload all 5 PBR texture stacks + underwater vistas + 10 botanical/fauna sprite cutouts
+  // asynchronously into baseTextureCache so LookDev dioramas & gameplay have zero pop-in.
   const texUrls = [];
   for (const base of ['coral_sand', 'kelp_rock', 'rusted_hull', 'basalt_cliff', 'vent_obsidian']) {
     texUrls.push(
@@ -323,7 +401,17 @@ async function preloadAllModels() {
     './assets/vistas/vista_mid_kelp_ridges_normal.png',
     './assets/vistas/vista_far_trench_albedo.png',
     './assets/vistas/vista_far_trench_normal.png',
-    './assets/vistas/vista_surface_caustics_albedo.png'
+    './assets/vistas/vista_surface_caustics_albedo.png',
+    './assets/sprites/kelp_giant_frond_albedo.png',
+    './assets/sprites/kelp_giant_frond_normal.png',
+    './assets/sprites/seagrass_eelgrass_albedo.png',
+    './assets/sprites/seagrass_eelgrass_normal.png',
+    './assets/sprites/gorgonian_seafan_albedo.png',
+    './assets/sprites/gorgonian_seafan_normal.png',
+    './assets/sprites/deep_whip_tubeworm_albedo.png',
+    './assets/sprites/deep_whip_tubeworm_normal.png',
+    './assets/sprites/reef_fish_atlas_albedo.png',
+    './assets/sprites/abyssal_jellyfish_albedo.png'
   );
   for (let i = 0; i < texUrls.length; i += 4) {
     const batch = texUrls.slice(i, i + 4);
@@ -414,6 +502,9 @@ let isPaused = false;
 let inTitleMode = true;
 let activeLookDevPreset = null;
 let lookdevCyclorama = null;
+let lookdevActiveVents = [];
+let lookdevStageGeometries = null;
+let titleCameraSnapped = false;
 let demoActionTimer = 0;
 let demoActionType = null;
 let matchResultShown = false;
@@ -783,6 +874,18 @@ function getLocalPlayer() {
 // ---------------------------------------------------------------------------
 // 6. Rich 3D LookDev Diorama Builder & Named ?scene= Bookmarks
 // ---------------------------------------------------------------------------
+function getLookDevFloraGeometries() {
+  if (!lookdevStageGeometries) {
+    lookdevStageGeometries = {
+      kelp: createGiantKelpRibbonGeometry(THREE),
+      seagrass: createSeagrassTuftGeometry(THREE),
+      seafan: createSeaFanGeometry(THREE),
+      fish: createSculptedReefFishGeometry(THREE),
+    };
+  }
+  return lookdevStageGeometries;
+}
+
 function makeTexturedSeabedDeck(width, depth, texBase = 'coral_sand', repeat = 10, applyUnderwater = true) {
   const geo = new THREE.PlaneGeometry(width, depth, 64, 64);
   geo.rotateX(-Math.PI / 2);
@@ -801,17 +904,33 @@ function makeTexturedSeabedDeck(width, depth, texBase = 'coral_sand', repeat = 1
   const matOpts = {
     map: loadTex(`./assets/textures/${texBase}_albedo.png`, true, repeat),
     normalMap: loadTex(`./assets/textures/${texBase}_normal.png`, false, repeat),
-    normalScale: new THREE.Vector2(2.4, 2.4),
+    normalScale: new THREE.Vector2(2.1, 2.1),
     roughnessMap: loadTex(`./assets/textures/${texBase}_orm.png`, false, repeat),
     roughness: 0.9,
-    metalness: 0.05,
+    metalness: 0.04,
   };
   if (applyUnderwater) {
     matOpts.aoMap = loadTex(`./assets/textures/${texBase}_orm.png`, false, repeat);
   }
   const mat = new THREE.MeshStandardMaterial(matOpts);
   if (applyUnderwater) {
-    applyUnderwaterSeabedShader(mat, sharedUniforms, { causticIntensity: 0.62, causticScale: 0.18 });
+    // Attach live multi-biome PBR textures so LookDev decks showcase triplanar seabed splatting!
+    const biomeTextures = {
+      tKelpRockMap: { value: loadTex('./assets/textures/kelp_rock_albedo.png', true, 1) },
+      tKelpRockNormal: { value: loadTex('./assets/textures/kelp_rock_normal.png', false, 1) },
+      tBasaltMap: { value: loadTex('./assets/textures/basalt_cliff_albedo.png', true, 1) },
+      tBasaltNormal: { value: loadTex('./assets/textures/basalt_cliff_normal.png', false, 1) },
+      tObsidianMap: { value: loadTex('./assets/textures/vent_obsidian_albedo.png', true, 1) },
+      tObsidianNormal: { value: loadTex('./assets/textures/vent_obsidian_normal.png', false, 1) },
+      uBiomeTexReady: { value: new THREE.Vector3(1, 1, 1) },
+    };
+    mat.userData.biomeTextures = biomeTextures;
+    applyUnderwaterSeabedShader(mat, sharedUniforms, {
+      isSeabedTerrain: true,
+      biomeTextures,
+      causticIntensity: 0.64,
+      causticScale: 0.16,
+    });
   }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -830,6 +949,306 @@ function makeBackdropPanel(width, height, url, normalUrl = null, repeatX = 1, re
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.isVistaLayer = true;
   return mesh;
+}
+
+/**
+ * Curved cylindrical 4-edge alpha-feathered 2.5D underwater vista arc.
+ * Uses pure indexed BufferGeometry (zero CylinderGeometry primitive constructors) and
+ * smoothsteps ALL FOUR edges (left, right, bottom, top) into sharedUniforms.uFogColor
+ * so zero rectangular backdrop plane borders can ever appear!
+ */
+function makeCurvedFeatheredVistaArc({
+  radius = 58,
+  height = 76,
+  arcDeg = 148,
+  url,
+  normalUrl = null,
+  repeatX = 1,
+  repeatY = 1,
+  opacity = 0.88,
+  additive = false,
+  featherEdges = [0.18, 0.18, 0.22, 0.24],
+  fogMix = 0.24,
+  colorHex = '#ffffff',
+  segU = 36,
+  segV = 8,
+} = {}) {
+  const arcRad = THREE.MathUtils.degToRad(arcDeg);
+  const halfArc = arcRad * 0.5;
+  const halfH = height * 0.5;
+
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iv = 0; iv <= segV; iv++) {
+    const v = iv / segV;
+    const y = (v - 0.5) * height;
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = iu / segU;
+      const theta = -halfArc + u * arcRad;
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      // Concave arc centered around -Z (at u=0.5, point sits at (0, y, -radius) facing +Z)
+      positions.push(sinT * radius, y, -cosT * radius);
+      normals.push(-sinT, 0, cosT);
+      uvs.push(u, v);
+    }
+  }
+
+  const rowStride = segU + 1;
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const i00 = iv * rowStride + iu;
+      const i10 = i00 + 1;
+      const i01 = i00 + rowStride;
+      const i11 = i01 + 1;
+      indices.push(i00, i10, i11, i00, i11, i01);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+
+  const mapTex = loadTex(url, true, repeatX, repeatY);
+  const normTex = normalUrl ? loadTex(normalUrl, false, repeatX, repeatY) : null;
+
+  const mat = additive
+    ? new THREE.MeshBasicMaterial({
+        map: mapTex,
+        color: new THREE.Color(colorHex),
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshStandardMaterial({
+        map: mapTex,
+        normalMap: normTex,
+        color: new THREE.Color(colorHex),
+        transparent: true,
+        opacity,
+        roughness: 0.85,
+        metalness: 0.06,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide,
+      });
+
+  const featherVec = new THREE.Vector4(
+    featherEdges[0] ?? 0.18,
+    featherEdges[1] ?? 0.18,
+    featherEdges[2] ?? 0.22,
+    featherEdges[3] ?? 0.24
+  );
+
+  mat.customProgramCacheKey = () => (additive ? 'ironreef_vista_arc_add_v1' : 'ironreef_vista_arc_std_v1');
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uVistaFeather = { value: featherVec };
+    shader.uniforms.uVistaFogColor = sharedUniforms.uFogColor;
+    shader.uniforms.uVistaFogMix = { value: fogMix };
+    shader.uniforms.uVistaIsAdditive = { value: additive ? 1.0 : 0.0 };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec2 vVistaRawUv;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vVistaRawUv = uv;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec2 vVistaRawUv;
+         uniform vec4 uVistaFeather;
+         uniform vec3 uVistaFogColor;
+         uniform float uVistaFogMix;
+         uniform float uVistaIsAdditive;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         float vfL = smoothstep(0.0, max(uVistaFeather.x, 0.001), vVistaRawUv.x);
+         float vfR = 1.0 - smoothstep(1.0 - max(uVistaFeather.y, 0.001), 1.0, vVistaRawUv.x);
+         float vfB = smoothstep(0.0, max(uVistaFeather.z, 0.001), vVistaRawUv.y);
+         float vfT = 1.0 - smoothstep(1.0 - max(uVistaFeather.w, 0.001), 1.0, vVistaRawUv.y);
+         float vistaEdgeMask = clamp(vfL * vfR * vfB * vfT, 0.0, 1.0);
+         diffuseColor.a *= vistaEdgeMask;
+         if (diffuseColor.a < 0.003) discard;`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uVistaIsAdditive < 0.5) {
+           float vistaFogT = clamp(uVistaFogMix + (1.0 - vistaEdgeMask) * (1.0 - uVistaFogMix), 0.0, 1.0);
+           outgoingLight = mix(outgoingLight, uVistaFogColor, vistaFogT);
+         } else {
+           outgoingLight *= vistaEdgeMask;
+         }
+         #include <opaque_fragment>`
+      );
+  };
+  mat.needsUpdate = true;
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = `IronreefCurvedVista_${additive ? 'Caustics' : 'Horizon'}`;
+  mesh.userData.isVistaLayer = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return mesh;
+}
+
+function addStageFloraCluster(kind, items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const geos = getLookDevFloraGeometries();
+  let geo = geos.seagrass;
+  let spriteBase = 'seagrass_eelgrass';
+  let tintHex = '#b7f5d2';
+  let sssHex = '#5eead4';
+  let swaySpeed = 1.35;
+  let swayAmplitude = 0.24;
+  let emissiveHex = null;
+  let emissiveIntensity = 0.0;
+
+  if (kind === 'kelp') {
+    geo = geos.kelp;
+    spriteBase = 'kelp_giant_frond';
+    tintHex = '#c8f7d4';
+    sssHex = '#6ee7b7';
+    swaySpeed = 1.0;
+    swayAmplitude = 0.34;
+  } else if (kind === 'seafan') {
+    geo = geos.seafan;
+    spriteBase = 'gorgonian_seafan';
+    tintHex = '#ffd8cc';
+    sssHex = '#fb7185';
+    swaySpeed = 0.85;
+    swayAmplitude = 0.16;
+  } else if (kind === 'deep_flora') {
+    geo = geos.seafan;
+    spriteBase = 'deep_whip_tubeworm';
+    tintHex = '#cffafe';
+    sssHex = '#22d3ee';
+    swaySpeed = 0.72;
+    swayAmplitude = 0.18;
+    emissiveHex = '#0ea5e9';
+    emissiveIntensity = 0.65;
+  }
+
+  const matOpts = {
+    map: loadSpriteTex(`./assets/sprites/${spriteBase}_albedo.png`, true),
+    normalMap: loadSpriteTex(`./assets/sprites/${spriteBase}_normal.png`, false),
+    normalScale: new THREE.Vector2(0.88, 0.88),
+    color: new THREE.Color(tintHex),
+    alphaTest: 0.22,
+    side: THREE.DoubleSide,
+    roughness: 0.74,
+    metalness: 0.03,
+  };
+  if (emissiveHex) {
+    matOpts.emissive = new THREE.Color(emissiveHex);
+    matOpts.emissiveIntensity = emissiveIntensity;
+  }
+  const mat = new THREE.MeshStandardMaterial(matOpts);
+  applyUnderwaterFoliageShader(mat, sharedUniforms, {
+    swaySpeed,
+    swayAmplitude,
+    subsurfaceColor: sssHex,
+    subsurfaceStrength: 0.60,
+    bendRadius: 4.5,
+    bendStrength: 0.9,
+    sightlineFadeRadius: 0.0,
+    causticIntensity: 0.68,
+  });
+
+  const inst = new THREE.InstancedMesh(geo, mat, items.length);
+  inst.name = `LookDevFlora_${kind}`;
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    dummy.position.set(it.pos[0], it.pos[1], it.pos[2]);
+    dummy.rotation.set(it.tiltX || 0, it.yaw || 0, it.tiltZ || 0);
+    if (kind === 'kelp') {
+      const h = it.height || 14.0;
+      const sx = it.scaleXZ || 1.15;
+      dummy.scale.set(sx, h, sx);
+    } else if (Array.isArray(it.scale)) {
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+    } else {
+      const s = it.scale || 1.0;
+      dummy.scale.setScalar(s);
+    }
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  lookdevStageGroup.add(inst);
+  return inst;
+}
+
+function addStageFishSchool(items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const geos = getLookDevFloraGeometries();
+  const mat = new THREE.MeshStandardMaterial({
+    map: loadSpriteTex('./assets/sprites/reef_fish_atlas_albedo.png', true),
+    alphaTest: 0.18,
+    side: THREE.DoubleSide,
+    roughness: 0.34,
+    metalness: 0.24,
+    emissive: new THREE.Color('#0ea5e9'),
+    emissiveIntensity: 0.18,
+  });
+  applyUnderwaterObjectShader(mat, sharedUniforms, {
+    causticIntensity: 0.55,
+    sonarBoost: 0.6,
+  });
+
+  const inst = new THREE.InstancedMesh(geos.fish, mat, items.length);
+  inst.name = 'LookDevReefFishSchool';
+  inst.castShadow = false;
+  inst.receiveShadow = false;
+
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    dummy.position.set(it.pos[0], it.pos[1], it.pos[2]);
+    dummy.rotation.set(it.pitch || 0, it.yaw || 0, it.roll || 0);
+    dummy.scale.setScalar(it.scale || 0.75);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  lookdevStageGroup.add(inst);
+  return inst;
+}
+
+function clearVentPlumePuffs() {
+  if (!vfx || !vfx._puffMaxAge) return;
+  for (let i = 0; i < vfx._maxVentPuffs; i++) {
+    vfx._puffAge[i] = 0;
+    vfx._puffMaxAge[i] = 0;
+    vfx._puffPos[i * 3 + 1] = -99999;
+    vfx._puffParams[i * 4 + 0] = 1.0;
+  }
+  if (vfx.ventPlumePoints?.geometry?.attributes?.position) {
+    vfx.ventPlumePoints.geometry.attributes.position.needsUpdate = true;
+    vfx.ventPlumePoints.geometry.attributes.aPuff.needsUpdate = true;
+  }
 }
 
 function applyLookDevBufferSize(isLookDev169) {
@@ -856,12 +1275,15 @@ function clearLookDevStage() {
   while (lookdevStageGroup.children.length > 0) {
     lookdevStageGroup.remove(lookdevStageGroup.children[0]);
   }
+  lookdevActiveVents = [];
+  clearVentPlumePuffs();
   if (lookdevCyclorama) {
     lookdevCyclorama.setVisible(false);
   }
   lookdevStageGroup.visible = false;
   worldRoot.visible = true;
   oceanDomeMesh.visible = true;
+  sharedUniforms.uEnableSightlineFade.value = 1.0;
   if (vfx?.root) vfx.root.visible = true;
   if (chunkManager?.root) chunkManager.root.visible = true;
   scene.environmentIntensity = DEFAULT_ENV_INTENSITY;
@@ -882,7 +1304,14 @@ function clearLookDevStage() {
 }
 
 function addStageProp(key, pos, rotY = 0, scale = 1, opts = {}) {
-  const inst = instantiateModel(key, { isActor: false, applyUnderwater: opts.applyUnderwater ?? true, ...opts });
+  const isActor = opts.isActor ?? false;
+  const isFloatingProp = key === 'prop_harpoon_torpedo';
+  const inst = instantiateModel(key, {
+    isActor,
+    applyUnderwater: opts.applyUnderwater ?? true,
+    sandSkirtHeight: !isActor && !isFloatingProp ? (opts.sandSkirtHeight ?? 0.65) : 0.0,
+    ...opts,
+  });
   if (!inst) return null;
   inst.root.position.set(pos[0], pos[1], pos[2]);
   inst.root.rotation.y = rotY;
@@ -901,6 +1330,17 @@ function syncLookDevWaterUniforms({ waterHex = '#0e8194', fogHex = '#0b3559', fo
   sharedUniforms.uCausticStrength.value = causticStrength;
   sharedUniforms.uSonarAlpha.value = 0.0;
   sharedUniforms.uSonarRadius.value = 0.0;
+  // Disable third-person sightline dither during static LookDev captures so foreground flora stays crisp
+  sharedUniforms.uEnableSightlineFade.value = 0.0;
+  sharedUniforms.setFocusMechState([9999, 9999, 9999], [0, 0, 0]);
+  // Guarantee scene.fog.color, scene.background, uFogColor, and oceanDome horizon (y==0) match IDENTICALLY
+  scene.fog = new THREE.FogExp2(fogHex, fogDensity);
+  scene.background = new THREE.Color(fogHex);
+  syncOceanDomeFromAtmosphere({
+    fogColor: scene.fog.color,
+    waterColor: sharedUniforms.uWaterColor.value,
+    causticStrength,
+  });
   if (vfx?.sonarShellMesh) vfx.sonarShellMesh.visible = false;
 }
 
@@ -929,19 +1369,16 @@ function setupLookDevPreset(presetId) {
   applyLookDevBufferSize(presetId !== 'ui_hud_and_menu');
 
   if (presetId === 'overall_gameplay') {
-    // Plate 1 (16:9): Capture 2's winning spatial composition (spatial=0.454) with 100% textured vista & seabed micro-detail (zero flat primitives)
+    // Plate 1 (16:9): Sunlit reef cliff shelf upper-left, diving hero mech left third, sunken wreck & Dredge-Walker lower-right,
+    // neural 3D scatter corals/boulders, curved kelp/eelgrass/seafan flora, schooling fish, and curved 4-edge feathered vistas!
     inTitleMode = false;
     isPaused = false;
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
-    scene.fog = new THREE.FogExp2('#15708a', 0.0078);
-    oceanDomeUniforms.uTopCol.value.set('#5ee2ee');
-    oceanDomeUniforms.uMidCol.value.set('#28a7be');
-    oceanDomeUniforms.uDeepCol.value.set('#0a3b58');
 
-    // High-frequency ribbed coral sand seabed tinted deep pelagic teal so lower-right stays darker than sunlit upper-right
-    const floor = makeTexturedSeabedDeck(115, 115, 'coral_sand', 24, true);
-    floor.material.color.set('#4d889c');
+    // Multi-biome triplanar seabed floor (coral sand + kelp rock + triplanar basalt cliff walls)
+    const floor = makeTexturedSeabedDeck(120, 120, 'coral_sand', 24, true);
+    floor.material.color.set('#5a98ab');
     floor.position.set(6, -19.5, -28);
     lookdevStageGroup.add(floor);
 
@@ -953,28 +1390,83 @@ function setupLookDevPreset(presetId) {
     addStageProp('prop_basalt_arch', [-16.5, -15.8, -22.0], 0.65, 1.55);
     addStageProp('prop_basalt_arch', [19.5, -17.0, -34.0], -0.45, 1.45);
 
+    // Modular 3D scatter boulders, corals, basalt slabs & sponges grounding the left reef shelf & lower-right canyon rim
+    addStageProp('prop_scatter_coral_cluster', [-9.8, -12.6, -7.8], 0.7, 1.15);
+    addStageProp('prop_scatter_sponge_rubble', [-5.8, -13.4, -12.6], 1.9, 1.08);
+    addStageProp('prop_scatter_reef_boulder', [-13.2, -13.8, -14.5], 2.5, 1.25);
+    addStageProp('prop_scatter_basalt_slab', [-3.6, -15.4, -18.2], 0.35, 1.12);
+    addStageProp('prop_scatter_coral_cluster', [13.2, -16.8, -16.2], 2.1, 1.18);
+    addStageProp('prop_scatter_reef_boulder', [15.4, -17.4, -19.8], 0.85, 1.22);
+
+    // Botanical flora accents (eelgrass, sea-fans & background Macrocystis kelp ribbons — zero clutter over mech/wreck)
+    addStageFloraCluster('seagrass', [
+      { pos: [-10.4, -12.8, -8.5], yaw: 0.4, scale: 1.35 },
+      { pos: [-6.4, -13.5, -13.4], yaw: 1.6, scale: 1.25 },
+      { pos: [-2.8, -14.9, -19.5], yaw: 2.3, scale: 1.30 },
+      { pos: [12.4, -16.6, -15.4], yaw: 0.9, scale: 1.15 },
+    ]);
+    addStageFloraCluster('seafan', [
+      { pos: [-8.8, -12.6, -9.8], yaw: 0.8, scale: 1.35 },
+      { pos: [-4.6, -14.0, -16.2], yaw: 2.1, scale: 1.25 },
+      { pos: [14.0, -14.8, -22.2], yaw: -0.6, scale: 1.30 },
+    ]);
+    addStageFloraCluster('kelp', [
+      { pos: [-14.2, -16.8, -26.5], yaw: 0.5, height: 15.5, scaleXZ: 1.15 },
+      { pos: [17.2, -17.6, -29.5], yaw: 2.2, height: 16.5, scaleXZ: 1.20 },
+    ]);
+
+    // Distant reef fish school swimming through sunlit upper-mid water column
+    addStageFishSchool([
+      { pos: [-1.2, -5.2, -22.5], yaw: 1.15, scale: 0.62 },
+      { pos: [0.4, -4.6, -23.8], yaw: 1.22, scale: 0.56 },
+      { pos: [1.8, -5.4, -24.5], yaw: 1.10, scale: 0.66 },
+      { pos: [-2.4, -5.8, -24.2], yaw: 1.18, scale: 0.54 },
+      { pos: [3.2, -4.9, -26.0], yaw: 1.25, scale: 0.58 },
+      { pos: [4.6, -5.6, -25.2], yaw: 1.12, scale: 0.52 },
+    ]);
+
     // Sunken warship wreck positioned cleanly in LOWER-RIGHT third
     addStageProp('prop_sunken_wreck', [8.4, -18.4, -22.5], Math.PI * 0.68, 1.18);
 
-    // Full-detail textured mid/far vistas + upper-right sunlit surface-caustics vista layer covering 100% of upper-right viewport
-    const vistaBack = makeBackdropPanel(168, 80, './assets/vistas/vista_mid_kelp_ridges_albedo.png', './assets/vistas/vista_mid_kelp_ridges_normal.png');
-    vistaBack.material.transparent = true;
-    vistaBack.material.opacity = 0.9;
-    vistaBack.position.set(16, -2, -48);
+    // Curved 4-edge alpha-feathered 2.5D vistas (ZERO rectangular borders!)
+    const vistaBack = makeCurvedFeatheredVistaArc({
+      radius: 56,
+      height: 76,
+      arcDeg: 146,
+      url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+      normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
+      opacity: 0.88,
+      featherEdges: [0.18, 0.18, 0.22, 0.24],
+      fogMix: 0.22,
+    });
+    vistaBack.position.set(12, -3, 6);
     lookdevStageGroup.add(vistaBack);
 
-    const vistaFar = makeBackdropPanel(195, 92, './assets/vistas/vista_far_trench_albedo.png', './assets/vistas/vista_far_trench_normal.png');
-    vistaFar.material.transparent = true;
-    vistaFar.material.opacity = 0.88;
-    vistaFar.position.set(22, 0, -66);
+    const vistaFar = makeCurvedFeatheredVistaArc({
+      radius: 74,
+      height: 92,
+      arcDeg: 158,
+      url: './assets/vistas/vista_far_trench_albedo.png',
+      normalUrl: './assets/vistas/vista_far_trench_normal.png',
+      opacity: 0.86,
+      featherEdges: [0.18, 0.18, 0.20, 0.22],
+      fogMix: 0.34,
+    });
+    vistaFar.position.set(16, -2, 8);
     lookdevStageGroup.add(vistaFar);
 
-    const vistaCaustics = makeBackdropPanel(124, 58, './assets/vistas/vista_surface_caustics_albedo.png', null, 3, 2);
-    vistaCaustics.material.transparent = true;
-    vistaCaustics.material.opacity = 0.74;
-    vistaCaustics.material.blending = THREE.AdditiveBlending;
-    vistaCaustics.material.depthWrite = false;
-    vistaCaustics.position.set(24, 4.5, -38);
+    const vistaCaustics = makeCurvedFeatheredVistaArc({
+      radius: 44,
+      height: 54,
+      arcDeg: 122,
+      url: './assets/vistas/vista_surface_caustics_albedo.png',
+      repeatX: 3,
+      repeatY: 2,
+      opacity: 0.68,
+      additive: true,
+      featherEdges: [0.22, 0.22, 0.30, 0.18],
+    });
+    vistaCaustics.position.set(18, 4.5, 4);
     lookdevStageGroup.add(vistaCaustics);
 
     // Hero PELAGIC-01 cleanly on LEFT third diving diagonally toward lower-right target
@@ -1024,44 +1516,106 @@ function setupLookDevPreset(presetId) {
     camera.updateProjectionMatrix();
     camera.position.set(-7.6, -4.6, 2.8);
     camera.lookAt(3.2, -8.8, -16.5);
-    syncLookDevWaterUniforms({ waterHex: '#1ea0b5', fogHex: '#126480', fogDensity: 0.0052, causticStrength: 0.78 });
+    syncLookDevWaterUniforms({ waterHex: '#1ea0b5', fogHex: '#136884', fogDensity: 0.0052, causticStrength: 0.78 });
     return;
   }
 
   if (presetId === 'environment_vista') {
-    // Plate 2: Wide sweeping 5-biome underwater panorama (coral + kelp left, dreadnought center, basalt arch + magma vent right, Charybdis deep upper right)
+    // Plate 2: Wide sweeping 5-biome underwater panorama (terraced coral + giant arching kelp left, dreadnought center,
+    // basalt arch + active hydrothermal black-smoker vent + glowing tube-worms right, Charybdis deep upper right)
     inTitleMode = false;
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
-    scene.fog = new THREE.FogExp2('#093554', 0.008);
-    oceanDomeUniforms.uTopCol.value.set('#1493a6');
-    oceanDomeUniforms.uMidCol.value.set('#0a3d60');
-    oceanDomeUniforms.uDeepCol.value.set('#031326');
 
-    const floor = makeTexturedSeabedDeck(150, 150, 'basalt_cliff', 18, true);
+    const floor = makeTexturedSeabedDeck(155, 155, 'coral_sand', 18, true);
     floor.position.set(0, -24, -40);
     lookdevStageGroup.add(floor);
 
+    // Terraced coral reef shelf (left foreground & mid-left)
     addStageProp('prop_coral_outcrop', [-13.5, -18.5, -15.5], 0.3, 1.9);
     addStageProp('prop_coral_outcrop', [-4.5, -19.5, -13.5], 1.4, 1.55);
     addStageProp('prop_coral_outcrop', [-10.0, -20.5, -24.0], 2.5, 1.75);
+    // Modular 3D scatter boulders, corals, sponges & basalt slabs dressing all 5 biome transitions
+    addStageProp('prop_scatter_coral_cluster', [-9.8, -19.2, -10.8], 0.6, 1.25);
+    addStageProp('prop_scatter_sponge_rubble', [-7.2, -19.6, -12.2], 2.1, 1.15);
+    addStageProp('prop_scatter_reef_boulder', [-12.2, -19.4, -12.6], 1.3, 1.28);
+    addStageProp('prop_scatter_coral_cluster', [-3.4, -20.0, -11.4], 2.8, 1.10);
+    addStageProp('prop_scatter_basalt_slab', [6.2, -22.2, -22.5], 0.45, 1.35);
+    addStageProp('prop_scatter_basalt_slab', [11.8, -22.6, -18.2], 1.95, 1.22);
+    addStageProp('prop_scatter_reef_boulder', [17.8, -22.4, -19.2], 0.9, 1.18);
+
+    // Towering curved Macrocystis Giant Kelp multi-ribbon canopy rising left-of-center (matching Plate 2!)
+    addStageFloraCluster('kelp', [
+      { pos: [-7.4, -21.2, -17.5], yaw: 0.4, height: 21.5, scaleXZ: 1.38 },
+      { pos: [-5.1, -21.6, -20.5], yaw: 2.1, height: 19.5, scaleXZ: 1.25 },
+      { pos: [-9.8, -20.8, -20.0], yaw: 4.0, height: 18.0, scaleXZ: 1.22 },
+      { pos: [-12.6, -21.4, -26.0], yaw: 1.2, height: 19.0, scaleXZ: 1.30 },
+    ]);
+    // Shallow eelgrass & gorgonian sea-fans carpeting the sunlit left reef shelf
+    addStageFloraCluster('seagrass', [
+      { pos: [-11.2, -19.0, -11.8], yaw: 0.5, scale: 1.35 },
+      { pos: [-8.4, -19.5, -13.2], yaw: 1.9, scale: 1.28 },
+      { pos: [-5.5, -19.8, -11.6], yaw: 3.2, scale: 1.22 },
+      { pos: [-14.2, -18.8, -17.2], yaw: 4.5, scale: 1.40 },
+    ]);
+    addStageFloraCluster('seafan', [
+      { pos: [-10.6, -18.8, -13.5], yaw: 0.8, scale: 1.32 },
+      { pos: [-6.4, -19.2, -14.8], yaw: 2.4, scale: 1.25 },
+      { pos: [-13.0, -18.6, -14.0], yaw: 1.1, scale: 1.38 },
+    ]);
+    // Bioluminescent cyan hydrothermal tube-worms & whip-corals framing the right volcanic vent!
+    addStageFloraCluster('deep_flora', [
+      { pos: [12.4, -22.4, -17.6], yaw: 0.4, scale: 1.35 },
+      { pos: [17.4, -22.4, -18.2], yaw: 2.2, scale: 1.42 },
+      { pos: [14.2, -22.6, -16.4], yaw: 3.6, scale: 1.20 },
+      { pos: [19.2, -22.2, -20.8], yaw: 1.5, scale: 1.32 },
+    ]);
+
+    // Schooling reef fish swimming along upper-left sunlit coral drop-off
+    addStageFishSchool([
+      { pos: [-12.5, -11.2, -16.5], yaw: 1.35, scale: 0.65 },
+      { pos: [-11.0, -10.5, -17.8], yaw: 1.28, scale: 0.58 },
+      { pos: [-13.8, -11.8, -18.2], yaw: 1.42, scale: 0.62 },
+      { pos: [-9.8, -11.4, -19.2], yaw: 1.30, scale: 0.54 },
+      { pos: [-11.8, -12.3, -15.8], yaw: 1.38, scale: 0.56 },
+      { pos: [-14.8, -10.9, -19.5], yaw: 1.25, scale: 0.60 },
+      { pos: [-8.6, -12.0, -18.5], yaw: 1.32, scale: 0.52 },
+    ]);
+
     addStageProp('prop_sunken_wreck', [0.8, -16.2, -28.0], Math.PI * 0.72, 1.38);
     addStageProp('prop_basalt_arch', [11.5, -22.8, -32.0], 0.55, 1.35);
     addStageProp('prop_hydrothermal_vent', [15.5, -22.5, -21.0], 0.2, 1.32);
     addStageProp('charybdis_leviathan', [20, -7.5, -44], Math.PI * 0.65, 1.15, { isActor: true, teamHex: '#f43f5e' });
 
-    const ventLight = new THREE.PointLight('#ff6b22', 45, 28);
-    ventLight.position.set(15.5, -16.5, -20.0);
+    const ventLight = new THREE.PointLight('#ff6b22', 48, 30);
+    ventLight.position.set(15.5, -15.8, -20.2);
     lookdevStageGroup.add(ventLight);
 
-    const vistaMid = makeBackdropPanel(140, 74, './assets/vistas/vista_mid_kelp_ridges_albedo.png', './assets/vistas/vista_mid_kelp_ridges_normal.png');
-    vistaMid.material.transparent = true;
-    vistaMid.position.set(-14, -6, -42);
+    // Curved 4-edge alpha-feathered 2.5D vistas (ZERO rectangular borders!)
+    const vistaMid = makeCurvedFeatheredVistaArc({
+      radius: 52,
+      height: 74,
+      arcDeg: 148,
+      url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+      normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
+      opacity: 0.82,
+      featherEdges: [0.18, 0.18, 0.22, 0.24],
+      fogMix: 0.26,
+    });
+    vistaMid.position.set(-6, -8, 6);
     lookdevStageGroup.add(vistaMid);
 
-    const vistaFar = makeBackdropPanel(190, 95, './assets/vistas/vista_far_trench_albedo.png', './assets/vistas/vista_far_trench_normal.png');
-    vistaFar.material.transparent = true;
-    vistaFar.position.set(8, -12, -82);
+    const vistaFar = makeCurvedFeatheredVistaArc({
+      radius: 86,
+      height: 98,
+      arcDeg: 162,
+      url: './assets/vistas/vista_far_trench_albedo.png',
+      normalUrl: './assets/vistas/vista_far_trench_normal.png',
+      opacity: 0.86,
+      featherEdges: [0.18, 0.18, 0.20, 0.22],
+      fogMix: 0.38,
+    });
+    vistaFar.position.set(4, -12, 4);
     lookdevStageGroup.add(vistaFar);
 
     camera.fov = 56;
@@ -1069,20 +1623,28 @@ function setupLookDevPreset(presetId) {
     camera.position.set(-3.5, -9.8, 3.8);
     camera.lookAt(4.2, -16.2, -29);
     syncLookDevWaterUniforms({ waterHex: '#0d7288', fogHex: '#093456', fogDensity: 0.0055, causticStrength: 0.65 });
+
+    // Pre-warm active hydrothermal black-smoker billowing smoke plume + 1800K magma embers so Frame 1 glows!
+    lookdevActiveVents = [
+      { id: 'lookdev_vent_main', x: 15.5, y: -22.5, z: -21.0, scale: 1.32 },
+    ];
+    for (let step = 0; step < 36; step++) {
+      vfx.syncHydrothermalVentPlumes(lookdevActiveVents, null, 0.08);
+      vfx._updateVentPlumePuffs(0.08);
+      vfx.vfxPool.update(0.08);
+    }
     return;
   }
 
   if (presetId === 'environment_detail') {
-    // Plate 3: Mid-close PBR arena detail — dense ribbed coral sand with crisp caustics, coral shelves left, rusted warship hull right, glowing cyan Salvage Beacon center-right
+    // Plate 3: Mid-close PBR arena detail — crisp ribbed coral sand with dancing caustics,
+    // basalt boulder & coral shelf left, rusted warship hull right, glowing cyan Salvage Beacon center-right,
+    // plus modular 3D scatter rocks/corals/sponges & swaying kelp/eelgrass!
     inTitleMode = false;
     ui?.setScreen('PLAYING');
     oceanDomeMesh.visible = true;
-    scene.fog = new THREE.FogExp2('#0b3954', 0.0095);
-    oceanDomeUniforms.uTopCol.value.set('#128598');
-    oceanDomeUniforms.uMidCol.value.set('#0a3f5e');
-    oceanDomeUniforms.uDeepCol.value.set('#041c30');
 
-    const floor = makeTexturedSeabedDeck(76, 76, 'coral_sand', 22, true);
+    const floor = makeTexturedSeabedDeck(80, 80, 'coral_sand', 22, true);
     floor.position.set(0, -14, -16);
     lookdevStageGroup.add(floor);
 
@@ -1094,6 +1656,44 @@ function setupLookDevPreset(presetId) {
     addStageProp('prop_sunken_wreck', [6.4, -14.8, -13.8], Math.PI * 0.58, 0.92);
     addStageProp('prop_salvage_beacon', [1.7, -13.7, -9.0], Math.PI * 0.78, 1.12);
 
+    // Modular 3D scatter boulders, basalt slabs, corals & sponges framing the sand corridor (matching Plate 3!)
+    addStageProp('prop_scatter_basalt_slab', [-3.6, -13.9, -4.6], 0.4, 0.88);
+    addStageProp('prop_scatter_reef_boulder', [-2.2, -14.0, -5.8], 1.7, 0.56);
+    addStageProp('prop_scatter_coral_cluster', [4.2, -13.8, -4.8], 2.5, 0.78);
+    addStageProp('prop_scatter_sponge_rubble', [-4.6, -13.9, -7.2], 0.9, 0.72);
+    addStageProp('prop_scatter_reef_boulder', [2.8, -13.9, -6.6], 3.1, 0.42);
+
+    // Swaying kelp ribbons & eelgrass/seafan along the left coral shelf and hull base
+    addStageFloraCluster('kelp', [
+      { pos: [-5.6, -14.1, -6.4], yaw: 0.6, height: 8.5, scaleXZ: 0.78 },
+      { pos: [-4.4, -14.2, -12.6], yaw: 2.1, height: 10.2, scaleXZ: 0.85 },
+      { pos: [6.8, -14.4, -16.8], yaw: 1.4, height: 9.8, scaleXZ: 0.82 },
+    ]);
+    addStageFloraCluster('seagrass', [
+      { pos: [-3.4, -13.9, -8.4], yaw: 0.4, scale: 0.92 },
+      { pos: [-2.6, -14.0, -11.4], yaw: 1.8, scale: 0.85 },
+      { pos: [0.4, -13.9, -11.8], yaw: 2.9, scale: 0.82 },
+      { pos: [3.2, -13.8, -8.2], yaw: 0.9, scale: 0.78 },
+    ]);
+    addStageFloraCluster('seafan', [
+      { pos: [-4.8, -13.8, -8.2], yaw: 1.1, scale: 0.95 },
+      { pos: [4.6, -13.8, -5.8], yaw: 2.6, scale: 0.85 },
+    ]);
+
+    // Subtle curved 4-edge feathered far vista receding into background valley fog
+    const vistaDetailFar = makeCurvedFeatheredVistaArc({
+      radius: 44,
+      height: 52,
+      arcDeg: 138,
+      url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+      normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
+      opacity: 0.72,
+      featherEdges: [0.22, 0.22, 0.24, 0.26],
+      fogMix: 0.42,
+    });
+    vistaDetailFar.position.set(0, -4, 4);
+    lookdevStageGroup.add(vistaDetailFar);
+
     const beaconGlow = new THREE.PointLight('#22d3ee', 5.5, 11);
     beaconGlow.position.set(1.7, -12.0, -8.1);
     lookdevStageGroup.add(beaconGlow);
@@ -1102,7 +1702,7 @@ function setupLookDevPreset(presetId) {
     camera.updateProjectionMatrix();
     camera.position.set(-1.2, -9.5, 0.4);
     camera.lookAt(1.2, -12.8, -10.8);
-    syncLookDevWaterUniforms({ waterHex: '#0d7388', fogHex: '#0a3654', fogDensity: 0.0042, causticStrength: 0.60 });
+    syncLookDevWaterUniforms({ waterHex: '#0d7388', fogHex: '#0a3854', fogDensity: 0.0044, causticStrength: 0.64 });
     return;
   }
 
@@ -1294,10 +1894,6 @@ function setupLookDevPreset(presetId) {
     isPaused = false;
     ui?.setScreen('LOOKDEV_COMPOSITE');
     oceanDomeMesh.visible = true;
-    scene.fog = new THREE.FogExp2('#0c4c6a', 0.009);
-    oceanDomeUniforms.uTopCol.value.set('#1baec2');
-    oceanDomeUniforms.uMidCol.value.set('#0c5170');
-    oceanDomeUniforms.uDeepCol.value.set('#051f36');
 
     const floor = makeTexturedSeabedDeck(96, 96, 'coral_sand', 16, true);
     floor.position.set(4, -18, -22);
@@ -1307,6 +1903,58 @@ function setupLookDevPreset(presetId) {
     addStageProp('prop_coral_outcrop', [1.5, -17.0, -16.5], 1.4, 1.4);
     addStageProp('prop_coral_outcrop', [8.5, -17.0, -19.5], 2.0, 1.55);
     addStageProp('prop_basalt_arch', [11.5, -18.5, -32.0], -0.3, 1.15);
+
+    // Modular 3D scatter rocks/corals/sponges + swaying botanical flora framing left cliff behind menu
+    addStageProp('prop_scatter_coral_cluster', [-3.4, -16.2, -9.5], 0.9, 1.12);
+    addStageProp('prop_scatter_reef_boulder', [-6.2, -16.6, -10.4], 2.2, 1.25);
+    addStageProp('prop_scatter_sponge_rubble', [-1.8, -16.8, -11.8], 1.4, 1.05);
+    addStageFloraCluster('kelp', [
+      { pos: [-5.4, -16.8, -13.8], yaw: 0.5, height: 12.5, scaleXZ: 1.05 },
+      { pos: [-2.4, -17.2, -16.4], yaw: 2.3, height: 11.5, scaleXZ: 0.95 },
+    ]);
+    addStageFloraCluster('seagrass', [
+      { pos: [-3.8, -16.4, -10.6], yaw: 0.7, scale: 1.15 },
+      { pos: [-1.4, -16.9, -13.2], yaw: 1.9, scale: 1.10 },
+      { pos: [6.8, -17.2, -16.5], yaw: 3.1, scale: 1.18 },
+    ]);
+    addStageFloraCluster('seafan', [
+      { pos: [-4.9, -16.0, -11.2], yaw: 0.4, scale: 1.18 },
+      { pos: [0.4, -16.8, -14.8], yaw: 2.0, scale: 1.12 },
+    ]);
+    addStageFishSchool([
+      { pos: [-0.8, -8.8, -16.2], yaw: 1.25, scale: 0.55 },
+      { pos: [0.5, -8.3, -17.5], yaw: 1.18, scale: 0.52 },
+      { pos: [1.6, -9.1, -18.0], yaw: 1.30, scale: 0.58 },
+      { pos: [-1.8, -9.4, -17.2], yaw: 1.22, scale: 0.50 },
+    ]);
+
+    // Curved 4-edge feathered distant kelp ridge + sunlit caustic curtain overhead
+    const vistaUiMid = makeCurvedFeatheredVistaArc({
+      radius: 50,
+      height: 62,
+      arcDeg: 142,
+      url: './assets/vistas/vista_mid_kelp_ridges_albedo.png',
+      normalUrl: './assets/vistas/vista_mid_kelp_ridges_normal.png',
+      opacity: 0.78,
+      featherEdges: [0.20, 0.20, 0.24, 0.24],
+      fogMix: 0.34,
+    });
+    vistaUiMid.position.set(1, -6, 2);
+    lookdevStageGroup.add(vistaUiMid);
+
+    const vistaUiCaustics = makeCurvedFeatheredVistaArc({
+      radius: 38,
+      height: 44,
+      arcDeg: 120,
+      url: './assets/vistas/vista_surface_caustics_albedo.png',
+      repeatX: 3,
+      repeatY: 2,
+      opacity: 0.56,
+      additive: true,
+      featherEdges: [0.22, 0.22, 0.32, 0.16],
+    });
+    vistaUiCaustics.position.set(1, 2.5, 2);
+    lookdevStageGroup.add(vistaUiCaustics);
 
     // Front-left 3/4 view (yaw = Math.PI - 0.38) showing cyan bathysphere visor & weapons cleanly on the right 62%
     const hero = addStageProp('breaker', [3.3, -13.1, -8.8], Math.PI - 0.38, 1.06, { isActor: true, teamHex: '#22d3ee' });
@@ -1319,7 +1967,7 @@ function setupLookDevPreset(presetId) {
     camera.updateProjectionMatrix();
     camera.position.set(-0.6, -10.2, 0.0);
     camera.lookAt(0.5, -11.0, -9.2);
-    syncLookDevWaterUniforms({ waterHex: '#0e8598', fogHex: '#0b3d5f', fogDensity: 0.0052, causticStrength: 0.70 });
+    syncLookDevWaterUniforms({ waterHex: '#0e8598', fogHex: '#0b4462', fogDensity: 0.0052, causticStrength: 0.72 });
   }
 }
 
@@ -1667,7 +2315,11 @@ const ui = createIronreefUI({
       netcode.syncRoomConfig({ mode, seed: matchState?.seed || 1337 });
     }
   },
-  onQualityChange: (q) => pipeline.setQualityTier(q),
+  onQualityChange: (q) => {
+    pipeline.setQualityTier(q);
+    chunkManager.setQualityTier(q);
+    vfx.setQualityTier(q);
+  },
   onVolumeChange: (v) => audioStudio.setMasterVolume(v),
   onHighVisibilityChange: (on) => {
     highVisibilityMode = !!on;
@@ -1677,6 +2329,7 @@ const ui = createIronreefUI({
   },
   onReturnToTitle: () => {
     inTitleMode = true;
+    titleCameraSnapped = false;
     isPaused = false;
     activeLookDevPreset = null;
     clearLookDevStage();
@@ -1691,6 +2344,10 @@ const ui = createIronreefUI({
 
 highVisibilityMode = !!ui.getProfile().highVisibility;
 audioStudio.setMasterVolume(ui.getProfile().volume ?? 0.85);
+const initialQ = ui.getProfile().quality || 'auto';
+pipeline.setQualityTier(initialQ);
+chunkManager.setQualityTier(initialQ);
+vfx.setQualityTier(initialQ);
 
 // ---------------------------------------------------------------------------
 // 9. Window Debug & Internal Browser Play / 100-Bot QA Bridge
@@ -1830,12 +2487,29 @@ function updateGameplayCamera(dt) {
   floatingOrigin.worldToSceneVec(lp.pos, _tmpScenePos);
 
   if (inTitleMode) {
-    const orbitAng = elapsedSec * 0.22;
-    const camX = _tmpScenePos.x - 4.2 + Math.sin(orbitAng) * 2.0;
-    const camY = _tmpScenePos.y + 3.1 + Math.sin(elapsedSec * 0.6) * 0.3;
-    const camZ = _tmpScenePos.z + 9.2 + Math.cos(orbitAng) * 1.4;
-    camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 4.0));
-    camera.lookAt(_tmpScenePos.x - 2.0, _tmpScenePos.y + 2.3, _tmpScenePos.z);
+    // Frame hero mech on the right 62% atop the sunlit coral-reef drop-off shelf, looking down the curated -Z
+    // corridor across swaying eelgrass, NW/NE neural-3D coral outcrops, 3D boulders, schooling reef fish,
+    // sun-angled god-rays, and distant emerald kelp forest ridges!
+    camera.fov += (54 - camera.fov) * Math.min(1, dt * 5.0);
+    camera.updateProjectionMatrix();
+    const orbitAng = elapsedSec * 0.16;
+    const desiredTitleCam = new THREE.Vector3(
+      _tmpScenePos.x - 4.8 + Math.sin(orbitAng) * 1.7,
+      _tmpScenePos.y + 1.85 + Math.sin(elapsedSec * 0.45) * 0.25,
+      _tmpScenePos.z + 9.6 + Math.cos(orbitAng) * 1.15
+    );
+    const titleWorld = floatingOrigin.sceneToWorldVec(desiredTitleCam, [0, 0, 0]);
+    const titleGroundY = sampleSeabedHeight(titleWorld[0], titleWorld[2], matchState.seed) - floatingOrigin.originY + 2.4;
+    if (desiredTitleCam.y < titleGroundY) desiredTitleCam.y = titleGroundY;
+    if (desiredTitleCam.y > -2.5) desiredTitleCam.y = -2.5;
+
+    if (!titleCameraSnapped) {
+      camera.position.copy(desiredTitleCam);
+      titleCameraSnapped = true;
+    } else {
+      camera.position.lerp(desiredTitleCam, Math.min(1, dt * 3.5));
+    }
+    camera.lookAt(_tmpScenePos.x - 2.4, _tmpScenePos.y + 1.25, _tmpScenePos.z - 6.5);
     return;
   }
 
@@ -2013,10 +2687,12 @@ function animate(nowMs) {
 
     if (lp) {
       const shifted = floatingOrigin.update(lp.pos);
-      if (shifted) {
+      if (shifted?.shifted) {
         sharedUniforms.setOriginOffset(floatingOrigin.originX, floatingOrigin.originY, floatingOrigin.originZ);
         vfx.onOriginShift(shifted.dx, shifted.dy, shifted.dz);
       }
+      sharedUniforms.setFocusMechState(lp.pos, lp.vel);
+      sharedUniforms.uEnableSightlineFade.value = 1.0;
       chunkManager.update(lp.pos, elapsedSec);
     }
 
@@ -2025,7 +2701,7 @@ function animate(nowMs) {
 
     const camWorld = floatingOrigin.sceneToWorldVec(camera.position, [0, -18, 0]);
     sharedUniforms.stepSonarPulse(rawDt);
-    const atm = updateUnderwaterAtmosphere(
+    updateUnderwaterAtmosphere(
       scene,
       renderer,
       sharedUniforms,
@@ -2035,16 +2711,21 @@ function animate(nowMs) {
       highVisibilityMode,
       { sunLight, hemiLight, bounceLight }
     );
-    if (atm?.waterColor && atm?.fogColor) {
-      oceanDomeUniforms.uTopCol.value.copy(atm.waterColor).multiplyScalar(1.18);
-      oceanDomeUniforms.uMidCol.value.copy(atm.fogColor).multiplyScalar(1.05);
-      oceanDomeUniforms.uDeepCol.value.copy(atm.fogColor).multiplyScalar(0.45);
-    }
+    // Keep underwater dome horizon (y == 0) matched identically to scene.fog.color & live water/sun uniforms
+    syncOceanDomeFromAtmosphere({
+      fogColor: scene.fog ? scene.fog.color : sharedUniforms.uFogColor.value,
+      waterColor: sharedUniforms.uWaterColor.value,
+      causticStrength: sharedUniforms.uCausticStrength.value,
+    });
 
+    vfx.syncHydrothermalVentPlumes(chunkManager.getActiveHydrothermalVents(), floatingOrigin, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     updateHudAndAudio(rawDt);
   } else if (activeLookDevPreset === 'overall_gameplay' || activeLookDevPreset === 'environment_vista' || activeLookDevPreset === 'environment_detail' || activeLookDevPreset === 'ui_hud_and_menu') {
     sharedUniforms.uTime.value = elapsedSec;
+    if (lookdevActiveVents.length > 0) {
+      vfx.syncHydrothermalVentPlumes(lookdevActiveVents, null, rawDt);
+    }
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     if (activeLookDevPreset === 'ui_hud_and_menu') updateHudAndAudio(rawDt);
   }
