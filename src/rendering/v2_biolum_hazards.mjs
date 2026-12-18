@@ -4,6 +4,7 @@
 // Zero per-frame allocations (everything pooled at init).
 
 import * as THREE from 'three';
+import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 
 const FRAME_OVERDRIVE_HEX = Object.freeze({ breaker: '#22d3ee', goliath: '#f59e0b', specter: '#c084fc' });
 const _dummy = new THREE.Object3D();
@@ -31,6 +32,62 @@ function buildTaperedRibbonGeometry(segs = 6, lenM = 14.0, halfW = 0.55) {
   return geo;
 }
 
+function buildRadialBrineDiscGeo(rings = 6, segs = 24) {
+  const verts = 1 + rings * segs;
+  const pos = new Float32Array(verts * 3);
+  const uv = new Float32Array(verts * 2);
+  const unitXZ = new Float32Array(verts * 2);
+  const radii = new Float32Array(verts);
+  uv[0] = 0.5; uv[1] = 0.5;
+  let vi = 1;
+  for (let r = 1; r <= rings; r++) {
+    const rf = r / rings;
+    for (let s = 0; s < segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      const ux = Math.cos(a) * rf, uz = Math.sin(a) * rf;
+      unitXZ[vi * 2] = ux; unitXZ[vi * 2 + 1] = uz;
+      radii[vi] = rf;
+      pos[vi * 3] = ux; pos[vi * 3 + 2] = uz;
+      uv[vi * 2] = 0.5 + ux * 0.5; uv[vi * 2 + 1] = 0.5 + uz * 0.5;
+      vi++;
+    }
+  }
+  const idx = [];
+  for (let s = 0; s < segs; s++) idx.push(0, 1 + ((s + 1) % segs), 1 + s);
+  for (let r = 1; r < rings; r++) {
+    const a0 = 1 + (r - 1) * segs, b0 = 1 + r * segs;
+    for (let s = 0; s < segs; s++) {
+      const sn = (s + 1) % segs;
+      idx.push(a0 + s, a0 + sn, b0 + s, a0 + sn, b0 + sn, b0 + s);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.userData.unitXZ = unitXZ;
+  geo.userData.radii = radii;
+  return geo;
+}
+
+function conformBrineDiscToSeabed(geo, cx, cz, rad, seed) {
+  const posAttr = geo.getAttribute('position');
+  const arr = posAttr.array;
+  const unitXZ = geo.userData.unitXZ;
+  const radii = geo.userData.radii;
+  for (let i = 0; i < radii.length; i++) {
+    const ux = unitXZ[i * 2] * rad, uz = unitXZ[i * 2 + 1] * rad;
+    const rf = radii[i];
+    const gy = sampleSeabedHeight(cx + ux, cz + uz, seed);
+    const edgeT = THREE.MathUtils.smoothstep(rf, 0.52, 1.0);
+    arr[i * 3] = ux;
+    arr[i * 3 + 1] = gy + 0.45 - edgeT * 1.12;
+    arr[i * 3 + 2] = uz;
+  }
+  posAttr.needsUpdate = true;
+  geo.computeBoundingSphere();
+}
+
 const BRINE_VS = `
   uniform float uTime; varying vec2 vUv; varying float vWave;
   void main(){
@@ -51,7 +108,7 @@ const BRINE_FS = `
     vec3 col = mix(vec3(0.06,0.34,0.26), vec3(0.42,0.96,0.54), glint*0.75 + max(vWave,0.0)*0.65);
     col = mix(col, vec3(0.78,0.98,0.72), clamp(foam*1.25, 0.0, 1.0));
     col = mix(col, uFogColor + vec3(0.12,0.27,0.15), uFogRelief * 0.18);
-    float a = clamp((0.52 + glint*0.28 + foam*0.35) * (1.0 - smoothstep(0.86, 1.0, r)), 0.0, 0.88);
+    float a = clamp((0.52 + glint*0.28 + foam*0.35) * (1.0 - smoothstep(0.76, 0.98, r)), 0.0, 0.86);
     if (a < 0.01) discard;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.2)), a);
   }`;
@@ -136,12 +193,12 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   const uFogColor = sharedUniforms?.uFogColor || { value: new THREE.Color('#0B6E7D') };
   const uFogRelief = sharedUniforms?.uFogRelief || { value: 0.0 };
 
-  // 1. Brine-Pool Halocline Pool (6 discs)
-  const brineGeo = new THREE.CircleGeometry(1.0, 28); brineGeo.rotateX(-Math.PI * 0.5);
+  // 1. Brine-Pool Halocline Pool (6 seabed-conformed subdivided radial discs — zero floating edges!)
   const brineSlots = Array.from({ length: 6 }, (_, i) => {
+    const geo = buildRadialBrineDiscGeo(6, 24);
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, uFogColor, uFogRelief }, vertexShader: BRINE_VS, fragmentShader: BRINE_FS });
-    const mesh = new THREE.Mesh(brineGeo, mat); mesh.name = `Ironreef_BrineHalocline_${i}`; mesh.visible = false; mesh.userData.isVFX = true; root.add(mesh);
-    return { mesh, mat };
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = `Ironreef_BrineHalocline_${i}`; mesh.visible = false; mesh.userData.isVFX = true; root.add(mesh);
+    return { mesh, geo, mat, lastKey: '' };
   });
 
   // 2. Thermocline Shear Ribbon Pool (64 instanced ribbons, 1 draw call)
@@ -167,6 +224,7 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   const unblockableSlots = Array.from({ length: 6 }, () => { const mat = makeRingMat('#ef4444'), mesh = new THREE.Mesh(ringGeo, mat); mesh.visible = false; mesh.userData.isVFX = true; root.add(mesh); return { mesh, mat }; });
 
   let parryCursor = 0, overdriveCursor = 0, fogReliefEnabled = false, motionBlurAmount = 0.0, biolumLevel = 0.0;
+  let dustShaftIntensity = 1.0;
   let lastParryFlashTime = -10, lastOverdriveTime = -10;
 
   function toSceneVec(worldPos, out) {
@@ -218,6 +276,7 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   }
 
   function setMotionBlurAmount(amount) { motionBlurAmount = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1); }
+  function setDustShaftIntensity(mult) { dustShaftIntensity = THREE.MathUtils.clamp(Number(mult) || 1.0, 0.35, 2.0); }
 
   function update(simState, events = [], playerPos = null, timeSec = 0, dt = 0.016) {
     const safeDt = Math.min(Math.max(Number(dt) || 0.016, 0), 0.1);
@@ -242,15 +301,21 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
     biolumLevel = Math.max(0, biolumLevel - safeDt * 0.75);
     if (sharedUniforms?.uBiolumPulse) sharedUniforms.uBiolumPulse.value = biolumLevel;
 
-    // Brine Pools
+    // Brine Pools (seabed-conformed per vertex, outer rim tucked cleanly beneath terrain)
     const pools = Array.isArray(simState?.brinePools) ? simState.brinePools : [];
+    const worldSeed = simState?.seed ?? 1337;
     let bpUsed = 0;
     for (let i = 0; i < pools.length && bpUsed < brineSlots.length; i++) {
       const bp = pools[i]; if (!bp?.pos) continue;
       const slot = brineSlots[bpUsed++];
       const rad = Math.max(8.0, bp.radiusM || 22.0);
-      slot.mesh.position.set(bp.pos[0] - ox, (bp.haloclineY ?? bp.pos[1] + 5.0) - oy, bp.pos[2] - oz);
-      slot.mesh.scale.set(rad, 1.0, rad);
+      const key = `${Math.round(bp.pos[0])}:${Math.round(bp.pos[2])}:${Math.round(rad)}:${worldSeed}`;
+      if (slot.lastKey !== key) {
+        conformBrineDiscToSeabed(slot.geo, bp.pos[0], bp.pos[2], rad, worldSeed);
+        slot.lastKey = key;
+      }
+      slot.mesh.position.set(bp.pos[0] - ox, -oy, bp.pos[2] - oz);
+      slot.mesh.scale.set(1.0, 1.0, 1.0);
       slot.mesh.visible = true;
     }
     for (let i = bpUsed; i < brineSlots.length; i++) brineSlots[i].mesh.visible = false;
@@ -283,7 +348,7 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
       floodShaftGroup.rotation.order = 'YXZ';
       floodShaftGroup.rotation.set(lp.pitch || 0, lp.yaw || 0, lp.roll || 0);
       const depthM = Math.max(0, -(Array.isArray(posSrc) ? posSrc[1] : posSrc.y));
-      shaftMat.uniforms.uOpacity.value = (0.07 + THREE.MathUtils.smoothstep(depthM, 25.0, 220.0) * 0.14) * (fogReliefEnabled ? 1.18 : 1.0) * (1.0 + motionBlurAmount * 0.15);
+      shaftMat.uniforms.uOpacity.value = (0.07 + THREE.MathUtils.smoothstep(depthM, 25.0, 220.0) * 0.14) * (fogReliefEnabled ? 1.18 : 1.0) * (1.0 + motionBlurAmount * 0.15) * dustShaftIntensity;
       floodShaftGroup.visible = true;
     } else floodShaftGroup.visible = false;
 
@@ -322,9 +387,9 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   }
 
   function dispose() {
-    brineGeo.dispose(); thermoGeo.dispose(); thermoMat.dispose();
+    thermoGeo.dispose(); thermoMat.dispose();
     shaftGeo.dispose(); shaftMat.dispose(); ringGeo.dispose(); surgeColGeo.dispose();
-    for (const s of brineSlots) s.mat.dispose();
+    for (const s of brineSlots) { s.geo.dispose(); s.mat.dispose(); }
     for (const s of parrySlots) s.mat.dispose();
     for (const s of overdriveSlots) { s.ringMat.dispose(); s.colMat.dispose(); }
     for (const s of unblockableSlots) s.mat.dispose();
@@ -332,7 +397,7 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   }
 
   return {
-    root, update, setFogRelief, setMotionBlurAmount, getMotionBlurAmount: () => motionBlurAmount,
+    root, update, setFogRelief, setMotionBlurAmount, setDustShaftIntensity, getMotionBlurAmount: () => motionBlurAmount,
     triggerParryFlash, triggerOverdriveBurst, dispose,
   };
 }

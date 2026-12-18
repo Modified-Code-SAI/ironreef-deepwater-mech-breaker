@@ -16,6 +16,7 @@ import {
   PARRY_WARD_GRACE_SEC,
 } from './v2_parry_combos.mjs';
 import { V2_ENEMY_SPECS } from './v2_boss_kraken.mjs';
+import { CURSED_RELIC_TIERS } from './v3_cursed_relics.mjs';
 
 export const FIXED_DT = 1 / 60;
 export const WATER_DENSITY = 1025.0; // kg/m^3 seawater
@@ -816,6 +817,63 @@ export const MATCH_MODES = Object.freeze({
     friendlyFire: false,
   },
 });
+
+export const DIVE_BELL_HOLD_SEC = 28.0;
+export const DIVE_BELL_RADIUS_M = 24.0;
+
+export const DEPTH_SHELVES = Object.freeze({
+  TIER_1_SHALLOW: Object.freeze({
+    id: 'TIER_1_SHALLOW',
+    tier: 1,
+    name: 'SUNLIT CORAL SHELF',
+    label: 'SUNLIT CORAL SHELF',
+    minDepthM: 0,
+    maxDepthM: 125,
+    depthRangeM: Object.freeze([0, -125]),
+    bankBonusMult: 1.25,
+    relicTierId: 'shallow_core',
+    accentHex: '#22D3EE',
+  }),
+  TIER_2_TWILIGHT: Object.freeze({
+    id: 'TIER_2_TWILIGHT',
+    tier: 2,
+    name: 'DREADNOUGHT DROP-OFF',
+    label: 'DREADNOUGHT DROP-OFF',
+    minDepthM: 125,
+    maxDepthM: 285,
+    depthRangeM: Object.freeze([-125, -285]),
+    bankBonusMult: 1.45,
+    relicTierId: 'twilight_relic',
+    accentHex: '#F59E0B',
+  }),
+  TIER_3_HADAL: Object.freeze({
+    id: 'TIER_3_HADAL',
+    tier: 3,
+    name: 'HADAL CALDERA',
+    label: 'HADAL CALDERA',
+    minDepthM: 285,
+    maxDepthM: 540,
+    depthRangeM: Object.freeze([-285, -540]),
+    bankBonusMult: 1.65,
+    relicTierId: 'abyssal_heart',
+    accentHex: '#F43F5E',
+  }),
+});
+
+export const DEPTH_SHELF_ORDER = Object.freeze([
+  'TIER_1_SHALLOW',
+  'TIER_2_TWILIGHT',
+  'TIER_3_HADAL',
+]);
+
+export function getShelfTierForDepth(depthM = 0) {
+  const d = Math.abs(Number(depthM) || 0);
+  if (d >= DEPTH_SHELVES.TIER_3_HADAL.minDepthM) return DEPTH_SHELVES.TIER_3_HADAL;
+  if (d >= DEPTH_SHELVES.TIER_2_TWILIGHT.minDepthM) return DEPTH_SHELVES.TIER_2_TWILIGHT;
+  return DEPTH_SHELVES.TIER_1_SHALLOW;
+}
+
+export { CURSED_RELIC_TIERS };
 
 export function getBiomeForDepth(depthM) {
   const d = Math.max(0, depthM);

@@ -6,6 +6,7 @@
 import { SECTOR_SIZE } from './constants.mjs';
 import { clamp, hash2i, mulberry32 } from './prng.mjs';
 import { DEPTH_RELIC_TIERS, getDepthRelicTier } from './v2_augments.mjs';
+import { getCursedRelicTierForDepth } from './v3_cursed_relics.mjs';
 
 export const HERO_LANDMARK_SPECS = Object.freeze({
   kelp_cathedral_arch: { id: 'kelp_cathedral_arch', name: 'Sunken Kelp Cathedral Arch', code: 'LANDMARK-01', minDepthM: 55, maxDepthM: 120, radiusM: 46, archHeightM: 28, relicTier: 'shallow_core' },
@@ -111,10 +112,13 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
     });
   }
 
-  // 2. Toxic Brine Pools (18 DPS corrosive seabed depressions with 5x Hadal Relics along rims)
+  // 2. Toxic Brine Pools (18 DPS corrosive seabed depressions with Hadal Singularity 6x rim relics)
   const makeBrinePool = (id, bx, bz, radiusM) => {
     const ws = sampleWorldFn(bx, bz, seed);
-    const haloclineY = ws.seabedY + 5.2;
+    const surfaceY = ws.seabedY + 0.65;
+    const haloclineY = ws.seabedY + 3.6;
+    const poolHeight = 5.5;
+    const triggerTopY = ws.seabedY + poolHeight;
     const rimRelics = [];
     for (let k = 0; k < 2; k++) {
       const ang = k * Math.PI + 0.65;
@@ -123,12 +127,13 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
       const ry = sampleWorldFn(rx, rz, seed).seabedY + 2.4;
       rimRelics.push([rx, ry, rz]);
       depthRelics.push({
-        id: `${id}_rim_relic_${k}`, tierId: 'hadal_artifact',
-        multiplier: DEPTH_RELIC_TIERS.hadal_artifact.multiplier, baseValue: DEPTH_RELIC_TIERS.hadal_artifact.baseValue,
+        id: `${id}_rim_relic_${k}`, tierId: 'hadal_artifact', cursedTierId: 'hadal_singularity',
+        multiplier: DEPTH_RELIC_TIERS.hadal_artifact.multiplier, displayMultiplier: 6.0, displayLabel: 'RELIC 6X',
+        baseValue: DEPTH_RELIC_TIERS.hadal_artifact.baseValue,
         pos: [rx, ry, rz], collected: false, rimHazard: true,
       });
     }
-    brinePools.push({ id, pos: [bx, ws.seabedY, bz], haloclineY, radiusM, dps: BRINE_POOL_DPS, sinkAccel: BRINE_POOL_SINK_ACCEL, rimRelicPositions: rimRelics });
+    brinePools.push({ id, pos: [bx, ws.seabedY, bz], surfaceY, haloclineY, poolHeight, triggerTopY, radiusM, dps: BRINE_POOL_DPS, sinkAccel: BRINE_POOL_SINK_ACCEL, rimRelicPositions: rimRelics });
   };
 
   if (sectorX === 0 && sectorZ === -2) makeBrinePool('brine_0_-2_caldera', 182, -372, 26);
@@ -139,14 +144,19 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
     if (sampleWorldFn(bx, bz, seed).depthM >= 190 && rng() < 0.65) makeBrinePool(`brine_${sectorX}_${sectorZ}`, bx, bz, 18 + rng() * 10);
   }
 
-  // 3. Sector Depth-Tier Relics (1x / 2.5x / 5x)
+  // 3. Sector Depth-Tier Relics (v3 display tiers: 1x / 2.5x / 4x / 6x)
   const relicCount = sectorX === 0 && sectorZ === 0 ? 2 : 2 + (rng() < 0.45 ? 1 : 0);
   for (let i = 0; i < relicCount; i++) {
     const rx = sectorX === 0 && sectorZ === 0 ? (i === 0 ? -44 : 52) : originX + (0.16 + rng() * 0.68) * SECTOR_SIZE;
     const rz = sectorX === 0 && sectorZ === 0 ? (i === 0 ? -62 : -76) : originZ + (0.16 + rng() * 0.68) * SECTOR_SIZE;
     const ws = sampleWorldFn(rx, rz, seed);
     const tier = getDepthRelicTier(ws.depthM);
-    depthRelics.push({ id: `relic_${sectorX}_${sectorZ}_${i}`, tierId: tier.id, multiplier: tier.multiplier, baseValue: tier.baseValue, pos: [rx, ws.seabedY + 2.6, rz], collected: false, rimHazard: false });
+    const cTier = getCursedRelicTierForDepth(ws.depthM);
+    depthRelics.push({
+      id: `relic_${sectorX}_${sectorZ}_${i}`, tierId: tier.id, cursedTierId: cTier.id,
+      multiplier: tier.multiplier, displayMultiplier: cTier.multiplier, displayLabel: `RELIC ${cTier.multiplier}X`,
+      baseValue: tier.baseValue, pos: [rx, ws.seabedY + 2.6, rz], collected: false, rimHazard: false,
+    });
   }
 
   // 4. Eight canonical scannable Wreck SOS Beacons unlocking Codex entries 9-16
@@ -189,7 +199,8 @@ export function sampleDynamicHazardsAt(wx, wy, wz, { thermoclines = [], brinePoo
   for (let i = 0; i < brinePools.length; i++) {
     const bp = brinePools[i];
     if (!bp || !bp.pos) continue;
-    if (Math.hypot(wx - bp.pos[0], wz - bp.pos[2]) <= (bp.radiusM || 22) && wy <= bp.haloclineY) {
+    const topY = Math.max(bp.haloclineY ?? -Infinity, bp.triggerTopY ?? (bp.pos[1] + (bp.poolHeight || 5.5)));
+    if (Math.hypot(wx - bp.pos[0], wz - bp.pos[2]) <= (bp.radiusM || 22) && wy <= topY) {
       inBrinePool = true;
       brineDps = bp.dps || BRINE_POOL_DPS;
       brineSinkAccel = bp.sinkAccel || BRINE_POOL_SINK_ACCEL;

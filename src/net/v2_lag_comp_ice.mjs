@@ -5,6 +5,19 @@
 import { FIELD_AUGMENTS } from '../sim/v2_augments.mjs';
 import { DefensiveParryBuffer } from '../sim/v2_parry_combos.mjs';
 import { applyWorldSnapshot, encodeWorldSnapshot } from '../sim/sim_step.mjs';
+import {
+  applyV3TierSnapshot,
+  buildTitleQuickRoomLink,
+  encodeDiveBellVoteEvent,
+  packV3TierSnapshot,
+} from './v3_divebell_sync.mjs';
+
+export {
+  applyV3TierSnapshot,
+  buildTitleQuickRoomLink,
+  encodeDiveBellVoteEvent,
+  packV3TierSnapshot,
+};
 
 export const MAX_LAG_COMP_REWIND_MS = 150;
 export const DEFAULT_LAG_COMP_TICKS = 10; // 10 host ticks @ 60 Hz = 166.7ms
@@ -225,6 +238,7 @@ export function serializeMidDiveCatchup(simState) {
       codexUnlocked: Array.isArray(simState.stats?.codexUnlocked) ? [...simState.stats.codexUnlocked] : [],
     },
     snapshot: encodeWorldSnapshot(simState),
+    v3: packV3TierSnapshot(simState),
   };
 }
 
@@ -287,6 +301,9 @@ export function applyMidDiveCatchup(simState, payload, localPlayerId = null) {
     simState.stats.krakenSlain = !!(simState.stats.krakenSlain || payload.stats.krakenSlain);
     simState.stats.leviathanSlain = !!(simState.stats.leviathanSlain || payload.stats.leviathanSlain);
     if (Array.isArray(payload.stats.codexUnlocked)) simState.stats.codexUnlocked = Array.from(new Set([...(simState.stats.codexUnlocked || []), ...payload.stats.codexUnlocked]));
+  }
+  if (payload.v3 || payload.v3Tier) {
+    applyV3TierSnapshot(simState, payload.v3 || payload);
   }
   return simState;
 }

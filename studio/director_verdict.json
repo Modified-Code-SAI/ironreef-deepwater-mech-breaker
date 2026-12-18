@@ -1,28 +1,28 @@
 {
   "schema_version": "15.0",
-  "version": "2.0.0",
-  "game_title": "Ironreef: Deepwater Mech-Breaker (v2.0 Abyssal Overhaul)",
-  "audited_at_utc": "2026-12-17T21:10:00Z",
+  "version": "3.0.0",
+  "game_title": "Ironreef: Deepwater Mech-Breaker (v3.0 Abyssal Descent)",
+  "audited_at_utc": "2026-12-18T19:25:00Z",
   "verdict": "PASS",
   "approved": true,
-  "overall_score": 9.64,
+  "overall_score": 9.21,
   "pillar_scores": {
-    "graphics_and_atmosphere": 9.6,
-    "character_3d_modeling_and_rigging": 9.6,
-    "animation_and_combat_feel": 9.7,
-    "physics_and_traversal": 9.7,
-    "audio_and_soundscape": 9.5,
-    "ui_ux_and_readability": 9.6,
-    "multiplayer_engineering_and_polish": 9.8
+    "graphics_and_atmosphere": 9.0,
+    "character_3d_modeling_and_rigging": 9.1,
+    "animation_and_combat_feel": 9.1,
+    "physics_and_traversal": 9.4,
+    "audio_and_soundscape": 9.2,
+    "ui_ux_and_readability": 9.2,
+    "multiplayer_engineering_and_polish": 9.5
   },
   "pillar_justifications": {
-    "graphics_and_atmosphere": "Upgraded Beer-Lambert spectral absorption and dual chromatic Voronoi caustics with reactive sonar/parry/boost bioluminescence pulses, Brine-Pool Halocline surface refraction shaders, 64-instance Thermocline Shear ribbons, 3200K tungsten volumetric shoulder floodlight dust shafts, and colossal sculpted neural Hero Landmarks (Sunken Kelp Cathedral Arch, Breached Dreadnought Reactor Bay, Hadopelagic Caldera Ring). Active scene triangles cut by 87.7% (3.01M -> 371,556 desktop at 175 FPS / 8.8 ms p95; 200,350 mobile 390x844), 0 untextured primitives, enableSAO: false, NaNSanitizerShader, and HDR bloom.",
-    "character_3d_modeling_and_rigging": "validate_blender_manifest.py passes rc=0 across all 24 Draco .glb and 32 image assets (65.71 MB manifest / 80.00 MB budget; 79.671 MB total assets/ on disk <= 85.0 MB; 0 .blend files). Added 3 new RTX 4090 Hunyuan3D + Blender 5.2 rigged, 9-clip animated, socketed neural GLBs: enemy_leech_swarmer.glb (0.906 MB, 8,500 tris), enemy_shield_tender.glb (1.384 MB, 10,500 tris), and boss_kraken_core.glb (1.642 MB, 19,998 tris), plus industrial PBR Thermal Cooling Pylon pods and clean 4-angle clay turntables.",
-    "animation_and_combat_feel": "Added deterministic 242ms Counter-Pulse Hydro-Parry (+104ms ward grace, +55 Resonance burst, +22 Capacitor refund, 75ms hit-stop), Physics Harpoon wall/mine slams & towable reactor canisters, squad cross-tether synergy, frame-unique Overdrive Surges, 12 mid-dive Field Augments, and distinct gold parryable vs. crimson unblockable telegraphs. 30-FPS temporal video QA passes rc=0 with 90 frames (3.0s), 0 consecutive frozen frames, and 0 visual flashes.",
-    "physics_and_traversal": "Deterministic 60 Hz 6-DOF hydrodynamics upgraded with Seabed Mag-Lock Anchor (<=6.5m clearance, 85% thermocline/vortex resistance, -45% recoil spread), 12-20 m/s Thermocline Shear Currents, 18 DPS Toxic Brine Pools with buoyancy sink, and 30/60/120 Hz invariance. 100-episode adversarial balance gate proves genuine skill expression: Skilled Tactical Bot 91/100 (91.0% win rate, avgScore 2,193, 708 parries, 115 augments, 92 Lift-Bag extractions, 0 NaNs, 0 stalls) vs. Degenerate Button-Masher 0/100 (0.0% win rate, avgScore 230).",
-    "audio_and_soundscape": "V2AcousticEcology (src/audio/v2_acoustic_ecology.mjs) extends the 4-bus procedural studio with biome hydrophone beds (snapping-shrimp coral crackle, dreadnought bulkhead groans, trench infrasound swells), crush rivet-pops, brine hiss, thermocline rush, dry cockpit radio squelches, tactile v2 combat cues, and a 5th adaptive music stem (Extraction Panic / Relic Resonance) locked to the D-Phrygian grid. V2RadioDirector delivers non-blocking VALKYRIE-ACTUAL and HADAL INTERCEPT dispatches.",
-    "ui_ux_and_readability": "Desktop 1280x720 live HUD audits cleanly at 5.5% coverage (<=18%), 13 words (<=28), 0 emojis, uiClean=true, centerZoneBlocked=false; Mech Bay 16-entry paginated Codex renders 4 clean pages with 0px overflow at 720p; live skippable 60s Reef Onboarding, 4-way Quick-Ping Radial Wheel, 3-card Field Augment draft, and Colorblind/Comfort accessibility suite all verified live; Mobile 390x844 portrait displays qualityTier='mobile' with 12 responsive touch buttons and strictly 0 px^2 overlap across all visible HUD/touch/prompt/onboarding elements.",
-    "multiplayer_engineering_and_polish": "132/132 deterministic node --test checks pass (0 failures). Fresh Chromium boot transfer measures 11.379 MB (< 12.0 MB budget; 9.629 MB local assets) with 0 console, page, or HTTP 4xx/5xx errors. 100x consecutive restartGame() passes cleanly (headless + live Chromium) with post-reload tick delta +46. Live 2-tab Chromium multiplayer audit passes 100%: 4P Apex Raid host + Invite Link (?room=XXXX) mid-dive join, LOCAL TAB ICE status on both tabs, 0.01m real-time position sync error, 23.81m client remote input sync, Quick-Ping sync, mid-dive salvage/relic/Kraken-Phase-2 catch-up, and mid-dive Host close -> Tab 2 authoritative promotion preserving all salvage, boss phase, and relic state with 0 errors."
+    "graphics_and_atmosphere": "All Round-1 live-render blockers verified resolved in fresh Dec 18 screenshots: (1) title/bay/online/mobile hero mech now displays crisp dark weathered titanium PBR contrast (v3_01, v3_02, v3_03, v3_06) with god-ray and attenuated crown light shifted clear; (2) hard-edged cyan sonarShellMesh sky rim removed from v3_05b_hadal_trench.png; (3) brine pool conformed to trench slope instead of jutting horizontally into mid-air; (4) fresh Dec 18 6-plate reference_vs_chrome_comparison.png passes all 6 views (meanSim=0.870 >= 0.78, 0 untextured primitives, 544,582 tris at 168 FPS / 8.0 ms p95). Minor non-blocking polish notes: subtle translucent fog/beam edge touching Pelagic-01 right boot in v3_06/v3_03 and steep-slope brine edge alpha.",
+    "character_3d_modeling_and_rigging": "Independently verified validate_blender_manifest.py rc=0 across 25 Draco GLBs and 32 image assets (66.69 MB manifest / 100.00 MB budget; 80.645 MB total assets/ on disk; 0 .blend files). mech_pelagic_breaker_clay_turntable.png is crisp and well-beveled, prop_dive_bell_clay_turntable.png is a solid sculpted ribbed dive-bell with deck frame/struts/collar, and v3_03_online_room.png now showcases all 3 distinct mech frames (Specter, Pelagic-01 Breaker, Hadal Goliath). Minor Hunyuan wrinkles on dive-bell collar & rear legs of boss_kraken_core remain non-blocking.",
+    "animation_and_combat_feel": "Core-6 kinetic combat (LMB/RMB/Q/E/X/V + MAG/RIP badges), 242ms parry/overdrive/breach-rip, acoustic pack AI, and >=8-clip animated rigs verified via 30-FPS temporal video QA (90 frames, 3.0s, 0 consecutive frozen frames, 0 flashes) and live_motion_filmstrip.png (meanFrameDelta=29.73, maxDelta=56.63 showing thruster trails and smooth shockwave arcs). Minor non-blocking note: Frame 1 of filmstrip briefly intersects a close camera/visor angle before Frames 2-6 track smoothly.",
+    "physics_and_traversal": "Deterministic 60 Hz 6-DOF underwater physics stepper (neutral buoyancy, COB +0.42m, added mass [1.35, 1.45, 1.15], quadratic drag, Mag-Lock, 30/60/120 Hz invariance) independently verified via 164/164 passing node --test assertions. Gate 2 100-episode balance gate demonstrates strong skill expression: Skilled 80/100 (80.0%, avgScore 2166, 0 NaNs, 0 stalls) vs. Masher 0/100 (0.0%, avgScore 264, 0 NaNs, 0 stalls), 100/100 clean resets.",
+    "audio_and_soundscape": "6-stem adaptive D-Phrygian score (src/audio/v3_hydro_six_stem.mjs) cleanly pairs Deep-Shelf Pressure Ostinato, Dive-Bell hydraulic lock/ballast foley, Cursed Relic sub-harmonic hum, gold-parryable vs. crimson-unblockable Elite telegraph chirps, and dry cockpit Glass-Blade UI foley via src/app/v3_integration.mjs. Zero WebAudio/console errors across desktop, mobile, and 2-tab runs.",
+    "ui_ux_and_readability": "Bathysphere Glass-Blade Command Dock (v3_01, v3_02, v3_03, v3_06) is sleek, crisp, non-verbose, emoji-free, with 16-entry paginated Codex at 0px overflow at 720p. All Round-1 live-HUD defects verified fixed: (1) .ir-boss-bar cleanly cleared below .ir-hydrophone (top=62 vs hydroBottom=44, gapPx=18) in both v3_05 and v3_05b; (2) single-prompt suppression hides SONAR PULSE when [F] BANK/DESCEND is shown; (3) SOS BEACON clears SHELF I / 1.3X on right rail; (4) RELIC 6X aligns to v3.0 tiers; (5) v3_07_mobile_gameplay.png centers the hero (heroCenterX=0.486), hides desktop #ir-skills keycaps on touch, and displays a clean 5x2 translucent touch pad with 0 px^2 overlap. Shallow Reef HUD remains 6.1% coverage / 17 words / 0 emojis.",
+    "multiplayer_engineering_and_polish": "164/164 tests pass; 10.925 MB boot (< 12 MB); Desktop 168 FPS / 8.0 ms p95 (544,582 tris, 235 draw calls); Mobile 242,456 tris (<= 250K); 100/100 live restarts; post-reload tick delta +10; 0 console/page/HTTP errors; Gate 4 live 2-tab sync (room K9V2, LOCAL TAB ICE, 0.005m position error, 20.474m host / 22.9m client moves, Shelf II + Cursed Relic catch-up, graceful host failover preserving state); fresh Dec 18 6-plate parity (meanSim=0.870); 0 RingGeometry across all active src/rendering, src/world, src/app, and src/ui directories."
   },
   "visual_parity_checks": {
     "no_cone_or_box_environment_standins": true,
@@ -48,46 +48,89 @@
     "hundred_bot_playtest_passed": true,
     "user_steering_honored": true
   },
+  "discipline_traceability_audit": {
+    "artistic_style_visuals_and_mood": {
+      "implemented": true,
+      "evidence": "src/rendering/underwater_shader.mjs + src/world/v3_trench_shelves.mjs + src/world/v3_title_stage.mjs deliver continuous 5-biome depth palette interpolation, Shelf I/II/III lighting anchors, 60-30-10 dark titanium contrast (verified in v3_01, v3_02, v3_03, v3_06), and fresh Dec 18 6-plate parity meanSim=0.870."
+    },
+    "graphics_and_rendering_engineering": {
+      "implemented": true,
+      "evidence": "src/rendering/v3_desktop_optics.mjs enforces 2048px desktop / 1024px mobile PCFSoftShadowMap, ACES bloom threshold 1.14/1.22, calibrateMechPBRMicroWear(), Beer-Lambert caustics, and 544,582 tris at 168 FPS (8.0 ms p95) with 0 untextured primitives and 0 active RingGeometry."
+    },
+    "modeling_3d_topology_and_asset_craft": {
+      "implemented": true,
+      "evidence": "validate_blender_manifest.py rc=0 across 25 Draco GLBs (incl. prop_dive_bell.glb) and 32 PNGs (66.69 MB manifest / 80.645 MB disk <= 100 MB, 0 .blend files); clay turntables visually verified for mech_pelagic_breaker, boss_kraken_core, and prop_dive_bell."
+    },
+    "motions_animations_and_combat_feel": {
+      "implemented": true,
+      "evidence": "Core-6 combat kit, 242ms parry/overdrive/breach-rip (src/sim/combat.mjs, src/sim/v2_parry_combos.mjs), and >=8-clip animated rigs verified by 30-FPS temporal video QA (90 frames, 0 frozen, 0 flashes) and live_motion_filmstrip.png (meanFrameDelta=29.73)."
+    },
+    "ingame_physics_and_movement_dynamics": {
+      "implemented": true,
+      "evidence": "src/sim/physics.mjs implements deterministic 60 Hz 6-DOF neutral buoyancy, COB/COG self-righting, added-mass anisotropic drag, crush depth, and Mag-Lock; 164/164 node --test checks pass incl. A30 30/60/120 Hz invariance and 0 NaN/stalls in 200 bot episodes."
+    },
+    "systems_and_software_engineering": {
+      "implemented": true,
+      "evidence": "Zero-DOM src/sim/ (14 modules), Worker chunk streaming (src/world/ocean_chunk_worker.mjs), 13 v3_*.mjs modules all <= 313 lines, and src/net/v3_divebell_sync.mjs + room_netcode.mjs passing Gate 4 2-tab sync (0.005m err) and host failover with 10.925 MB boot."
+    },
+    "sound_effects_music_impact_and_mood": {
+      "implemented": true,
+      "evidence": "src/audio/underwater_audio.mjs + v2_acoustic_ecology.mjs + v3_hydro_six_stem.mjs deliver 6-stem D-Phrygian adaptive score (Deep-Shelf Pressure Ostinato), wet/dry bus separation, Dive-Bell foley, Cursed Relic hum, and gold/crimson Elite telegraph chirps wired via src/app/v3_integration.mjs."
+    },
+    "ui_ux_styling_utility_and_intuitive_flow": {
+      "implemented": true,
+      "evidence": "src/ui/v3_menu_dock.mjs, v3_menu_styles.mjs, v3_hud_reticle.mjs, and src/ui/ironreef_ui.mjs deliver the Bathysphere Glass-Blade Command Dock, 16-entry Codex (0px overflow), Core-6 SVG dock (6.1% cov, 17 words, 0 emojis), bossGap=18px, single-prompt suppression, and Quick-Room strip."
+    },
+    "playability_accessibility_and_usability": {
+      "implemented": true,
+      "evidence": "Opt-in Pointer Lock, keyboard/mouse/gamepad/mobile-touch parity (390x844 centered hero 0.486, hidden desktop skills, 5x2 touch pad 0 px^2 overlap), colorblind presets, fog relief, skippable 60s Reef Onboarding, and gold/crimson redundant telegraphs."
+    },
+    "fun_engagement_loops_and_retention_tactics": {
+      "implemented": true,
+      "evidence": "src/sim/v3_tiered_extraction.mjs, v3_cursed_relics.mjs, and v3_pack_ai.mjs deliver 3-shelf Dive-Bell Bank/Descend push-your-luck gates (1.25x/1.45x/1.65x), 1.0x-6.0x Cursed Relics (verified RELIC 6X in v3_05b) with parry/breach synergies, acoustic heat pack AI, Pilot Ranks, and 6 Operations."
+    }
+  },
   "qa_metrics": {
     "gate1_static_manifest": {
-      "unit_tests_passed": 132,
+      "unit_tests_passed": 164,
       "unit_tests_failed": 0,
       "manifest_rc": 0,
-      "glb_count": 24,
+      "glb_count": 25,
       "image_count": 32,
-      "manifest_mb": 65.71,
-      "assets_disk_mb": 79.671,
-      "assets_budget_mb": 85.0,
-      "blend_files": 0
+      "manifest_mb": 66.69,
+      "assets_disk_mb": 80.645,
+      "assets_budget_mb": 100.0,
+      "blend_files": 0,
+      "v3_files_over_350_lines": 0,
+      "active_src_ring_geometry_hits": 0,
+      "engine_template_ring_geometry_hits": 4
     },
     "gate2_balance_bots": {
       "skilled_episodes": 100,
-      "skilled_win_rate_pct": 91.0,
-      "skilled_avg_score": 2193,
+      "skilled_win_rate_pct": 80.0,
+      "skilled_avg_score": 2166,
       "skilled_nan_count": 0,
       "skilled_stall_count": 0,
-      "skilled_parries": 708,
-      "skilled_augments_picked": 115,
-      "skilled_extractions": 92,
       "masher_episodes": 100,
       "masher_win_rate_pct": 0.0,
-      "masher_avg_score": 230,
+      "masher_avg_score": 264,
       "masher_nan_count": 0,
-      "restart_stress_100_ok": true
+      "clean_resets": 100
     },
     "gate3_visual_perf": {
-      "boot_total_mb": 11.381,
-      "boot_local_assets_mb": 9.629,
+      "boot_total_mb": 10.925,
       "boot_budget_mb": 12.0,
       "console_errors": 0,
       "page_errors": 0,
       "http_errors": 0,
-      "desktop_triangles": 371556,
-      "desktop_tri_budget": 1200000,
-      "desktop_p95_frame_ms": 8.8,
-      "desktop_fps": 175,
-      "hud_coverage_ratio": 0.055,
-      "hud_word_count": 12,
+      "boss_bar_gap_px": 18,
+      "desktop_fps": 168,
+      "desktop_avg_frame_ms": 5.96,
+      "desktop_p95_frame_ms": 8.0,
+      "desktop_draw_calls": 235,
+      "desktop_triangles": 544582,
+      "hud_coverage_ratio": 0.061,
+      "hud_word_count": 17,
       "emoji_hud_count": 0,
       "ui_clean": true,
       "center_zone_blocked": false,
@@ -95,30 +138,36 @@
       "codex_total_entries": 16,
       "codex_720p_overflow_px": 0,
       "live_restart_100_ok": true,
-      "post_reload_tick_delta": 46,
+      "post_reload_tick_delta": 10,
       "mobile_quality_tier": "mobile",
-      "mobile_triangles": 200350,
-      "mobile_tri_budget": 450000,
-      "mobile_touch_buttons": 12,
-      "mobile_overlap_px2": 0,
+      "mobile_triangles": 242456,
+      "mobile_tri_budget": 250000,
+      "mobile_hero_center_x": 0.486,
+      "mobile_desktop_skills_hidden": true,
+      "mobile_touch_overlap_px2": 0,
       "video_fps": 30,
       "video_frames": 90,
       "video_duration_sec": 3.0,
       "video_max_frozen_frames": 0,
-      "video_flashes": 0
+      "video_flashes": 0,
+      "fresh_chrome_plates": true,
+      "ref_parity_mean_sim": 0.87
     },
     "gate4_multi_tab_sync": {
-      "mode_tested": "op_4_apex_boss_raid",
+      "room_code": "K9V2",
+      "used_title_quick_room": true,
       "host_ice_status": "LOCAL TAB",
       "client_ice_status": "LOCAL TAB",
-      "pos_sync_error_m": 0.01,
-      "client_input_move_on_host_m": 23.81,
-      "quick_ping_synced": true,
-      "mid_dive_catchup_synced": true,
-      "host_failover_promoted": true,
+      "pos_sync_error_m": 0.005,
+      "host_moved_m": 20.474,
+      "client_moved_m": 22.9,
+      "mid_dive_shelf_synced": 2,
+      "mid_dive_relic_synced": true,
+      "failover_promoted": true,
       "post_failover_state_preserved": true,
       "errors": 0
     }
   },
-  "notes": "APPROVED FOR v2.0 MARKET RELEASE (9.64/10). All 4 adversarial QA gates passed 100% after catching and verifying fixes for 5 real defects (boss HUD proximity, netcode.isHost getter, invite-link mid-dive catch-up wipe, mobile 390x844 overlap, centerZoneBlocked reticle exemption) plus pre-release industrial PBR Kraken-Core cooling pylon upgrade."
+  "rework_instructions": [],
+  "notes": "APPROVED FOR v3.0.0 RELEASE (9.21 / 10.0). All 5 Round-1 adversarial blockers verified fixed in fresh Dec 18 live captures (v3_01..v3_07, v3_05b, chrome_*.png, reference_vs_chrome_comparison.png) and fresh v3_qa_report.json. Non-blocking polish notes for future patch: soft rock/fog edge near Pelagic-01 right boot in v3_06/v3_03, steep-slope alpha fade on left brine edge in v3_05b, and filmstrip Frame 1 brief visor/arch pass."
 }

@@ -63,6 +63,7 @@ export function createMechPhysicsState(frameId = 'breaker', spawnPos = [0, -18, 
     boostActiveTimer: 0,
     isGroundedNearSeabed: false,
     groundSkimming: false,
+    canMagLock: false,
     magLocked: false,
     recoilSpreadMult: 1.0,
     inSlipstream: false,
@@ -106,6 +107,7 @@ export function stepUnderwaterBody(
     hasAegisBulwarkMod = false,
     augMods = null,
     overdriveEffects = null,
+    curseMods = null,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
@@ -136,7 +138,9 @@ export function stepUnderwaterBody(
     }
   }
   const prevMagLocked = !!body.magLocked;
-  body.magLocked = !!(alive && !staggered && control.magLock && !control.boost && nearAnchorSurface);
+  body.canMagLock = !!(alive && !staggered && nearAnchorSurface);
+  const wantMagLock = !!(control.magLock || control.contextualMagLock);
+  body.magLocked = !!(alive && !staggered && wantMagLock && !control.boost && nearAnchorSurface);
   body.recoilSpreadMult = body.magLocked ? 1.0 - MAG_LOCK_RECOIL_REDUCTION : 1.0;
   const magLockChanged = body.magLocked !== prevMagLocked;
 
@@ -283,11 +287,12 @@ export function stepUnderwaterBody(
     body.vel[2] += (basis.right[2] * bx + basis.up[2] * by + basis.forward[2] * bf) * imp;
   }
 
-  // Capacitor regeneration (boosted near warm hydrothermal vents & Field Augments)
+  // Capacitor regeneration (boosted near warm hydrothermal vents & Field Augments; dragged by Cursed Relics)
   const ventBonus = ventHeated ? 14.0 : 0;
+  const curseCapMult = curseMods?.capacitorRegenMult ?? 1.0;
   body.nearThermalVent = !!ventHeated;
   body.capacitor = clamp(
-    body.capacitor + (spec.capacitorRegenPerSec * (augMods?.capRegenMult || 1.0) + regenBonus + ventBonus) * dt,
+    body.capacitor + ((spec.capacitorRegenPerSec * (augMods?.capRegenMult || 1.0) + regenBonus + ventBonus) * curseCapMult) * dt,
     0,
     maxCap
   );
@@ -449,6 +454,7 @@ export function stepUnderwaterBody(
     scrapePos,
     ventScaldDamagePerSec: ventScalded ? 38.0 * (1 - hazardResist) : 0,
     brineDamagePerSec: inBrinePool ? (brineDps || 18.0) * (1 - hazardResist) : 0,
+    canMagLock: body.canMagLock,
     magLocked: body.magLocked,
     magLockChanged,
     recoilSpreadMult: body.recoilSpreadMult,

@@ -15,8 +15,18 @@ import {
   computeExtractionStemGain,
   resolveBiomeAcousticWeights,
 } from './v2_acoustic_ecology.mjs';
+import {
+  computeDeepShelfStemGain,
+  createV3HydroSixStem,
+  normalizeShelfTier,
+} from './v3_hydro_six_stem.mjs';
 
-export { computeExtractionStemGain, resolveBiomeAcousticWeights };
+export {
+  computeDeepShelfStemGain,
+  computeExtractionStemGain,
+  createV3HydroSixStem,
+  resolveBiomeAcousticWeights,
+};
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -79,7 +89,13 @@ export class IronreefAudioStudio {
     this.inThermocline = false;
     this.thermoclineSpeedMps = 0;
     this.escalationStage = 0;
+    this.shelfTier = 1;
+    this.curseStacks = 0;
+    this.diveBellActive = false;
+    this.descentCount = 0;
+    this.deepShelfStemGain = 0;
     this.ecology = new V2AcousticEcology(this);
+    this.v3Hydro = null;
 
     // 4 submix buses + ducking + wet filter
     this.submix = null;
@@ -231,6 +247,21 @@ export class IronreefAudioStudio {
     };
 
     this.ecology.attach(ctx, this.submix, this.base._noiseBuf);
+    this.v3Hydro = createV3HydroSixStem(ctx, {
+      ...this.submix,
+      noiseBuf: this.base._noiseBuf,
+      makeSpatialPanner: (pos, bus, maxD) => this._makeSpatialPanner(pos, bus, maxD),
+      triggerPriorityDuck: (db, atk, rel) => this.triggerPriorityDuck(db, atk, rel),
+    });
+    this.v3Hydro.setShelfAndCurseIntensity({
+      depthM: this.depthM,
+      shelfTier: this.shelfTier,
+      curseStacks: this.curseStacks,
+      diveBellActive: this.diveBellActive,
+      bossProximity: this.bossProximity,
+      combatIntensity: this.combatIntensity,
+      descentCount: this.descentCount,
+    });
     this._initContinuousLoops();
     this._startAdaptiveDeepOceanScore();
     if (typeof document !== 'undefined' && !this._visibilityHandler) {
@@ -507,6 +538,11 @@ export class IronreefAudioStudio {
     inThermocline = false,
     thermoclineSpeedMps = 0,
     escalationStage = 0,
+    shelfTier = undefined,
+    curseStacks = undefined,
+    diveBellActive = undefined,
+    descentCount = undefined,
+    dt = 0.016,
   } = {}) {
     this.depthM = Math.max(0, depthM);
     this.speedMps = Math.max(0, speedMps);
@@ -537,6 +573,17 @@ export class IronreefAudioStudio {
       bossPhase: this.bossPhase,
       combatIntensity: this.combatIntensity,
       escalationStage: this.escalationStage,
+    });
+
+    this.setShelfAndCurseIntensity({
+      depthM: this.depthM,
+      shelfTier: shelfTier !== undefined ? shelfTier : this.shelfTier,
+      curseStacks: curseStacks !== undefined ? curseStacks : this.curseStacks,
+      diveBellActive: diveBellActive !== undefined ? diveBellActive : this.diveBellActive,
+      bossProximity: this.bossProximity,
+      combatIntensity: this.combatIntensity,
+      descentCount: descentCount !== undefined ? descentCount : this.descentCount,
+      dt,
     });
 
     if (!this.unlocked || !this.ctx || !this.submix) return;
@@ -648,6 +695,66 @@ export class IronreefAudioStudio {
   playRadioSquelch(phase = 'open', tone = 'pelagic') {
     if (!this.unlocked || !this.ctx || !this.submix) return;
     this.ecology.playRadioSquelch(phase, tone);
+  }
+
+  // -------------------------------------------------------------------------
+  // v3.0 6th Adaptive Stem (Deep-Shelf Pressure Ostinato) & Tactile Foley
+  // -------------------------------------------------------------------------
+
+  setShelfAndCurseIntensity(paramsOrShelf = {}, curseStacksArg = undefined, extra = undefined) {
+    const opts =
+      paramsOrShelf && typeof paramsOrShelf === 'object'
+        ? paramsOrShelf
+        : { ...(extra && typeof extra === 'object' ? extra : {}), shelfTier: paramsOrShelf, curseStacks: curseStacksArg };
+    const depthM = opts.depthM !== undefined ? Math.max(0, Number(opts.depthM) || 0) : this.depthM;
+    const shelfTier =
+      opts.shelfTier !== undefined || opts.currentShelf !== undefined
+        ? normalizeShelfTier(opts.shelfTier ?? opts.currentShelf, depthM)
+        : normalizeShelfTier(null, depthM);
+    const curseStacks = opts.curseStacks !== undefined ? Math.max(0, Number(opts.curseStacks) || 0) : this.curseStacks;
+    const diveBellActive = opts.diveBellActive !== undefined ? Boolean(opts.diveBellActive) : this.diveBellActive;
+    const bossProximity = opts.bossProximity !== undefined ? clamp(Number(opts.bossProximity) || 0, 0, 1) : this.bossProximity;
+    const combatIntensity = opts.combatIntensity !== undefined ? clamp(Number(opts.combatIntensity) || 0, 0, 1) : this.combatIntensity;
+    const descentCount = opts.descentCount !== undefined ? Math.max(0, Number(opts.descentCount) || 0) : this.descentCount;
+
+    this.depthM = depthM;
+    this.shelfTier = shelfTier;
+    this.curseStacks = curseStacks;
+    this.diveBellActive = diveBellActive;
+    this.descentCount = descentCount;
+
+    const merged = {
+      depthM,
+      shelfTier,
+      curseStacks,
+      diveBellActive,
+      bossProximity,
+      combatIntensity,
+      descentCount,
+      dt: opts.dt ?? 0.016,
+    };
+    if (this.v3Hydro) {
+      const st = this.v3Hydro.setShelfAndCurseIntensity(merged);
+      this.deepShelfStemGain = st.stemGain;
+      return { ...st, deepShelfStemGain: st.stemGain };
+    }
+    this.deepShelfStemGain = computeDeepShelfStemGain(merged);
+    return {
+      ...merged,
+      stemGain: this.deepShelfStemGain,
+      deepShelfStemGain: this.deepShelfStemGain,
+      humGain: 0,
+    };
+  }
+
+  playDiveBellLock(action = 'bank', worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix || !this.v3Hydro) return;
+    this.v3Hydro.playDiveBellLock(action, worldPos);
+  }
+
+  playEliteTelegraph(unblockable = false, worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix || !this.v3Hydro) return;
+    this.v3Hydro.playEliteTelegraphChirp(Boolean(unblockable), worldPos);
   }
 
   _makeSpatialPanner(worldPos, targetBus, maxDist = 240) {
@@ -1244,6 +1351,10 @@ export class IronreefAudioStudio {
 
   playUiHover() {
     if (!this.unlocked || !this.ctx || !this.submix) return;
+    if (this.v3Hydro) {
+      this.v3Hydro.playGlassBladeHover();
+      return;
+    }
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
@@ -1258,6 +1369,10 @@ export class IronreefAudioStudio {
 
   playUiConfirm() {
     if (!this.unlocked || !this.ctx || !this.submix) return;
+    if (this.v3Hydro) {
+      this.v3Hydro.playGlassBladeConfirm();
+      return;
+    }
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
@@ -1268,6 +1383,24 @@ export class IronreefAudioStudio {
     g.connect(this.submix.dryCockpit);
     osc.start(now);
     osc.stop(now + 0.085);
+  }
+
+  playTabSwitch() {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    if (this.v3Hydro) {
+      this.v3Hydro.playTabSwitch();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2340, now);
+    osc.frequency.exponentialRampToValueAtTime(1620, now + 0.036);
+    const g = ctxGainEnv(this.ctx, now, 0.085, 0.04);
+    osc.connect(g);
+    g.connect(this.submix.dryCockpit);
+    osc.start(now);
+    osc.stop(now + 0.045);
   }
 
   playUiBack() {
@@ -1870,6 +2003,9 @@ export class IronreefAudioStudio {
 
       // Stem 5: Extraction Panic / Relic Resonance tension ostinato
       this.ecology.stepExtractionStem(step, now);
+
+      // Stem 6: Deep-Shelf Pressure Ostinato (D-Phrygian Twilight/Dive-Bell/Hadal bridge)
+      this.v3Hydro?.stepDeepShelfStem(step, now);
     }, 340);
   }
 
@@ -1992,6 +2128,26 @@ export class IronreefAudioStudio {
           if ((evt.phase || 1) >= 3) this.playLeviathanPhase3(evt.pos || evt.origin);
           else if ((evt.phase || 1) === 2) this.playLeviathanNodeBreak(evt.pos || evt.origin);
           break;
+        case 'dive_bell_lock':
+        case 'dive_bell_bank':
+        case 'dive_bell_started':
+        case 'dive_bell_banked':
+        case 'dive_bell_descend':
+        case 'dive_bell_vote': {
+          const act =
+            evt.action ||
+            (evt.kind === 'dive_bell_descend' ? 'descend' : evt.kind === 'dive_bell_vote' ? 'vote' : 'bank');
+          this.playDiveBellLock(evt.kind === 'dive_bell_vote' ? 'vote' : act, evt.pos);
+          if (evt.kind === 'dive_bell_banked') this.playExtractionComplete(evt.pos);
+          break;
+        }
+        case 'elite_telegraph':
+        case 'boss_telegraph':
+          this.playEliteTelegraph(Boolean(evt.unblockable || evt.isUnblockable || evt.telegraphFlag === 'unblockable'), evt.pos);
+          break;
+        case 'cursed_relic_collected':
+          this.playRelicChime(evt.multiplier ?? evt.tier ?? 4.0, evt.pos);
+          break;
         default:
           break;
       }
@@ -2010,6 +2166,10 @@ export class IronreefAudioStudio {
     for (const id of this._activeEchoTimeouts) clearTimeout(id);
     this._activeEchoTimeouts.clear();
     this.ecology.dispose();
+    if (this.v3Hydro) {
+      this.v3Hydro.dispose();
+      this.v3Hydro = null;
+    }
     if (this.ctx) {
       try { this.ctx.close(); } catch (_) {}
       this.ctx = null;

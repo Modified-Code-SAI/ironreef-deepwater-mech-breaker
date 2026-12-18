@@ -1,0 +1,234 @@
+// Ironreef v3.0: Desktop-First High-Fidelity Optics Tier & Mech/Enemy PBR Micro-Wear Calibration.
+// Stabilizes crisp 2048px desktop / 1024px mobile shadows, enriches Beer-Lambert volumetric god-rays
+// & 3200K tungsten shoulder floodlight dust shafts, and clamps noisy high-frequency bump/roughness
+// spikes so titanium/ceramic armor reads monumental and clean up close.
+
+let THREE = null;
+try {
+  THREE = await import('three');
+} catch (_) {
+  THREE = null;
+}
+
+export const DESKTOP_OPTICS_PROFILE = Object.freeze({
+  tier: 'desktop_high',
+  shadowMapSize: 2048,
+  shadowFrustumHalf: 64,
+  shadowBias: -0.00032,
+  shadowNormalBias: 0.024,
+  maxDpr: 1.5,
+  godRayBoost: 1.24,
+  floodDustBoost: 1.22,
+  bloomThreshold: 1.14,
+  bloomStrength: 0.28,
+  bloomRadius: 0.44,
+  exposure: 1.04,
+  chunkTier: 'high',
+  vfxTier: 'high',
+  mobileTriCap: 1200000,
+});
+
+export const MOBILE_OPTICS_PROFILE = Object.freeze({
+  tier: 'mobile',
+  shadowMapSize: 1024,
+  shadowFrustumHalf: 42,
+  shadowBias: -0.00045,
+  shadowNormalBias: 0.032,
+  maxDpr: 1.25,
+  godRayBoost: 0.82,
+  floodDustBoost: 0.76,
+  bloomThreshold: 1.22,
+  bloomStrength: 0.20,
+  bloomRadius: 0.36,
+  exposure: 1.04,
+  chunkTier: 'mobile',
+  vfxTier: 'mobile',
+  mobileTriCap: 250000,
+});
+
+function clampNum(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/**
+ * Calibrate loaded mech / enemy PBR materials to eliminate high-frequency bump/roughness sparkle
+ * and keep titanium/ceramic bevels clean, solid, and monumental up close.
+ */
+export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 } = {}) {
+  if (!root || typeof root.traverse !== 'function') return { calibratedMaterials: 0 };
+  const maxNormalScale = isEnemy ? 0.50 : 0.40;
+  const minRough = isEnemy ? 0.44 : 0.46;
+  const maxRough = isEnemy ? 0.76 : 0.70;
+  const minMetal = 0.10;
+  const maxMetal = isEnemy ? 0.42 : 0.38;
+  const envTarget = isEnemy ? 1.18 : 1.28;
+
+  let calibratedMaterials = 0;
+
+  root.traverse((obj) => {
+    if (!obj || !obj.isMesh || !obj.material) return;
+    if (obj.userData?.isVFX || obj.userData?.isCollider) return;
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (let i = 0; i < mats.length; i++) {
+      const m = mats[i];
+      if (!m || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) continue;
+
+      if (typeof m.roughness === 'number') {
+        m.roughness = clampNum(m.roughness, minRough, maxRough);
+      }
+      if (typeof m.metalness === 'number') {
+        m.metalness = clampNum(m.metalness, minMetal, maxMetal);
+      }
+      if (typeof m.envMapIntensity === 'number') {
+        m.envMapIntensity = Math.min(m.envMapIntensity, envTarget);
+      } else {
+        m.envMapIntensity = envTarget;
+      }
+
+      // Clamp noisy high-frequency normal/bump spikes that create metallic glitter up close
+      if (m.normalMap && m.normalScale) {
+        const nx = clampNum(Math.abs(m.normalScale.x ?? 0.8), 0.18, maxNormalScale);
+        const ny = clampNum(Math.abs(m.normalScale.y ?? 0.8), 0.18, maxNormalScale);
+        if (typeof m.normalScale.set === 'function') {
+          m.normalScale.set(nx, ny);
+        } else {
+          m.normalScale.x = nx;
+          m.normalScale.y = ny;
+        }
+      }
+      if (m.bumpMap && typeof m.bumpScale === 'number') {
+        m.bumpScale = clampNum(m.bumpScale, 0.0, 0.015);
+      }
+
+      // Enforce smooth trilinear mipmapping + crisp anisotropy on detail maps to suppress grazing shimmer
+      const detailMaps = [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap];
+      for (let t = 0; t < detailMaps.length; t++) {
+        const tex = detailMaps[t];
+        if (!tex) continue;
+        if (THREE?.LinearMipmapLinearFilter && tex.minFilter !== THREE.LinearMipmapLinearFilter) {
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.generateMipmaps = true;
+          tex.needsUpdate = true;
+        }
+        if (typeof tex.anisotropy === 'number') {
+          tex.anisotropy = Math.min(maxAniso, Math.max(tex.anisotropy || 4, 4));
+        }
+      }
+
+      if (m.userData) m.userData._v3PbrCalibrated = true;
+      calibratedMaterials++;
+    }
+  });
+
+  return { calibratedMaterials, isEnemy, maxNormalScale, roughnessRange: [minRough, maxRough] };
+}
+
+/**
+ * Configure Desktop-First High-Fidelity Tier (2048px stabilized shadows, enriched Beer-Lambert
+ * god-rays & 3200K tungsten floodlight dust shafts, rich organic flora) or Mobile Tier
+ * (1024px shadows, <= 250K active tris, adaptive DPR <= 1.25).
+ */
+export function applyV3DesktopOpticsTier({
+  renderer = null,
+  pipeline = null,
+  chunkManager = null,
+  vfx = null,
+  biolumHazardsRig = null,
+  sharedUniforms = null,
+  isMobile = false,
+} = {}) {
+  const mobile = Boolean(isMobile);
+  const profile = mobile ? MOBILE_OPTICS_PROFILE : DESKTOP_OPTICS_PROFILE;
+
+  // 1. Stabilized Sun Shadows (2048px desktop / 1024px mobile)
+  const activeRenderer = renderer || pipeline?.renderer || null;
+  const sunLight = pipeline?.sunLight || null;
+  if (activeRenderer) {
+    if (activeRenderer.shadowMap) {
+      activeRenderer.shadowMap.enabled = true;
+      if (THREE?.PCFSoftShadowMap) {
+        activeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      }
+    }
+    const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const clampedDpr = Math.round(Math.min(nativeDpr, profile.maxDpr) * 100) / 100;
+    if (typeof activeRenderer.setPixelRatio === 'function') {
+      activeRenderer.setPixelRatio(clampedDpr);
+    }
+    if (typeof window !== 'undefined' && typeof activeRenderer.setSize === 'function') {
+      activeRenderer.setSize(window.innerWidth, window.innerHeight);
+      pipeline?.composer?.setSize?.(window.innerWidth, window.innerHeight);
+    }
+    if (typeof activeRenderer.toneMappingExposure === 'number') {
+      activeRenderer.toneMappingExposure = profile.exposure;
+    }
+  }
+
+  if (sunLight?.shadow) {
+    const curW = sunLight.shadow.mapSize?.width ?? sunLight.shadow.mapSize?.x ?? 0;
+    const curH = sunLight.shadow.mapSize?.height ?? sunLight.shadow.mapSize?.y ?? 0;
+    if (curW !== profile.shadowMapSize || curH !== profile.shadowMapSize) {
+      sunLight.shadow.mapSize?.set?.(profile.shadowMapSize, profile.shadowMapSize);
+      if (sunLight.shadow.map && typeof sunLight.shadow.map.dispose === 'function') {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+    }
+    sunLight.shadow.bias = profile.shadowBias;
+    sunLight.shadow.normalBias = profile.shadowNormalBias;
+    const cam = sunLight.shadow.camera;
+    if (cam) {
+      const h = profile.shadowFrustumHalf;
+      cam.left = -h;
+      cam.right = h;
+      cam.top = h;
+      cam.bottom = -h;
+      cam.near = 4;
+      cam.far = mobile ? 190 : 250;
+      cam.updateProjectionMatrix?.();
+    }
+    sunLight.shadow.needsUpdate = true;
+  }
+
+  // 2. Refined ACES Bloom threshold (keeps clean titanium highlights crisp without sparkle washout)
+  const bloomPass = pipeline?.bloomPass || null;
+  if (bloomPass) {
+    bloomPass.threshold = profile.bloomThreshold;
+    bloomPass.strength = profile.bloomStrength;
+    bloomPass.radius = profile.bloomRadius;
+  }
+
+  // 3. Enrich Beer-Lambert volumetric god-rays & 3200K tungsten shoulder floodlight dust shafts
+  if (vfx) {
+    vfx.setQualityTier?.(profile.vfxTier);
+    vfx.setOpticsBoost?.({
+      godRayIntensity: profile.godRayBoost,
+      floodDustIntensity: profile.floodDustBoost,
+    });
+  }
+  if (biolumHazardsRig?.setDustShaftIntensity) {
+    biolumHazardsRig.setDustShaftIntensity(profile.floodDustBoost);
+  }
+  if (sharedUniforms?.uEnableGodRays) {
+    sharedUniforms.uEnableGodRays.value = 1.0;
+  }
+
+  // 4. Scale world chunk LOD, organic flora clusters & triangle budget (<= 250K mobile)
+  if (chunkManager?.setQualityTier) {
+    chunkManager.setQualityTier(profile.chunkTier);
+  }
+  if (pipeline?.setQualityTier) {
+    pipeline.setQualityTier(mobile ? 'mobile' : 'high');
+  }
+
+  return {
+    tier: profile.tier,
+    isMobile: mobile,
+    shadowMapSize: profile.shadowMapSize,
+    maxDpr: profile.maxDpr,
+    godRayBoost: profile.godRayBoost,
+    floodDustBoost: profile.floodDustBoost,
+    mobileTriCap: profile.mobileTriCap,
+  };
+}

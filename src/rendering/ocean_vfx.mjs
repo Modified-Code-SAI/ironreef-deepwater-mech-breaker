@@ -15,6 +15,10 @@ import {
   AAAVFXPool,
   SlashRibbonTrail,
 } from '../engine/aaa_vfx_and_hud_kit.mjs';
+import {
+  createDiegeticStaggerSparks,
+  createSoftFresnelFieldMesh,
+} from './v3_combat_vfx_polish.mjs';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
@@ -518,6 +522,8 @@ export class OceanVFXSystem {
     this._maxMarineSnowCount = Math.max(100, Math.floor(marineSnowCount));
     this._maxGodRayCount = Math.max(14, Math.floor(godRayCount));
     this._activeGodRayCount = this._maxGodRayCount;
+    this._godRayOpticsMult = 1.0;
+    this._floodDustOpticsMult = 1.0;
     this._ventEmissionScale = 1.0;
     this.qualityTier = 'auto';
 
@@ -1276,6 +1282,18 @@ export class OceanVFXSystem {
     };
   }
 
+  /**
+   * Apply Desktop-First / Mobile optics multipliers for volumetric god-rays and 3200K floodlight shafts.
+   */
+  setOpticsBoost({ godRayIntensity = 1.0, floodDustIntensity = 1.0 } = {}) {
+    this._godRayOpticsMult = THREE.MathUtils.clamp(Number(godRayIntensity) || 1.0, 0.35, 2.0);
+    this._floodDustOpticsMult = THREE.MathUtils.clamp(Number(floodDustIntensity) || 1.0, 0.35, 2.0);
+    return {
+      godRayIntensity: this._godRayOpticsMult,
+      floodDustIntensity: this._floodDustOpticsMult,
+    };
+  }
+
   _initSonarShell() {
     const geo = new THREE.SphereGeometry(1.0, 40, 28);
     this.sonarShellMat = new THREE.ShaderMaterial({
@@ -1290,7 +1308,9 @@ export class OceanVFXSystem {
       vertexShader: /* glsl */ `
         varying vec3 vViewNrm;
         varying vec3 vViewDir;
+        varying float vLocalY;
         void main() {
+          vLocalY = position.y;
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
           vec3 vn = normalMatrix * normal;
           vViewNrm = vn / max(length(vn), 0.0001);
@@ -1303,12 +1323,14 @@ export class OceanVFXSystem {
         uniform float uAlpha;
         varying vec3 vViewNrm;
         varying vec3 vViewDir;
+        varying float vLocalY;
         void main() {
           float ndotv = abs(dot(vViewNrm / max(length(vViewNrm), 0.0001), vViewDir / max(length(vViewDir), 0.0001)));
-          float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 4.2);
-          float a = rim * uAlpha * 0.16;
+          float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 4.6);
+          float vertBand = smoothstep(-0.35, 0.15, vLocalY) * (1.0 - smoothstep(0.55, 0.96, vLocalY));
+          float a = rim * vertBand * uAlpha * 0.095;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(clamp(max(uColor * 1.15, vec3(0.0)), vec3(0.0), vec3(2.2)), a);
+          gl_FragColor = vec4(clamp(max(uColor * 1.05, vec3(0.0)), vec3(0.0), vec3(1.8)), a);
         }
       `,
     });
@@ -1797,97 +1819,18 @@ export class OceanVFXSystem {
   }
 
   /**
-   * Attach a sleek diegetic industrial Hydro-Overload / Electrical Stagger arc rim around
-   * a mech's reactor core or staggered target (zero cartoon flame hoops or opaque shells).
+   * Attach a sleek soft-edge Fresnel volumetric projection & diegetic chassis stagger arc rig
+   * around a mech or staggered target (zero solid leg ribbon hoops or flat discs).
    */
   attachOverdriveAura(entityId, targetRoot, { radius = 2.1, height = 5.2, mode = 'overdrive' } = {}) {
     if (!targetRoot) return null;
     if (this._auras.has(entityId)) {
       this.detachOverdriveAura(entityId);
     }
-    const isStagger = mode === 'stagger';
-    const group = new THREE.Group();
-    group.name = `Ironreef_OverloadArc_${entityId}`;
-    group.userData.isVFX = true;
-
-    const uTime = this.sharedUniforms?.uTime || { value: 0.0 };
-    const arcGeo = new THREE.SphereGeometry(Math.max(0.95, radius * 0.68), 24, 16);
-    const arcMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.FrontSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime,
-        uInnerColor: { value: new THREE.Color(isStagger ? 0xfef08a : 0xe0f2fe) },
-        uOuterColor: { value: new THREE.Color(isStagger ? 0xf59e0b : 0x22d3ee) },
-        uIntensity: { value: 0.0 },
-      },
-      vertexShader: /* glsl */ `
-        varying vec3 vN;
-        varying vec3 vV;
-        varying vec3 vLocal;
-        void main() {
-          vLocal = position;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vec3 n = normalMatrix * normal;
-          vN = n / max(length(n), 0.0001);
-          vV = (-mv.xyz) / max(length(mv.xyz), 0.0001);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        uniform vec3 uInnerColor;
-        uniform vec3 uOuterColor;
-        uniform float uIntensity;
-        varying vec3 vN;
-        varying vec3 vV;
-        varying vec3 vLocal;
-        void main() {
-          if (uIntensity < 0.01) discard;
-          float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-          float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 3.6);
-          float arc = smoothstep(0.62, 0.96, 0.5 + 0.5 * sin(vLocal.y * 9.0 - uTime * 14.0 + sin(vLocal.x * 6.0 + uTime * 8.0)));
-          vec3 col = mix(uOuterColor, uInnerColor, arc * 0.72) * (0.95 + arc * 1.15) * uIntensity;
-          float alpha = clamp(rim * (0.18 + arc * 0.48) * uIntensity, 0.0, 0.65);
-          if (alpha < 0.008) discard;
-          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.5)), alpha);
-        }
-      `,
-    });
-
-    const arcShell = new THREE.Mesh(arcGeo, arcMat);
-    arcShell.position.y = Math.max(1.2, height * 0.52);
-    arcShell.scale.set(1.0, Math.min(1.45, Math.max(0.85, height / Math.max(radius * 2.2, 1.0))), 1.0);
-    arcShell.userData.isVFX = true;
-    group.add(arcShell);
-    group.visible = false;
-    targetRoot.add(group);
-
-    let targetActive = false;
-    let curIntensity = 0.0;
-    const aura = {
-      group,
-      setActive(v) {
-        targetActive = Boolean(v);
-        if (targetActive) group.visible = true;
-      },
-      setColors(innerHex, outerHex) {
-        arcMat.uniforms.uInnerColor.value.set(innerHex);
-        arcMat.uniforms.uOuterColor.value.set(outerHex);
-      },
-      update(dt) {
-        const goal = targetActive ? 1.0 : 0.0;
-        curIntensity += (goal - curIntensity) * Math.min(1.0, (dt || 0.016) * 8.5);
-        arcMat.uniforms.uIntensity.value = curIntensity;
-        group.visible = curIntensity > 0.015;
-      },
-      dispose() {
-        arcGeo.dispose();
-        arcMat.dispose();
-      },
-    };
+    const aura = createDiegeticStaggerSparks(radius, height, this.sharedUniforms, { mode });
+    if (!aura) return null;
+    aura.group.name = `Ironreef_OverloadArc_${entityId}`;
+    targetRoot.add(aura.group);
     const rec = { aura, root: targetRoot, mode };
     this._auras.set(entityId, rec);
     return aura;
@@ -2302,8 +2245,6 @@ export class OceanVFXSystem {
     const collarGeo = new THREE.CylinderGeometry(0.68, 0.82, 0.95, 12);
     const beaconColGeo = new THREE.CylinderGeometry(0.65, 1.55, 68.0, 16, 1, true);
     beaconColGeo.translate(0, 34.0, 0);
-    const zoneRingGeo = new THREE.RingGeometry(0.92, 1.0, 40);
-    zoneRingGeo.rotateX(-Math.PI * 0.5);
 
     const mineBodyGeo = new THREE.IcosahedronGeometry(1.05, 1);
     const mineHaloGeo = new THREE.SphereGeometry(1.75, 16, 12);
@@ -2359,10 +2300,10 @@ export class OceanVFXSystem {
     const decoyRingGeo = new THREE.TorusGeometry(1.35, 0.055, 8, 28);
     decoyRingGeo.rotateX(Math.PI * 0.5);
 
-    const sightCoreGeo = new THREE.CylinderGeometry(0.022, 0.036, 1.0, 8, 1, true);
+    const sightCoreGeo = new THREE.CylinderGeometry(0.015, 0.024, 1.0, 8, 1, true);
     sightCoreGeo.translate(0, 0.5, 0);
     sightCoreGeo.rotateX(Math.PI * 0.5);
-    const sightOuterGeo = new THREE.CylinderGeometry(0.062, 0.105, 1.0, 10, 1, true);
+    const sightOuterGeo = new THREE.CylinderGeometry(0.042, 0.072, 1.0, 10, 1, true);
     sightOuterGeo.translate(0, 0.5, 0);
     sightOuterGeo.rotateX(Math.PI * 0.5);
 
@@ -2370,8 +2311,6 @@ export class OceanVFXSystem {
     const weakNodeRingGeo = new THREE.SphereGeometry(1.18, 16, 12);
 
     const vortexFunnelGeo = new THREE.CylinderGeometry(28.0, 4.5, 34.0, 32, 4, true);
-    const vortexRingGeo = new THREE.RingGeometry(0.70, 1.0, 48);
-    vortexRingGeo.rotateX(-Math.PI * 0.5);
 
     const telegraphPlaneGeo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
     const shieldTetherCoreGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 8, 1, true);
@@ -2582,14 +2521,14 @@ export class OceanVFXSystem {
           varying vec3 vV;
           varying float vViewDepth;
           void main() {
-            // Smoothly fade beam near camera lens so it NEVER blows up into a screen-filling wedge
-            float camFade = smoothstep(3.2, 8.5, vViewDepth);
+            // Smoothly fade beam near camera lens & mech ankles so it NEVER cuts across foreground like a solid bar
+            float camFade = smoothstep(5.5, 15.0, vViewDepth);
             float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
             float softEdge = pow(max(ndotv, 0.0001), uFresnelPow);
             float axial = smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.76, 1.0, vUv.y));
-            float alpha = clamp(softEdge * axial * camFade * uOpacity, 0.0, 0.85);
+            float alpha = clamp(softEdge * axial * camFade * uOpacity, 0.0, 0.62);
             if (alpha < 0.005) discard;
-            gl_FragColor = vec4(clamp(max(uColor * 1.45, vec3(0.0)), vec3(0.0), vec3(4.5)), alpha);
+            gl_FragColor = vec4(clamp(max(uColor * 1.25, vec3(0.0)), vec3(0.0), vec3(3.2)), alpha);
           }
         `,
       });
@@ -2597,8 +2536,8 @@ export class OceanVFXSystem {
     for (let i = 0; i < 8; i++) {
       const group = markVfx(new THREE.Group());
       group.name = `Ironreef_SirenSightline_${i}`;
-      const coreMat = makeSightBeamMat('#ffd5e5', 0.82, 1.15);
-      const outerMat = makeSightBeamMat('#f43f5e', 0.34, 2.15);
+      const coreMat = makeSightBeamMat('#ffd5e5', 0.52, 1.35);
+      const outerMat = makeSightBeamMat('#f43f5e', 0.22, 2.35);
       const core = markVfx(new THREE.Mesh(sightCoreGeo, coreMat));
       const outer = markVfx(new THREE.Mesh(sightOuterGeo, outerMat));
       group.add(core, outer);
@@ -2709,23 +2648,21 @@ export class OceanVFXSystem {
         `,
       });
       const funnel = markVfx(new THREE.Mesh(vortexFunnelGeo, funnelMat));
-      const ringAMat = new THREE.MeshBasicMaterial({
-        color: 0x22d3ee,
-        transparent: true,
-        opacity: 0.52,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
+      const fieldA = createSoftFresnelFieldMesh(1.0, '#22d3ee', this.sharedUniforms, {
+        opacity: 0.56, pulseSpeed: 4.5, dashFreq: 6.0, ringRadius: 0.84, ringWidth: 0.095,
       });
-      const ringA = markVfx(new THREE.Mesh(vortexRingGeo, ringAMat));
+      const fieldB = createSoftFresnelFieldMesh(1.0, '#8b5cf6', this.sharedUniforms, {
+        opacity: 0.48, pulseSpeed: -5.2, dashFreq: 8.0, ringRadius: 0.82, ringWidth: 0.095,
+      });
+      const ringA = fieldA.mesh;
       ringA.scale.setScalar(22.0);
-      const ringB = markVfx(new THREE.Mesh(vortexRingGeo, ringAMat));
+      const ringB = fieldB.mesh;
       ringB.scale.setScalar(13.5);
       ringB.position.y = -4.5;
       group.add(funnel, ringA, ringB);
       group.visible = false;
       this.tacticalGroup.add(group);
-      vortexes.push({ group, funnel, funnelMat, ringA, ringB, ringAMat });
+      vortexes.push({ group, funnel, funnelMat, ringA, ringB, fieldA, fieldB });
     }
 
     // 8. v2.0 Gold Parryable vs Crimson Unblockable Telegraph Rings (pool 10)
@@ -2837,13 +2774,13 @@ export class OceanVFXSystem {
 
     this._tacticalPools = {
       sharedGeos: [
-        buoyGeo, collarGeo, beaconColGeo, zoneRingGeo, zoneDiscGeo,
+        buoyGeo, collarGeo, beaconColGeo, zoneDiscGeo,
         mineBodyGeo, mineHaloGeo, mineRingGeo, mineTetherGeo,
         canisterGeo, canisterRingGeo, canisterBeamGeo,
         decoyCoreGeo, decoyRingGeo,
         sightCoreGeo, sightOuterGeo,
         weakNodeGeo, weakNodeRingGeo,
-        vortexFunnelGeo, vortexRingGeo,
+        vortexFunnelGeo,
         telegraphPlaneGeo, shieldTetherCoreGeo, shieldTetherOuterGeo, shieldHaloGeo,
       ],
       sharedMats: [mineBodyMat, mineTetherMat, canisterBodyMat, decoyCoreMat],
@@ -3485,7 +3422,7 @@ export class OceanVFXSystem {
     const godRayEnabled = this.sharedUniforms.uEnableGodRays.value > 0.5;
     const depthFade = 1.0 - THREE.MathUtils.smoothstep(worldDepthM, 42.0, 155.0);
     const causticStrength = this.sharedUniforms.uCausticStrength.value;
-    const godRayAlpha = godRayEnabled ? 0.16 * depthFade * Math.min(1.2, causticStrength) : 0.0;
+    const godRayAlpha = godRayEnabled ? 0.16 * depthFade * Math.min(1.2, causticStrength) * this._godRayOpticsMult : 0.0;
     this.godRayGroup.visible = godRayAlpha > 0.004 && this._activeGodRayCount > 0;
     if (this.godRayGroup.visible) {
       this.godRayMat.uniforms.uTime.value = elapsedSec;
@@ -3532,7 +3469,7 @@ export class OceanVFXSystem {
     // 4. Scale shoulder floodlight intensity smoothly with depth & High-Visibility toggle
     const depthBoost = THREE.MathUtils.smoothstep(worldDepthM, 60.0, 280.0);
     const spotPower = (highVisibilityMode ? 48.0 : 28.0) * (0.75 + depthBoost * 1.15);
-    const beamOpacity = (highVisibilityMode ? 0.22 : 0.14) * (0.65 + depthBoost * 0.95);
+    const beamOpacity = (highVisibilityMode ? 0.22 : 0.14) * (0.65 + depthBoost * 0.95) * this._floodDustOpticsMult;
     for (const rec of this._floodlights.values()) {
       if (!rec.enabled) continue;
       rec.leftMat.uniforms.uOpacity.value = beamOpacity;
@@ -3631,7 +3568,8 @@ export class OceanVFXSystem {
       }
       for (const s of this._tacticalPools.vortexes) {
         s.funnelMat.dispose();
-        s.ringAMat.dispose();
+        s.fieldA?.dispose?.();
+        s.fieldB?.dispose?.();
       }
       for (const s of this._tacticalPools.telegraphRings || []) {
         s.mat.dispose();

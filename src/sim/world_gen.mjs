@@ -4,11 +4,13 @@
 import {
   ATM_PA,
   BIOMES,
+  DEPTH_SHELVES,
   EXTRACTION_WINCH_SEC,
   GRAVITY,
   SECTOR_SIZE,
   WATER_DENSITY,
   getBiomeForDepth,
+  getShelfTierForDepth,
 } from './constants.mjs';
 import { clamp, fbm2D, hash2i, mulberry32, ridge2D, smoothstep, worley2D } from './prng.mjs';
 import {
@@ -716,4 +718,51 @@ export function getSectorCoords(wx, wz) {
   };
 }
 
-export { BIOMES };
+/**
+ * Deterministic v3.0 Stepped Abyssal Trench Shelf bathymetry sampler.
+ * Maps any (x, z, seed) into readable terraced depth shelves (TIER_1_SHALLOW 0..-125m,
+ * TIER_2_TWILIGHT -125..-285m, TIER_3_HADAL -285..-540m) with drop-off rim cues while
+ * keeping sampleSeabedHeight & sampleOceanWorld 100% deterministic & backwards-compatible.
+ */
+export function sampleTrenchShelfTier(x, z, seed = 1337) {
+  const world = sampleOceanWorld(x, z, seed);
+  const depthM = world.depthM;
+  const shelf = getShelfTierForDepth(depthM);
+
+  // Smooth terraced depth steps anchored to the 3 shelf benches (42m / 112m / 205m / 265m / 410m)
+  const stepSpanM = shelf.tier === 1 ? 42.0 : shelf.tier === 2 ? 75.0 : 95.0;
+  const terracedDepthM = clamp(applySmoothTerrace(depthM, stepSpanM, 0.58), 12.0, 760.0);
+
+  // Measure horizontal shelf drop-off gradient across 16m ring
+  const span = 16.0;
+  const dE = -sampleSeabedHeight(x + span, z, seed);
+  const dW = -sampleSeabedHeight(x - span, z, seed);
+  const dN = -sampleSeabedHeight(x, z - span, seed);
+  const dS = -sampleSeabedHeight(x, z + span, seed);
+  const dropOffGradient = Math.round(Math.hypot((dE - dW) / (2 * span), (dS - dN) / (2 * span)) * 1000) / 1000;
+
+  const spanDepth = Math.max(1, shelf.maxDepthM - shelf.minDepthM);
+  const shelfProgress01 = Math.round(clamp((depthM - shelf.minDepthM) / spanDepth, 0, 1) * 1000) / 1000;
+  const distToBoundaryM = Math.min(Math.abs(depthM - 125), Math.abs(depthM - 285), Math.abs(depthM - 410));
+  const nearDropOff = distToBoundaryM <= 18.0 || dropOffGradient >= 0.42;
+
+  return {
+    shelfId: shelf.id,
+    tier: shelf.tier,
+    shelfName: shelf.name,
+    depthM: Math.round(depthM * 100) / 100,
+    seabedY: world.seabedY,
+    terracedDepthM: Math.round(terracedDepthM * 100) / 100,
+    terracedSeabedY: Math.round(-terracedDepthM * 100) / 100,
+    shelfProgress01,
+    nearDropOff,
+    dropOffGradient,
+    bankBonusMult: shelf.bankBonusMult,
+    relicTierId: shelf.relicTierId,
+    accentHex: shelf.accentHex,
+    biomeId: world.biomeId,
+    normal: world.normal,
+  };
+}
+
+export { BIOMES, DEPTH_SHELVES };

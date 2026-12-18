@@ -4,6 +4,7 @@
 // diegetic emissive navigation light strips & SOS strobe emitters (ZERO untextured structural primitives!).
 
 import * as THREE from 'three';
+import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
 
 const LANDMARK_BLUEPRINTS = Object.freeze({
   kelp_cathedral_arch: {
@@ -94,14 +95,10 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   const floatingOrigin = options.floatingOrigin || null;
   let activeAssetLoader = assetLoader || null;
 
-  // Shared VFX-only geometries (emissive navigation light strips & SOS strobes — zero structural primitives)
+  // Shared VFX-only geometries (emissive navigation light strips & SOS strobes — zero structural primitives or flat ground rings)
   const stripGeo = new THREE.PlaneGeometry(14.0, 0.42, 1, 1);
-  const cradleRingGeo = new THREE.RingGeometry(4.2, 5.1, 28);
-  cradleRingGeo.rotateX(-Math.PI * 0.5);
   const sosBeamGeo = new THREE.CylinderGeometry(0.22, 0.85, 32.0, 10, 1, true);
   sosBeamGeo.translate(0, 16.0, 0);
-  const sosRingGeo = new THREE.RingGeometry(2.4, 2.95, 24);
-  sosRingGeo.rotateX(-Math.PI * 0.5);
 
   const landmarks = new Map();
   const sosNodes = new Map();
@@ -177,17 +174,15 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       stripMats.push(mat);
     }
 
-    const cradleMat = new THREE.MeshBasicMaterial({
-      color: bp.cradleHex, transparent: true, opacity: 0.44,
-      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    const cradleField = createSoftFresnelFieldMesh(5.1, bp.cradleHex, sharedUniforms, {
+      opacity: 0.44, pulseSpeed: 2.0, dashFreq: 8.0, ringRadius: 0.84, ringWidth: 0.075,
     });
-    const cradleRing = new THREE.Mesh(cradleRingGeo, cradleMat);
+    const cradleRing = cradleField.mesh;
     cradleRing.position.set(0, 4.4, 0);
-    cradleRing.userData.isVFX = true;
     root.add(cradleRing);
 
     group.add(root);
-    rec = { spec: lm, root, hydratedParts: new Set(), stripMats, cradleMat, cradleRing, occluders: [], tris: 0 };
+    rec = { spec: lm, root, hydratedParts: new Set(), stripMats, cradleField, cradleRing, occluders: [], tris: 0 };
     landmarks.set(lm.id, rec);
     return rec;
   }
@@ -200,16 +195,14 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     const beamMat = makeSosBeamMat(uTime);
     const beam = new THREE.Mesh(sosBeamGeo, beamMat);
     beam.userData.isVFX = true;
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xf43f5e, transparent: true, opacity: 0.55,
-      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    const ringField = createSoftFresnelFieldMesh(2.95, '#f43f5e', sharedUniforms, {
+      opacity: 0.55, pulseSpeed: 3.4, dashFreq: 8.0, ringRadius: 0.82, ringWidth: 0.08,
     });
-    const ringMesh = new THREE.Mesh(sosRingGeo, ringMat);
+    const ringMesh = ringField.mesh;
     ringMesh.position.y = 0.25;
-    ringMesh.userData.isVFX = true;
     root.add(beam, ringMesh);
     group.add(root);
-    rec = { root, hydratedGlb: false, beamMat, ringMat, ringMesh, tris: 0 };
+    rec = { root, hydratedGlb: false, beamMat, ringField, ringMesh, tris: 0 };
     sosNodes.set(beacon.id, rec);
     return rec;
   }
@@ -247,8 +240,8 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       rec.root.position.set(lm.pos[0] - ox, lm.pos[1] - oy, lm.pos[2] - oz);
       hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 55);
       for (let s = 0; s < rec.stripMats.length; s++) rec.stripMats[s].uniforms.uPulse.value = bioBoost;
-      rec.cradleRing.rotation.z = t * 0.45 + i;
-      rec.cradleMat.opacity = Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost);
+      rec.cradleRing.rotation.y = t * 0.45 + i;
+      rec.cradleField.setOpacity(Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost));
     }
     for (const [id, rec] of landmarks.entries()) {
       if (!seenLm.has(id)) rec.root.visible = false;
@@ -280,8 +273,8 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       const hex = b.scanned ? 0x22d3ee : (b.scanProgress || 0) > 0.05 ? 0xfbbf24 : 0xf43f5e;
       rec.beamMat.uniforms.uColor.value.setHex(hex);
       rec.beamMat.uniforms.uStrobe.value = sosPulse;
-      rec.ringMat.color.setHex(hex);
-      rec.ringMat.opacity = b.scanned ? 0.28 : 0.48 + 0.28 * Math.min(1, b.scanProgress || 0);
+      rec.ringField.setColor(hex);
+      rec.ringField.setOpacity(b.scanned ? 0.28 : 0.48 + 0.28 * Math.min(1, b.scanProgress || 0));
       rec.ringMesh.scale.setScalar(1.0 + (b.scanProgress || 0) * 0.45);
     }
     for (const [id, rec] of sosNodes.entries()) {
@@ -309,12 +302,12 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   function setAssetLoader(loader) { activeAssetLoader = loader || activeAssetLoader; }
 
   function dispose() {
-    stripGeo.dispose(); cradleRingGeo.dispose(); sosBeamGeo.dispose(); sosRingGeo.dispose();
+    stripGeo.dispose(); sosBeamGeo.dispose();
     for (const rec of landmarks.values()) {
       for (const m of rec.stripMats) m.dispose();
-      rec.cradleMat.dispose();
+      rec.cradleField.dispose();
     }
-    for (const rec of sosNodes.values()) { rec.beamMat.dispose(); rec.ringMat.dispose(); }
+    for (const rec of sosNodes.values()) { rec.beamMat.dispose(); rec.ringField.dispose(); }
     landmarks.clear(); sosNodes.clear();
     if (group.parent) group.parent.remove(group);
   }

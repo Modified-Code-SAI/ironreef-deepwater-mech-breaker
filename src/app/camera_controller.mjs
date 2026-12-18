@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { buildBasisFromEuler } from '../sim/physics.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
+import { getMenuCameraPose } from '../world/v3_title_stage.mjs';
 
 const _domeZenithTint = new THREE.Color('#5be3ee');
 const _domeAbyssTint = new THREE.Color('#031024');
@@ -14,6 +15,14 @@ const _tmpCamLook = new THREE.Vector3();
 const _tmpCamWorld = [0, 0, 0];
 const _tmpRayTarget = new THREE.Vector3();
 const _tmpRayDir = new THREE.Vector3();
+const _tmpHeroBase = new THREE.Vector3();
+const _tmpMenuPose = {
+  position: new THREE.Vector3(),
+  lookAt: new THREE.Vector3(),
+  fov: 46,
+  mechYaw: -0.26,
+  mechYOffset: 0.06,
+};
 
 export function createOceanDome(scene, sharedUniforms) {
   const oceanDomeUniforms = {
@@ -115,6 +124,7 @@ export function createCameraController({
   getOccluderMeshes = null,
 } = {}) {
   let titleCameraSnapped = false;
+  const smoothedMenuLookAt = new THREE.Vector3();
   let fovBase = 62;
   let shakeScale = 1.0;
   let motionBlurScale = 0.35;
@@ -254,32 +264,33 @@ export function createCameraController({
     if (inTitleMode) {
       if (fadedMaterials.size > 0) clearAllObstructionFades();
       const reefFloorY = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed) - floatingOrigin.originY;
-      const mechDisplayY = reefFloorY + 3.2 + Math.sin(elapsedSec * 1.35) * 0.22;
-      const isMechBay = uiScreen === 'MECH_BAY';
-      const targetFov = isMechBay ? 45 : 50;
-      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5.0);
+      const isMobile =
+        typeof window !== 'undefined' &&
+        (window.innerWidth <= 640 || (window.innerHeight > window.innerWidth && window.innerWidth <= 768));
+
+      _tmpHeroBase.set(_tmpScenePos.x, reefFloorY, _tmpScenePos.z);
+      getMenuCameraPose(uiScreen || 'TITLE', elapsedSec, isMobile, _tmpHeroBase, _tmpMenuPose);
+
+      camera.fov += (_tmpMenuPose.fov - camera.fov) * Math.min(1, dt * 5.0);
       camera.updateProjectionMatrix();
 
-      const orbitAng = elapsedSec * (isMechBay ? 0.28 : 0.14);
-      const distMult = isMechBay ? 0.84 : 1.0;
-      _tmpCamDesired.set(
-        _tmpScenePos.x + (4.35 + Math.sin(orbitAng) * 1.15) * distMult,
-        mechDisplayY + 2.05 + Math.sin(elapsedSec * 0.45) * 0.18,
-        _tmpScenePos.z + (-7.65 + Math.cos(orbitAng) * 0.85) * distMult
-      );
+      _tmpCamDesired.copy(_tmpMenuPose.position);
       const titleWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
       const titleGroundY =
-        sampleSeabedHeight(titleWorld[0], titleWorld[2], matchState.seed) - floatingOrigin.originY + 2.0;
+        sampleSeabedHeight(titleWorld[0], titleWorld[2], matchState.seed) - floatingOrigin.originY + 1.65;
       if (_tmpCamDesired.y < titleGroundY) _tmpCamDesired.y = titleGroundY;
-      if (_tmpCamDesired.y > -2.5) _tmpCamDesired.y = -2.5;
+      if (_tmpCamDesired.y > -2.0) _tmpCamDesired.y = -2.0;
 
       if (!titleCameraSnapped) {
         camera.position.copy(_tmpCamDesired);
+        smoothedMenuLookAt.copy(_tmpMenuPose.lookAt);
         titleCameraSnapped = true;
       } else {
-        camera.position.lerp(_tmpCamDesired, Math.min(1, dt * 3.8));
+        const dollyAlpha = Math.min(1, dt * 4.2);
+        camera.position.lerp(_tmpCamDesired, dollyAlpha);
+        smoothedMenuLookAt.lerp(_tmpMenuPose.lookAt, dollyAlpha);
       }
-      camera.lookAt(_tmpScenePos.x + (isMechBay ? 1.45 : 1.85), mechDisplayY + 1.95, _tmpScenePos.z + 1.8);
+      camera.lookAt(smoothedMenuLookAt);
       return;
     }
 
@@ -301,9 +312,10 @@ export function createCameraController({
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7.5);
     camera.updateProjectionMatrix();
 
-    // Mag-Lock tightens shoulder framing and dampens recoil jitter cleanly
+    // Mag-Lock tightens shoulder framing; portrait mobile smoothly centers hero (shoulderRight -> 0) so mech never clips x=0
+    const portraitShoulderScale = camera.aspect < 0.75 ? THREE.MathUtils.clamp((camera.aspect - 0.44) / 0.31, 0.0, 1.0) : 1.0;
     const trailDist = (magLocked ? 8.15 : 9.2) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
-    const shoulderRight = magLocked ? 1.55 : 1.4;
+    const shoulderRight = (magLocked ? 1.55 : 1.4) * portraitShoulderScale;
     const heightOff = magLocked ? 2.85 : 3.2;
     _tmpCamDesired.set(
       _tmpScenePos.x - basis.forward[0] * trailDist + basis.right[0] * shoulderRight,

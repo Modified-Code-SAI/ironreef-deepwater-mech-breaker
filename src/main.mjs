@@ -34,6 +34,8 @@ import { createVisualSync } from './app/visual_sync.mjs';
 import { createLookDevStage } from './app/lookdev_stage.mjs';
 import { installQABridge } from './app/qa_bridge.mjs';
 import { createV2RadioDirector } from './app/v2_radio_director.mjs';
+import { createV3Integration } from './app/v3_integration.mjs';
+import { applyV3DesktopOpticsTier } from './rendering/v3_desktop_optics.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. URL Parameters & Core Pipeline Initialization
@@ -183,6 +185,7 @@ import('./rendering/v2_biolum_hazards.mjs')
       biolumHazardsRig = mod.createV2BiolumHazardsRig(scene, sharedUniforms);
       biolumHazardsRig?.setFogRelief?.(highVisibilityMode);
       biolumHazardsRig?.setMotionBlurAmount?.(userMotionBlur);
+      applyV3Optics();
     }
   })
   .catch(() => {});
@@ -195,6 +198,19 @@ let inputSeq = 0;
 function getLocalPlayer() {
   if (!matchState) return null;
   return matchState.players.find((p) => p.id === localPlayerId) || matchState.players[0];
+}
+
+// v3 Desktop-First optics (respects explicit low/medium user quality picks)
+function applyV3Optics() {
+  if (activeQualityTier === 'low' || activeQualityTier === 'medium') return null;
+  const res = applyV3DesktopOpticsTier({ renderer, pipeline, chunkManager, vfx, biolumHazardsRig, sharedUniforms, isMobile: isMobileViewport() });
+  currentDpr = renderer.getPixelRatio();
+  if (activeQualityTier !== 'auto' && activeQualityTier !== 'high' && activeQualityTier !== 'mobile') {
+    pipeline.setQualityTier(activeQualityTier);
+    chunkManager.setQualityTier(activeQualityTier);
+    vfx.setQualityTier(activeQualityTier);
+  }
+  return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -221,7 +237,8 @@ const netcode = new RoomNetcodeManager({
     audioStudio.playRadioDispatch('warn');
     ui?.flashRadioCallout('VANE: HOST LINK TRANSFERRED', 2600);
   },
-  onReliableEvent: (evtType, payload) => {
+  onReliableEvent: (evtType, payload, senderId) => {
+    if (v3Integration.handleReliableEvent(evtType, payload, senderId)) return;
     if (evtType === 'sonar_ping' && payload?.origin) {
       sharedUniforms.triggerSonarPulse(payload.origin, payload.radiusM || 420, 3.6);
       audioStudio.playSonarPing(payload.origin, payload.echoes || []);
@@ -260,6 +277,14 @@ const netcode = new RoomNetcodeManager({
   },
 });
 
+const v3Integration = createV3Integration({
+  audioStudio,
+  netcode,
+  getUi: () => ui,
+  getMatchState: () => matchState,
+  getLocalPlayerId: () => localPlayerId,
+});
+
 const inputCtrl = createInputController({
   renderer,
   audioStudio,
@@ -272,6 +297,8 @@ const inputCtrl = createInputController({
     userMouseSensitivity,
     userInvertPitch,
     pingWheelOpen: !!v2Overlays?.isPingWheelOpen?.(),
+    nearDiveBell: getLocalPlayer()?.contextualPrompt === 'DIVE_BELL' || !!getLocalPlayer()?.nearDiveBell,
+    canMagLock: !!getLocalPlayer()?.canMagLock,
   }),
   onCycleMood: () => {
     moodPresetIndex = (moodPresetIndex + 1) % UNDERWATER_MOOD_PRESETS.length;
@@ -390,6 +417,7 @@ function startNewMatch({
   inputCtrl.resetToggles?.();
   lastStreamedDepthBucket = -1;
   lastStreamedOpId = '';
+  v3Integration.reset();
   netcode.attachMatchState(matchState);
 
   for (const p of matchState.players) visualSync.ensurePlayerVisual(p);
@@ -590,6 +618,7 @@ const ui = createIronreefUI({
     pipeline.setQualityTier(activeQualityTier);
     chunkManager.setQualityTier(activeQualityTier);
     vfx.setQualityTier(activeQualityTier);
+    applyV3Optics();
   },
   onVolumeChange: (v) => audioStudio.setMasterVolume(v),
   onMusicVolumeChange: (v) => audioStudio.setMusicVolume?.(v),
@@ -642,11 +671,9 @@ const ui = createIronreefUI({
     lookdevStage.clearActivePreset();
     ui.setScreen('TITLE');
   },
-  onUiSound: (kind) => {
-    if (kind === 'hover') audioStudio.playUiHover();
-    else if (kind === 'back') audioStudio.playUiBack();
-    else audioStudio.playUiConfirm();
-  },
+  onUiSound: (kind) => v3Integration.playUiSound(kind),
+  onCopyInvite: (info) => v3Integration.handleCopyInvite(info),
+  audioCallbacks: v3Integration.audioCallbacks,
 });
 
 {
@@ -676,6 +703,7 @@ const ui = createIronreefUI({
   cameraCtrl.setFovBase?.(userFov);
   cameraCtrl.setShakeScale?.(userScreenShake);
   cameraCtrl.setMotionBlurScale?.(userMotionBlur);
+  applyV3Optics();
 
   v2Overlays = createV2TacticalOverlays({
     hudEl: ui.getHudElement(),
@@ -693,11 +721,7 @@ const ui = createIronreefUI({
       ui.flashContextualPrompt(`PING: ${String(type).toUpperCase()}`, 1300);
       if (netcode.roomCode) netcode.sendQuickPing({ type, pos: lpNow?.pos || null });
     },
-    onUiSound: (kind) => {
-      if (kind === 'hover') audioStudio.playUiHover();
-      else if (kind === 'back') audioStudio.playUiBack();
-      else audioStudio.playUiConfirm();
-    },
+    onUiSound: (kind) => v3Integration.playUiSound(kind),
   });
   v2Overlays.setColorblindMode(userColorblindMode);
   v2Overlays.setHudScale(userHudScale);
@@ -783,6 +807,7 @@ function animate(nowMs) {
       const localCtrl = inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
       if (netcode.roomCode && !netcode.isHost) {
         netcode.sendClientInput(localCtrl, ++inputSeq, nowMs);
+        v3Integration.routeLocalControl(localCtrl);
       }
       const remoteInputs = netcode.isHost ? netcode.getRemoteInputs() : {};
       const allInputs = { ...remoteInputs, [localPlayerId]: localCtrl };
@@ -892,6 +917,7 @@ function animate(nowMs) {
     vfx.syncHydrothermalVentPlumes(chunkManager.getActiveHydrothermalVents(), floatingOrigin, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     visualSync.updateHudAndAudio(rawDt, qaBridge.getPerfMetrics());
+    v3Integration.update(rawDt, { matchState, lp, inTitleMode, frameEvents });
 
     if (lp && !inTitleMode) {
       // Depth-proximity & operation-triggered lazy asset streaming (keeps boot < 12 MB!)
@@ -1010,6 +1036,11 @@ async function boot() {
   };
   window.addEventListener('pagehide', handleTabUnload);
   window.addEventListener('beforeunload', handleTabUnload);
+  let opticsResizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(opticsResizeTimer);
+    opticsResizeTimer = setTimeout(applyV3Optics, 250);
+  });
 
   if (urlRoom && urlRole === 'host') {
     const res = await netcode.hostRoom({

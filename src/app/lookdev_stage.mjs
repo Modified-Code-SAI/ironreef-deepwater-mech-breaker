@@ -11,6 +11,7 @@ import {
   applyUnderwaterSeabedShader,
 } from '../rendering/underwater_shader.mjs';
 import { createMechContactShadow } from '../rendering/ocean_vfx.mjs';
+import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
 import {
   createGiantKelpRibbonGeometry,
   createSculptedReefFishGeometry,
@@ -686,16 +687,13 @@ export function createLookDevStage({
         torp.root.rotation.set(-0.18, -0.56, 0);
       }
 
-      const sonarGeo = new THREE.RingGeometry(4.8, 5.25, 56);
-      sonarGeo.rotateX(-Math.PI / 2);
-      const sonarMat = new THREE.MeshBasicMaterial({
-        color: 0x38e8ff, transparent: true, opacity: 0.82,
-        blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+      const sonarField = createSoftFresnelFieldMesh(5.25, '#38e8ff', sharedUniforms, {
+        opacity: 0.72, pulseSpeed: 2.2, dashFreq: 10.0, ringRadius: 0.88, ringWidth: 0.06,
       });
-      const sonarRing = new THREE.Mesh(sonarGeo, sonarMat);
-      sonarRing.position.set(7.6, -13.0, -20.0);
-      sonarRing.userData.isVFX = true;
-      lookdevStageGroup.add(sonarRing);
+      if (sonarField?.mesh) {
+        sonarField.mesh.position.set(7.6, -13.0, -20.0);
+        lookdevStageGroup.add(sonarField.mesh);
+      }
 
       const blastLight = new THREE.PointLight('#ff9f2e', 58, 32);
       blastLight.position.set(6.6, -11.4, -18.2);

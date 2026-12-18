@@ -14,6 +14,18 @@ import {
   VALID_HUD_SCALES,
 } from './v2_tactical_overlays.mjs';
 import { loadSavedTurnConfig, saveTurnConfig } from '../net/v2_lag_comp_ice.mjs';
+import { injectV3MenuStyles } from './v3_menu_styles.mjs';
+import { createV3TitleDock } from './v3_menu_dock.mjs';
+import {
+  V3_HUD_ICONS,
+  buildCore6AbilityDockHtml,
+  buildShelfRelicRailHtml,
+  buildV3AimReticleHtml,
+  buildV3LockReticleHtml,
+  buildV3TouchControlsHtml,
+  createV3HudReticleController,
+  injectV3HudStyles,
+} from './v3_hud_reticle.mjs';
 
 const { MATCH_MODES, MECH_FRAMES, SALVAGE_UPGRADES } = SimConstants;
 
@@ -338,14 +350,12 @@ export function getUpgradeCost(upgradeId, currentTier) {
 
 // Custom inline SVG vector skill & reticle icons (zero emojis)
 export const IRONREEF_SVG_ICONS = Object.freeze({
-  autocannon:
-    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 17L10 11M7 20L13 14"/><path d="M12 9L19 2M15 12L22 5"/><circle cx="19" cy="5" r="1.5" fill="currentColor"/></svg>',
-  harpoon:
-    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 20L19 5"/><path d="M13 5H19V11"/><path d="M9 11L13 15"/><circle cx="5" cy="19" r="2"/></svg>',
-  sonar:
-    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>',
-  torpedo:
-    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"><path d="M4 15L9 10L19 5L14 15L9 20L7 17L4 15Z"/><path d="M12 12L15 9"/><path d="M3 21L6 18"/></svg>',
+  autocannon: V3_HUD_ICONS.autocannon,
+  harpoon: V3_HUD_ICONS.harpoon,
+  sonar: V3_HUD_ICONS.sonar,
+  torpedo: V3_HUD_ICONS.torpedo,
+  parry: V3_HUD_ICONS.parry,
+  overdrive: V3_HUD_ICONS.overdrive,
 });
 
 const MECH_ROSTER_LIST = [
@@ -413,6 +423,7 @@ export function createIronreefUI({
   onHostRoom = async () => ({ ok: true, roomCode: 'K7M4' }),
   onJoinRoom = async () => ({ ok: false }),
   onLeaveRoom = () => {},
+  onCopyInvite = null,
   onTurnConfigChange = () => {},
   onModeChange = () => {},
   onQualityChange = () => {},
@@ -426,7 +437,23 @@ export function createIronreefUI({
   onPauseChange = () => {},
   onReturnToTitle = () => {},
   onUiSound = () => {},
+  audioCallbacks = null,
 } = {}) {
+  const playUiAudio = (kind = 'confirm') => {
+    if (kind === 'hover') {
+      if (typeof audioCallbacks?.onHover === 'function') audioCallbacks.onHover();
+      else onUiSound('hover');
+    } else if (kind === 'back') {
+      if (typeof audioCallbacks?.onBack === 'function') audioCallbacks.onBack();
+      else onUiSound('back');
+    } else if (kind === 'tab') {
+      if (typeof audioCallbacks?.onTab === 'function') audioCallbacks.onTab();
+      else onUiSound('tab');
+    } else {
+      if (typeof audioCallbacks?.onConfirm === 'function') audioCallbacks.onConfirm();
+      else onUiSound('confirm');
+    }
+  };
   const profile = loadIronreefProfile();
   let screen = 'TITLE'; // 'TITLE' | 'MECH_BAY' | 'ONLINE' | 'PLAYING' | 'PAUSED' | 'RESULT'
   let previousScreen = 'TITLE';
@@ -1075,7 +1102,7 @@ export function createIronreefUI({
       .ir-boss-bar {
         display: none;
         position: fixed;
-        top: 46px;
+        top: 62px;
         left: 50%;
         transform: translateX(-50%) skewX(-4deg);
         width: min(316px, 52vw);
@@ -1518,8 +1545,8 @@ export function createIronreefUI({
       }
       @media (max-width: 640px) {
         .ir-ctx-prompt {
-          bottom: auto;
-          top: 112px;
+          bottom: 205px;
+          top: auto;
           font-size: 11px;
         }
       }
@@ -1632,7 +1659,7 @@ export function createIronreefUI({
           height: 26px;
         }
         .ir-boss-bar {
-          top: 38px;
+          top: 52px;
           width: min(220px, 60vw);
         }
         .ir-vitals-cluster {
@@ -1653,6 +1680,8 @@ export function createIronreefUI({
     `;
     document.head.appendChild(style);
   }
+  injectV3MenuStyles(document);
+  injectV3HudStyles(document);
 
   // Root container
   const root = document.createElement('div');
@@ -1709,7 +1738,7 @@ export function createIronreefUI({
 
     <div class="ir-vitals-cluster" id="ir-vitals">
       <div class="ir-score-row">
-        <span class="ir-score-alpha" id="ir-score-alpha">ALPHA 0 / 2200</span>
+        <span class="ir-score-alpha" id="ir-score-alpha">ALPHA 0/2200</span>
         <span class="ir-score-bravo" id="ir-score-bravo" style="display:none;">BRV 0</span>
         <span class="ir-net-tag" id="ir-net-tag"></span>
       </div>
@@ -1727,66 +1756,24 @@ export function createIronreefUI({
     </div>
 
     <div class="ir-depth-rail" id="ir-depth-rail">
-      <div class="ir-depth-track">
-        <div class="ir-depth-fill" id="ir-depth-fill"></div>
-        <div class="ir-depth-limit" id="ir-depth-limit"></div>
-      </div>
-      <div class="ir-depth-val" id="ir-depth-val">-016M</div>
+      ${buildShelfRelicRailHtml()}
     </div>
 
     <div class="ir-hit-vignette" id="ir-hit-vignette"></div>
     <div class="ir-dmg-layer" id="ir-dmg-layer"></div>
-    <div class="ir-aim-reticle" id="ir-aim-reticle">
-      <svg viewBox="0 0 40 40" width="40" height="40" fill="none">
-        <line x1="20" y1="6" x2="20" y2="14" stroke="#E2F1F8" stroke-width="1.5" stroke-opacity="0.72" />
-        <line x1="20" y1="26" x2="20" y2="34" stroke="#E2F1F8" stroke-width="1.5" stroke-opacity="0.72" />
-        <line x1="6" y1="20" x2="14" y2="20" stroke="#E2F1F8" stroke-width="1.5" stroke-opacity="0.72" />
-        <line x1="26" y1="20" x2="34" y2="20" stroke="#E2F1F8" stroke-width="1.5" stroke-opacity="0.72" />
-        <circle cx="20" cy="20" r="1.4" fill="#22D3EE" fill-opacity="0.9" />
-        <g id="ir-hitmarker" opacity="0">
-          <line x1="12" y1="12" x2="17" y2="17" stroke="#FFFFFF" stroke-width="2.2" />
-          <line x1="28" y1="12" x2="23" y2="17" stroke="#FFFFFF" stroke-width="2.2" />
-          <line x1="12" y1="28" x2="17" y2="23" stroke="#FFFFFF" stroke-width="2.2" />
-          <line x1="28" y1="28" x2="23" y2="23" stroke="#FFFFFF" stroke-width="2.2" />
-        </g>
-      </svg>
+    <div class="ir-aim-reticle aaa-reticle" id="ir-aim-reticle" data-hud-reticle="true">
+      ${buildV3AimReticleHtml()}
     </div>
 
-    <div class="ir-lock-reticle" id="ir-lock-reticle">
-      <svg viewBox="0 0 64 64" width="64" height="64" fill="none">
-        <polygon id="ir-ret-diamond" points="32,12 52,32 32,52 12,32" stroke="#22D3EE" stroke-width="1.6" stroke-opacity="0.9" />
-        <circle id="ir-ret-core" cx="32" cy="32" r="2.2" fill="#22D3EE" />
-        <circle id="ir-ret-stagger-bg" cx="32" cy="32" r="26" stroke="rgba(255,255,255,0.16)" stroke-width="2.4" stroke-dasharray="102 62" transform="rotate(148 32 32)" />
-        <circle id="ir-ret-stagger-arc" cx="32" cy="32" r="26" stroke="#F59E0B" stroke-width="2.6" stroke-dasharray="0 164" stroke-linecap="butt" transform="rotate(148 32 32)" />
-        <g id="ir-ret-threat" opacity="0" transform="rotate(0 32 32)">
-          <polygon points="32,1 28,8 36,8" fill="#EF4444" />
-        </g>
-      </svg>
+    <div class="ir-lock-reticle aaa-reticle" id="ir-lock-reticle" data-hud-reticle="true">
+      ${buildV3LockReticleHtml()}
     </div>
 
+    <div class="ir-divebell-prompt" id="ir-divebell-prompt"></div>
     <div class="ir-ctx-prompt" id="ir-ctx-prompt"></div>
 
     <div class="ir-skills" id="ir-skills">
-      <div class="ir-skill-slot">
-        ${IRONREEF_SVG_ICONS.autocannon}
-        <span class="ir-skill-key">LMB</span>
-        <div class="ir-skill-cd" id="ir-cd-0"></div>
-      </div>
-      <div class="ir-skill-slot">
-        ${IRONREEF_SVG_ICONS.harpoon}
-        <span class="ir-skill-key">RMB</span>
-        <div class="ir-skill-cd" id="ir-cd-1"></div>
-      </div>
-      <div class="ir-skill-slot">
-        ${IRONREEF_SVG_ICONS.sonar}
-        <span class="ir-skill-key">Q</span>
-        <div class="ir-skill-cd" id="ir-cd-2"></div>
-      </div>
-      <div class="ir-skill-slot">
-        ${IRONREEF_SVG_ICONS.torpedo}
-        <span class="ir-skill-key">E</span>
-        <div class="ir-skill-cd" id="ir-cd-3"></div>
-      </div>
+      ${buildCore6AbilityDockHtml()}
     </div>
 
     <div class="ir-touch-layer" id="ir-touch-layer" data-visible="false">
@@ -1794,22 +1781,12 @@ export function createIronreefUI({
         <div class="ir-stick-knob" id="ir-stick-knob"></div>
       </div>
       <div class="ir-touch-actions" id="ir-touch-actions">
-        <button class="ir-tbtn" data-act="up">UP</button>
-        <button class="ir-tbtn" data-act="sonar">Q</button>
-        <button class="ir-tbtn" data-act="torp">E</button>
-        <button class="ir-tbtn" data-act="dn">DN</button>
-        <button class="ir-tbtn" data-act="parry" data-accent="amber">PRY</button>
-        <button class="ir-tbtn" data-act="ping">PNG</button>
-        <button class="ir-tbtn" data-act="maglock">LCK</button>
-        <button class="ir-tbtn" data-act="harp" data-accent="amber">HRP</button>
-        <button class="ir-tbtn" data-act="fire" data-accent="amber">FIR</button>
-        <button class="ir-tbtn" data-act="interact" data-accent="amber">ACT</button>
-        <button class="ir-tbtn" data-act="overdrive" data-accent="amber">OVR</button>
-        <button class="ir-tbtn" data-act="boost">BST</button>
+        ${buildV3TouchControlsHtml()}
       </div>
     </div>
   `;
   root.appendChild(hudEl);
+  const v3HudCtrl = createV3HudReticleController({ hudEl, rootEl: root });
 
   // Build static hydrophone compass ticks once
   const ticksGroup = hudEl.querySelector('#ir-hydro-ticks');
@@ -1821,27 +1798,13 @@ export function createIronreefUI({
   ticksGroup.innerHTML = ticksSvg;
 
   // -------------------------------------------------------------------------
-  // 2. Title Left-Blade (Left 33% over Live 3D Underwater Mech Camera)
+  // 2. Title Bathysphere Glass-Blade Command Dock (v3_menu_dock.mjs)
   // -------------------------------------------------------------------------
   const titleBlade = document.createElement('div');
   titleBlade.id = 'ir-blade-title';
   titleBlade.className = 'ir-blade-overlay';
-  titleBlade.innerHTML = `
-    <div class="ir-blade-col">
-      <div class="ir-kicker">DEEPWATER MECH-BREAKER</div>
-      <div class="ir-title">IRONREEF</div>
-      <button class="ir-title-op" id="ir-title-op-btn" title="Cycle Expedition Operation">
-        <span id="ir-title-op-lbl">OP 01 · REEF RECLAMATION</span>
-        <span style="color:#F59E0B;">CYCLE</span>
-      </button>
-      <button class="ir-btn" data-primary="true" id="ir-btn-quick"><span>DEPLOY DIVE</span><span>&gt;</span></button>
-      <button class="ir-btn ir-btn-sm" id="ir-btn-training"><span>TRAINING DIVE</span><span>60S</span></button>
-      <button class="ir-btn" id="ir-btn-mechbay"><span>MECH BAY</span><span>&gt;</span></button>
-      <button class="ir-btn" id="ir-btn-online"><span>ONLINE ROOM</span><span>&gt;</span></button>
-      <button class="ir-btn" id="ir-btn-options"><span>OPTIONS</span><span>&gt;</span></button>
-    </div>
-  `;
   root.appendChild(titleBlade);
+  let titleDock = null;
 
   // -------------------------------------------------------------------------
   // 3. MECH BAY Blade (3 Painted 256x256 Portraits + Persistent Salvage Tech)
@@ -1851,7 +1814,7 @@ export function createIronreefUI({
   mechBlade.className = 'ir-blade-overlay';
   mechBlade.style.display = 'none';
   mechBlade.innerHTML = `
-    <div class="ir-blade-col ir-bay-shell">
+    <div class="ir-blade-col ir-bay-shell ir-drawer-glass">
       <div class="ir-rank-strip">
         <span id="ir-pilot-rank">RANK I · REEF DIVER</span>
         <span style="color:#F59E0B;" id="ir-salvage-bank">SALVAGE 450</span>
@@ -1903,12 +1866,12 @@ export function createIronreefUI({
   onlineBlade.className = 'ir-blade-overlay';
   onlineBlade.style.display = 'none';
   onlineBlade.innerHTML = `
-    <div class="ir-blade-col">
+    <div class="ir-blade-col ir-drawer-glass">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <span class="ir-kicker">SERVERLESS P2P LINK</span>
         <div style="display:flex;align-items:center;gap:5px;">
           <span class="ir-ice-pill" id="ir-ice-status-pill" data-state="OFFLINE">OFFLINE</span>
-          <span class="ir-kicker" id="ir-room-transport-tag" style="color:#94A3B8;font-size:9px;">OFFLINE</span>
+          <span class="ir-kicker" id="ir-room-transport-tag" style="display:none;color:#94A3B8;font-size:9px;">OFFLINE</span>
         </div>
       </div>
       <div class="ir-subtitle">ONLINE ROOM</div>
@@ -1953,7 +1916,7 @@ export function createIronreefUI({
   pauseBlade.className = 'ir-blade-overlay';
   pauseBlade.style.display = 'none';
   pauseBlade.innerHTML = `
-    <div class="ir-blade-col">
+    <div class="ir-blade-col ir-drawer-glass">
       <div class="ir-kicker">SYSTEM TERMINAL</div>
       <div class="ir-subtitle">OPTIONS</div>
       <div class="ir-tab-bar">
@@ -2002,7 +1965,7 @@ export function createIronreefUI({
   resultBlade.className = 'ir-blade-overlay';
   resultBlade.style.display = 'none';
   resultBlade.innerHTML = `
-    <div class="ir-blade-col">
+    <div class="ir-blade-col ir-drawer-glass">
       <div class="ir-kicker" id="ir-res-kicker">EXTRACTION COMPLETE</div>
       <div class="ir-grade-row">
         <div>
@@ -2049,6 +2012,10 @@ export function createIronreefUI({
       }
     }
     touchEl.dataset.visible = String(show);
+    hudEl.dataset.touchActive = String(show);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('ir-touch-active', show);
+    }
   };
 
   // Zero-GC pool of 14 floating world-to-screen damage & status chips
@@ -2176,13 +2143,7 @@ export function createIronreefUI({
   };
 
   const renderTitleOperationPill = () => {
-    const op = getSelectedOperation();
-    const lbl = titleBlade.querySelector('#ir-title-op-lbl');
-    if (lbl && op) {
-      const grade = profile.bestGrades?.[op.id];
-      const titleText = op.label || op.title || 'REEF RECLAMATION';
-      lbl.textContent = `${op.code || 'OP 01'} · ${titleText}${grade ? ` [${grade}]` : ''}`;
-    }
+    titleDock?.render?.();
   };
 
   let lastReinforceCount = -1;
@@ -2475,6 +2436,7 @@ export function createIronreefUI({
         if (bayScroll) bayScroll.scrollTop = 0;
       }
     }
+    titleDock?.render?.();
   };
 
   const renderPauseOptions = () => {
@@ -2538,6 +2500,9 @@ export function createIronreefUI({
       if (wm) wm.style.display = 'none';
       const bb = hudEl.querySelector('#ir-boss-bar');
       if (bb) bb.style.display = 'none';
+      const bellEl = hudEl.querySelector('#ir-divebell-prompt');
+      if (bellEl) bellEl.style.display = 'none';
+      hudEl.dataset.divebellVisible = 'false';
       const aimEl = hudEl.querySelector('#ir-aim-reticle');
       if (aimEl) aimEl.style.display = 'none';
       const vigEl = hudEl.querySelector('#ir-hit-vignette');
@@ -2609,7 +2574,7 @@ export function createIronreefUI({
   };
 
   const launchDive = (mode = selectedMode, roomCode = activeRoomCode, operationId = profile.selectedOperationId) => {
-    onUiSound('confirm');
+    playUiAudio('confirm');
     const ops = getExpeditionOperations();
     const resolvedOp = ops[operationId] ? operationId : (mode === 'pvpve_2v2' ? 'pvpve_2v2' : 'op_1_sunlit_shelf');
     const resolvedMode = ops[resolvedOp]?.mode || mode || 'coop_pve';
@@ -2628,38 +2593,97 @@ export function createIronreefUI({
   };
 
   // -------------------------------------------------------------------------
-  // Event Wiring
+  // Event Wiring & Shared v3 Title Command Dock / Room Flows
   // -------------------------------------------------------------------------
-
-  root.querySelectorAll('button, .ir-mech-card').forEach((el) => {
-    el.addEventListener('mouseenter', () => onUiSound('hover'));
-  });
-
-  // Title Blade
-  titleBlade.querySelector('#ir-title-op-btn')?.addEventListener('click', () => {
+  const cycleOperation = (delta = 1) => {
     const order = getOperationOrder();
     const ops = getExpeditionOperations();
     if (order.length === 0) return;
-    const idx = (order.indexOf(profile.selectedOperationId) + 1) % order.length;
+    const cur = Math.max(0, order.indexOf(profile.selectedOperationId));
+    const idx = (cur + delta + order.length) % order.length;
     const nextOpId = order[idx];
     profile.selectedOperationId = nextOpId;
     selectedMode = ops[nextOpId]?.mode || 'coop_pve';
     saveIronreefProfile(profile);
-    onUiSound('confirm');
     renderTitleOperationPill();
     onSelectOperation(nextOpId);
     emitSettingsChange();
-  });
-  titleBlade.querySelector('#ir-btn-quick').addEventListener('click', () => {
-    const op = getSelectedOperation();
-    selectedMode = op.mode || 'coop_pve';
-    activeRoomCode = '';
-    launchDive(selectedMode, '', op.id);
-  });
-  titleBlade.querySelector('#ir-btn-training')?.addEventListener('click', () => {
-    onUiSound('confirm');
+  };
+
+  const copyRoomInvite = (code = activeRoomCode) => {
+    if (!code || typeof window === 'undefined') return '';
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.searchParams.set('room', code);
+    url.searchParams.set('mode', selectedMode);
+    url.searchParams.set('op', profile.selectedOperationId);
+    const inviteUrl = url.toString();
+    if (typeof onCopyInvite === 'function') {
+      onCopyInvite({ roomCode: code, url: inviteUrl, mode: selectedMode, operationId: profile.selectedOperationId });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(inviteUrl).catch(() => {});
+    }
+    return inviteUrl;
+  };
+
+  const hostRoomAction = async () => {
+    const res = await onHostRoom({
+      mode: selectedMode,
+      operationId: profile.selectedOperationId,
+      contractId: profile.selectedContractId,
+      frameId: profile.selectedFrameId,
+    });
+    const code = typeof res === 'string' ? res : res?.roomCode || '';
+    if (code) {
+      activeRoomCode = code;
+      isRoomHost = true;
+      const badge = onlineBlade.querySelector('#ir-room-code-badge');
+      if (badge) badge.style.display = 'flex';
+      const codeTxt = onlineBlade.querySelector('#ir-room-code-text');
+      if (codeTxt) codeTxt.textContent = code;
+      const pingTxt = onlineBlade.querySelector('#ir-room-ping-badge');
+      if (pingTxt) pingTxt.textContent = 'COPIED';
+      const inviteBtn = onlineBlade.querySelector('#ir-copy-invite-btn');
+      if (inviteBtn) inviteBtn.style.display = 'flex';
+      const launchBtn = onlineBlade.querySelector('#ir-online-launch');
+      if (launchBtn) launchBtn.style.display = 'flex';
+      titleDock?.syncRoomState?.({ roomCode: code, mode: selectedMode });
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+    }
+    return res;
+  };
+
+  const joinRoomAction = async (rawCode) => {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (code.length !== 4) return { ok: false };
+    const badge = onlineBlade.querySelector('#ir-room-code-badge');
+    if (badge) badge.style.display = 'flex';
+    const codeTxt = onlineBlade.querySelector('#ir-room-code-text');
+    if (codeTxt) codeTxt.textContent = code;
+    const pingTxt = onlineBlade.querySelector('#ir-room-ping-badge');
+    if (pingTxt) pingTxt.textContent = 'LINKING';
+    const res = await onJoinRoom(code, { frameId: profile.selectedFrameId });
+    if (res && res.ok !== false) {
+      activeRoomCode = code;
+      isRoomHost = false;
+      if (res.mode) setModeUi(res.mode);
+      if (pingTxt) pingTxt.textContent = 'LINKED';
+      titleDock?.syncRoomState?.({ roomCode: code, mode: res.mode || selectedMode });
+      launchDive(res.mode || selectedMode, code);
+    } else if (pingTxt) {
+      pingTxt.textContent = 'NO HOST';
+    }
+    return res;
+  };
+
+  const triggerTrainingDive = () => {
+    playUiAudio('confirm');
     selectedMode = 'coop_pve';
     activeRoomCode = '';
+    isRoomHost = false;
     if (typeof onStartTrainingDive === 'function') {
       setScreen('PLAYING');
       onStartTrainingDive({
@@ -2674,18 +2698,48 @@ export function createIronreefUI({
     } else {
       launchDive('coop_pve', '', 'op_1_sunlit_shelf');
     }
+  };
+
+  // Mount v3 Bathysphere Glass-Blade Title Dock (#ir-btn-training / TRAINING DIVE preserved)
+  titleDock = createV3TitleDock({
+    titleBlade,
+    trainingLabel: 'TRAINING DIVE',
+    getProfile: () => profile,
+    getSelectedOperation,
+    getPilotRankInfo,
+    getSelectedMode: () => selectedMode,
+    getActiveRoomCode: () => activeRoomCode,
+    getIsRoomHost: () => isRoomHost,
+    onCycleOperation: (delta) => cycleOperation(delta),
+    onDeployDive: () => {
+      const op = getSelectedOperation();
+      selectedMode = op.mode || 'coop_pve';
+      const roomToLaunch = isRoomHost && activeRoomCode ? activeRoomCode : '';
+      if (!roomToLaunch) activeRoomCode = '';
+      launchDive(selectedMode, roomToLaunch, op.id);
+    },
+    onTrainingDive: triggerTrainingDive,
+    onOpenMechBay: () => setScreen('MECH_BAY'),
+    onOpenOnline: () => setScreen('ONLINE'),
+    onOpenOptions: () => setScreen('PAUSED'),
+    onSelectMode: (modeId) => setModeUi(modeId),
+    onHostRoom: hostRoomAction,
+    onJoinRoom: joinRoomAction,
+    onCopyInvite: copyRoomInvite,
+    audioCallbacks: {
+      onHover: () => playUiAudio('hover'),
+      onConfirm: () => playUiAudio('confirm'),
+      onTab: () => playUiAudio('tab'),
+      onBack: () => playUiAudio('back'),
+    },
   });
-  titleBlade.querySelector('#ir-btn-mechbay').addEventListener('click', () => {
-    onUiSound('confirm');
-    setScreen('MECH_BAY');
-  });
-  titleBlade.querySelector('#ir-btn-online').addEventListener('click', () => {
-    onUiSound('confirm');
-    setScreen('ONLINE');
-  });
-  titleBlade.querySelector('#ir-btn-options').addEventListener('click', () => {
-    onUiSound('confirm');
-    setScreen('PAUSED');
+
+  // Wire tactile hover & keyboard focus sounds across Mech Bay, Online, Options, Result drawers
+  [mechBlade, onlineBlade, pauseBlade, resultBlade].forEach((drawer) => {
+    drawer.querySelectorAll('button, input, .ir-mech-card').forEach((el) => {
+      el.addEventListener('mouseenter', () => playUiAudio('hover'));
+      el.addEventListener('focus', () => playUiAudio('hover'));
+    });
   });
 
   // Mech Bay Blade
@@ -2702,12 +2756,12 @@ export function createIronreefUI({
   });
   mechBlade.querySelector('#ir-bay-dive').addEventListener('click', () => launchDive(selectedMode, activeRoomCode));
   mechBlade.querySelector('#ir-bay-codex-btn').addEventListener('click', () => {
-    onUiSound('confirm');
+    playUiAudio('tab');
     codexOpen = !codexOpen;
     renderMechBay();
   });
   mechBlade.querySelector('#ir-bay-back').addEventListener('click', () => {
-    onUiSound('back');
+    playUiAudio('back');
     setScreen('TITLE');
   });
 
@@ -2781,41 +2835,14 @@ export function createIronreefUI({
   });
 
   onlineBlade.querySelector('#ir-host-copy-btn').addEventListener('click', async () => {
-    onUiSound('confirm');
-    const res = await onHostRoom({
-      mode: selectedMode,
-      operationId: profile.selectedOperationId,
-      contractId: profile.selectedContractId,
-      frameId: profile.selectedFrameId,
-    });
-    const code = typeof res === 'string' ? res : res?.roomCode || '';
-    if (code) {
-      activeRoomCode = code;
-      isRoomHost = true;
-      const badge = onlineBlade.querySelector('#ir-room-code-badge');
-      badge.style.display = 'flex';
-      onlineBlade.querySelector('#ir-room-code-text').textContent = code;
-      onlineBlade.querySelector('#ir-room-ping-badge').textContent = 'COPIED';
-      const inviteBtn = onlineBlade.querySelector('#ir-copy-invite-btn');
-      if (inviteBtn) inviteBtn.style.display = 'flex';
-      onlineBlade.querySelector('#ir-online-launch').style.display = 'flex';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).catch(() => {});
-      }
-    }
+    playUiAudio('confirm');
+    await hostRoomAction();
   });
 
   onlineBlade.querySelector('#ir-copy-invite-btn')?.addEventListener('click', () => {
     if (!activeRoomCode || typeof window === 'undefined') return;
-    onUiSound('confirm');
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.searchParams.set('room', activeRoomCode);
-    url.searchParams.set('mode', selectedMode);
-    url.searchParams.set('op', profile.selectedOperationId);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url.toString()).catch(() => {});
-    }
+    playUiAudio('confirm');
+    copyRoomInvite(activeRoomCode);
     const span = onlineBlade.querySelector('#ir-copy-invite-btn span');
     if (span) {
       span.textContent = 'INVITE LINK COPIED';
@@ -2833,21 +2860,8 @@ export function createIronreefUI({
   onlineBlade.querySelector('#ir-join-btn').addEventListener('click', async () => {
     const code = joinInput.value.trim().toUpperCase();
     if (code.length !== 4) return;
-    onUiSound('confirm');
-    const badge = onlineBlade.querySelector('#ir-room-code-badge');
-    badge.style.display = 'flex';
-    onlineBlade.querySelector('#ir-room-code-text').textContent = code;
-    onlineBlade.querySelector('#ir-room-ping-badge').textContent = 'LINKING';
-    const res = await onJoinRoom(code, { frameId: profile.selectedFrameId });
-    if (res && res.ok !== false) {
-      activeRoomCode = code;
-      isRoomHost = false;
-      if (res.mode) setModeUi(res.mode);
-      onlineBlade.querySelector('#ir-room-ping-badge').textContent = 'LINKED';
-      launchDive(res.mode || selectedMode, code);
-    } else {
-      onlineBlade.querySelector('#ir-room-ping-badge').textContent = 'NO HOST';
-    }
+    playUiAudio('confirm');
+    await joinRoomAction(code);
   });
 
   onlineBlade.querySelector('#ir-online-launch').addEventListener('click', () => {
@@ -2855,19 +2869,20 @@ export function createIronreefUI({
   });
 
   onlineBlade.querySelector('#ir-online-back').addEventListener('click', () => {
-    onUiSound('back');
+    playUiAudio('back');
     if (activeRoomCode) {
       activeRoomCode = '';
       isRoomHost = false;
       onLeaveRoom();
     }
+    titleDock?.render?.();
     setScreen('TITLE');
   });
 
   // Pause / Options / Accessibility Blade
   pauseBlade.querySelectorAll('[data-ptab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      onUiSound('confirm');
+      playUiAudio('tab');
       setPauseTab(btn.dataset.ptab);
     });
   });
@@ -3200,6 +3215,7 @@ export function createIronreefUI({
     getEquippedModsForFrame,
     getSelectedOperation,
     getTouchControlState: () => ({ ...touchState }),
+    getHudMetrics: () => v3HudCtrl.getHudMetrics(),
 
     setInviteRoomParams({ roomCode = '', mode = 'coop_pve', operationId = '' } = {}) {
       const ops = getExpeditionOperations();
@@ -3212,7 +3228,9 @@ export function createIronreefUI({
         setModeUi(mode);
       }
       if (roomCode) {
-        joinInput.value = String(roomCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        const cleanCode = String(roomCode).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        joinInput.value = cleanCode;
+        titleDock?.syncRoomState?.({ roomCode: cleanCode, mode: selectedMode });
       }
     },
 
@@ -3245,6 +3263,7 @@ export function createIronreefUI({
       if (add <= 0) return profile.salvageBank;
       profile.salvageBank += add;
       saveIronreefProfile(profile);
+      renderTitleOperationPill();
       renderMechBay();
       return profile.salvageBank;
     },
@@ -3272,6 +3291,12 @@ export function createIronreefUI({
             netTag.textContent = '';
           }
         }
+        const icePill = onlineBlade.querySelector('#ir-ice-status-pill');
+        const iceLbl = status.iceStatus || (status.transport === 'broadcast' ? 'LOCAL TAB' : status.connected ? 'DIRECT P2P' : 'OFFLINE');
+        if (icePill) {
+          icePill.textContent = iceLbl;
+          icePill.dataset.state = iceLbl;
+        }
         const transportTag = onlineBlade.querySelector('#ir-room-transport-tag');
         if (transportTag) {
           const mapLbl = {
@@ -3280,14 +3305,10 @@ export function createIronreefUI({
             broadcast: 'LOCAL TAB',
             offline: 'OFFLINE',
           };
-          transportTag.textContent = mapLbl[status.transport] || String(status.transport || 'OFFLINE').toUpperCase();
+          const transportLbl = mapLbl[status.transport] || String(status.transport || 'OFFLINE').toUpperCase();
+          transportTag.textContent = transportLbl;
           transportTag.style.color = status.connected ? '#22D3EE' : '#94A3B8';
-        }
-        const icePill = onlineBlade.querySelector('#ir-ice-status-pill');
-        if (icePill) {
-          const iceLbl = status.iceStatus || (status.transport === 'broadcast' ? 'LOCAL TAB' : status.connected ? 'DIRECT P2P' : 'OFFLINE');
-          icePill.textContent = iceLbl;
-          icePill.dataset.state = iceLbl;
+          transportTag.style.display = transportLbl && transportLbl !== iceLbl && transportLbl !== 'OFFLINE' ? 'inline' : 'none';
         }
         const pingBadge = onlineBlade.querySelector('#ir-room-ping-badge');
         if (pingBadge && status.roomCode) {
@@ -3297,6 +3318,7 @@ export function createIronreefUI({
               : status.pingMs > 0
                 ? `${status.pingMs}MS`
                 : 'LINKED';
+          titleDock?.syncRoomState?.({ roomCode: status.roomCode, mode: selectedMode });
         }
       }
     },
@@ -3345,7 +3367,7 @@ export function createIronreefUI({
       const isEndless = state.operationId === 'endless_abyss';
       alphaEl.textContent = isEndless
         ? `TIER ${state.threatTier || 1} · ${Math.round(state.teamScores?.alpha || 0)}`
-        : `ALPHA ${Math.round(state.teamScores?.alpha || 0)} / ${targetSalvage}`;
+        : `ALPHA ${Math.round(state.teamScores?.alpha || 0)}/${targetSalvage}`;
       if (state.mode === 'pvpve_2v2') {
         bravoEl.style.display = 'inline';
         bravoEl.textContent = `BRV ${Math.round(state.teamScores?.bravo || 0)}`;
@@ -3358,7 +3380,7 @@ export function createIronreefUI({
         const carried = Math.max(0, Math.round(player.carriedSalvage || 0));
         if (carried > 0) {
           cargoEl.style.display = 'inline';
-          cargoEl.textContent = `CARGO +${carried}`;
+          cargoEl.textContent = `+${carried}`;
         } else {
           cargoEl.style.display = 'none';
           cargoEl.textContent = '+0';
@@ -3488,6 +3510,13 @@ export function createIronreefUI({
             threat: '#EF4444',
           };
           let visibleCount = 0;
+          const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
+          const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
+          const isMob = vw <= 640;
+          const minX = 36;
+          const maxX = Math.max(minX + 40, vw - 130);
+          const minY = isMob ? 90 : 88;
+          const maxY = Math.max(minY + 40, vh - (isMob ? 230 : 110));
           for (let i = 0; i < 4; i++) {
             const slot = hudEl.querySelector(`#ir-wmarker-${i}`);
             if (!slot) continue;
@@ -3495,8 +3524,8 @@ export function createIronreefUI({
             if (m && m.visible !== false && Number.isFinite(m.x) && Number.isFinite(m.y)) {
               visibleCount++;
               slot.style.display = 'block';
-              slot.style.left = `${Math.round(m.x)}px`;
-              slot.style.top = `${Math.round(m.y)}px`;
+              slot.style.left = `${Math.max(minX, Math.min(maxX, Math.round(m.x)))}px`;
+              slot.style.top = `${Math.max(minY, Math.min(maxY, Math.round(m.y)))}px`;
               const col = m.color || kindColors[m.kind] || '#22D3EE';
               const prog = Math.max(0, Math.min(1, Number(m.progress) || 0));
               const arc = slot.querySelector('.ir-wm-arc');
@@ -3524,75 +3553,10 @@ export function createIronreefUI({
         }
       }
 
-      // 5. Bottom-right 4 Skill Icons Radial Conic Cooldowns
-      const cds = [
-        [player.primaryCooldown || 0, spec.primary.cooldownSec],
-        [player.harpoonCooldown || 0, spec.harpoon.cooldownSec],
-        [player.sonarCooldown || 0, spec.sonar.cooldownSec],
-        [player.torpedoCooldown || 0, spec.torpedo.cooldownSec],
-      ];
-      for (let i = 0; i < 4; i++) {
-        const [rem, maxCd] = cds[i];
-        const el = hudEl.querySelector(`#ir-cd-${i}`);
-        if (!el) continue;
-        if (rem > 0.08 && maxCd > 0.25) {
-          const frac = Math.max(0, Math.min(1, rem / maxCd));
-          el.style.display = 'flex';
-          el.style.setProperty('--cd-deg', `${Math.round(frac * 360)}deg`);
-          el.textContent = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
-        } else {
-          el.style.display = 'none';
-        }
-      }
-
-      // 6. Central Thin-Line SVG Lock-On Diamond + Resonance Arc + Incoming Threat Directional Tick
-      const ret = hudEl.querySelector('#ir-lock-reticle');
-      const diamond = hudEl.querySelector('#ir-ret-diamond');
-      const core = hudEl.querySelector('#ir-ret-core');
-      const staggerBg = hudEl.querySelector('#ir-ret-stagger-bg');
-      const arc = hudEl.querySelector('#ir-ret-stagger-arc');
-      const threatTick = hudEl.querySelector('#ir-ret-threat');
-
-      const hasLock = !!(lockScreenPos && lockScreenPos.visible !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
-      const hasThreat = incomingThreatAngleRad != null && Number.isFinite(incomingThreatAngleRad) && !inLookDevMode && screen === 'PLAYING';
-
-      if (hasThreat && threatTick) {
-        const threatDeg = Math.round((incomingThreatAngleRad * 180) / Math.PI);
-        threatTick.setAttribute('transform', `rotate(${threatDeg} 32 32)`);
-        threatTick.setAttribute('opacity', '0.95');
-      } else if (threatTick) {
-        threatTick.setAttribute('opacity', '0');
-      }
-
-      if (hasLock) {
-        ret.style.opacity = '1';
-        ret.style.left = `${Math.round(lockScreenPos.x)}px`;
-        ret.style.top = `${Math.round(lockScreenPos.y)}px`;
-        if (diamond) diamond.setAttribute('opacity', '1');
-        if (core) core.setAttribute('opacity', '1');
-        if (staggerBg) staggerBg.setAttribute('opacity', '1');
-        if (arc) arc.setAttribute('opacity', '1');
-        const pct = Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0));
-        const arcLen = Math.round(pct * 102);
-        arc.setAttribute('stroke-dasharray', `${arcLen} 164`);
-        if (lockScreenPos.staggered) {
-          arc.setAttribute('stroke', '#EF4444');
-          diamond.setAttribute('stroke', '#EF4444');
-        } else {
-          arc.setAttribute('stroke', '#F59E0B');
-          diamond.setAttribute('stroke', '#22D3EE');
-        }
-      } else if (hasThreat) {
-        ret.style.opacity = '1';
-        ret.style.left = '50%';
-        ret.style.top = '50%';
-        if (diamond) diamond.setAttribute('opacity', '0');
-        if (core) core.setAttribute('opacity', '0');
-        if (staggerBg) staggerBg.setAttribute('opacity', '0');
-        if (arc) arc.setAttribute('opacity', '0');
-      } else {
-        ret.style.opacity = '0';
-      }
+      // 5. v3 Core-6 SVG Ability Dock, Shelf & Cursed Relic Pill, and Center Lock-On Diamond Reticle
+      v3HudCtrl.updateCore6Dock({ player, spec, lockScreenPos });
+      v3HudCtrl.updateShelfAndRelicPill({ player, state, inLookDevMode, screen });
+      v3HudCtrl.updateCenterReticle({ player, lockScreenPos, incomingThreatAngleRad, inLookDevMode, screen });
 
       // 7. Optional FPS Overlay
       if (showFps) {
@@ -3720,6 +3684,10 @@ export function createIronreefUI({
       if (hitVigTimer) clearTimeout(hitVigTimer);
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       for (const s of dmgPool) if (s.timer) clearTimeout(s.timer);
+      titleDock?.destroy?.();
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.remove('ir-touch-active');
+      }
       root.remove();
     },
   };

@@ -10,16 +10,16 @@
       "issues": [],
       "metrics": {
         "category": "overall",
-        "luminance_mean": 83.32,
-        "luminance_std": 48.01,
+        "luminance_mean": 86.28,
+        "luminance_std": 51.14,
         "white_clip_ratio": 0.0,
-        "flat_facet_ratio": 0.053,
-        "p50_microtexture": 8.43,
-        "palette_match_score": 0.62,
-        "reference_histogram_similarity": 0.811,
-        "spatial_structure_corr": 0.422,
+        "flat_facet_ratio": 0.054,
+        "p50_microtexture": 9.21,
+        "palette_match_score": 0.594,
+        "reference_histogram_similarity": 0.786,
+        "spatial_structure_corr": 0.338,
         "flat_facet_excess": 0.029,
-        "p50_microtexture_ratio": 0.684
+        "p50_microtexture_ratio": 0.747
       }
     },
     {
@@ -30,16 +30,16 @@
       "issues": [],
       "metrics": {
         "category": "environment",
-        "luminance_mean": 63.24,
-        "luminance_std": 32.83,
+        "luminance_mean": 63.88,
+        "luminance_std": 36.1,
         "white_clip_ratio": 0.0,
-        "flat_facet_ratio": 0.079,
-        "p50_microtexture": 9.11,
-        "palette_match_score": 0.638,
+        "flat_facet_ratio": 0.071,
+        "p50_microtexture": 9.33,
+        "palette_match_score": 0.613,
         "reference_histogram_similarity": 0.884,
-        "spatial_structure_corr": 0.486,
-        "flat_facet_excess": -0.053,
-        "p50_microtexture_ratio": 1.012
+        "spatial_structure_corr": 0.378,
+        "flat_facet_excess": -0.061,
+        "p50_microtexture_ratio": 1.036
       }
     },
     {
@@ -50,16 +50,16 @@
       "issues": [],
       "metrics": {
         "category": "environment",
-        "luminance_mean": 71.11,
-        "luminance_std": 51.95,
-        "white_clip_ratio": 0.0003,
-        "flat_facet_ratio": 0.006,
-        "p50_microtexture": 11.29,
-        "palette_match_score": 0.548,
-        "reference_histogram_similarity": 0.893,
-        "spatial_structure_corr": 0.372,
-        "flat_facet_excess": -0.06,
-        "p50_microtexture_ratio": 0.98
+        "luminance_mean": 72.45,
+        "luminance_std": 51.23,
+        "white_clip_ratio": 0.0004,
+        "flat_facet_ratio": 0.005,
+        "p50_microtexture": 11.97,
+        "palette_match_score": 0.538,
+        "reference_histogram_similarity": 0.92,
+        "spatial_structure_corr": 0.32,
+        "flat_facet_excess": -0.061,
+        "p50_microtexture_ratio": 1.039
       }
     },
     {
@@ -70,18 +70,18 @@
       "issues": [],
       "metrics": {
         "category": "character",
-        "luminance_mean": 122.66,
-        "luminance_std": 43.77,
+        "luminance_mean": 122.53,
+        "luminance_std": 43.99,
         "white_clip_ratio": 0.0,
         "flat_facet_ratio": 0.545,
         "p50_microtexture": 1.53,
         "palette_match_score": 0.735,
-        "reference_histogram_similarity": 0.846,
-        "spatial_structure_corr": 0.707,
+        "reference_histogram_similarity": 0.855,
+        "spatial_structure_corr": 0.714,
         "flat_facet_excess": 0.007,
-        "p50_microtexture_ratio": 0.915,
-        "character_roi_microtexture_ratio": 1.389,
-        "silhouette_contour_ratio": 1.263
+        "p50_microtexture_ratio": 0.913,
+        "character_roi_microtexture_ratio": 1.419,
+        "silhouette_contour_ratio": 1.273
       }
     },
     {
@@ -92,17 +92,17 @@
       "issues": [],
       "metrics": {
         "category": "character",
-        "luminance_mean": 76.57,
-        "luminance_std": 48.77,
+        "luminance_mean": 74.87,
+        "luminance_std": 48.33,
         "white_clip_ratio": 0.0,
         "flat_facet_ratio": 0.0,
-        "p50_microtexture": 22.48,
-        "palette_match_score": 0.609,
-        "reference_histogram_similarity": 0.957,
+        "p50_microtexture": 22.93,
+        "palette_match_score": 0.611,
+        "reference_histogram_similarity": 0.955,
         "spatial_structure_corr": 0.505,
         "flat_facet_excess": -0.016,
-        "p50_microtexture_ratio": 1.748,
-        "character_roi_microtexture_ratio": 1.521
+        "p50_microtexture_ratio": 1.782,
+        "character_roi_microtexture_ratio": 1.582
       }
     },
     {
@@ -113,16 +113,16 @@
       "issues": [],
       "metrics": {
         "category": "ui",
-        "luminance_mean": 70.36,
-        "luminance_std": 52.32,
-        "white_clip_ratio": 0.0036,
-        "flat_facet_ratio": 0.061,
-        "p50_microtexture": 9.71,
-        "palette_match_score": 0.541,
-        "reference_histogram_similarity": 0.866,
-        "spatial_structure_corr": 0.193,
-        "flat_facet_excess": -0.154,
-        "p50_microtexture_ratio": 1.656
+        "luminance_mean": 102.54,
+        "luminance_std": 53.06,
+        "white_clip_ratio": 0.0052,
+        "flat_facet_ratio": 0.011,
+        "p50_microtexture": 22.23,
+        "palette_match_score": 0.561,
+        "reference_histogram_similarity": 0.823,
+        "spatial_structure_corr": 0.183,
+        "flat_facet_excess": -0.204,
+        "p50_microtexture_ratio": 3.793
       }
     }
   ]

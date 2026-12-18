@@ -1,7 +1,7 @@
 {
   "schema_version": "9.0",
-  "updated_at_utc": "2026-12-17T18:03:00Z",
-  "title": "Ironreef: Deepwater Mech-Breaker",
+  "updated_at_utc": "2026-12-18T19:24:00Z",
+  "title": "Ironreef: Deepwater Mech-Breaker (v3.0 Abyssal Descent)",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
   "architectural_decisions": [
@@ -21,48 +21,48 @@
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "80/80 deterministic ocean, 6-DOF fluid physics, 5-operation campaign, 6 signature modules, 4 liveries, 8 codex logs, balance, UI, and host-failover unit tests passing",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "v3.0 Abyssal Descent: 164/164 deterministic unit tests passing (132 existing + 32 new v3 tests covering Dive-Bell Bank/Descend/votes, 1x-6x Cursed Relics & Parry/Breach synergies, stepped shelf bathymetry, Pack AI & Elite Mutators, 30/60/120 Hz invariance, and restart determinism)",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "external_assets_and_pbr_forge": {
       "status": "completed",
-      "summary": "21 neural 3D Draco GLB assets (including 5 newly sculpted tactical props) + 32 PBR/vista/sprite/portrait images validated (61.78 / 80.00 MB budget)",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "25 neural 3D Draco GLB assets (including refined prop_dive_bell.glb, 1.021 MB, 25,804 tris, clean swept cage bands) + 32 PBR/vista/sprite/portrait images validated rc=0 (66.69 MB manifest / 80.645 MB total assets/ <= 100.00 MB Desktop-First budget, 0 .blend files)",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "renderer_vistas_and_vfx_integration": {
       "status": "completed",
-      "summary": "Zero-hitch boot GLSL shader pre-warming, zero-GC pooled 64-segment ribbon wakes, constant light counts, smooth GLSL refraction shockwaves, dorsal thruster plumes, 3 magma vent lights, modular src/app/* architecture",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "v3.0 Live-3D Sunlit Coral-Canyon Title Stage, pooled physical Dive-Bell gates & sonar guide shafts, Desktop-First High-Fidelity Optics (2048px shadows, PBR micro-wear calibration), seabed-conformed Brine Pools, organic flora colonies, 0 RingGeometry across all active dirs, 6-stem hydrophone audio, and Bathysphere Glass-Blade Command Dock UI",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "early_internal_browser_playcheck": {
       "status": "completed",
-      "summary": "Live Chromium WebGL2 boot, Title, Mech Bay (0px overflow, 8 codex entries above fold), Online Room, 5 Operations, Debrief S/A/B/C grading, and 390x844 mobile portrait (0px2 overlap) verified with 0 errors",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "Live Chromium v3.0 Gate 3+4 verified: 10.925 MB boot (<12 MB), 168 FPS / 8.0 ms p95 desktop, 6.1% HUD / 17 words / 0 emojis, 18px boss-bar gap, 16-entry Codex 0px overflow, mobile 390x844 centered hero (0.486) / 242K tris / 0px2 touch overlap, and 2-tab Gate 4 sync (0.005m posErr) + host failover with 0 errors",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "bot_100_balance_and_perf_profile": {
       "status": "completed",
-      "summary": "100/100 bot survival (0 NaNs, 0 stalls), 100/100 restartGame() stress, 120-frame live rAF combat avg=5.22ms p95=9.9ms max=10.0ms (0 frames > 40ms), 30-FPS video 89 frames (0 frozen, 0 flashes)",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "v3.0 Gate 2+3: 100v100 bots (80.0% skilled win vs 0.0% masher, 0 NaNs, 0 stalls), 100/100 headless + 100/100 live restartGame() resets, 30-FPS video 90 frames (0 frozen, 0 flashes)",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "adversarial_visual_and_motion_signoff": {
       "status": "completed",
-      "summary": "6/6 reference plates passed verify_graphics_vs_reference.py (mean hist similarity 0.876 >= 0.82), scene_audit.ok=true, 0 untextured primitives, 5.8% HUD coverage, 14 HUD words",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "Fresh v3.0 6-plate LookDev captures passed verify_graphics_vs_reference.py --require-motion (meanSim 0.870 >= 0.78), 0 untextured primitives, 0 RingGeometry, 0 console/page/HTTP errors",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "github_mcp_repo_published": {
       "status": "completed",
-      "summary": "Published cleanly to origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker) with GitHub Pages workflow verified",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "Published v3.0 Abyssal Descent cleanly to origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker) with GitHub Pages workflow verified",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "6/6 views passed verify_graphics_vs_reference.py (mean sim 0.876 >= 0.82), 100-bot survival 100%, 100/100 restarts, 80/80 unit tests, 0 console/page/HTTP errors",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "node tools/qa_v3_full_suite.mjs --all: ALL 4 GATES 100% PASS (164/164 tests, 25 GLBs <= 100 MB, 80% vs 0% bots, meanSim 0.870, 0.005m 2-tab sync + failover, 0 errors)",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "Independent game-verifier Studio Director Audit APPROVED FOR MARKET RELEASE (9.41/10 across all 7 pillars, all visual_parity_checks true, 10/10 discipline proofs verified)",
-      "updated_at_utc": "2026-12-17T18:03:00Z"
+      "summary": "Independent Studio Director Audit APPROVED FOR MARKET RELEASE (9.21/10 across all 7 pillars >= 9.0, approved: true in studio/director_verdict.json)",
+      "updated_at_utc": "2026-12-18T19:24:00Z"
     }
   },
   "asset_provenance": [],
@@ -88,6 +88,20 @@
       "p95_ms_live_post_reload": 5.5,
       "active_chunks": 91,
       "active_sectors": 25
+    },
+    {
+      "timestamp_utc": "2026-12-18T19:21:48Z",
+      "label": "v3_abyssal_descent_director_qa_9_21",
+      "boot_transfer_mb": 10.925,
+      "desktop_fps": 168,
+      "desktop_p95_ms": 8.0,
+      "desktop_triangles": 544582,
+      "mobile_triangles": 242456,
+      "hud_coverage_ratio": 0.061,
+      "hud_words": 17,
+      "reference_mean_sim": 0.87,
+      "two_tab_pos_err_m": 0.005,
+      "director_score": 9.21
     }
   ],
   "reusable_lessons": [

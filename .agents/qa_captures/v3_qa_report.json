@@ -1,0 +1,227 @@
+{
+  "timestamp": "2026-12-18T19:17:23.002Z",
+  "gates": {
+    "gate1": {
+      "pass": true,
+      "checks": {
+        "unitTestsGe160": true,
+        "manifestRcZero": true,
+        "glbCount25WithDiveBell": true,
+        "assetsLe100Mb": true,
+        "zeroBlendFiles": true,
+        "v3FilesLe350Lines": true,
+        "zeroRingGeometryDiscs": true
+      },
+      "testsPassed": 164,
+      "testsFailed": 0,
+      "glbCount": 25,
+      "hasDiveBell": true,
+      "assetsMb": 80.645,
+      "blendFiles": [],
+      "v3Over350": [],
+      "ringGeo": [],
+      "manifestOut": "[OK] Validated 25 GLB and 32 image asset(s) (66.69 MB / 100.00 MB budget).\r\n\nC:\\Users\\austi\\.gemini\\config\\skills\\aaa-game\\scripts\\validate_blender_manifest.py:151: SyntaxWarning: invalid escape sequence '\\G'\r\n  \"multiview neural PBR maps via C:\\GameDev Hunyuan3D / texture_from_views.py or wire bake_pbr_from_albedo.py PNGs via make_textured_gltf_pbr_material().\""
+    },
+    "gate2": {
+      "pass": true,
+      "checks": {
+        "skilledWinGe60": true,
+        "masherWinLe20": true,
+        "zeroNaN": true,
+        "zeroStalls": true,
+        "restarts100Clean": true
+      },
+      "skilled": {
+        "wins": 80,
+        "winRatePct": 80,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 2166
+      },
+      "masher": {
+        "wins": 0,
+        "winRatePct": 0,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 264
+      },
+      "cleanResets": 100
+    },
+    "gate3": {
+      "pass": true,
+      "checks": {
+        "bootUnder12Mb": true,
+        "desktopTitleClear": true,
+        "codex16ZeroOverflow": true,
+        "bossBarClear": true,
+        "hudCovLe15": true,
+        "hudWordsLe28": true,
+        "zeroEmojis": true,
+        "uiClean": true,
+        "centerClear": true,
+        "zeroUntexPrim": true,
+        "desktopP95Le16_6": true,
+        "liveRestart100": true,
+        "postReloadTickPos": true,
+        "mobileTitleHeroClear": true,
+        "mobileTrisLe250K": true,
+        "mobileTouchZeroOverlap": true,
+        "mobileDesktopSkillsHidden": true,
+        "mobileHeroCentered": true,
+        "videoZeroFrozenZeroFlash": true,
+        "freshChromePlates": true,
+        "refParityGe078": true,
+        "zeroErrors": true
+      },
+      "bootMb": 10.925,
+      "titleAudit": {
+        "dockRight": 442,
+        "heroClear": true
+      },
+      "codex": {
+        "totalEntries": 16,
+        "overflowPx": 0,
+        "pagerText": "LOGS 1-4 / 16"
+      },
+      "bossGap": {
+        "visible": true,
+        "top": 62,
+        "hydroBottom": 44,
+        "gapPx": 18
+      },
+      "desktopPerf": {
+        "fps": 168,
+        "avgFrameMs": 5.96,
+        "p95FrameMs": 8,
+        "drawCalls": 235,
+        "triangles": 544582
+      },
+      "fidelity": {
+        "ok": true,
+        "uiClean": true,
+        "texturedMeshCount": 357,
+        "vistaLayerCount": 35,
+        "untexturedPrimitiveCount": 0,
+        "untexturedPrimitives": [],
+        "untexturedCharacterCount": 0,
+        "untexturedCharacters": [],
+        "emojiHudCount": 0,
+        "emojiHudFound": [],
+        "minRibbonSegments": 64,
+        "hudScreenCoverageRatio": 0.061,
+        "centerZoneBlocked": false,
+        "hudWordCount": 17,
+        "maxSingleHudElementWords": 2,
+        "verboseElements": [],
+        "overlappingHudPairs": 0,
+        "offscreenClippedElements": 0,
+        "rawUnstyledInputs": 0
+      },
+      "liveRestart": {
+        "ok": true,
+        "restartsCompleted": 100,
+        "maxEntities": 40
+      },
+      "postReloadDelta": 10,
+      "mobTitle": {
+        "top": 534,
+        "bottom": 824,
+        "heroClear": true
+      },
+      "mobGp": {
+        "qualityTier": "mobile",
+        "triangles": 242456,
+        "touchVisible": true,
+        "desktopSkillsHidden": true,
+        "heroCenterX": 0.486,
+        "heroCentered": true,
+        "overlapPx2": 0,
+        "offscreen": 0,
+        "pairs": []
+      },
+      "video": {
+        "ok": true,
+        "sampled_fps": 30,
+        "frames_analyzed": 90,
+        "duration_sec": 3,
+        "peak_transient_frame": 60,
+        "peak_transient_time_sec": 2,
+        "max_consecutive_frozen_frames": 0,
+        "subsecond_flash_or_jump_events": [],
+        "autozoom_contact_sheet": ".agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png"
+      },
+      "refParity": {
+        "rc": 0,
+        "freshChromePlates": true,
+        "meanSim": 0.87,
+        "ok": true
+      },
+      "shots": {
+        "titleDesktop": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_01_title_desktop.png",
+        "mechBayCodex": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_02_mech_bay_codex.png",
+        "onlineRoom": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_03_online_room.png",
+        "shallowReef": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_04_shallow_reef.png",
+        "deepVentDiveBell": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_05_deep_vent_dive_bell.png",
+        "hadalTrench": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_05b_hadal_trench.png",
+        "mobileTitle": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_06_mobile_title.png",
+        "mobileGameplay": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v3_07_mobile_gameplay.png"
+      },
+      "errors": []
+    },
+    "gate4": {
+      "pass": true,
+      "checks": {
+        "roomCode4": true,
+        "hostIceLocal": true,
+        "clientIceLocal": true,
+        "midDiveSync": true,
+        "posSyncLe0_5m": true,
+        "failoverPromoted": true,
+        "failoverStatePreserved": true,
+        "zeroErrors": true
+      },
+      "usedTitleQuickRoom": true,
+      "hostInfo": {
+        "code": "K9V2",
+        "ice": "LOCAL TAB",
+        "opId": "op_1_sunlit_shelf"
+      },
+      "joinSnap": {
+        "ice": "LOCAL TAB",
+        "role": "client",
+        "localId": "slot_2",
+        "tick": 86,
+        "salvage": 862,
+        "shelf": 2,
+        "shelfId": "TIER_2_TWILIGHT",
+        "relicOk": true
+      },
+      "hostMoved": 20.474,
+      "posErrM": 0.005,
+      "hPos": [
+        9.73086206257109,
+        -14.811225203952368,
+        -19.96521715374939
+      ],
+      "cPos": [
+        9.730416444042248,
+        -14.81,
+        -19.970015988292356
+      ],
+      "clientMoved": 22.9,
+      "promoted": true,
+      "post": {
+        "ice": "LOCAL TAB",
+        "role": "host",
+        "localId": "slot_2",
+        "tick": 454,
+        "salvage": 981,
+        "shelf": 2,
+        "shelfId": "TIER_2_TWILIGHT",
+        "relicOk": true
+      },
+      "errors": []
+    }
+  },
+  "allPass": true
+}

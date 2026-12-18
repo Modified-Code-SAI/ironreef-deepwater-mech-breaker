@@ -1,0 +1,291 @@
+// IRONREEF v3.0: Abyssal Descent — Hybrid Tactical-Diegetic Corner HUD & Center Reticle
+// Enforces <= 15% HUD coverage, <= 28 HUD words, <= 6 words/element, 0 emojis, centerZoneBlocked === false.
+// Core-6 SVG Ability Dock (LMB, RMB, Q, E, X, V + contextual MAG/RIP badges), Shelf I/II/III & Cursed Relic
+// 1.0x..6.0x Pill + Dive-Bell [F] BANK/DESCEND prompt, center SVG reticle (data-hud-reticle="true"),
+// trimmed zero-overlap 390x844 mobile touch controls (>= 48px above 60px safe area), and getHudMetrics().
+
+export const V3_HUD_STYLE_ID = 'ironreef-v3-hud-styles';
+const EMOJI_TEST_RE = /\p{Extended_Pictographic}/u;
+
+export const V3_HUD_ICONS = Object.freeze({
+  autocannon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 17L10 11M7 20L13 14"/><path d="M12 9L19 2M15 12L22 5"/><circle cx="19" cy="5" r="1.5" fill="currentColor"/></svg>',
+  harpoon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 20L19 5"/><path d="M13 5H19V11"/><path d="M9 11L13 15"/><circle cx="5" cy="19" r="2"/></svg>',
+  sonar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>',
+  torpedo: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"><path d="M4 15L9 10L19 5L14 15L9 20L7 17L4 15Z"/><path d="M12 12L15 9"/><path d="M3 21L6 18"/></svg>',
+  parry: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3L19 6.5V12.5C19 16.8 15.9 19.9 12 21.5C8.1 19.9 5 16.8 5 12.5V6.5L12 3Z"/><polyline points="9,12 11.5,14.5 15.5,9.5"/></svg>',
+  overdrive: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"><polygon points="13,2 5,13 11,13 10,22 19,10 13,10"/></svg>',
+});
+
+export const V3_HUD_CSS = `
+.ir-skills { position: fixed; bottom: 16px; right: 18px; display: flex; gap: 5px; }
+.ir-skill-slot { position: relative; width: 42px; height: 42px; background: rgba(6, 14, 26, 0.82); border: 1px solid rgba(34, 211, 238, 0.36); clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; align-items: center; justify-content: center; color: #E2F1F8; overflow: hidden; }
+.ir-skill-slot[data-ready="true"] { border-color: #F59E0B; box-shadow: 0 0 12px rgba(245, 158, 11, 0.38); color: #FDE68A; }
+.ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #FFFFFF; }
+.ir-skill-charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(245, 158, 11, 0.24); pointer-events: none; transition: height 90ms linear; }
+.ir-skill-key { position: absolute; bottom: 2px; right: 3px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; color: #F59E0B; line-height: 1; }
+.ir-core6-ctx-row { position: absolute; bottom: calc(100% + 4px); right: 0; display: flex; gap: 4px; pointer-events: none; }
+.ir-ctx-badge { display: none; padding: 1px 5px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; color: #67E8F9; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em; }
+.ir-ctx-badge[data-tone="amber"] { border-color: #F59E0B; color: #FDE68A; }
+.ir-ctx-badge[data-tone="crimson"] { border-color: #F43F5E; color: #FDA4AF; }
+.ir-depth-rail { right: 14px; width: 58px; gap: 4px; }
+.ir-depth-track { height: 112px; background: repeating-linear-gradient(180deg, rgba(34,211,238,0.34) 0px, rgba(34,211,238,0.34) 1px, transparent 1px, transparent 8px), rgba(6, 14, 26, 0.82); }
+.ir-shelf-pill, .ir-relic-pill { width: 100%; box-sizing: border-box; text-align: center; padding: 2px 3px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em; background: rgba(6, 14, 26, 0.84); border: 1px solid rgba(34, 211, 238, 0.34); color: #67E8F9; white-space: nowrap; }
+.ir-shelf-pill[data-shelf="2"] { border-color: rgba(245, 158, 11, 0.56); color: #FBBF24; }
+.ir-shelf-pill[data-shelf="3"] { border-color: rgba(244, 63, 94, 0.62); color: #FDA4AF; }
+.ir-relic-pill { border-color: rgba(148, 163, 184, 0.34); color: #CBD5E1; font-family: 'Chakra Petch', sans-serif; font-size: 9.5px; font-weight: 700; }
+.ir-relic-pill[data-cursed="true"] { border-color: #F59E0B; color: #FDE68A; background: rgba(48, 22, 8, 0.86); box-shadow: 0 0 10px rgba(245, 158, 11, 0.34); }
+.ir-relic-pill[data-cursed="abyss"] { border-color: #F43F5E; color: #FDA4AF; background: rgba(52, 8, 22, 0.86); box-shadow: 0 0 12px rgba(244, 63, 94, 0.42); }
+.ir-divebell-prompt { display: none; position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%) skewX(-4deg); padding: 4px 12px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; border-left: 3px solid #F59E0B; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; pointer-events: none; white-space: nowrap; }
+.ir-hud[data-divebell-visible="true"] .ir-ctx-prompt { opacity: 0 !important; }
+.ir-hud[data-touch-active="true"] .ir-skills, body.ir-touch-active .ir-skills { display: none !important; }
+.ir-aim-reticle { width: 56px; height: 56px; }
+.ir-lock-reticle { width: 84px; height: 84px; }
+.ir-stick-zone { left: 12px; bottom: 84px; width: 96px; height: 96px; background: rgba(6, 14, 26, 0.44); }
+.ir-touch-actions { right: 10px; bottom: 84px; grid-template-columns: repeat(5, 46px); gap: 5px; }
+.ir-tbtn { width: 46px; height: 46px; min-width: 46px; min-height: 46px; background: rgba(6, 14, 26, 0.56); }
+@media (max-width: 640px) {
+  .ir-vitals-cluster { bottom: 10px; left: 10px; width: 172px; }
+  .ir-skills { display: none !important; }
+  .ir-depth-rail { right: 8px; top: 340px; width: 54px; }
+  .ir-depth-track { height: 84px; }
+  .ir-divebell-prompt { bottom: 205px; top: auto; font-size: 10px; }
+}
+`;
+
+export function injectV3HudStyles(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc || !doc.head) return null;
+  let style = doc.getElementById(V3_HUD_STYLE_ID);
+  if (!style) {
+    style = doc.createElement('style');
+    style.id = V3_HUD_STYLE_ID;
+    doc.head.appendChild(style);
+  }
+  style.textContent = V3_HUD_CSS;
+  return style;
+}
+
+export function buildCore6AbilityDockHtml() {
+  const slots = [['autocannon', 'LMB', 0], ['harpoon', 'RMB', 1], ['sonar', 'Q', 2], ['torpedo', 'E', 3], ['parry', 'X', 4], ['overdrive', 'V', 5]];
+  return (
+    '<div class="ir-core6-ctx-row" aria-hidden="true"><span class="ir-ctx-badge" id="ir-badge-mag">MAG</span><span class="ir-ctx-badge" id="ir-badge-rip" data-tone="crimson">RIP</span></div>' +
+    slots.map(([ico, key, i]) =>
+      `<div class="ir-skill-slot" id="ir-slot-${i}" data-slot="${ico}">${i === 5 ? '<div class="ir-skill-charge" id="ir-od-charge-bar"></div>' : ''}${V3_HUD_ICONS[ico]}<span class="ir-skill-key">${key}</span><div class="ir-skill-cd" id="ir-cd-${i}"></div></div>`
+    ).join('')
+  );
+}
+
+export function buildShelfRelicRailHtml() {
+  return (
+    '<div class="ir-depth-track"><div class="ir-depth-fill" id="ir-depth-fill"></div><div class="ir-depth-limit" id="ir-depth-limit"></div></div>' +
+    '<div class="ir-depth-val" id="ir-depth-val">-016M</div>' +
+    '<div class="ir-shelf-pill" id="ir-shelf-pill" data-shelf="1">SHELF I</div>' +
+    '<div class="ir-relic-pill" id="ir-relic-pill" data-cursed="false">1.0X</div>'
+  );
+}
+
+export function buildV3AimReticleHtml() {
+  return (
+    '<svg viewBox="0 0 56 56" width="56" height="56" fill="none">' +
+    '<path d="M12 19 A18 18 0 0 0 12 37" stroke="#22D3EE" stroke-width="1.2" stroke-opacity="0.48"/>' +
+    '<path d="M44 19 A18 18 0 0 1 44 37" stroke="#22D3EE" stroke-width="1.2" stroke-opacity="0.48"/>' +
+    '<polygon points="28,21 35,28 28,35 21,28" stroke="#E2F1F8" stroke-width="1.1" stroke-opacity="0.52"/>' +
+    '<line x1="28" y1="9" x2="28" y2="17" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
+    '<line x1="28" y1="39" x2="28" y2="47" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
+    '<line x1="9" y1="28" x2="17" y2="28" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
+    '<line x1="39" y1="28" x2="47" y2="28" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
+    '<circle cx="28" cy="28" r="1.5" fill="#22D3EE" fill-opacity="0.92"/>' +
+    '<g id="ir-hitmarker" opacity="0"><line x1="19" y1="19" x2="24.5" y2="24.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="37" y1="19" x2="31.5" y2="24.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="19" y1="37" x2="24.5" y2="31.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="37" y1="37" x2="31.5" y2="31.5" stroke="#FFFFFF" stroke-width="2.2"/></g></svg>'
+  );
+}
+
+export function buildV3LockReticleHtml() {
+  return (
+    '<svg viewBox="0 0 84 84" width="84" height="84" fill="none">' +
+    '<path d="M16 24 V16 H24 M60 16 H68 V24 M68 60 V68 H60 M24 68 H16 V60" stroke="#22D3EE" stroke-width="1.4" stroke-opacity="0.75"/>' +
+    '<polygon id="ir-ret-diamond" points="42,16 68,42 42,68 16,42" stroke="#22D3EE" stroke-width="1.7" stroke-opacity="0.95"/>' +
+    '<polygon points="42,27 57,42 42,57 27,42" stroke="#A5F3FC" stroke-width="1" stroke-opacity="0.55"/>' +
+    '<circle id="ir-ret-core" cx="42" cy="42" r="2.2" fill="#22D3EE"/>' +
+    '<circle id="ir-ret-stagger-bg" cx="42" cy="42" r="34" stroke="rgba(255,255,255,0.16)" stroke-width="2.3" stroke-dasharray="132 82" transform="rotate(148 42 42)"/>' +
+    '<circle id="ir-ret-stagger-arc" cx="42" cy="42" r="34" stroke="#F59E0B" stroke-width="2.7" stroke-dasharray="0 214" stroke-linecap="butt" transform="rotate(148 42 42)"/>' +
+    '<circle id="ir-ret-parry-tick" cx="42" cy="42" r="38" stroke="#22D3EE" stroke-width="2" stroke-dasharray="28 212" transform="rotate(-112 42 42)"/>' +
+    '<circle id="ir-ret-od-ring" cx="42" cy="42" r="38" stroke="#F59E0B" stroke-width="2" stroke-dasharray="0 240" transform="rotate(68 42 42)"/>' +
+    '<g id="ir-ret-threat" opacity="0" transform="rotate(0 42 42)"><polygon points="42,2 37.5,10 46.5,10" fill="#EF4444"/></g></svg>'
+  );
+}
+
+export function buildV3TouchControlsHtml() {
+  return (
+    '<button class="ir-tbtn" data-act="up">UP</button><button class="ir-tbtn" data-act="dn">DN</button>' +
+    '<button class="ir-tbtn" data-act="sonar">Q</button><button class="ir-tbtn" data-act="torp">E</button>' +
+    '<button class="ir-tbtn" data-act="overdrive" data-accent="amber">OVR</button>' +
+    '<button class="ir-tbtn" data-act="boost">BST</button><button class="ir-tbtn" data-act="interact" data-accent="amber">ACT</button>' +
+    '<button class="ir-tbtn" data-act="parry" data-accent="amber">PRY</button>' +
+    '<button class="ir-tbtn" data-act="harp" data-accent="amber">HRP</button>' +
+    '<button class="ir-tbtn" data-act="fire" data-accent="amber">FIR</button>'
+  );
+}
+
+export function deriveShelfAndRelicHudState(player, state) {
+  const depthM = Math.max(0, Math.round(player?.depthM ?? Math.max(0, -(player?.pos?.[1] || 0))));
+  const v3 = state?.v3Tier || null;
+  let shelfIndex = 1;
+  if (v3?.currentShelf === 'TIER_3_HADAL' || v3?.currentShelf === 3 || depthM >= 285) shelfIndex = 3;
+  else if (v3?.currentShelf === 'TIER_2_TWILIGHT' || v3?.currentShelf === 2 || depthM >= 125) shelfIndex = 2;
+  const shelfLabel = shelfIndex === 3 ? 'SHELF III' : shelfIndex === 2 ? 'SHELF II' : 'SHELF I';
+
+  const relicsArr = Array.isArray(player?.cursedRelics) ? player.cursedRelics : Array.isArray(player?.carriedRelics) ? player.carriedRelics : null;
+  const curseStacks = relicsArr ? Math.max(relicsArr.length, Number(player?.curseStacks) || 0) : Math.max(0, Number(player?.curseStacks) || 0);
+  const maxRelicMult = relicsArr ? relicsArr.reduce((m, r) => Math.max(m, Number(r?.mult ?? r?.multiplier) || 1.0), 1.0) : 1.0;
+  const rawMult = Number(player?.cursedRelicMult ?? player?.curseMult ?? player?.relicMultiplier ?? (maxRelicMult > 1 ? maxRelicMult : v3?.bankBonusMult ?? 1.0));
+  const relicMult = Math.max(1.0, Math.min(6.0, Number.isFinite(rawMult) ? rawMult : 1.0));
+  const cursedTone = relicMult >= 4.0 || curseStacks >= 2 ? 'abyss' : relicMult >= 2.0 || curseStacks >= 1 ? 'true' : 'false';
+
+  let nearDiveBell = Boolean(player?.nearDiveBell);
+  if (!nearDiveBell && Array.isArray(v3?.diveBells) && Array.isArray(player?.pos)) {
+    for (let i = 0; i < v3.diveBells.length; i++) {
+      const b = v3.diveBells[i];
+      if (b?.pos && Math.hypot(b.pos[0] - player.pos[0], b.pos[1] - player.pos[1], b.pos[2] - player.pos[2]) <= (b.interactRadiusM || 26)) {
+        nearDiveBell = true;
+        break;
+      }
+    }
+  }
+  return { shelfIndex, shelfLabel, relicMult, relicText: `${relicMult.toFixed(1)}X`, cursedTone, nearDiveBell, diveBellPrompt: nearDiveBell ? '[F] BANK/DESCEND' : '' };
+}
+
+export function createV3HudReticleController({ hudEl } = {}) {
+  const updateCore6Dock = ({ player, spec, lockScreenPos } = {}) => {
+    if (!hudEl || !player || !spec) return;
+    const pb = player.parryBuffer;
+    const odAct = (player.overdriveTimer || 0) > 0;
+    const odCharge = Math.max(0, Math.min(100, Number(player.overdriveCharge) || 0));
+    const cds = [
+      [player.primaryCooldown || 0, spec.primary?.cooldownSec || 0.2],
+      [player.harpoonCooldown || 0, spec.harpoon?.cooldownSec || 3.5],
+      [player.sonarCooldown || 0, spec.sonar?.cooldownSec || 6.0],
+      [player.torpedoCooldown || 0, spec.torpedo?.cooldownSec || 5.0],
+      [pb?.cooldownTimer || 0, 2.4],
+      [odAct ? player.overdriveTimer : 0, 8.0],
+    ];
+    for (let i = 0; i < 6; i++) {
+      const [rem, maxCd] = cds[i];
+      const el = hudEl.querySelector(`#ir-cd-${i}`);
+      if (!el) continue;
+      if (rem > 0.08 && maxCd > 0.25) {
+        el.style.display = 'flex';
+        el.style.setProperty('--cd-deg', `${Math.round(Math.max(0, Math.min(1, rem / maxCd)) * 360)}deg`);
+        el.textContent = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
+      } else el.style.display = 'none';
+    }
+    const parrySlot = hudEl.querySelector('#ir-slot-4');
+    if (parrySlot) { parrySlot.dataset.active = String(Boolean(pb?.isActive || pb?.isWardGrace)); parrySlot.dataset.ready = String(Boolean(pb?.isActive)); }
+    const odSlot = hudEl.querySelector('#ir-slot-5');
+    if (odSlot) { odSlot.dataset.active = String(odAct); odSlot.dataset.ready = String(odCharge >= 99 || odAct); }
+    const odBar = hudEl.querySelector('#ir-od-charge-bar');
+    if (odBar) odBar.style.height = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
+    const magBadge = hudEl.querySelector('#ir-badge-mag');
+    if (magBadge) {
+      const canMag = Boolean(player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5));
+      magBadge.style.display = canMag ? 'inline-block' : 'none';
+      magBadge.dataset.tone = player.magLocked ? 'amber' : '';
+    }
+    const ripBadge = hudEl.querySelector('#ir-badge-rip');
+    if (ripBadge) ripBadge.style.display = lockScreenPos?.staggered ? 'inline-block' : 'none';
+  };
+
+  const updateShelfAndRelicPill = ({ player, state, inLookDevMode = false, screen = 'PLAYING' } = {}) => {
+    if (!hudEl || !player) return;
+    const info = deriveShelfAndRelicHudState(player, state);
+    const shelfEl = hudEl.querySelector('#ir-shelf-pill');
+    if (shelfEl) { shelfEl.textContent = info.shelfLabel; shelfEl.dataset.shelf = String(info.shelfIndex); }
+    const relicEl = hudEl.querySelector('#ir-relic-pill');
+    if (relicEl) { relicEl.textContent = info.relicText; relicEl.dataset.cursed = info.cursedTone; }
+    const bellEl = hudEl.querySelector('#ir-divebell-prompt');
+    const showBell = Boolean(bellEl && info.nearDiveBell && !inLookDevMode && screen === 'PLAYING');
+    hudEl.dataset.divebellVisible = String(showBell);
+    if (bellEl) {
+      bellEl.style.display = showBell ? 'block' : 'none';
+      if (showBell) bellEl.textContent = info.diveBellPrompt;
+    }
+  };
+
+  const updateCenterReticle = ({ player, lockScreenPos, incomingThreatAngleRad, inLookDevMode, screen } = {}) => {
+    const ret = hudEl?.querySelector('#ir-lock-reticle');
+    if (!ret) return;
+    const diamond = ret.querySelector('#ir-ret-diamond'), core = ret.querySelector('#ir-ret-core');
+    const staggerBg = ret.querySelector('#ir-ret-stagger-bg'), arc = ret.querySelector('#ir-ret-stagger-arc');
+    const parryTick = ret.querySelector('#ir-ret-parry-tick'), odRing = ret.querySelector('#ir-ret-od-ring');
+    const threatTick = ret.querySelector('#ir-ret-threat');
+    const hasLock = Boolean(lockScreenPos && lockScreenPos.visible !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
+    const hasThreat = incomingThreatAngleRad != null && Number.isFinite(incomingThreatAngleRad) && !inLookDevMode && screen === 'PLAYING';
+    if (threatTick) { threatTick.setAttribute('transform', `rotate(${hasThreat ? Math.round((incomingThreatAngleRad * 180) / Math.PI) : 0} 42 42)`); threatTick.setAttribute('opacity', hasThreat ? '0.95' : '0'); }
+    if (parryTick && player?.parryBuffer) {
+      const pr = player.parryBuffer.cooldownTimer > 0 ? Math.max(0, 1 - player.parryBuffer.cooldownTimer / 2.4) : 1;
+      parryTick.setAttribute('stroke-dasharray', `${Math.round(pr * 28)} 240`);
+      parryTick.setAttribute('stroke', player.parryBuffer.isActive ? '#FEF08A' : '#22D3EE');
+    }
+    if (odRing && player) {
+      const odR = (player.overdriveTimer || 0) > 0 ? Math.min(1, player.overdriveTimer / 8) : Math.min(1, (player.overdriveCharge || 0) / 100);
+      odRing.setAttribute('stroke-dasharray', `${Math.round(odR * 32)} 240`);
+    }
+    if (hasLock) {
+      ret.style.opacity = '1'; ret.style.left = `${Math.round(lockScreenPos.x)}px`; ret.style.top = `${Math.round(lockScreenPos.y)}px`;
+      [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
+      const pct = Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0));
+      arc?.setAttribute('stroke-dasharray', `${Math.round(pct * 132)} 214`);
+      arc?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#F59E0B');
+      diamond?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#22D3EE');
+    } else if (hasThreat) {
+      ret.style.opacity = '1'; ret.style.left = '50%'; ret.style.top = '50%';
+      [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '0'));
+    } else ret.style.opacity = '0';
+  };
+
+  const getHudMetrics = () => {
+    if (typeof window === 'undefined' || !hudEl) {
+      return { hudScreenCoverageRatio: 0, hudWordCount: 0, maxSingleHudElementWords: 0, emojiHudCount: 0, centerZoneBlocked: false, overlappingHudPairs: 0, uiClean: true };
+    }
+    const vw = Math.max(window.innerWidth || 1280, 1), vh = Math.max(window.innerHeight || 720, 1);
+    const cx0 = vw * 0.31, cx1 = vw * 0.69, cy0 = vh * 0.31, cy1 = vh * 0.69;
+    let hudWordCount = 0, maxSingleHudElementWords = 0, emojiHudCount = 0, coveredArea = 0, overlappingHudPairs = 0, centerZoneBlocked = false;
+    const panels = [];
+    const vis = (el) => {
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.05) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 2 && r.height > 2;
+    };
+    hudEl.querySelectorAll('*').forEach((el) => {
+      if (!vis(el)) return;
+      const txt = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent || '').join(' ').trim();
+      if (txt) {
+        if (EMOJI_TEST_RE.test(txt)) emojiHudCount++;
+        const w = txt.split(/\s+/).filter(Boolean).length;
+        hudWordCount += w;
+        if (w > maxSingleHudElementWords) maxSingleHudElementWords = w;
+      }
+      if (el.parentElement === hudEl) {
+        if (el.dataset?.hudReticle === 'true' || el.classList?.contains('aaa-reticle') || ['ir-world-markers', 'ir-dmg-layer', 'ir-hit-vignette'].includes(el.id)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width >= vw * 0.95 && r.height >= vh * 0.95) return;
+        panels.push(r);
+      }
+    });
+    for (let i = 0; i < panels.length; i++) {
+      const a = panels[i];
+      coveredArea += a.width * a.height;
+      if (Math.max(0, Math.min(a.right, cx1) - Math.max(a.left, cx0)) * Math.max(0, Math.min(a.bottom, cy1) - Math.max(a.top, cy0)) > 1800 && a.height > 52) centerZoneBlocked = true;
+      for (let j = i + 1; j < panels.length; j++) {
+        const b = panels[j];
+        if (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) > 6 && Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) > 6) overlappingHudPairs++;
+      }
+    }
+    const hudScreenCoverageRatio = +(coveredArea / (vw * vh)).toFixed(3);
+    return {
+      hudScreenCoverageRatio, hudWordCount, maxSingleHudElementWords, emojiHudCount, centerZoneBlocked, overlappingHudPairs,
+      uiClean: hudScreenCoverageRatio <= 0.15 && !centerZoneBlocked && hudWordCount <= 28 && maxSingleHudElementWords <= 6 && emojiHudCount === 0 && overlappingHudPairs === 0,
+    };
+  };
+
+  return { updateCore6Dock, updateShelfAndRelicPill, updateCenterReticle, getHudMetrics };
+}

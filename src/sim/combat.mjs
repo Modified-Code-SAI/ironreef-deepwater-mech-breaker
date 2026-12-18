@@ -162,6 +162,11 @@ export function applyCombatHit(
     mult *= 1.0 - clamp(target.shieldTenderBuffDR, 0, 0.75);
   }
 
+  // v3.0 Brine Carapace Elite Mutator DR (bypassed when staggered, shield-broken, or full shield-pierce)
+  if (target.carapaceDR > 0 && !(target.staggerTimer > 0) && !(target.shieldBrokenTimer > 0) && pierceShieldFactor < 1.0) {
+    mult *= 1.0 - clamp(target.carapaceDR, 0, 0.5);
+  }
+
   // Kraken-Core Phase 1 armored turbine chassis DR from intact Thermal Cooling Pylons (12% per living pylon)
   if (target.archetype === 'kraken_core' && !target.coreExposed && Array.isArray(target.coolingPylons)) {
     let alivePylons = 0;

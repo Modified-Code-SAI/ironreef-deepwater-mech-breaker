@@ -22,6 +22,12 @@ import {
   saveTurnConfig,
   serializeMidDiveCatchup,
 } from './v2_lag_comp_ice.mjs';
+import {
+  applyV3TierSnapshot,
+  buildTitleQuickRoomLink,
+  encodeDiveBellVoteEvent,
+  packV3TierSnapshot,
+} from './v3_divebell_sync.mjs';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no O/0/I/1
 export const PEER_ID_PREFIX = 'ironreef-dwmb-v1-';
@@ -30,9 +36,13 @@ export {
   LagCompHistoryBuffer,
   MAX_LAG_COMP_REWIND_MS,
   applyMidDiveCatchup,
+  applyV3TierSnapshot,
   buildHardenedIceServers,
+  buildTitleQuickRoomLink,
   classifyIceTransport,
+  encodeDiveBellVoteEvent,
   loadSavedTurnConfig,
+  packV3TierSnapshot,
   saveTurnConfig,
   serializeMidDiveCatchup,
 };
@@ -253,6 +263,7 @@ export class RoomNetcodeManager {
     this._peerReconnectTimer = null;
     this._handoffRejoinTimer = null;
     this._pendingCatchup = null;
+    this._pendingV3Snap = null;
     this.lastMigrationReason = null;
     this.lagCompBuffer = new LagCompHistoryBuffer(10);
 
@@ -267,6 +278,9 @@ export class RoomNetcodeManager {
     this.pendingInputs = [];
     this.interpBuffers = new Map(); // entityId -> Array<{ timeMs, pos, vel, yaw, pitch, roll, quat, animState, alive }>
     this.lastSnapshotTick = 0;
+    this._snapSeq = 0;
+    this._lastSnapSeq = 0;
+    this._lastSnapSenderId = null;
     this.lastSnapshotSentMs = 0;
     this.lastHeartbeatMs = 0;
     this._lastHostPacketAt = 0;
@@ -296,9 +310,13 @@ export class RoomNetcodeManager {
       if (this._pendingCatchup && (applyCatchup || (this._pendingCatchup.tick || 0) > 0)) {
         applyMidDiveCatchup(state, this._pendingCatchup, this.localPlayerId);
         this._pendingCatchup = null;
+        this._pendingV3Snap = null;
         if (typeof this.callbacks.onCatchupApplied === 'function') {
           this.callbacks.onCatchupApplied(state);
         }
+      } else if (this._pendingV3Snap) {
+        applyV3TierSnapshot(state, this._pendingV3Snap);
+        this._pendingV3Snap = null;
       }
     }
   }
@@ -843,9 +861,14 @@ export class RoomNetcodeManager {
     this.interpBuffers.clear();
     this.lagCompBuffer.clear();
     this._pendingCatchup = null;
+    this._pendingV3Snap = null;
     this.role = 'offline';
     this.roomCode = '';
     this.connected = false;
+    this.lastSnapshotTick = 0;
+    this._snapSeq = 0;
+    this._lastSnapSeq = 0;
+    this._lastSnapSenderId = null;
     this._lastHostPacketAt = 0;
     this.pingMs = 0;
     this._transport = 'offline';
@@ -1003,7 +1026,10 @@ export class RoomNetcodeManager {
       }
       needsBc = true;
     }
-    if ((needsBc || this.peers.size === 0) && this._bc) {
+    // Always keep same-origin BroadcastChannel fast-path live in hybrid mode for snapshots
+    // (client deduplicates identical packets via monotonic snapSeq / tick).
+    const forceHybridBc = msg?.type === 'world_snapshot';
+    if ((needsBc || forceHybridBc || this.peers.size === 0) && this._bc) {
       try {
         this._bc.postMessage(msg);
       } catch (_) {}
@@ -1021,7 +1047,8 @@ export class RoomNetcodeManager {
         sentRtc = true;
       } catch (_) {}
     }
-    if ((!sentRtc || this._transport === 'broadcast' || !this.connected) && this._bc) {
+    const forceHybridBc = msg?.type === 'client_input';
+    if ((!sentRtc || forceHybridBc || this._transport === 'broadcast' || !this.connected) && this._bc) {
       try {
         this._bc.postMessage(msg);
       } catch (_) {}
@@ -1093,6 +1120,7 @@ export class RoomNetcodeManager {
             team: peerInfo.team,
             roster: this.getRoster(),
             snapshot: this.matchState ? encodeWorldSnapshot(this.matchState) : null,
+            v3: this.matchState ? packV3TierSnapshot(this.matchState) : null,
             catchup: this.matchState ? serializeMidDiveCatchup(this.matchState) : null,
             echoSentAt: msg.sentAt || nowMs,
           };
@@ -1125,7 +1153,7 @@ export class RoomNetcodeManager {
           if (viaTransport === 'webrtc' && rtcMeta?.conn && rtcMeta.isStateChannel) {
             peerInfo.unreliableConn = rtcMeta.conn;
           }
-          if (typeof msg.seq === 'number' && msg.seq >= peerInfo.lastSeq) {
+          if (typeof msg.seq === 'number' && msg.seq > peerInfo.lastSeq) {
             peerInfo.lastSeq = msg.seq;
             peerInfo.latestControl = msg.control || {};
             if (this.matchState) {
@@ -1227,7 +1255,10 @@ export class RoomNetcodeManager {
             }
           }
           if (msg.snapshot) {
-            this._ingestSnapshot(msg.snapshot, nowMs);
+            this._ingestSnapshot(msg.snapshot, nowMs, msg.v3 || msg.catchup?.v3 || null);
+          } else if (msg.v3) {
+            if (this.matchState) applyV3TierSnapshot(this.matchState, msg.v3);
+            else this._pendingV3Snap = msg.v3;
           }
           this._startHeartbeatLoop();
           this._updateTransportLabel();
@@ -1264,8 +1295,18 @@ export class RoomNetcodeManager {
 
         case 'world_snapshot': {
           this._lastHostPacketAt = nowMs;
+          if (typeof msg.snapSeq === 'number') {
+            if (msg.senderId && msg.senderId !== this._lastSnapSenderId) {
+              this._lastSnapSenderId = msg.senderId;
+              this._lastSnapSeq = 0;
+            }
+            if (msg.snapSeq <= this._lastSnapSeq) break;
+            this._lastSnapSeq = msg.snapSeq;
+          }
           if (msg.snapshot) {
-            this._ingestSnapshot(msg.snapshot, nowMs);
+            this._ingestSnapshot(msg.snapshot, nowMs, msg.v3 || msg.snapshot?.v3 || null);
+          } else if (msg.v3 && this.matchState) {
+            applyV3TierSnapshot(this.matchState, msg.v3);
           }
           break;
         }
@@ -1398,14 +1439,24 @@ export class RoomNetcodeManager {
     if (!force && nowMs - this.lastSnapshotSentMs < SNAPSHOT_INTERVAL_MS) return false;
     this.lastSnapshotSentMs = nowMs;
     const snapshot = encodeWorldSnapshot(state);
+    // Deduplicate v3 payload when encodeWorldSnapshot already embeds compact v3t
+    let v3 = null;
+    if (!snapshot.v3t) {
+      v3 = packV3TierSnapshot(state);
+    } else if (Array.isArray(state.cursedRelics) && state.cursedRelics.length > 0) {
+      const fullV3 = packV3TierSnapshot(state);
+      v3 = { v: 3, cursedRelics: fullV3.cursedRelics, players: fullV3.players, elites: fullV3.elites };
+    }
     this._broadcastToClients(
       {
         type: 'world_snapshot',
         senderId: this.clientId,
         sentAt: nowMs,
+        snapSeq: ++this._snapSeq,
         snapshot,
+        ...(v3 ? { v3 } : {}),
       },
-      false
+      true
     );
     return true;
   }
@@ -1456,8 +1507,18 @@ export class RoomNetcodeManager {
       toggleFloodlight: !!control?.toggleFloodlight,
       parry: !!control?.parry,
       magLock: !!control?.magLock,
+      contextualMagLock: !!control?.contextualMagLock,
       overdrive: !!control?.overdrive,
       chooseAugment: control?.chooseAugment !== undefined && control?.chooseAugment !== null ? control.chooseAugment : null,
+      diveBellAction: control?.diveBellAction ? String(control.diveBellAction) : null,
+      diveBellVote:
+        control?.diveBellVote && typeof control.diveBellVote === 'object'
+          ? encodeDiveBellVoteEvent(
+              this.localPlayerId,
+              control.diveBellVote.bellId || '',
+              control.diveBellVote.action || 'bank'
+            )
+          : null,
       ping: control?.ping
         ? typeof control.ping === 'string'
           ? { type: control.ping }
@@ -1505,6 +1566,8 @@ export class RoomNetcodeManager {
         peerInfo.latestControl.parry = false;
         peerInfo.latestControl.overdrive = false;
         peerInfo.latestControl.chooseAugment = null;
+        peerInfo.latestControl.diveBellAction = null;
+        peerInfo.latestControl.diveBellVote = null;
         peerInfo.latestControl.ping = null;
       }
     }
@@ -1557,6 +1620,20 @@ export class RoomNetcodeManager {
     });
   }
 
+  sendDiveBellVote(bellId, action = 'bank') {
+    const evt = encodeDiveBellVoteEvent(this.localPlayerId, bellId, action);
+    return this.sendReliableEvent('dive_bell_vote', evt);
+  }
+
+  getQuickRoomLink({ baseUrl = '' } = {}) {
+    return buildTitleQuickRoomLink({
+      roomCode: this.roomCode,
+      mode: this.mode,
+      opId: this.operationId,
+      baseUrl,
+    });
+  }
+
   /**
    * Host updates mode/operationId/contractId/seed in lobby and syncs immediately to all connected clients.
    */
@@ -1581,7 +1658,7 @@ export class RoomNetcodeManager {
     this._emitRoster();
   }
 
-  _ingestSnapshot(snap, receivedAtMs) {
+  _ingestSnapshot(snap, receivedAtMs, v3Snap = null) {
     if (!snap || typeof snap !== 'object') return;
     // Ignore out-of-order stale snapshots from unreliable DataChannel
     if (typeof snap.t === 'number' && snap.t < this.lastSnapshotTick) return;
@@ -1630,9 +1707,15 @@ export class RoomNetcodeManager {
       }
     }
 
-    // 2. Apply authoritative snapshot + soft local prediction reconciliation
+    // 2. Apply authoritative snapshot + soft local prediction reconciliation + v3 Dive-Bell/Relic/Elite sync
+    const resolvedV3 = v3Snap || snap.v3 || null;
     if (this.matchState) {
       applyWorldSnapshot(this.matchState, snap, this.localPlayerId);
+      if (resolvedV3) {
+        applyV3TierSnapshot(this.matchState, resolvedV3);
+      }
+    } else if (resolvedV3) {
+      this._pendingV3Snap = resolvedV3;
     }
 
     if (typeof this.callbacks.onSnapshotApplied === 'function') {

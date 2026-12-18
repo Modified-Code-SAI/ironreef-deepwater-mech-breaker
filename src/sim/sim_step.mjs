@@ -64,6 +64,23 @@ import {
 } from './v2_parry_combos.mjs';
 import { SOS_SCAN_DURATION_SEC, SOS_SCAN_RADIUS_M } from './v2_landmarks_hazards.mjs';
 import { checkKrakenLaserGridHit } from './v2_boss_kraken.mjs';
+import {
+  DEPTH_SHELVES,
+  createDiveBellState,
+  getNearestDiveBell,
+  getShelfTierForDepth,
+  interactDiveBellGate,
+  stepDiveBellGates,
+} from './v3_tiered_extraction.mjs';
+import {
+  CURSED_RELIC_TIERS,
+  applyCursedRelicSynergy,
+  attachCursedRelicToPlayer,
+  clearPlayerCursedRelics,
+  computeCursedRelicSalvageValue,
+  computePlayerCurseModifiers,
+} from './v3_cursed_relics.mjs';
+import { ELITE_MUTATORS, assignEliteMutator, stepAcousticPackCoordinator } from './v3_pack_ai.mjs';
 
 const CODEX_UNLOCK_ORDER = Object.keys(BLACK_BOX_CODEX);
 
@@ -167,6 +184,15 @@ export function createPlayerMech({
     wasInThermocline: false,
     brineEmitCooldown: 0,
     quickPingCooldown: 0,
+    cursedRelics: [],
+    curseStacks: 0,
+    curseHeatMult: 1.0,
+    curseAggroMult: 1.0,
+    sonarJammedTimer: 0,
+    canBreachRip: false,
+    breachRipTargetId: null,
+    contextualPrompt: null,
+    v3BotRole: null,
     lastInputSeq: 0,
   };
 }
@@ -425,6 +451,8 @@ export function createMatchState({
     discoveredLandmarks: [],
     loadedSectors: new Set(),
     acousticEvents: [],
+    v3Tier: createDiveBellState(numericSeed, opSpec ? opSpec.id : null),
+    v3Pack: { hotspotsCount: 0, flankAssignments: 0, tenderAssignments: 0, convergenceOrders: 0, mutatorPulses: 0, lastTick: 0 },
     recentEvents, // drained each frame by renderer & audio engine
     events: recentEvents, // v2.0 contract event bus alias
     stats: {
@@ -449,6 +477,9 @@ export function createMatchState({
       relicsCollectedCount: 0,
       sosScannedCount: 0,
       harpoonSlamsCount: 0,
+      diveBellsBankedCount: 0,
+      diveBellDescentsCount: 0,
+      cursedRelicsExtractedCount: 0,
       damageDealt: 0,
       damageTaken: 0,
       codexUnlocked: [],
@@ -667,6 +698,11 @@ function applyParrySuccessRewards(state, defender, attacker, parryRes, augMods, 
   const maxCap = spec.maxCapacitor + (augMods?.maxCapBonus || 0);
   defender.capacitor = clamp(defender.capacitor + parryRes.capacitorRefund, 0, maxCap);
   addOverdriveCharge(defender, parryRes.overdriveGain, augMods);
+  const curseSyn = applyCursedRelicSynergy(defender, 'parry', {
+    target: attacker,
+    parryResult: parryRes,
+    applyToTarget: !instantReflect,
+  });
   state.stats.parriesCount = (state.stats.parriesCount || 0) + 1;
   if (parryRes.hitStopMs > 0 && defender.isHuman) {
     state.hitStopTimer = Math.max(state.hitStopTimer, parryRes.hitStopMs / 1000);
@@ -700,6 +736,7 @@ function applyParrySuccessRewards(state, defender, attacker, parryRes, augMods, 
     grade: parryRes.grade || 'perfect',
     reflectedDamage: parryRes.reflectedDamage,
     resonanceBurst: parryRes.resonanceBurst,
+    curseResonanceBonus: curseSyn.bonusResonance || 0,
     capacitorRefund: parryRes.capacitorRefund,
     hitStopMs: parryRes.hitStopMs,
     pos: [...defender.pos],
@@ -727,6 +764,7 @@ function handlePlayerDowned(state, player, attackerId, attackerTeam) {
   player.rebootProgress = 0;
   player.rebootingById = null;
   player.respawnTimer = BLEEDOUT_RESPAWN_SEC;
+  clearPlayerCursedRelics(player);
 
   const dropVal = Math.round((player.carriedSalvage || 0) * 0.5);
   player.carriedSalvage = Math.max(0, (player.carriedSalvage || 0) - dropVal);
@@ -1121,8 +1159,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     const control = resolvedControls.get(p.id) || {};
     if (control.toggleFloodlight) p.floodlightOn = !p.floodlightOn;
 
-    // v2.0 Step Parry Buffer, Overdrive Surge timer, and Augment selection
+    // v2.0 Step Parry Buffer, Overdrive Surge timer, Augment selection & v3.0 Cursed Relic state
     const augMods = computePlayerAugmentModifiers(p);
+    const curseMods = computePlayerCurseModifiers(p);
+    p.curseStacks = curseMods.curseStacks;
+    p.curseHeatMult = curseMods.acousticHeatMult;
+    p.acousticHeatMult = curseMods.acousticHeatMult;
+    p.cursedRelicMultiplier = curseMods.highestMultiplier;
+    p.curseAggroMult = curseMods.eliteAggroMult;
+    p.sonarJammedTimer = Math.max(0, (p.sonarJammedTimer || 0) - dt);
     if (!p.parryBuffer) p.parryBuffer = new DefensiveParryBuffer();
     p.parryBuffer.step(dt);
     p.brineEmitCooldown = Math.max(0, (p.brineEmitCooldown || 0) - dt);
@@ -1235,7 +1280,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       hasAegisBulwarkMod: hasMod(p, 'goliath_aegis_bulwark'),
       augMods,
       overdriveEffects: odEffects,
+      curseMods,
     });
+    p.canMagLock = !!physOut.canMagLock;
 
     if (physOut.magLockChanged) {
       pushEvent(state, {
@@ -1355,11 +1402,41 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       pushEvent(state, { kind: 'boost_dash', audio: true, playerId: p.id, pos: [...p.pos], dir: [...basis.forward] });
     }
 
-    // Lock-on target resolution
+    // Lock-on target resolution (jammed 40% when disrupted by Sonar Jammer Elite)
     const hostiles = getHostileTargetsFor(state, p);
-    const lockRange = (hasMod(p, 'specter_hunter_rail') ? 197 : 165) + (augMods.lockRangeBonus || 0);
+    const jamMult = p.sonarJammedTimer > 0 ? 0.6 : 1.0;
+    const lockRange = ((hasMod(p, 'specter_hunter_rail') ? 197 : 165) + (augMods.lockRangeBonus || 0)) * jamMult;
     const lockTarget = findBestLockTarget(p.pos, basis.forward, hostiles, lockRange);
     p.lockTargetId = lockTarget ? lockTarget.id : null;
+
+    // Streamlined Core-6 contextual Breach Rip & Dive-Bell / Mag-Lock availability flags
+    let ripCandidate = null;
+    if (p.tether && p.tether.active && p.tether.targetType === 'entity') {
+      const te = hostiles.find((h) => h.id === p.tether.targetId && h.alive && h.staggerTimer > 0);
+      if (te && Math.hypot(te.pos[0] - p.pos[0], te.pos[1] - p.pos[1], te.pos[2] - p.pos[2]) < 22.0) ripCandidate = te;
+    }
+    if (!ripCandidate && lockTarget && lockTarget.alive && lockTarget.staggerTimer > 0) {
+      if (Math.hypot(lockTarget.pos[0] - p.pos[0], lockTarget.pos[1] - p.pos[1], lockTarget.pos[2] - p.pos[2]) < 22.0) {
+        ripCandidate = lockTarget;
+      }
+    }
+    if (!ripCandidate) {
+      let bestRipD = 22.0;
+      for (let h = 0; h < hostiles.length; h++) {
+        const cand = hostiles[h];
+        if (!cand.alive || !(cand.staggerTimer > 0)) continue;
+        const d = Math.hypot(cand.pos[0] - p.pos[0], cand.pos[1] - p.pos[1], cand.pos[2] - p.pos[2]);
+        if (d < bestRipD) {
+          bestRipD = d;
+          ripCandidate = cand;
+        }
+      }
+    }
+    p.canBreachRip = !!ripCandidate;
+    p.breachRipTargetId = ripCandidate ? ripCandidate.id : null;
+    const nearBell = getNearestDiveBell(state, p.pos);
+    p.nearDiveBell = Boolean(nearBell?.inRange);
+    p.contextualPrompt = nearBell?.inRange ? 'DIVE_BELL' : p.canBreachRip ? 'BREACH_RIP' : p.canMagLock ? 'MAG_LOCK' : null;
 
     // 4-Way Tactical Quick-Ping broadcast ({ type: 'attack'|'extract'|'regroup'|'relic', pos? })
     if (control.ping && p.quickPingCooldown <= 0) {
@@ -1518,7 +1595,54 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    // Tethered Anchor-Harpoon / Tow-Harpoon / Slingshot Grapple (RMB)
+    // Tethered Anchor-Harpoon / Tow-Harpoon / Slingshot Grapple & Core-6 Contextual Breach Rip (RMB)
+    const runBreachRipOn = (tEntity) => {
+      const rip = executeHarpoonBreachRip(p, tEntity, p.upgrades, augMods);
+      if (!rip.applied) return false;
+      state.stats.hitImpactCount++;
+      state.stats.breachRipsCount++;
+      state.stats.damageDealt = (state.stats.damageDealt || 0) + (rip.damage || 0);
+      if (hasMod(p, 'breaker_breach_siphon')) {
+        p.hp = clamp(p.hp + 140, 1, p.maxHp);
+        p.capacitor = clamp(p.capacitor + 35, 0, spec.maxCapacitor + augMods.maxCapBonus);
+      }
+      if (augMods.breachHeal > 0) {
+        p.hp = clamp(p.hp + augMods.breachHeal, 1, p.maxHp);
+      }
+      const curseRip = applyCursedRelicSynergy(p, rip.killed ? 'breach_rip_kill' : 'breach_rip', {
+        target: tEntity,
+        killed: rip.killed,
+        augMods,
+        maxCap: spec.maxCapacitor + augMods.maxCapBonus,
+      });
+      state.hitStopTimer = Math.max(state.hitStopTimer, rip.hitStopMs / 1000);
+      p.carriedSalvage += rip.salvageRipped;
+      state.teamScores[p.team] = (state.teamScores[p.team] || 0) + rip.salvageRipped;
+      if (rip.killed && tEntity.kind === 'enemy') {
+        handleEnemyKilled(state, tEntity, p.id, p.team);
+      }
+      emitAcoustic(state, {
+        type: 'breach_rip',
+        origin: tEntity.pos,
+        radiusM: Math.round(420 * (p.curseHeatMult || 1.0)),
+        sourceTeam: p.team,
+        sourceId: p.id,
+        strength: 1.4,
+      });
+      pushEvent(state, {
+        kind: 'breach_rip',
+        audio: true,
+        attackerId: p.id,
+        targetId: tEntity.id,
+        pos: [...tEntity.pos],
+        damage: rip.damage,
+        salvageRipped: rip.salvageRipped,
+        siphonHeal: (hasMod(p, 'breaker_breach_siphon') ? 140 : 0) + (curseRip.bonusHeal || 0),
+        curseCapSiphoned: curseRip.capacitorSiphoned || 0,
+      });
+      return true;
+    };
+
     if (control.fireHarpoon && p.staggerTimer <= 0) {
       if (p.tether && p.tether.active) {
         p.tether.reeling = true;
@@ -1527,43 +1651,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           if (tEntity && tEntity.alive) {
             const d = Math.hypot(tEntity.pos[0] - p.pos[0], tEntity.pos[1] - p.pos[1], tEntity.pos[2] - p.pos[2]);
             if (d < 22.0 && tEntity.staggerTimer > 0) {
-              const rip = executeHarpoonBreachRip(p, tEntity, p.upgrades, augMods);
-              if (rip.applied) {
-                state.stats.hitImpactCount++;
-                state.stats.breachRipsCount++;
-                state.stats.damageDealt = (state.stats.damageDealt || 0) + (rip.damage || 0);
-                if (hasMod(p, 'breaker_breach_siphon')) {
-                  p.hp = clamp(p.hp + 140, 1, p.maxHp);
-                  p.capacitor = clamp(p.capacitor + 35, 0, spec.maxCapacitor + augMods.maxCapBonus);
-                }
-                if (augMods.breachHeal > 0) {
-                  p.hp = clamp(p.hp + augMods.breachHeal, 1, p.maxHp);
-                }
-                state.hitStopTimer = Math.max(state.hitStopTimer, rip.hitStopMs / 1000);
-                p.carriedSalvage += rip.salvageRipped;
-                state.teamScores[p.team] = (state.teamScores[p.team] || 0) + rip.salvageRipped;
-                if (rip.killed && tEntity.kind === 'enemy') {
-                  handleEnemyKilled(state, tEntity, p.id, p.team);
-                }
-                emitAcoustic(state, {
-                  type: 'breach_rip',
-                  origin: tEntity.pos,
-                  radiusM: 420,
-                  sourceTeam: p.team,
-                  sourceId: p.id,
-                  strength: 1.4,
-                });
-                pushEvent(state, {
-                  kind: 'breach_rip',
-                  audio: true,
-                  attackerId: p.id,
-                  targetId: tEntity.id,
-                  pos: [...tEntity.pos],
-                  damage: rip.damage,
-                  salvageRipped: rip.salvageRipped,
-                  siphonHeal: hasMod(p, 'breaker_breach_siphon') ? 140 : 0,
-                });
-              }
+              runBreachRipOn(tEntity);
               p.tether = null;
             }
           } else {
@@ -1586,6 +1674,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           }
           p.tether = null;
         }
+      } else if (ripCandidate && p.harpoonCooldown <= 0 && p.capacitor >= spec.harpoon.capacitorCost) {
+        // Core-6 Streamlined Contextual Harpoon Breach Rip directly onto nearby staggered foe!
+        p.harpoonCooldown = spec.harpoon.cooldownSec * augMods.harpoonCdMult;
+        p.capacitor -= spec.harpoon.capacitorCost;
+        p.animState = 'harpoon_cast';
+        runBreachRipOn(ripCandidate);
       } else if (p.harpoonCooldown <= 0 && p.capacitor >= spec.harpoon.capacitorCost) {
         p.harpoonCooldown = spec.harpoon.cooldownSec * augMods.harpoonCdMult;
         p.capacitor -= spec.harpoon.capacitorCost;
@@ -2014,17 +2108,30 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    // Depth-Tier Relic pickup (1.0x Shallow / 2.5x Twilight / 5.0x Hadal)
+    // Depth-Tier & v3.0 Cursed Relic pickup (1.0x..6.0x with active Carry Curse & acoustic beacon)
     for (let r = 0; r < state.depthRelics.length; r++) {
       const relic = state.depthRelics[r];
       if (!relic || relic.collected) continue;
       const dist = Math.hypot(relic.pos[0] - p.pos[0], relic.pos[1] - p.pos[1], relic.pos[2] - p.pos[2]);
       if (dist <= 9.5) {
         relic.collected = true;
-        const val = computeRelicSalvageValue(relic.tierId, state.escalation?.stage || 1, augMods);
+        const shelfRelicMult = state.v3Tier?.relicBonusMult || 1.0;
+        const val =
+          relic.tierId === 'abyssal_heart' || relic.tierId === 'hadal_singularity'
+            ? computeCursedRelicSalvageValue(relic.tierId, { escalationStage: state.escalation?.stage || 1, shelfRelicMult, augMods })
+            : Math.round(computeRelicSalvageValue(relic.tierId, state.escalation?.stage || 1, augMods) * shelfRelicMult);
         p.carriedSalvage += val;
+        const postCurse = attachCursedRelicToPlayer(p, { ...relic, value: val });
         state.stats.relicsCollectedCount = (state.stats.relicsCollectedCount || 0) + 1;
         addOverdriveCharge(p, 12, augMods);
+        emitAcoustic(state, {
+          type: 'cursed_relic_beacon',
+          origin: relic.pos,
+          radiusM: Math.round(340 * postCurse.acousticHeatMult),
+          sourceTeam: p.team,
+          sourceId: p.id,
+          strength: postCurse.acousticHeatMult,
+        });
         pushEvent(state, {
           kind: 'relic_collected',
           type: 'relic_collected',
@@ -2035,9 +2142,24 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           tierId: relic.tierId,
           multiplier: relic.multiplier,
           value: val,
+          cursed: postCurse.isCursed,
+          curseStacks: postCurse.curseStacks,
+          acousticHeatMult: postCurse.acousticHeatMult,
           pos: [...relic.pos],
         });
         maybeTriggerAugmentDraft(state, p);
+      }
+    }
+
+    // Physical Dive-Bell Extraction Gate interaction (explicit diveBellAction or contextual interactBeacon)
+    if (control.diveBellAction) {
+      interactDiveBellGate(state, p.id, control.diveBellAction);
+    } else if (control.interactBeacon && nearBell?.inRange) {
+      const busyWithVaultOrExt =
+        state.salvageVaults.some((v) => !v.claimed && Math.hypot(v.pos[0] - p.pos[0], v.pos[1] - p.pos[1], v.pos[2] - p.pos[2]) < 24.0) ||
+        state.extractions.some((ex) => ex.status === 'idle' && (p.carriedSalvage || 0) > 0 && Math.hypot(ex.pos[0] - p.pos[0], ex.pos[1] - p.pos[1], ex.pos[2] - p.pos[2]) <= (ex.radiusM || 22.0));
+      if (!busyWithVaultOrExt) {
+        interactDiveBellGate(state, p.id, 'auto');
       }
     }
 
@@ -2170,6 +2292,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           for (let k = 0; k < defenders.length; k++) {
             totalCargo += defenders[k].carriedSalvage || 0;
             defenders[k].carriedSalvage = 0;
+            clearPlayerCursedRelics(defenders[k]);
             const dMods = computePlayerAugmentModifiers(defenders[k]);
             if (dMods.extractionMultBonus > maxAugExtractBonus) maxAugExtractBonus = dMods.extractionMultBonus;
           }
@@ -2203,6 +2326,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
   }
+
+  // 1b2. v3.0 Physical Dive-Bell Extraction Gates (Bank 28s holdout vs Descend escalation)
+  stepDiveBellGates(state, dt);
 
   // 1c. Step Acoustic Decoys & Salvage Drop lifetimes
   const liveDecoys = [];
@@ -2293,11 +2419,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     }
   }
 
-  // 2. Step all underwater enemies, Burn DoT, Shield-Tender DR, Charybdis & Kraken-Core
+  // 2. Step all underwater enemies, v3 Acoustic Pack-Tactics & Elite Mutators, Burn DoT, Shield-Tender DR, Charybdis & Kraken-Core
   for (let i = 0; i < state.enemies.length; i++) {
     state.enemies[i].shieldTenderBuffDR = 0;
     state.enemies[i].shieldTenderId = null;
   }
+  stepAcousticPackCoordinator(state, dt);
   const pendingBossEvents = [];
   for (let i = 0; i < state.enemies.length; i++) {
     const e = state.enemies[i];
@@ -2994,6 +3121,8 @@ export function encodeWorldSnapshot(state) {
       au: Array.isArray(p.augments) ? [...p.augments] : [],
       ad: Array.isArray(p.pendingAugmentDraft) ? p.pendingAugmentDraft.map((a) => a.id) : null,
       pb: p.parryBuffer ? p.parryBuffer.serialize() : null,
+      cs: p.curseStacks || 0,
+      cr: Array.isArray(p.cursedRelics) && p.cursedRelics.length > 0 ? p.cursedRelics.map((r) => r.tierId) : [],
       an: p.animState,
       seq: p.lastInputSeq || 0,
     })),
@@ -3011,6 +3140,7 @@ export function encodeWorldSnapshot(state) {
         an: e.animState,
       };
       if (e.telegraphType) item.tg = e.telegraphType;
+      if (e.eliteMutator) item.em = e.eliteMutator;
       if (e.tetherTargetId) item.td = e.tetherTargetId;
       if (e.latchedTargetId) item.lt = e.latchedTargetId;
       if (e.archetype === 'charybdis_leviathan') {
@@ -3077,6 +3207,28 @@ export function encodeWorldSnapshot(state) {
       ag: round2(g.age || 0),
     })),
     dl: Array.isArray(state.discoveredLandmarks) ? [...state.discoveredLandmarks] : [],
+    v3t: state.v3Tier
+      ? {
+          sh: state.v3Tier.currentShelf,
+          si: state.v3Tier.shelfIndex || 1,
+          sn: state.v3Tier.shelfName,
+          ab: state.v3Tier.activeBellId || null,
+          bm: state.v3Tier.bankBonusMult || 1.25,
+          rm: state.v3Tier.relicBonusMult || 1.0,
+          dc: state.v3Tier.descentCount || 0,
+          vs: state.v3Tier.voteSummary ? { ...state.v3Tier.voteSummary, voters: { ...(state.v3Tier.voteSummary.voters || {}) } } : null,
+          bl: (state.v3Tier.diveBells || []).map((b) => ({
+            id: b.id,
+            p: round3Vec(b.pos),
+            st: b.status,
+            ac: b.action,
+            tm: b.ownerTeam,
+            pr: round2(b.progressSec || 0),
+            cd: round2(b.cooldownSec || 0),
+            vt: b.votes ? { ...b.votes } : {},
+          })),
+        }
+      : null,
   };
 }
 
@@ -3148,6 +3300,15 @@ export function applyWorldSnapshot(state, snap, localPlayerId = null) {
         if (!p.parryBuffer) p.parryBuffer = new DefensiveParryBuffer();
         p.parryBuffer.restore(sp.pb);
       }
+      if (Array.isArray(sp.cr)) {
+        p.cursedRelics = sp.cr.map((tid, idx) => ({ id: `sync_cr_${idx}`, tierId: tid }));
+      }
+      if (typeof sp.cs === 'number') {
+        p.curseStacks = sp.cs;
+        const cMods = computePlayerCurseModifiers(p);
+        p.curseHeatMult = cMods.acousticHeatMult;
+        p.curseAggroMult = cMods.eliteAggroMult;
+      }
       p.animState = sp.an;
 
       if (sp.id === localPlayerId) {
@@ -3196,6 +3357,7 @@ export function applyWorldSnapshot(state, snap, localPlayerId = null) {
         e.staggerTimer = se.sg;
         e.animState = se.an;
         e.telegraphType = se.tg || null;
+        if (se.em && e.eliteMutator !== se.em) assignEliteMutator(e, se.em);
         if (se.td !== undefined) e.tetherTargetId = se.td;
         if (se.lt !== undefined) e.latchedTargetId = se.lt;
         if (typeof se.ph === 'number') e.phase = se.ph;
@@ -3355,7 +3517,41 @@ export function applyWorldSnapshot(state, snap, localPlayerId = null) {
     state.discoveredLandmarks = [...snap.dl];
   }
 
+  if (snap.v3t && state.v3Tier) {
+    state.v3Tier.currentShelf = snap.v3t.sh || state.v3Tier.currentShelf;
+    state.v3Tier.shelfIndex = snap.v3t.si ?? state.v3Tier.shelfIndex;
+    state.v3Tier.shelfName = snap.v3t.sn || state.v3Tier.shelfName;
+    state.v3Tier.activeBellId = snap.v3t.ab ?? null;
+    state.v3Tier.bankBonusMult = snap.v3t.bm ?? state.v3Tier.bankBonusMult;
+    state.v3Tier.relicBonusMult = snap.v3t.rm ?? state.v3Tier.relicBonusMult;
+    state.v3Tier.descentCount = snap.v3t.dc ?? state.v3Tier.descentCount;
+    if (snap.v3t.vs) state.v3Tier.voteSummary = { ...snap.v3t.vs, voters: { ...(snap.v3t.vs.voters || {}) } };
+    if (Array.isArray(snap.v3t.bl)) {
+      for (let i = 0; i < snap.v3t.bl.length; i++) {
+        const sb = snap.v3t.bl[i];
+        const bell = state.v3Tier.diveBells.find((x) => x.id === sb.id);
+        if (bell) {
+          if (Array.isArray(sb.p)) bell.pos = [...sb.p];
+          bell.status = sb.st || bell.status;
+          bell.action = sb.ac ?? bell.action;
+          bell.ownerTeam = sb.tm ?? null;
+          bell.progressSec = sb.pr ?? 0;
+          bell.cooldownSec = sb.cd ?? 0;
+          bell.votes = sb.vt ? { ...sb.vt } : {};
+        }
+      }
+    }
+  }
+
   return state;
 }
 
-export { EXTRACTION_WINCH_SEC };
+export {
+  CURSED_RELIC_TIERS,
+  DEPTH_SHELVES,
+  ELITE_MUTATORS,
+  EXTRACTION_WINCH_SEC,
+  getNearestDiveBell,
+  getShelfTierForDepth,
+  interactDiveBellGate,
+};

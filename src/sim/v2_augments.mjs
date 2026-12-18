@@ -103,9 +103,11 @@ export const AUGMENT_DRAFT_THRESHOLDS = Object.freeze([350, 950, 1850, 3000]);
 export const DEPTH_RELIC_TIERS = Object.freeze({
   shallow_core: {
     id: 'shallow_core',
+    v3TierId: 'shallow_core',
     label: 'Shallow Core',
     tier: 1,
     multiplier: 1.0,
+    displayMultiplier: 1.0,
     baseValue: 220,
     minDepthM: 0,
     maxDepthM: 125,
@@ -113,9 +115,11 @@ export const DEPTH_RELIC_TIERS = Object.freeze({
   },
   twilight_relic: {
     id: 'twilight_relic',
+    v3TierId: 'twilight_relic',
     label: 'Twilight Relic',
     tier: 2,
     multiplier: 2.5,
+    displayMultiplier: 2.5,
     baseValue: 220,
     minDepthM: 125,
     maxDepthM: 310,
@@ -123,9 +127,11 @@ export const DEPTH_RELIC_TIERS = Object.freeze({
   },
   hadal_artifact: {
     id: 'hadal_artifact',
-    label: 'Hadal Artifact',
+    v3TierId: 'hadal_singularity',
+    label: 'Hadal Singularity',
     tier: 3,
     multiplier: 5.0,
+    displayMultiplier: 6.0,
     baseValue: 220,
     minDepthM: 310,
     maxDepthM: 1200,

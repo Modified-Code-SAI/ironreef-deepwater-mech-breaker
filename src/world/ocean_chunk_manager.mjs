@@ -20,6 +20,7 @@ import {
   getLodSpecsForQualityTier,
 } from './ocean_chunk_worker.mjs';
 import { createV2HeroLandmarkManager } from './v2_hero_landmarks.mjs';
+import { computeOrganicFloraClusterFactor } from './v3_trench_shelves.mjs';
 import { getSharedAssetLoader, onSharedAssetLoaderReady } from '../app/asset_loader.mjs';
 import {
   QUALITY_SCATTER_TIERS,
@@ -43,6 +44,7 @@ export {
   SCATTER_GLB_PATHS,
   TERRAIN_LOD_PROFILES,
   computeDesiredChunkList,
+  computeOrganicFloraClusterFactor,
   getLodSpecsForQualityTier,
 };
 
@@ -772,15 +774,17 @@ export class OceanChunkManager {
     };
 
     for (let i = 0; i < maxJellies; i++) {
+      const colonyIdx = i % 5;
       jellyData.push({
+        colonyIdx,
         angle: rand() * Math.PI * 2,
-        radius: 14 + rand() * 78,
-        driftSpeed: 0.04 + rand() * 0.055,
-        yOffset: (rand() - 0.5) * 34.0,
-        bobAmp: 1.4 + rand() * 2.2,
+        localR: 2.2 + rand() * 11.5,
+        driftSpeed: 0.03 + rand() * 0.04,
+        yOffset: (rand() - 0.5) * 14.0,
+        bobAmp: 1.2 + rand() * 2.0,
         bobSpeed: 0.55 + rand() * 0.45,
         phase: rand() * Math.PI * 2,
-        scale: 0.72 + rand() * 1.18,
+        scale: 0.72 + rand() * 1.15,
       });
       dummy.position.set(0, -120, 0);
       dummy.updateMatrix();
@@ -1554,7 +1558,14 @@ export class OceanChunkManager {
           yaw: data.seaFanTransforms[o + 4],
         };
         if (data.seaFanTransforms[o + 5] >= 0.5) {
-          deepItems.push(entry);
+          // Organic reef/vent colony clustering eliminates uniform cyan confetti grids in deep trenches
+          const wx = data.worldCenterX + entry.lx;
+          const wz = data.worldCenterZ + entry.lz;
+          const cluster = computeOrganicFloraClusterFactor(wx, wz, this.seed, Math.max(0, -entry.y));
+          if (cluster >= 0.16) {
+            entry.scale *= 0.78 + cluster * 0.68;
+            deepItems.push(entry);
+          }
         } else {
           shallowItems.push(entry);
         }
@@ -1782,16 +1793,30 @@ export class OceanChunkManager {
     const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
     const activeCount = mesh.count;
 
+    // Group abyssal jellyfish into organic drifting colony blooms over high-cluster reef/vent pockets
     for (let i = 0; i < activeCount; i++) {
       const j = jellyData[i];
+      const colAng = (j.colonyIdx / 5) * Math.PI * 2 + 0.42;
+      const baseRad = 22.0 + (j.colonyIdx % 3) * 18.0;
+      let colX = anchorX + Math.cos(colAng) * baseRad;
+      let colZ = anchorZ + Math.sin(colAng) * baseRad;
+      let colCluster = computeOrganicFloraClusterFactor(colX, colZ, this.seed, depthM);
+      if (colCluster < 0.22) {
+        colX = anchorX + Math.cos(colAng + 0.55) * (baseRad + 16.0);
+        colZ = anchorZ + Math.sin(colAng + 0.55) * (baseRad + 16.0);
+        colCluster = computeOrganicFloraClusterFactor(colX, colZ, this.seed, depthM);
+      }
       const theta = j.angle + elapsedSec * j.driftSpeed;
-      const wx = anchorX + Math.cos(theta) * j.radius;
-      const wz = anchorZ + Math.sin(theta) * j.radius;
+      const wx = colX + Math.cos(theta) * j.localR;
+      const wz = colZ + Math.sin(theta) * j.localR;
+      const cluster = Math.max(colCluster, computeOrganicFloraClusterFactor(wx, wz, this.seed, depthM));
       const groundY = sampleSeabedHeight(wx, wz, this.seed);
 
-      // Gentle buoyant propulsion bob synced with GPU bell pulse
+      // Gentle buoyant propulsion bob synced with GPU bell pulse; colony-core blooms scale organically
       const bob = Math.sin(elapsedSec * j.bobSpeed + j.phase) * j.bobAmp;
-      const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + j.yOffset + bob));
+      const colonyLift = (j.colonyIdx - 2) * 4.5;
+      const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + colonyLift + j.yOffset + bob));
+      const organicScale = cluster >= 0.14 ? j.scale * (0.68 + cluster * 0.58) : 0.001;
 
       dummy.position.set(wx - ox, desiredY - oy, wz - oz);
       dummy.rotation.set(
@@ -1799,7 +1824,7 @@ export class OceanChunkManager {
         theta + j.phase,
         Math.cos(elapsedSec * 0.38 + j.phase) * 0.12
       );
-      dummy.scale.setScalar(j.scale);
+      dummy.scale.setScalar(organicScale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }

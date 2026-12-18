@@ -10,6 +10,7 @@ import { MECH_LIVERIES } from '../sim/constants.mjs';
 import { AAAAnimationController } from '../engine/aaa_gameplay_physics_audio.mjs';
 import { applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
 import { applyMechWarmRimShader } from '../rendering/ocean_vfx.mjs';
+import { calibrateMechPBRMicroWear } from '../rendering/v3_desktop_optics.mjs';
 
 export const DRACO_DECODER_URL = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 
@@ -38,6 +39,7 @@ export const MODEL_PATHS = Object.freeze({
   prop_scatter_coral_cluster: './assets/models/prop_scatter_coral_cluster.glb',
   prop_scatter_basalt_slab: './assets/models/prop_scatter_basalt_slab.glb',
   prop_scatter_sponge_rubble: './assets/models/prop_scatter_sponge_rubble.glb',
+  prop_dive_bell: './assets/models/prop_dive_bell.glb',
 });
 
 // Strict <12 MB critical boot manifest (~9.28 MB total assets with selected hero mech + shallow props + shallow textures)
@@ -53,7 +55,7 @@ export const CRITICAL_BOOT_TEXTURES = Object.freeze([
 export const CRITICAL_BOOT_PROPS = Object.freeze([
   'prop_coral_outcrop',
   'prop_scatter_reef_boulder',
-  'prop_salvage_beacon',
+  'prop_scatter_coral_cluster',
 ]);
 
 export const ALL_TEXTURE_URLS = [
@@ -102,6 +104,8 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'prop_magnetic_sea_mine',
       'prop_salvage_canister',
       'prop_acoustic_decoy',
+      'prop_salvage_beacon',
+      'prop_dive_bell',
       'prop_scatter_coral_cluster',
       'prop_scatter_sponge_rubble',
     ],
@@ -253,6 +257,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     root,
     {
       isActor = true,
+      isEnemy = false,
       rimHex = '#67e8f9',
       applyUnderwater = true,
       sandSkirtHeight = 0.0,
@@ -308,8 +313,9 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
 
     if (isActor && liveryId) applyMechLivery(root, liveryId);
     if (isActor) {
+      calibrateMechPBRMicroWear(root, { isEnemy: Boolean(isEnemy), maxAniso: getMaxAniso() });
       applyMechWarmRimShader(root, {
-        wrapAmount: 0.32, warmTintHex: '#f59e0b', rimHex, rimPower: 2.6, rimStrength: 0.58,
+        wrapAmount: 0.28, warmTintHex: '#f59e0b', rimHex, rimPower: 2.8, rimStrength: 0.44,
       });
     }
     if (applyUnderwater) {

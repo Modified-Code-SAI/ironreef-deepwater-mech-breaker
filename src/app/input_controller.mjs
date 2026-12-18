@@ -38,6 +38,11 @@ export function createInputController({
   let queuedAugmentPick = null;
   let queuedQuickPing = null;
   let lastLbTapMs = 0;
+  // v3 Dive-Bell [F] tap = 'auto' (smart Bank/Descend), hold >= DIVE_BELL_HOLD_MS = 'descend', [B] = explicit 'bank'
+  const DIVE_BELL_HOLD_MS = 400;
+  let interactHeldSinceMs = null;
+  let interactLongFired = false;
+  let queuedDiveBellAction = null;
 
   const prevGamepadButtons = new Set();
   const prevTouchState = { parry: false, overdrive: false, magLock: false, ping: false };
@@ -167,6 +172,10 @@ export function createInputController({
     if (code === 'KeyX' && !isRepeat) oneShotParry = true;
     if (code === 'KeyV' && !isRepeat) oneShotOverdrive = true;
     if (code === 'KeyZ' && !isRepeat) magLockToggled = !magLockToggled;
+    if (code === 'KeyB' && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode && !flags.isPaused && flags.nearDiveBell) queuedDiveBellAction = 'bank';
+    }
     if (code === 'KeyG' && !isRepeat) {
       const flags = getFlags();
       if (!flags.inTitleMode && !flags.isPaused) onQuickPingToggle();
@@ -345,6 +354,41 @@ export function createInputController({
     const boostNow = oneShotBoost || !!touch.boost || pad.boost;
     if (boostNow) magLockToggled = false;
 
+    // v3 Dive-Bell gate: suppress continuous interactBeacon spam near a bell; resolve tap vs hold instead
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const interactHeld = keys.has('KeyF') || !!touch.interact || pad.interactBeacon;
+    let diveBellAction = queuedDiveBellAction;
+    let interactBeacon = oneShotInteract || interactHeld;
+    if (flags.nearDiveBell && !flags.inTitleMode) {
+      interactBeacon = false;
+      if ((oneShotInteract || interactHeld) && interactHeldSinceMs === null) {
+        interactHeldSinceMs = nowMs;
+        interactLongFired = false;
+      }
+      if (interactHeldSinceMs !== null) {
+        if (interactHeld) {
+          if (!interactLongFired && nowMs - interactHeldSinceMs >= DIVE_BELL_HOLD_MS) {
+            diveBellAction = 'descend';
+            interactLongFired = true;
+          }
+        } else {
+          if (!interactLongFired) diveBellAction = diveBellAction || 'auto';
+          interactHeldSinceMs = null;
+        }
+      }
+    } else {
+      interactHeldSinceMs = null;
+      interactLongFired = false;
+    }
+
+    const firePrimaryNow =
+      mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || (demo?.timer || 0) > 0;
+    // Core-6 contextual Mag-Lock: auto-plant when firing while holding still next to seabed / wreck surfaces
+    const contextualMagLock = Boolean(
+      flags.canMagLock && firePrimaryNow && !boostNow &&
+      Math.abs(surge) < 0.12 && Math.abs(strafe) < 0.12 && Math.abs(heave) < 0.12
+    );
+
     const ctrl = {
       surge: Math.max(-1, Math.min(1, surge)),
       strafe: Math.max(-1, Math.min(1, strafe)),
@@ -352,20 +396,21 @@ export function createInputController({
       yawDelta: Math.max(-1.4, Math.min(1.4, yawDelta)),
       pitchDelta: Math.max(-1.4, Math.min(1.4, pitchDelta)),
       boost: boostNow,
-      firePrimary:
-        mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || (demo?.timer || 0) > 0,
+      firePrimary: firePrimaryNow,
       fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon || pad.fireHarpoon,
       reelIn: mouseState.downRight || !!touch.fireHarpoon || pad.reelIn,
       releaseTether: oneShotReleaseTether,
       fireTorpedo: oneShotTorpedo || !!touch.fireTorpedo || pad.fireTorpedo,
       fireSonar: oneShotSonar || !!touch.fireSonar || pad.fireSonar,
-      interactBeacon: oneShotInteract || keys.has('KeyF') || !!touch.interact || pad.interactBeacon,
+      interactBeacon,
       toggleFloodlight: oneShotFloodlight,
       parry: oneShotParry || pad.parry || touchParryEdge,
       magLock: magLockToggled || keys.has('KeyZ'),
+      contextualMagLock,
       overdrive: oneShotOverdrive || pad.overdrive || touchOverdriveEdge,
       chooseAugment: queuedAugmentPick,
       ping: queuedQuickPing,
+      diveBellAction: diveBellAction || null,
     };
 
     oneShotBoost = false;
@@ -379,6 +424,7 @@ export function createInputController({
     oneShotOverdrive = false;
     queuedAugmentPick = null;
     queuedQuickPing = null;
+    queuedDiveBellAction = null;
     return ctrl;
   }
 
@@ -387,6 +433,18 @@ export function createInputController({
     triggerGamepadRumble,
     queueAugmentPick: (idxOrId) => { queuedAugmentPick = idxOrId; },
     queueQuickPing: (pingObj) => { queuedQuickPing = pingObj; },
-    resetToggles: () => { magLockToggled = false; queuedAugmentPick = null; queuedQuickPing = null; },
+    queueDiveBellAction: (action) => { queuedDiveBellAction = action || null; },
+    getDiveBellHoldProgress: () =>
+      interactHeldSinceMs === null || interactLongFired
+        ? 0
+        : Math.min(1, ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - interactHeldSinceMs) / DIVE_BELL_HOLD_MS),
+    resetToggles: () => {
+      magLockToggled = false;
+      queuedAugmentPick = null;
+      queuedQuickPing = null;
+      queuedDiveBellAction = null;
+      interactHeldSinceMs = null;
+      interactLongFired = false;
+    },
   };
 }

@@ -163,6 +163,7 @@ export function createV2TacticalOverlays({
   const reticleEl = document.createElement('div');
   reticleEl.id = 'ir-v2-reticle-rings';
   reticleEl.className = 'ir-v2-reticle aaa-reticle';
+  reticleEl.dataset.hudReticle = 'true';
   reticleEl.innerHTML = `<svg viewBox="0 0 76 76" width="76" height="76" fill="none"><circle cx="38" cy="38" r="28" stroke="rgba(255,255,255,0.12)" stroke-width="1.6" stroke-dasharray="44 132" transform="rotate(-135 38 38)"/><circle id="ir-v2-parry-arc" cx="38" cy="38" r="28" stroke="#22D3EE" stroke-width="2.2" stroke-dasharray="44 132" stroke-linecap="butt" transform="rotate(-135 38 38)"/><circle cx="38" cy="38" r="23" stroke="rgba(255,255,255,0.10)" stroke-width="1.6" stroke-dasharray="36 109" transform="rotate(45 38 38)"/><circle id="ir-v2-overdrive-arc" cx="38" cy="38" r="23" stroke="#F59E0B" stroke-width="2.2" stroke-dasharray="0 145" stroke-linecap="butt" transform="rotate(45 38 38)"/><g id="ir-v2-maglock-glyph" opacity="0.18"><polyline points="30,66 38,72 46,66" stroke="#22D3EE" stroke-width="1.8"/><line x1="33" y1="64" x2="43" y2="64" stroke="#F59E0B" stroke-width="1.6"/></g></svg>`;
   hudEl.appendChild(reticleEl);
 

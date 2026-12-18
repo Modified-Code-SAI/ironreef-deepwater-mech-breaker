@@ -11,8 +11,9 @@ import {
   stepLeechSwarmer,
   stepShieldTender,
 } from './v2_boss_kraken.mjs';
+import { assignEliteMutator, stepV3BotSquadBehavior } from './v3_pack_ai.mjs';
 
-export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = false } = {}) {
+export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = false, mutatorId = null } = {}) {
   const spec = ENEMY_ARCHETYPES[archetypeId] || ENEMY_ARCHETYPES.manta_drone;
   const rand = typeof rng === 'function' ? rng : () => 0.5;
   const segments = [];
@@ -90,6 +91,16 @@ export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = fa
   }
 
   initV2EnemyFields(entity, spec.id);
+  entity.eliteMutator = null;
+  entity.mutatorTelegraphType = null;
+  entity.mutatorTelegraphColor = null;
+  entity.carapaceDR = 0;
+  entity.mutatorCooldown = 4.5;
+  entity.packOrder = null;
+  entity.packPriorityTargetId = null;
+  if (mutatorId) {
+    assignEliteMutator(entity, mutatorId);
+  }
 
   return entity;
 }
@@ -162,9 +173,12 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       const p = players[i];
       if (!p.alive) continue;
       const d = Math.hypot(p.pos[0] - enemy.pos[0], p.pos[1] - enemy.pos[1], p.pos[2] - enemy.pos[2]);
-      // Kelp canopy provides 45% shorter enemy detection radius
-      const effectiveAggro = p.inKelpCanopy ? baseAggro * 0.55 : baseAggro;
-      if (d < effectiveAggro && d < bestDist) {
+      // Kelp canopy provides 45% shorter enemy detection radius; Cursed Relics expand aggro (especially Elites)
+      const curseAggro = enemy.isElite
+        ? (p.curseAggroMult || 1.0)
+        : 1.0 + ((p.curseAggroMult || 1.0) - 1.0) * 0.45;
+      const effectiveAggro = (p.inKelpCanopy ? baseAggro * 0.55 : baseAggro) * curseAggro;
+      if (d < effectiveAggro && d < bestDist * curseAggro) {
         bestDist = d;
         target = p;
       }
@@ -190,7 +204,11 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
 
   // Dispatch v2.0 enemy archetypes & AEGIS KRAKEN-CORE boss
   if (enemy.archetype === 'leech_swarmer') {
-    stepLeechSwarmer(enemy, target, world, dt, extraCtx);
+    let leechTarget = target;
+    if (!leechTarget && enemy.packOrder?.type === 'converge_heat' && enemy.packOrder.carrierId) {
+      leechTarget = players.find((p) => p && p.alive && p.id === enemy.packOrder.carrierId) || null;
+    }
+    stepLeechSwarmer(enemy, leechTarget, world, dt, extraCtx);
     enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
     return;
   }
@@ -261,9 +279,14 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         enemy.animState = 'ram_telegraph';
       } else {
         enemy.patrolAngle += dt * 1.45;
-        const orbX = -dirZ * Math.cos(enemy.patrolAngle * 0.5) * 0.85;
-        const orbZ = dirX * Math.cos(enemy.patrolAngle * 0.5) * 0.85;
-        const radialSign = dist > spec.preferredRangeM ? 0.85 : dist < spec.preferredRangeM * 0.65 ? -0.6 : 0.1;
+        const flankSign = enemy.packOrder?.type === 'flank_arc' ? (enemy.packOrder.flankSign || 1) : 1;
+        const orbitBlend = enemy.packOrder?.type === 'flank_arc'
+          ? flankSign * (0.42 + 0.36 * Math.abs(Math.sin(enemy.patrolAngle * 0.6)))
+          : Math.cos(enemy.patrolAngle * 0.5) * 0.85;
+        const prefR = enemy.packOrder?.type === 'flank_arc' ? (enemy.packOrder.orbitRadiusM || spec.preferredRangeM) : spec.preferredRangeM;
+        const orbX = -dirZ * orbitBlend;
+        const orbZ = dirX * orbitBlend;
+        const radialSign = dist > prefR ? 0.85 : dist < prefR * 0.65 ? -0.6 : 0.1;
         desiredVel = [
           (dirX * radialSign + orbX) * spec.cruiseSpeedMps,
           (dirY * 0.75 + Math.sin(enemy.patrolAngle) * 0.25) * spec.cruiseSpeedMps,
@@ -390,6 +413,21 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         enemy.fireCooldown = spec.fireCooldownSec;
       }
     }
+  } else if (enemy.packOrder?.type === 'converge_heat' && Array.isArray(enemy.packOrder.targetPos)) {
+    // Acoustic Pack-Tactics convergence on Dive-Bell or Cursed Relic carrier acoustic heat!
+    const hp = enemy.packOrder.targetPos;
+    const dx = hp[0] - enemy.pos[0];
+    const dy = hp[1] - enemy.pos[1];
+    const dz = hp[2] - enemy.pos[2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const spd = spec.cruiseSpeedMps * (enemy.isElite ? 1.05 : 0.9);
+    desiredVel = [
+      (dx / len) * spd,
+      enemy.archetype === 'dredge_walker' ? (world.seabedY + spec.radiusM - enemy.pos[1]) * 3.0 : (dy / len) * spd * 0.75,
+      (dz / len) * spd,
+    ];
+    enemy.yaw = Math.atan2(-desiredVel[0], -desiredVel[2]);
+    enemy.animState = enemy.archetype === 'siren_angler' ? 'stalk' : 'converge';
   } else {
     // Organic ocean patrol / migration around home basin
     enemy.patrolAngle += dt * (enemy.archetype === 'charybdis_leviathan' ? 0.18 : 0.42);
@@ -474,8 +512,15 @@ export function computeAIMechControl(mech, state, dt) {
     magLock: false,
     overdrive: false,
     chooseAugment: null,
+    diveBellAction: null,
   };
   if (!mech.alive) return control;
+
+  // v3.0 AI squad behavior: escort Cursed Relic carriers, honor Quick-Pings, rally/vote at Dive-Bells
+  const v3Squad = stepV3BotSquadBehavior(mech, state, dt);
+  if (v3Squad.diveBellAction) {
+    control.diveBellAction = v3Squad.diveBellAction;
+  }
 
   // Auto-select pending Field Augment draft card for AI wingmen
   if (Array.isArray(mech.pendingAugmentDraft) && mech.pendingAugmentDraft.length > 0) {
@@ -664,6 +709,20 @@ export function computeAIMechControl(mech, state, dt) {
         combatTarget = null;
         relicTarget = nearRelic;
         targetPos = [...nearRelic.pos];
+      }
+    }
+
+    // v3.0 Dive-Bell rally / vote or Cursed Relic carrier escort priority when no lethal close threat (< 32m)
+    if (
+      (v3Squad.role === 'dive_bell_vote' || v3Squad.role === 'dive_bell_rally' || v3Squad.role === 'ping_extract' || v3Squad.role === 'escort_carrier') &&
+      Array.isArray(v3Squad.priorityTargetPos)
+    ) {
+      const closeThreat = combatTarget
+        ? Math.hypot(combatTarget.pos[0] - mech.pos[0], combatTarget.pos[1] - mech.pos[1], combatTarget.pos[2] - mech.pos[2]) < 32
+        : false;
+      if (!closeThreat) {
+        combatTarget = null;
+        targetPos = [...v3Squad.priorityTargetPos];
       }
     }
 

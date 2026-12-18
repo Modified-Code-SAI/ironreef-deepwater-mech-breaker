@@ -122,13 +122,22 @@ export function stepShieldTender(enemy, allEnemies, target, worldSample, dt, spa
   enemy.telegraphType = null;
   let bestAlly = null, bestScore = -1e9;
   if (Array.isArray(allEnemies) && !(enemy.jammedTimer > 0)) {
-    for (let i = 0; i < allEnemies.length; i++) {
-      const o = allEnemies[i];
-      if (!o || !o.alive || o.id === enemy.id || o.archetype === 'shield_tender') continue;
-      const d = Math.hypot(o.pos[0] - enemy.pos[0], o.pos[1] - enemy.pos[1], o.pos[2] - enemy.pos[2]);
-      if (d > spec.tetherRangeM + 25) continue;
-      const prio = o.archetype === 'kraken_core' || o.archetype === 'charybdis_leviathan' ? 240 : o.isElite ? 150 : o.archetype === 'dredge_walker' ? 100 : 50;
-      if (prio - d > bestScore) { bestScore = prio - d; bestAlly = o; }
+    if (enemy.packPriorityTargetId) {
+      const prioTarget = allEnemies.find((o) => o && o.alive && o.id === enemy.packPriorityTargetId && o.id !== enemy.id);
+      if (prioTarget) {
+        const pd = Math.hypot(prioTarget.pos[0] - enemy.pos[0], prioTarget.pos[1] - enemy.pos[1], prioTarget.pos[2] - enemy.pos[2]);
+        if (pd <= spec.tetherRangeM + 45) bestAlly = prioTarget;
+      }
+    }
+    if (!bestAlly) {
+      for (let i = 0; i < allEnemies.length; i++) {
+        const o = allEnemies[i];
+        if (!o || !o.alive || o.id === enemy.id || o.archetype === 'shield_tender') continue;
+        const d = Math.hypot(o.pos[0] - enemy.pos[0], o.pos[1] - enemy.pos[1], o.pos[2] - enemy.pos[2]);
+        if (d > spec.tetherRangeM + 25) continue;
+        const prio = o.archetype === 'kraken_core' || o.archetype === 'charybdis_leviathan' ? 240 : o.isElite ? 150 : o.archetype === 'dredge_walker' ? 100 : 50;
+        if (prio - d > bestScore) { bestScore = prio - d; bestAlly = o; }
+      }
     }
   }
   enemy.patrolAngle += dt * 1.1;

@@ -289,10 +289,11 @@ export function buildChunkGeometryData({
         const gix = cx * 64 + rx;
         const giz = cz * 64 + rz;
 
-        // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], up to 54/chunk in 20..150m zones)
+        // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], clear of immediate spawn/chassis radius)
         const spawnDist = Math.hypot(wx, wz);
         const spawnFrameBoost = (spawnDist > 16.0 && spawnDist < 78.0 && wz < 12.0) ? 1.45 : 1.0;
         if (
+          spawnDist > 11.5 &&
           sample.depthM >= 20.0 &&
           sample.depthM <= 150.0 &&
           (sample.kelpDensity > 0.16 || (spawnFrameBoost > 1.0 && sample.depthM >= 21.0)) &&
