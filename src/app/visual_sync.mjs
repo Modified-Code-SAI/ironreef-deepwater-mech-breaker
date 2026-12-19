@@ -22,6 +22,118 @@ const _tmpProj = new THREE.Vector3();
 const _tmpTetherStart = new THREE.Vector3();
 const _tmpTetherEnd = new THREE.Vector3();
 const _tmpFxPos = new THREE.Vector3();
+const _tmpMuzzleScene = new THREE.Vector3();
+const _tmpMuzzleAltScene = new THREE.Vector3();
+const _tmpMuzzleHarpScene = new THREE.Vector3();
+const _tmpRootQ = new THREE.Quaternion();
+const _tmpParentQ = new THREE.Quaternion();
+const _tmpDeltaQ = new THREE.Quaternion();
+const _tmpAxis = new THREE.Vector3();
+
+// Exact measured aim-pose glTF local-space muzzle coordinates from Blender 5.2 rig (#13, +X right, +Y up, -Z forward)
+const FALLBACK_MUZZLE_LOCAL = Object.freeze({
+  breaker: Object.freeze({
+    primary: [1.8476, 2.9229, -1.3377],
+    secondary: [1.9831, 2.9596, -1.2811],
+    harpoon: [-2.1230, 2.6979, -1.1864],
+  }),
+  goliath: Object.freeze({
+    primary: [2.0828, 3.0118, -2.5906],
+    secondary: [2.1076, 2.9016, -2.6148],
+    harpoon: [-2.3219, 3.0808, -1.2262],
+  }),
+  specter: Object.freeze({
+    primary: [0.1662, 2.3282, -2.0387],
+    secondary: [0.1465, 2.3826, -2.0131],
+    harpoon: [-0.1878, 2.1601, -1.8741],
+  }),
+});
+
+function normalizeRigName(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/[.\-\s]+/g, '_');
+}
+
+function cacheMechRigHandles(root) {
+  const sockets = { primary: null, secondary: null, harpoon: null };
+  const fallbackSockets = { tip: null, grip: null };
+  const aimBones = {
+    spine: null,
+    upperArmR: null,
+    foreArmR: null,
+    weaponRifle: null,
+    upperArmL: null,
+    foreArmL: null,
+  };
+  if (!root || typeof root.traverse !== 'function') return { sockets, aimBones };
+
+  root.traverse((obj) => {
+    const norm = normalizeRigName(obj.name);
+    if (!norm) return;
+    // Match both dotted/underscored ('upperarm_r') and Three.js PropertyBinding-sanitized ('upperarmR' -> 'upperarmr') names!
+    const compact = norm.replace(/_/g, '');
+    if (norm === 'muzzle_primary' || compact === 'muzzleprimary') sockets.primary = obj;
+    else if (norm === 'muzzle_secondary' || compact === 'muzzlesecondary') sockets.secondary = obj;
+    else if (norm === 'muzzle_harpoon' || compact === 'muzzleharpoon') sockets.harpoon = obj;
+    else if (compact === 'tip' && !fallbackSockets.tip) fallbackSockets.tip = obj;
+    else if (compact === 'grip' && !fallbackSockets.grip) fallbackSockets.grip = obj;
+
+    if (norm === 'spine_02' || compact === 'spine02') aimBones.spine = obj;
+    else if (norm === 'upperarm_r' || compact === 'upperarmr') aimBones.upperArmR = obj;
+    else if (norm === 'forearm_r' || compact === 'forearmr') aimBones.foreArmR = obj;
+    else if (norm === 'weapon_rifle' || compact === 'weaponrifle') aimBones.weaponRifle = obj;
+    else if (norm === 'upperarm_l' || compact === 'upperarml') aimBones.upperArmL = obj;
+    else if (norm === 'forearm_l' || compact === 'forearml') aimBones.foreArmL = obj;
+  });
+
+  if (!sockets.primary && fallbackSockets.tip) sockets.primary = fallbackSockets.tip;
+  if (!sockets.harpoon && fallbackSockets.grip) sockets.harpoon = fallbackSockets.grip;
+  return { sockets, aimBones };
+}
+
+const AIM_BONE_KEYS = Object.freeze(['spine', 'upperArmR', 'foreArmR', 'weaponRifle', 'upperArmL', 'foreArmL']);
+
+function createAimBaseQuats() {
+  return {
+    spine: new THREE.Quaternion(),
+    upperArmR: new THREE.Quaternion(),
+    foreArmR: new THREE.Quaternion(),
+    weaponRifle: new THREE.Quaternion(),
+    upperArmL: new THREE.Quaternion(),
+    foreArmL: new THREE.Quaternion(),
+  };
+}
+
+function restoreAimBaseQuats(rec) {
+  if (!rec?.hasBaseAimQuats || !rec.aimBones || !rec.baseAimQuats) return;
+  for (let i = 0; i < AIM_BONE_KEYS.length; i++) {
+    const k = AIM_BONE_KEYS[i];
+    const bone = rec.aimBones[k];
+    if (bone) bone.quaternion.copy(rec.baseAimQuats[k]);
+  }
+}
+
+function snapshotAimBaseQuats(rec) {
+  if (!rec?.aimBones || !rec.baseAimQuats) return;
+  for (let i = 0; i < AIM_BONE_KEYS.length; i++) {
+    const k = AIM_BONE_KEYS[i];
+    const bone = rec.aimBones[k];
+    if (bone) rec.baseAimQuats[k].copy(bone.quaternion);
+  }
+  rec.hasBaseAimQuats = true;
+}
+
+/**
+ * Roll-independent procedural pitch around the mech root's local +X (right) axis.
+ * Positive angleRad always pitches forward (-Z) cleanly UP toward +Y regardless of Blender bone roll.
+ */
+function applyMechLocalPitchToBone(mechRoot, bone, angleRad) {
+  if (!mechRoot || !bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
+  mechRoot.getWorldQuaternion(_tmpRootQ);
+  bone.parent.getWorldQuaternion(_tmpParentQ);
+  _tmpAxis.set(1, 0, 0).applyQuaternion(_tmpRootQ).applyQuaternion(_tmpParentQ.invert()).normalize();
+  _tmpDeltaQ.setFromAxisAngle(_tmpAxis, angleRad);
+  bone.quaternion.premultiply(_tmpDeltaQ);
+}
 
 const RELIC_TIER_HEX = Object.freeze({
   shallow_core: 0x22d3ee,
@@ -78,6 +190,7 @@ export function createVisualSync({
   const sessionClipsPlayed = new Set();
   const pendingModelKeys = new Set();
   const prevKrakenPylonAlive = new Map();
+  const instantiationBudget = { active: false, used: 0, max: 1 };
 
   let lastLockTargetId = null;
   let matchResultShown = false;
@@ -175,6 +288,7 @@ export function createVisualSync({
 
   function ensureKrakenPylonGlb(slot) {
     if (slot.glbRoot) return true;
+    if (instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) return false;
     if (!requestModelLazily('prop_salvage_beacon', true)) return false;
     const inst = assetLoader.instantiateModel('prop_salvage_beacon', {
       isActor: true,
@@ -182,6 +296,7 @@ export function createVisualSync({
       applyUnderwater: true,
     });
     if (!inst?.root) return false;
+    if (instantiationBudget.active) instantiationBudget.used++;
     const pod = inst.root;
     pod.scale.set(1.22, 1.48, 1.22);
     pod.position.set(0, -1.78, 0);
@@ -279,24 +394,66 @@ export function createVisualSync({
     return { grp, pillar, ring, ringField, mat };
   });
 
-  // D. Seabed Mag-Lock Ground Clamps Pool (4 slots — soft Fresnel projection, zero flat ground rings)
-  const magStrutGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.0, 6, 1, true);
+  // D. Seabed Mag-Lock Ground Clamps Pool (4 slots — soft axial-feathered Fresnel boot anchors, strictly <= 3.5m)
+  const magStrutGeo = new THREE.CylinderGeometry(0.032, 0.11, 1.0, 10, 1, true);
   magStrutGeo.translate(0, 0.5, 0);
+  const makeMagAnchorStrutMat = () =>
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: sharedUniforms?.uTime || { value: 0.0 },
+        uColor: { value: new THREE.Color('#38bdf8') },
+        uOpacity: { value: 0.55 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vec3 n = normalMatrix * normal;
+          vN = n / max(length(n), 0.0001);
+          vV = (-mv.xyz) / max(length(mv.xyz), 0.0001);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
+          float fresnel = pow(max(ndotv, 0.0001), 2.1);
+          float axial = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.62, 1.0, vUv.y));
+          float pulse = 0.78 + 0.22 * sin(vUv.y * 16.0 + uTime * 9.0);
+          float alpha = clamp(fresnel * axial * pulse * uOpacity, 0.0, 0.62);
+          if (alpha < 0.005) discard;
+          vec3 col = mix(uColor, vec3(0.85, 0.98, 1.0), fresnel * 0.45) * 1.35;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.5)), alpha);
+        }
+      `,
+    });
   const magClampSlots = Array.from({ length: 4 }, (_, idx) => {
     const grp = markVfxObj(new THREE.Group());
     grp.name = `Ironreef_MagLockClamp_${idx}`;
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    const ringField = createSoftFresnelFieldMesh(2.35, '#38bdf8', sharedUniforms, {
-      opacity: 0.68, pulseSpeed: 4.2, dashFreq: 6.0, ringRadius: 0.82, ringWidth: 0.08,
+    const mat = makeMagAnchorStrutMat();
+    const ringField = createSoftFresnelFieldMesh(1.95, '#38bdf8', sharedUniforms, {
+      opacity: 0.56, pulseSpeed: 4.2, dashFreq: 6.0, ringRadius: 0.80, ringWidth: 0.08,
     });
     const ring = ringField.mesh;
     const struts = [];
     for (let s = 0; s < 3; s++) {
-      const ang = (s / 3) * Math.PI * 2;
+      const ang = (s / 3) * Math.PI * 2 + 0.35;
       const st = markVfxObj(new THREE.Mesh(magStrutGeo, mat));
-      st.position.set(Math.cos(ang) * 1.45, 0, Math.sin(ang) * 1.45);
+      st.position.set(Math.cos(ang) * 0.92, 0, Math.sin(ang) * 0.92);
+      st.rotation.set(Math.sin(ang) * 0.14, 0, -Math.cos(ang) * 0.14);
       grp.add(st);
       struts.push(st);
     }
@@ -396,6 +553,9 @@ export function createVisualSync({
 
     const teamHex = p.team === 'bravo' ? '#f59e0b' : '#22d3ee';
     const isLocal = p.id === ctx.localPlayerId;
+    if (!isLocal && instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) {
+      return null;
+    }
     const screenNow = String(ctx.ui?.getScreen?.() || 'TITLE').toUpperCase();
     const allowFetch = !ctx.inTitleMode || isLocal || screenNow === 'ONLINE';
     if (!requestModelLazily(p.frameId, allowFetch)) return null;
@@ -407,9 +567,12 @@ export function createVisualSync({
       liveryId,
     });
     if (!inst) return null;
+    if (!isLocal && instantiationBudget.active) instantiationBudget.used++;
 
     inst.root.name = `PlayerMech_${p.id}`;
     actorsGroup.add(inst.root);
+
+    const { sockets, aimBones } = cacheMechRigHandles(inst.root);
 
     const shadow = createMechContactShadow(2.4);
     if (shadow?.mesh) actorsGroup.add(shadow.mesh);
@@ -417,6 +580,7 @@ export function createVisualSync({
     vfx.attachMechFloodlights(p.id, inst.root, {
       colorHex: p.team === 'bravo' ? '#ffcf86' : '#ffe8ba',
       range: 74,
+      priority: isLocal ? 10 : 1,
     });
     vfx.attachMechThrusters?.(p.id, inst.root, {
       offsetX: p.frameId === 'goliath' ? 0.85 : 0.60,
@@ -437,9 +601,79 @@ export function createVisualSync({
       team: p.team,
       lastAnim: 'idle',
       swimLean: 0,
+      smoothedAimPitch: 0,
+      combatReadyTimer: 0,
+      goliathReadyLift: p.frameId === 'goliath' ? 0.56 : 0,
+      recoilKick: 0,
+      altBarrel: false,
+      sockets,
+      aimBones,
+      baseAimQuats: createAimBaseQuats(),
+      hasBaseAimQuats: false,
     };
     playerVisuals.set(p.id, rec);
     return rec;
+  }
+
+  function getPlayerMuzzleScenePosition(playerId, kind = 'primary', outVec = _tmpMuzzleScene) {
+    const rec = playerVisuals.get(playerId);
+    if (!rec?.root) return null;
+    const sock =
+      kind === 'harpoon'
+        ? (rec.sockets?.harpoon || rec.sockets?.primary)
+        : kind === 'secondary' || kind === 'primaryAlt'
+          ? (rec.sockets?.secondary || rec.sockets?.primary)
+          : rec.sockets?.primary;
+    if (sock) {
+      sock.updateWorldMatrix(true, false);
+      sock.getWorldPosition(outVec);
+      return outVec;
+    }
+    const specOffsets = MECH_FRAMES[rec.frameId]?.muzzleOffsets;
+    const table = FALLBACK_MUZZLE_LOCAL[rec.frameId] || FALLBACK_MUZZLE_LOCAL.breaker;
+    const specSlot = kind === 'secondary' ? 'primaryAlt' : kind;
+    const off = specOffsets?.[specSlot] || specOffsets?.primary || table[kind] || table.primary;
+    rec.root.updateMatrixWorld();
+    outVec.set(off[0], off[1], off[2]).applyMatrix4(rec.root.matrixWorld);
+    return outVec;
+  }
+
+  /**
+   * Expose live world-space gun-barrel muzzle coordinates for the local player mech
+   * so main.mjs / input_controller can pass them into control.muzzleWorldHint!
+   */
+  function getLocalMuzzleWorldPositions() {
+    const ctx = getContext();
+    const rec = playerVisuals.get(ctx?.localPlayerId);
+    if (!rec?.root) return null;
+    const ox = floatingOrigin?.originX || 0;
+    const oy = floatingOrigin?.originY || 0;
+    const oz = floatingOrigin?.originZ || 0;
+
+    const pScene = getPlayerMuzzleScenePosition(ctx.localPlayerId, 'primary', _tmpMuzzleScene);
+    const sScene = getPlayerMuzzleScenePosition(ctx.localPlayerId, 'secondary', _tmpMuzzleAltScene);
+    const hScene = getPlayerMuzzleScenePosition(ctx.localPlayerId, 'harpoon', _tmpMuzzleHarpScene);
+    if (!pScene) return null;
+
+    const primary = [pScene.x + ox, pScene.y + oy, pScene.z + oz];
+    const secondary = sScene ? [sScene.x + ox, sScene.y + oy, sScene.z + oz] : [...primary];
+    const harpoon = hScene ? [hScene.x + ox, hScene.y + oy, hScene.z + oz] : [...primary];
+
+    const lp = ctx?.lp;
+    let aimDir = [0, 0, -1];
+    if (lp) {
+      const b = buildBasisFromEuler(lp.yaw || 0, lp.pitch || 0, 0);
+      aimDir = [b.forward[0], b.forward[1], b.forward[2]];
+    }
+    return {
+      primary,
+      primaryAlt: secondary,
+      secondary,
+      harpoon,
+      activePrimary: rec.altBarrel ? secondary : primary,
+      aimDir,
+      hasRiggedSockets: Boolean(rec.sockets?.primary || rec.sockets?.harpoon),
+    };
   }
 
   function applyLocalLivery(liveryId) {
@@ -453,6 +687,7 @@ export function createVisualSync({
   function ensureEnemyVisual(e) {
     let rec = enemyVisuals.get(e.id);
     if (rec) return rec;
+    if (instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) return null;
     const ctx = getContext();
     const lp = ctx.lp;
     const isBoss = e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan';
@@ -479,6 +714,7 @@ export function createVisualSync({
       applyUnderwater: true,
     });
     if (!inst) return null;
+    if (instantiationBudget.active) instantiationBudget.used++;
     inst.root.name = `Enemy_${e.id}_${e.archetype}`;
     if (e.isElite && e.archetype !== 'charybdis_leviathan' && e.archetype !== 'kraken_core') {
       inst.root.scale.setScalar(1.18);
@@ -518,6 +754,7 @@ export function createVisualSync({
   function ensureVaultVisual(vault) {
     let rec = vaultVisuals.get(vault.id);
     if (rec) return rec;
+    if (instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) return null;
     const ctx = getContext();
     if (!requestModelLazily('prop_salvage_beacon', !ctx.inTitleMode)) return null;
     const inst = assetLoader.instantiateModel('prop_salvage_beacon', {
@@ -525,6 +762,7 @@ export function createVisualSync({
       applyUnderwater: true,
     });
     if (!inst) return null;
+    if (instantiationBudget.active) instantiationBudget.used++;
     inst.root.name = `SalvageVault_${vault.id}`;
     vaultsGroup.add(inst.root);
     rec = { root: inst.root };
@@ -599,6 +837,17 @@ export function createVisualSync({
     const ctx = getContext();
     const { matchState, localPlayerId, inTitleMode, activeLookDevPreset, elapsedSec, ui, lp } = ctx;
     if (!matchState) return;
+    instantiationBudget.active = true;
+    instantiationBudget.used = 0;
+    try {
+      syncAllVisualsInner(dt, ctx);
+    } finally {
+      instantiationBudget.active = false;
+    }
+  }
+
+  function syncAllVisualsInner(dt, ctx) {
+    const { matchState, localPlayerId, inTitleMode, activeLookDevPreset, elapsedSec, ui, lp } = ctx;
     const nowMs = performance.now();
     const uiScreen = String(ui?.getScreen?.() || 'TITLE').toUpperCase();
     const isMobile =
@@ -714,8 +963,28 @@ export function createVisualSync({
         }
       }
 
+      const isPrimaryFiring = !inTitleMode && ((p.primaryFireAnimTimer || 0) > 0 || p.animState === 'attack_primary');
+      const isHarpoonCasting = !inTitleMode && ((p.harpoonAnimTimer || 0) > 0 || p.animState === 'harpoon_cast');
+      const isStaggered = !inTitleMode && ((p.staggerTimer || 0) > 0 || p.animState === 'hit_stagger');
+      const isKo = !p.alive || p.animState === 'ko';
+      rec.recoilKick = Math.max(0, (rec.recoilKick || 0) - dt * 6.8);
+      if (isPrimaryFiring || isHarpoonCasting) {
+        rec.combatReadyTimer = 1.0;
+      } else {
+        rec.combatReadyTimer = Math.max(0, (rec.combatReadyTimer || 0) - dt);
+      }
+
+      // Restore clean pre-pitch animated quaternions BEFORE AnimationMixer runs so constant STEP tracks
+      // (e.g. Goliath idle upperarmR) NEVER accumulate procedural pitch across frames!
+      restoreAimBaseQuats(rec);
+
       if (rec.animCtrl) {
-        const targetClip = p.animState || 'idle';
+        let targetClip = p.animState || 'idle';
+        if (isKo) targetClip = 'ko';
+        else if (isStaggered) targetClip = 'hit_stagger';
+        else if (isHarpoonCasting) targetClip = 'harpoon_cast';
+        else if (isPrimaryFiring) targetClip = 'attack_primary';
+
         if (targetClip === 'idle' || targetClip === 'move' || targetClip === 'boost') {
           rec.animCtrl.updateLocomotionWithFootsteps(dt, {
             speedMps,
@@ -727,11 +996,72 @@ export function createVisualSync({
             walkClip: 'move',
             runClip: 'boost',
           });
+          rec.lastAnim = targetClip;
         } else {
-          rec.animCtrl.play(targetClip, { fadeSec: 0.12, timeScale: 1.0 });
-          rec.animCtrl.mixer.update(dt);
+          const isFireClip = targetClip === 'attack_primary' || targetClip === 'harpoon_cast';
+          const freshFireStart = isFireClip && rec.lastAnim !== targetClip;
+          rec.animCtrl.play(targetClip, {
+            fadeSec: isFireClip ? 0.025 : 0.12,
+            timeScale: isFireClip ? 1.16 : 1.0,
+            once: targetClip === 'ko',
+          });
+          // Skip opening windup lag on fresh fire start so cannon arm snaps immediately to raised aim pose
+          rec.animCtrl.mixer.update(freshFireStart ? Math.max(dt, 0.065) : dt);
+          rec.lastAnim = targetClip;
         }
         sessionClipsPlayed.add(rec.animCtrl.activeName || targetClip);
+      }
+
+      // Snapshot clean post-mixer animated quaternions before applying procedural aim-pitch ONCE
+      snapshotAimBaseQuats(rec);
+
+      // Clamped roll-independent procedural arm / weapon_rifle aim-pitch tracking + Goliath combat-ready guard
+      if (!inTitleMode && p.alive && !isStaggered && rec.aimBones) {
+        const aimActive = isPrimaryFiring || isHarpoonCasting || (rec.combatReadyTimer || 0) > 0 || Boolean(p.lockTargetId);
+        const leanComp = -rec.swimLean * (aimActive ? 0.86 : 0.32);
+        const pitchLead = THREE.MathUtils.clamp(pitch * (aimActive ? 0.36 : 0.18), -0.46, 0.46);
+        const recoilPitch = (rec.recoilKick || 0) * (rec.frameId === 'goliath' ? 0.095 : 0.06);
+        const targetAimPitch = THREE.MathUtils.clamp(leanComp + pitchLead + recoilPitch, -0.58, 0.64);
+        rec.smoothedAimPitch = (rec.smoothedAimPitch || 0) + (targetAimPitch - (rec.smoothedAimPitch || 0)) * Math.min(1, dt * 16.0);
+
+        // Keep Goliath's heavy right forearm cannon in a crisp combat-ready raised guard during active dives
+        // (crossfades smoothly to 0 as attack_primary clip lifts the arm so shot #1 always fires from relY >= 2.2m!)
+        const isGoliath = rec.frameId === 'goliath';
+        const targetReadyLift = isGoliath ? (isPrimaryFiring ? 0.0 : (rec.combatReadyTimer > 0 ? 0.68 : 0.56)) : 0.0;
+        const liftRate = isPrimaryFiring ? 36.0 : (rec.combatReadyTimer > 0 ? 22.0 : 10.0);
+        rec.goliathReadyLift = (rec.goliathReadyLift || 0) + (targetReadyLift - (rec.goliathReadyLift || 0)) * Math.min(1, dt * liftRate);
+
+        const needsBoneAim = Math.abs(rec.smoothedAimPitch) > 0.002 || Math.abs(rec.goliathReadyLift) > 0.002;
+        if (needsBoneAim) {
+          rec.root.updateMatrixWorld(true);
+          const bones = rec.aimBones;
+          if (bones.spine && Math.abs(rec.smoothedAimPitch) > 0.002) {
+            applyMechLocalPitchToBone(rec.root, bones.spine, rec.smoothedAimPitch * 0.22);
+            bones.spine.updateMatrixWorld(true);
+          }
+          if (bones.weaponRifle) {
+            if (Math.abs(rec.smoothedAimPitch) > 0.002) {
+              applyMechLocalPitchToBone(rec.root, bones.weaponRifle, rec.smoothedAimPitch * 0.82);
+            }
+          } else {
+            const upperPitch = rec.smoothedAimPitch * 0.72 + rec.goliathReadyLift;
+            const forePitch = rec.smoothedAimPitch * 0.22 + rec.goliathReadyLift * 0.18;
+            if (bones.upperArmR && Math.abs(upperPitch) > 0.002) {
+              applyMechLocalPitchToBone(rec.root, bones.upperArmR, upperPitch);
+              bones.upperArmR.updateMatrixWorld(true);
+            }
+            if (bones.foreArmR && Math.abs(forePitch) > 0.002) {
+              applyMechLocalPitchToBone(rec.root, bones.foreArmR, forePitch);
+            }
+          }
+          if (isHarpoonCasting && bones.upperArmL && !bones.weaponRifle && Math.abs(rec.smoothedAimPitch) > 0.002) {
+            applyMechLocalPitchToBone(rec.root, bones.upperArmL, rec.smoothedAimPitch * 0.72);
+          }
+          rec.root.updateMatrixWorld(true);
+        }
+      } else {
+        rec.smoothedAimPitch = 0;
+        rec.goliathReadyLift = 0;
       }
 
       if (p.hitFlashTimer > 0.12) {
@@ -764,20 +1094,22 @@ export function createVisualSync({
         p.staggerTimer > 0 ? 'stagger' : (p.overdriveTimer || 0) > 0 ? 'parryable' : 'overdrive'
       );
 
-      // Seabed Mag-Lock Ground Clamps (soft Fresnel projection)
+      // Seabed Mag-Lock Ground Clamps (strictly bounded <= 3.5m seabed-to-boot Fresnel anchors; never mid-water sticks!)
       const magSlot = magClampSlots[i];
       if (magSlot) {
-        if (!inTitleMode && p.alive && p.magLocked) {
-          const clampH = Math.max(0.8, _tmpScenePos.y - seabedSceneY + 0.35);
-          magSlot.grp.position.set(_tmpScenePos.x, seabedSceneY + 0.12, _tmpScenePos.z);
+        const clearH = _tmpScenePos.y - seabedSceneY;
+        if (!inTitleMode && p.alive && p.magLocked && clearH >= -0.35 && clearH <= 3.5) {
+          const clampH = Math.min(3.5, Math.max(0.45, clearH + 0.08));
+          const heightFade = 1.0 - THREE.MathUtils.smoothstep(clearH, 2.4, 3.5);
+          magSlot.grp.position.set(_tmpScenePos.x, seabedSceneY + 0.08, _tmpScenePos.z);
           magSlot.ring.rotation.y = elapsedSec * 2.2;
           for (let s = 0; s < magSlot.struts.length; s++) {
             magSlot.struts[s].scale.set(1.0, clampH, 1.0);
           }
-          const magOp = 0.56 + 0.22 * Math.sin(elapsedSec * 9.0 + i);
-          magSlot.mat.opacity = magOp;
-          magSlot.ringField.setOpacity(magOp);
-          magSlot.grp.visible = true;
+          const magOp = (0.44 + 0.16 * Math.sin(elapsedSec * 9.0 + i)) * heightFade;
+          if (magSlot.mat.uniforms?.uOpacity) magSlot.mat.uniforms.uOpacity.value = magOp;
+          magSlot.ringField.setOpacity(magOp * 1.15);
+          magSlot.grp.visible = magOp > 0.01;
         } else {
           magSlot.grp.visible = false;
         }
@@ -799,8 +1131,10 @@ export function createVisualSync({
       }
 
       if (p.tether && p.tether.active) {
-        _tmpTetherStart.copy(_tmpScenePos).addScaledVector(_tmpRight, -1.25);
-        _tmpTetherStart.y += 2.3;
+        if (!getPlayerMuzzleScenePosition(p.id, 'harpoon', _tmpTetherStart)) {
+          _tmpTetherStart.copy(_tmpScenePos).addScaledVector(_tmpRight, -1.25);
+          _tmpTetherStart.y += 2.3;
+        }
         floatingOrigin.worldToSceneVec(p.tether.anchorPos, _tmpTetherEnd);
         vfx.updateHarpoonTether(p.id, _tmpTetherStart, _tmpTetherEnd, p.tether.reeling ? 1.0 : 0.45, true);
       } else {
@@ -1112,8 +1446,42 @@ export function createVisualSync({
 
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
-      if (ev.kind === 'projectile_fire' && ev.pos) {
-        floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+      if (ev.kind === 'projectile_fire' && (ev.muzzlePos || ev.pos)) {
+        const ownerRec = ev.ownerId ? playerVisuals.get(ev.ownerId) : null;
+        const isHarpoon = ev.type === 'harpoon';
+        let socketUsed = false;
+        if (ownerRec) {
+          ownerRec.recoilKick = 1.0;
+          ownerRec.combatReadyTimer = 1.0;
+          if (!isHarpoon && ownerRec.animCtrl && ownerRec.lastAnim !== 'attack_primary') {
+            restoreAimBaseQuats(ownerRec);
+            ownerRec.animCtrl.play('attack_primary', { fadeSec: 0.02, timeScale: 1.16 });
+            ownerRec.animCtrl.mixer.update(0.065);
+            snapshotAimBaseQuats(ownerRec);
+            ownerRec.lastAnim = 'attack_primary';
+            ownerRec.goliathReadyLift = 0;
+            ownerRec.root?.updateMatrixWorld?.(true);
+          }
+          let sockKind = isHarpoon ? 'harpoon' : 'primary';
+          if (!isHarpoon && ownerRec.frameId === 'breaker') {
+            ownerRec.altBarrel = !ownerRec.altBarrel;
+            if (ownerRec.altBarrel && ownerRec.sockets?.secondary) sockKind = 'secondary';
+          }
+          if (ownerRec.sockets?.primary || ownerRec.sockets?.harpoon) {
+            socketUsed = Boolean(getPlayerMuzzleScenePosition(ev.ownerId, sockKind, _tmpFxPos));
+          }
+        }
+        if (!socketUsed) {
+          floatingOrigin.worldToSceneVec(ev.muzzlePos || ev.pos, _tmpFxPos);
+        }
+        let flashDir = ev.aimDir || ev.dir || null;
+        if (!flashDir && ev.ownerId) {
+          const ownerP = matchState.players?.find((pl) => pl.id === ev.ownerId);
+          if (ownerP) {
+            const ob = buildBasisFromEuler(ownerP.yaw || 0, ownerP.pitch || 0, 0);
+            flashDir = ob.forward;
+          }
+        }
         const col =
           ev.type === 'plasma_lance' || ev.type === 'depth_mortar'
             ? '#f59e0b'
@@ -1122,10 +1490,19 @@ export function createVisualSync({
               : '#38bdf8';
         vfx.spawnMuzzleFlash?.(_tmpFxPos, camera, {
           colorHex: col,
-          scale: ev.type === 'depth_mortar' || ev.type === 'torpedo' ? 1.45 : 0.9,
+          scale: ev.type === 'depth_mortar' || ev.type === 'torpedo' ? 1.55 : ev.type === 'plasma_lance' ? 1.32 : 1.18,
+          dir: flashDir,
         });
         if (ev.ownerId === localPlayerId) {
           ui?.pulseCrosshairRecoil?.();
+        }
+      } else if (ev.kind === 'campaign_stage_advance') {
+        if (ev.pos) sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.25, '#22d3ee');
+      } else if (ev.kind === 'extraction_unlocked') {
+        if (ev.pos) {
+          floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
+          vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#fbbf24', scale: 2.2, sparkCount: 16 });
+          sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.4, '#fbbf24');
         }
       } else if (ev.kind === 'acoustic' && ev.event?.type === 'sonar_ping') {
         sharedUniforms.triggerSonarPulse(ev.event.origin, ev.event.radiusM || 420, 3.6);
@@ -1695,20 +2072,73 @@ export function createVisualSync({
     resetMatchTracking,
     clearVisualRegistries,
     prewarmProjectiles: () => {
+      const restore = [];
+      const warmPos = camera
+        ? new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(4.5).add(camera.position)
+        : new THREE.Vector3(0, -18, -4.5);
+
+      const stageWarmObj = (obj, scale = 0.04) => {
+        if (!obj) return;
+        const pVis = obj.visible;
+        const pPos = obj.position.clone();
+        const pSc = obj.scale.clone();
+        const savedFc = [];
+        obj.traverse((o) => {
+          if (o.isMesh || o.isPoints) {
+            savedFc.push([o, o.frustumCulled]);
+            o.frustumCulled = false;
+          }
+        });
+        obj.visible = true;
+        obj.position.copy(warmPos);
+        obj.scale.setScalar(scale);
+        restore.push(() => {
+          obj.visible = pVis;
+          obj.position.copy(pPos);
+          obj.scale.copy(pSc);
+          for (let i = savedFc.length - 1; i >= 0; i--) savedFc[i][0].frustumCulled = savedFc[i][1];
+        });
+      };
+
+      // Keep ALL VFX shaders (muzzle flash+halo, shockwave, sparks, sonar shell, tactical overlays,
+      // ribbons, FLIP_SIDED basic/depth) visible through main.mjs's live EffectComposer pipeline.renderFrame()!
+      if (vfx && typeof vfx.beginComposerPrewarm === 'function' && camera) {
+        const cleanupVfx = vfx.beginComposerPrewarm(camera);
+        if (typeof cleanupVfx === 'function') restore.push(cleanupVfx);
+      }
+
       const tpl = getTorpedoTemplate();
       if (tpl && !tpl.parent) {
         tpl.visible = true;
         projectilesGroup.add(tpl);
-        return () => {
-          projectilesGroup.remove(tpl);
-        };
+        restore.push(() => projectilesGroup.remove(tpl));
       }
-      return () => {};
+      // Pre-warm createSoftFresnelFieldMesh (65ms!) + makeMagAnchorStrutMat + pings + orbitals + crests + Kraken VFX
+      if (magClampSlots[0]?.grp) {
+        stageWarmObj(magClampSlots[0].grp, 0.08);
+        const pOp = magClampSlots[0].mat?.uniforms?.uOpacity?.value ?? 0.55;
+        if (magClampSlots[0].mat?.uniforms?.uOpacity) magClampSlots[0].mat.uniforms.uOpacity.value = 0.55;
+        magClampSlots[0].ringField?.setOpacity?.(0.55);
+        restore.push(() => {
+          if (magClampSlots[0].mat?.uniforms?.uOpacity) magClampSlots[0].mat.uniforms.uOpacity.value = pOp;
+        });
+      }
+      stageWarmObj(pingSlots[0]?.grp, 0.04);
+      stageWarmObj(cursedOrbitalSlots[0]?.group, 0.05);
+      stageWarmObj(eliteCrestSlots[0]?.mesh, 0.05);
+      stageWarmObj(krakenPylons[0]?.grp, 0.04);
+      stageWarmObj(krakenPylons[0]?.conduit, 0.04);
+      stageWarmObj(krakenLaserGroup, 0.01);
+
+      return () => {
+        for (let i = restore.length - 1; i >= 0; i--) restore[i]();
+      };
     },
     ensurePlayerVisual,
     ensureEnemyVisual,
     ensureVaultVisual,
     applyLocalLivery,
+    getLocalMuzzleWorldPositions,
     syncAllVisuals,
     processSimFeedbackEvents,
     updateHudAndAudio,

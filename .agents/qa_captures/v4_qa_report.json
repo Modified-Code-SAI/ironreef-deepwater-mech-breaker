@@ -1,0 +1,791 @@
+{
+  "timestamp": "2026-12-19T19:52:18.787Z",
+  "gates": {
+    "gate1": {
+      "pass": true,
+      "checks": {
+        "unitTests197Pass": true,
+        "blenderRigidityPass": true,
+        "manifestValidLe100Mb": true,
+        "zeroBlendFiles": true,
+        "v4ModulesLe350Lines": true,
+        "zeroRingGeometryActive": true,
+        "zeroDynamicTransparentToggle": true,
+        "zeroUiEmojis": true
+      },
+      "testsPassed": 199,
+      "testsFailed": 0,
+      "rigidity": {
+        "mech_pelagic_breaker": {
+          "passed": true,
+          "maxDeformPct": 0.00034,
+          "maxEdgeStretchM": 0.3649,
+          "socketDriftM": {
+            "muzzle_primary": 0,
+            "muzzle_secondary": 0,
+            "muzzle_harpoon": 0
+          }
+        },
+        "mech_hadal_goliath": {
+          "passed": true,
+          "maxDeformPct": 0.00039,
+          "maxEdgeStretchM": 0.4068,
+          "socketDriftM": {
+            "muzzle_primary": 0,
+            "muzzle_secondary": 0,
+            "muzzle_harpoon": 0
+          }
+        },
+        "mech_siren_specter": {
+          "passed": true,
+          "maxDeformPct": 0.00019,
+          "maxEdgeStretchM": 0.3878,
+          "socketDriftM": {
+            "muzzle_primary": 0,
+            "muzzle_secondary": 0,
+            "muzzle_harpoon": 0
+          }
+        }
+      },
+      "maxDeformPct": 0.00039,
+      "maxSocketDriftM": 0,
+      "glbCount": 25,
+      "assetsMb": 80.559,
+      "blendFiles": [],
+      "v4LineCounts": {
+        "src/sim/v4_expedition_campaign.mjs": 280,
+        "src/rendering/v4_crepuscular_rays.mjs": 273,
+        "src/rendering/v4_shader_freeze_guard.mjs": 333,
+        "src/ui/v4_boot_and_guidance.mjs": 342
+      },
+      "v4Over350": [],
+      "ringGeoHits": [],
+      "transpToggleHits": [],
+      "uiEmojiHits": []
+    },
+    "gate2": {
+      "pass": true,
+      "elapsedSec": 71.01,
+      "checks": {
+        "idleSoloZeroWinsStage0": true,
+        "escortLeashZeroAutonomy": true,
+        "skilledWinGe60": true,
+        "masherWinLe20": true,
+        "zeroNaN": true,
+        "zeroStalls": true,
+        "restarts100Clean": true
+      },
+      "idleSolo": {
+        "episodes": 10,
+        "simulatedSec": 90,
+        "winCount": 0,
+        "anyExtractionUnlocked": false,
+        "maxStageIndex": 0,
+        "nanCount": 0,
+        "details": [
+          {
+            "ep": 4,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 7,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 1,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 8,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 0,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 6,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 9,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 2,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 5,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 3,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          }
+        ],
+        "pass": true
+      },
+      "escortLeash": {
+        "episodes": 5,
+        "simulatedSec": 60,
+        "winCount": 0,
+        "objectivesStolen": 0,
+        "avgWingmanDistM": 27.6,
+        "maxWingmanDistM": 69.4,
+        "endMaxWingmanDistM": 50.4,
+        "nanCount": 0,
+        "details": [
+          {
+            "ep": 1,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 28.5,
+            "epMaxDistM": 69.4,
+            "endDistM": 50.4,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 0,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 29.8,
+            "epMaxDistM": 60.9,
+            "endDistM": 25.6,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 4,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 25.7,
+            "epMaxDistM": 58.7,
+            "endDistM": 26.6,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 3,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 27.4,
+            "epMaxDistM": 52.9,
+            "endDistM": 24.3,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 2,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 26.5,
+            "epMaxDistM": 58.8,
+            "endDistM": 21.7,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          }
+        ],
+        "pass": true
+      },
+      "skilled": {
+        "strategy": "skilled",
+        "episodes": 100,
+        "wins": 71,
+        "winRatePct": 71,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 9325,
+        "byOp": {
+          "op_1_sunlit_shelf": {
+            "episodes": 25,
+            "wins": 15,
+            "winRatePct": 60,
+            "avgStage": 2.52
+          },
+          "op_2_dreadnought_purge": {
+            "episodes": 25,
+            "wins": 23,
+            "winRatePct": 92,
+            "avgStage": 2.96
+          },
+          "op_3_charybdis_abyss": {
+            "episodes": 25,
+            "wins": 16,
+            "winRatePct": 64,
+            "avgStage": 2.28
+          },
+          "op_4_apex_boss_raid": {
+            "episodes": 25,
+            "wins": 17,
+            "winRatePct": 68,
+            "avgStage": 2.76
+          }
+        }
+      },
+      "masher": {
+        "strategy": "masher",
+        "episodes": 100,
+        "wins": 0,
+        "winRatePct": 0,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 125,
+        "byOp": {
+          "op_1_sunlit_shelf": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          },
+          "op_2_dreadnought_purge": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          },
+          "op_3_charybdis_abyss": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0.04
+          },
+          "op_4_apex_boss_raid": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          }
+        }
+      },
+      "restarts": {
+        "clean": 100,
+        "total": 100,
+        "pass": true
+      }
+    },
+    "gate3": {
+      "pass": true,
+      "checks": {
+        "bootOverlaySeenFast": true,
+        "titleDockClean": true,
+        "gameplaySoloGuidanceHud": true,
+        "mousePitch3DNoRighting": true,
+        "all3MechsMuzzleConverge": true,
+        "pauseControlsValid": true,
+        "desktopTourTabDismissOk": true,
+        "unfilteredZeroHitchesP95": true,
+        "liveRestart100Clean": true,
+        "mobilePortraitZeroOverlap": true,
+        "videoZeroFrozenZeroFlash": true,
+        "refParityGe078": true,
+        "zeroRuntimeErrors": true
+      },
+      "boot": {
+        "bootOverlaySeen": true,
+        "bootOverlayText": "IRONREEFDEEPWATER MECH-BREAKERCALIBRATING HYDRO-OPTICS39%",
+        "bootDurationMs": 9760.8,
+        "wallBootMs": 9883,
+        "bootMb": 11.133
+      },
+      "titleAudit": {
+        "dockRight": 442,
+        "heroClear": true,
+        "hasSquadPills": true,
+        "squadLabels": [
+          "SOLO",
+          "+1 WING",
+          "+2 WING"
+        ],
+        "hasGuidancePill": true,
+        "guidanceLabel": "GUIDANCE ON",
+        "overlapPx2": 0,
+        "overlapPairs": [],
+        "emojiCount": 0,
+        "pointerLockEnabledDefault": true
+      },
+      "gameplayAudit": {
+        "wingmanMode": "solo",
+        "players": 1,
+        "pointerLocked": false,
+        "devDockHidden": true,
+        "pillVisible": true,
+        "pillText": "CH01·1/4SONAR SCAN BEACON281M",
+        "wpVisible": true,
+        "vdepthText": "▼-93M",
+        "guidanceToggleOk": true,
+        "fidelity": {
+          "ok": true,
+          "uiClean": true,
+          "texturedMeshCount": 224,
+          "vistaLayerCount": 35,
+          "untexturedPrimitiveCount": 0,
+          "untexturedPrimitives": [],
+          "untexturedCharacterCount": 0,
+          "untexturedCharacters": [],
+          "emojiHudCount": 0,
+          "emojiHudFound": [],
+          "minRibbonSegments": 64,
+          "hudScreenCoverageRatio": 0.082,
+          "centerZoneBlocked": false,
+          "hudWordCount": 25,
+          "maxSingleHudElementWords": 4,
+          "verboseElements": [],
+          "overlappingHudPairs": 0,
+          "offscreenClippedElements": 0,
+          "rawUnstyledInputs": 0
+        }
+      },
+      "mousePitchAudit": {
+        "pitchAfterDown": -0.66,
+        "pitchAfterHold": -0.66,
+        "pitchDriftRad": 0,
+        "yBeforeDive": -33.98,
+        "yAfterDive": -47.45,
+        "diveDeltaM": 13.47,
+        "pitchAfterUp": 0.6,
+        "yBeforeAscend": -51.17,
+        "yAfterAscend": -43.98,
+        "ascendDeltaM": 7.19,
+        "pass": true
+      },
+      "muzzleResults": {
+        "breaker": {
+          "frameId": "breaker",
+          "projType": "cavitation_bolt",
+          "animState": "attack_primary",
+          "muzzleConvergenceActive": true,
+          "lpPos": [
+            14.070825275894387,
+            -18.000008544741814,
+            -0.0002410360537092232
+          ],
+          "spawnPos": [
+            15.864,
+            -15.72,
+            -0.894
+          ],
+          "relY": 2.28,
+          "relX": 1.793,
+          "relZ": -0.893,
+          "distFromFeet": 3.035,
+          "expectedPrimaryOffset": [
+            1.8476,
+            2.9229,
+            -1.3377
+          ],
+          "minRelY": 1.5,
+          "pass": true
+        },
+        "goliath": {
+          "frameId": "goliath",
+          "projType": "plasma_lance",
+          "animState": "attack_primary",
+          "muzzleConvergenceActive": true,
+          "lpPos": [
+            14.80170275732117,
+            -18.000088558479266,
+            -0.0036249844697004924
+          ],
+          "spawnPos": [
+            16.401,
+            -14.926,
+            -2.805
+          ],
+          "relY": 3.074,
+          "relX": 1.599,
+          "relZ": -2.801,
+          "distFromFeet": 4.456,
+          "expectedPrimaryOffset": [
+            2.0828,
+            3.0118,
+            -2.5906
+          ],
+          "minRelY": 2.2,
+          "pass": true
+        },
+        "specter": {
+          "frameId": "specter",
+          "projType": "rail_flechette",
+          "animState": "attack_primary",
+          "muzzleConvergenceActive": true,
+          "lpPos": [
+            14.156169674038477,
+            -18.000018193893386,
+            -0.0005021679516960328
+          ],
+          "spawnPos": [
+            13.067,
+            -15.937,
+            -1.576
+          ],
+          "relY": 2.063,
+          "relX": -1.089,
+          "relZ": -1.575,
+          "distFromFeet": 2.815,
+          "expectedPrimaryOffset": [
+            0.1662,
+            2.3282,
+            -2.0387
+          ],
+          "minRelY": 1.5,
+          "pass": true
+        }
+      },
+      "pauseAudit": {
+        "pauseScreen": "PAUSED",
+        "pauseHudHidden": true,
+        "hasGuidanceKey": true,
+        "hasMousePitchDive": true,
+        "hasPointerLockToggle": true,
+        "hasGuidanceToggle": true,
+        "resumedOk": true,
+        "pass": true
+      },
+      "desktopTourAudit": {
+        "screen": "PLAYING",
+        "pointerLockEnabled": true,
+        "tourVisible": true,
+        "skipText": "TAB SKIP",
+        "tourDismissedByTab": true,
+        "pass": true
+      },
+      "perfAudit": {
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "p95WorkMs": 5.2,
+        "avgWorkMs": 4.1,
+        "maxWorkMs": 9.4,
+        "hitchesOver50ms": 0,
+        "totalFrames": 589,
+        "fps": 60,
+        "bootDurationMs": 1882,
+        "drawCalls": 89,
+        "triangles": 44092,
+        "spotLightPoolStats": {
+          "poolSize": 4,
+          "activeAssigned": 2,
+          "registeredCount": 2,
+          "totalSpotLightsInScene": 4,
+          "recompileRisk": 0
+        },
+        "posAfter8s": [
+          155.05,
+          -8.78,
+          165.87
+        ],
+        "hitchLog": [
+          {
+            "tMs": 164,
+            "rafDtMs": 63.2,
+            "maxFrameMs": 50,
+            "maxWorkMs": 9.4,
+            "hitchesOver50ms": 0,
+            "pos": [
+              17.33,
+              -14.42,
+              1.14
+            ],
+            "depthM": 14,
+            "chunks": {
+              "activeChunks": 83,
+              "inFlightChunks": 0,
+              "queuedUploads": 2,
+              "lastUploadMs": 0.1,
+              "activeSectors": 25,
+              "loadedPropTemplates": [
+                "coral_outcrop",
+                "salvage_vault",
+                "basalt_arch",
+                "sunken_wreck"
+              ],
+              "loadedScatterTemplates": [
+                "reef_boulder",
+                "coral_cluster"
+              ],
+              "qualityTier": "high",
+              "requestedQualityTier": "high",
+              "activeVents": 7,
+              "workerCount": 2,
+              "totalWorldTriangles": 1387974,
+              "triangleStats": {
+                "terrainTriangles": 46696,
+                "floraTriangles": 21806,
+                "rockScatterTriangles": 414800,
+                "landmarkTriangles": 542500,
+                "heroLandmarkTriangles": 354172,
+                "faunaTriangles": 8000,
+                "totalWorldTriangles": 1387974,
+                "activeChunks": 83,
+                "visibleRockInstances": 70,
+                "qualityTier": "high",
+                "requestedQualityTier": "high"
+              }
+            },
+            "enemiesAlive": 26,
+            "projs": 1,
+            "drawCalls": 132,
+            "tris": 454696
+          },
+          {
+            "tMs": 1282,
+            "rafDtMs": 63.6,
+            "maxFrameMs": 50,
+            "maxWorkMs": 9.4,
+            "hitchesOver50ms": 0,
+            "pos": [
+              39.65,
+              -16.44,
+              11.88
+            ],
+            "depthM": 16,
+            "chunks": {
+              "activeChunks": 85,
+              "inFlightChunks": 0,
+              "queuedUploads": 0,
+              "lastUploadMs": 0.2,
+              "activeSectors": 25,
+              "loadedPropTemplates": [
+                "coral_outcrop",
+                "salvage_vault",
+                "basalt_arch",
+                "sunken_wreck",
+                "hydrothermal_vent"
+              ],
+              "loadedScatterTemplates": [
+                "reef_boulder",
+                "coral_cluster"
+              ],
+              "qualityTier": "high",
+              "requestedQualityTier": "high",
+              "activeVents": 7,
+              "workerCount": 2,
+              "totalWorldTriangles": 1465848,
+              "triangleStats": {
+                "terrainTriangles": 46936,
+                "floraTriangles": 21640,
+                "rockScatterTriangles": 378800,
+                "landmarkTriangles": 548300,
+                "heroLandmarkTriangles": 462172,
+                "faunaTriangles": 8000,
+                "totalWorldTriangles": 1465848,
+                "activeChunks": 85,
+                "visibleRockInstances": 64,
+                "qualityTier": "high",
+                "requestedQualityTier": "high"
+              }
+            },
+            "enemiesAlive": 26,
+            "projs": 9,
+            "drawCalls": 131,
+            "tris": 468278
+          }
+        ]
+      },
+      "liveRestart100": {
+        "ok": true,
+        "restartsCompleted": 100,
+        "maxEntities": 28
+      },
+      "mobileAudit": {
+        "qualityTier": "mobile",
+        "triangles": 220382,
+        "pointerLocked": false,
+        "touchVisible": true,
+        "overlapPx2": 0,
+        "offscreen": 0,
+        "pairs": []
+      },
+      "video": {
+        "ok": true,
+        "sampled_fps": 30,
+        "frames_analyzed": 90,
+        "duration_sec": 3,
+        "peak_transient_frame": 42,
+        "peak_transient_time_sec": 1.4,
+        "max_consecutive_frozen_frames": 0,
+        "subsecond_flash_or_jump_events": [],
+        "autozoom_contact_sheet": ".agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png"
+      },
+      "refParity": {
+        "freshChromePlates": true,
+        "rc": 0,
+        "meanSim": 0.858,
+        "ok": true
+      },
+      "shots": {
+        "bootOverlay": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_01_boot_overlay.png",
+        "titleDock": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_02_title_dock.png",
+        "gameplayGuidance": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_03_gameplay_guidance.png",
+        "sunRaysUpward": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_04_sun_rays_upward.png",
+        "mousePitchDive": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_05_mouse_pitch_dive.png",
+        "muzzleBreaker": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_06_muzzle_fire_breaker.png",
+        "muzzleGoliath": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_07_muzzle_fire_goliath.png",
+        "muzzleSpecter": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_08_muzzle_fire_specter.png",
+        "pauseControls": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_09_pause_controls.png",
+        "mobilePortrait": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\v4_10_mobile_portrait.png"
+      },
+      "errors": []
+    },
+    "gate4": {
+      "pass": true,
+      "checks": {
+        "roomCode4": true,
+        "iceConnected": true,
+        "v4CampaignSynced": true,
+        "posSyncLe0_05m": true,
+        "failoverPromotedTicking": true,
+        "failoverPreservesCampaignAndRelics": true,
+        "zeroErrors": true
+      },
+      "hostInfo": {
+        "code": "PXBW",
+        "ice": "LOCAL TAB",
+        "opId": "op_1_sunlit_shelf",
+        "wingmanMode": "solo"
+      },
+      "joinSnap": {
+        "ice": "LOCAL TAB",
+        "role": "client",
+        "localId": "slot_2",
+        "tick": 173,
+        "wingmanMode": "solo",
+        "salvage": 862,
+        "stageIndex": 2,
+        "stageProgress": 0,
+        "discoveredStories": 3,
+        "shelf": 2,
+        "bell0Status": "banking",
+        "relicOk": true
+      },
+      "hostMoved": 19.7138,
+      "posErrM": 0.0037,
+      "hPos": [
+        10.08059242751754,
+        -14.226369258867553,
+        -19.170193698557767
+      ],
+      "cPos": [
+        10.08,
+        -14.23,
+        -19.17
+      ],
+      "clientMoved": 21.9402,
+      "promoted": true,
+      "post": {
+        "ice": "LOCAL TAB",
+        "role": "host",
+        "localId": "slot_2",
+        "tick": 805,
+        "wingmanMode": "solo",
+        "salvage": 1003,
+        "stageIndex": 2,
+        "stageProgress": 0,
+        "discoveredStories": 3,
+        "shelf": 2,
+        "bell0Status": "banking",
+        "relicOk": true
+      },
+      "errors": []
+    }
+  },
+  "allPass": true
+}

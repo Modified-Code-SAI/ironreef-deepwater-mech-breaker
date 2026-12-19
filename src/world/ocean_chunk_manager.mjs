@@ -36,6 +36,11 @@ import {
   createSeagrassFallbackTexture,
   createSeagrassTuftGeometry,
 } from './ocean_flora_kit.mjs';
+import {
+  applyShaderObstructionDither,
+  ensureImmutablePbrPlaceholders,
+  swapTextureImageSafely,
+} from '../rendering/v4_shader_freeze_guard.mjs';
 
 export {
   OCEAN_LOD_SPECS,
@@ -56,6 +61,17 @@ const SLIPSTREAM_TIER_COUNTS = Object.freeze({
   auto: 48,
   balanced: 28,
   mobile: 16,
+});
+
+// Mobile-only triangle budget tuning (keeps 390x844 mobile cleanly <= 230K tris; desktop 100% untouched!)
+const MOBILE_TRI_CAP_TUNING = Object.freeze({
+  floraScale: 0.48,
+  rockScale: 0.30,
+  rockCullDistM: 42,
+  floraCullDistM: 72,
+  landmarkCullDistM: 88,
+  rootRadius: 2,
+  fishCountCap: 32,
 });
 
 const PROP_KEY_TO_TYPE = Object.freeze({
@@ -215,8 +231,9 @@ export class OceanChunkManager {
     // Chunk tracking
     this._chunks = new Map();        // key -> chunk record (terrain, 4 flora layers, rock scatter meshes, raw scatter buffers)
     this._inFlightKeys = new Set();  // keys requested from workers
+    this._queuedUploadKeys = new Set(); // keys completed by workers & awaiting time-sliced GPU upload (prevents duplicate rebuilds!)
     this._desiredKeys = new Set();
-    this._uploadQueue = [];          // completed worker payloads awaiting <=4ms main-thread GPU upload
+    this._uploadQueue = [];          // completed worker payloads awaiting <=2.4ms main-thread GPU upload
     this._lastUploadMs = 0;
 
     // Sector landmark tracking & pooled GLB templates
@@ -228,6 +245,9 @@ export class OceanChunkManager {
     // Pooled 3D rock/coral/basalt/sponge scatter templates (indexed by variantIdx 0..3)
     this._scatterTemplates = new Array(SCATTER_VARIANT_KEYS.length).fill(null); // { geometry, material }
     this._scatterLoading = new Set();
+    this._pendingScatterHydrations = []; // { chunkKey, variantIdx } time-sliced <= 1/frame
+    this._pendingModelIngests = [];      // { modelKey, entry } staggered <= 1/frame on async GLB arrival
+    this._pendingTextureSwaps = [];      // { url, baseTex } staggered <= 1/frame to avoid multi-1K mipmap spikes
 
     // Reusable scratch Object3D for instanced matrix generation
     this._tmpDummy = new THREE.Object3D();
@@ -285,6 +305,23 @@ export class OceanChunkManager {
       : 4;
   }
 
+  _makeBiomePlaceholderTex(rgba, isSrgb) {
+    const data = new Uint8Array(16);
+    for (let i = 0; i < 16; i += 4) {
+      data[i + 0] = rgba[0];
+      data[i + 1] = rgba[1];
+      data[i + 2] = rgba[2];
+      data[i + 3] = rgba[3];
+    }
+    const tex = new THREE.DataTexture(data, 2, 2, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.anisotropy = this._getMaxAnisotropy();
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   _initSeabedMaterial() {
     const fallbackMap = createProceduralSeabedTexture(512);
     const maxAniso = this._getMaxAnisotropy();
@@ -295,21 +332,19 @@ export class OceanChunkManager {
     const flatNormalTex = new THREE.DataTexture(flatNormalData, 2, 2, THREE.RGBAFormat);
     flatNormalTex.colorSpace = THREE.NoColorSpace;
     flatNormalTex.needsUpdate = true;
+    flatNormalTex.userData = { _v4SharedSingleton: true };
     this._flatNormalTex = flatNormalTex;
 
-    const neutralOrmData = new Uint8Array([255, 224, 10, 255, 255, 224, 10, 255, 255, 224, 10, 255, 255, 224, 10, 255]);
-    const neutralOrmTex = new THREE.DataTexture(neutralOrmData, 2, 2, THREE.RGBAFormat);
-    neutralOrmTex.colorSpace = THREE.NoColorSpace;
-    neutralOrmTex.needsUpdate = true;
+    const neutralOrmTex = this._makeBiomePlaceholderTex([255, 224, 10, 255], false);
     this._neutralOrmTex = neutralOrmTex;
 
-    const procNormalTex = createProceduralSeabedNormalTexture(256) || flatNormalTex;
+    const procNormalTex = createProceduralSeabedNormalTexture(256) || this._makeBiomePlaceholderTex([128, 128, 255, 255], false);
     this._procSeabedNormalTex = procNormalTex;
 
     this.seabedMaterial = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      map: fallbackMap,
+      map: fallbackMap || null,
       normalMap: procNormalTex,
       normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: neutralOrmTex,
@@ -318,18 +353,23 @@ export class OceanChunkManager {
       roughness: 0.88,
       metalness: 0.04,
     });
+    // Guarantee immutable PBR map/normalMap/roughnessMap/aoMap defines BEFORE first render (zero recompiles!)
+    ensureImmutablePbrPlaceholders(this.seabedMaterial, {
+      wrap: THREE.RepeatWrapping,
+      anisotropy: maxAniso,
+    });
 
-    // Attach live multi-biome PBR texture uniform refs BEFORE applyUnderwaterSeabedShader
+    // Attach live multi-biome PBR texture uniform refs pre-bound to 2x2 placeholders BEFORE applyUnderwaterSeabedShader
     const biomeTextures = {
-      tKelpRockMap: { value: null },
-      tKelpRockNormal: { value: null },
-      tKelpRockOrm: { value: null },
-      tBasaltMap: { value: null },
-      tBasaltNormal: { value: null },
-      tBasaltOrm: { value: null },
-      tObsidianMap: { value: null },
-      tObsidianNormal: { value: null },
-      tObsidianOrm: { value: null },
+      tKelpRockMap: { value: this._makeBiomePlaceholderTex([180, 196, 178, 255], true) },
+      tKelpRockNormal: { value: this._makeBiomePlaceholderTex([128, 128, 255, 255], false) },
+      tKelpRockOrm: { value: this._makeBiomePlaceholderTex([255, 224, 10, 255], false) },
+      tBasaltMap: { value: this._makeBiomePlaceholderTex([96, 108, 124, 255], true) },
+      tBasaltNormal: { value: this._makeBiomePlaceholderTex([128, 128, 255, 255], false) },
+      tBasaltOrm: { value: this._makeBiomePlaceholderTex([255, 224, 10, 255], false) },
+      tObsidianMap: { value: this._makeBiomePlaceholderTex([46, 52, 66, 255], true) },
+      tObsidianNormal: { value: this._makeBiomePlaceholderTex([128, 128, 255, 255], false) },
+      tObsidianOrm: { value: this._makeBiomePlaceholderTex([255, 224, 10, 255], false) },
       uBiomeTexReady: { value: new THREE.Vector3(0, 0, 0) },
     };
     this.seabedMaterial.userData.biomeTextures = biomeTextures;
@@ -344,97 +384,106 @@ export class OceanChunkManager {
         biomeTextures,
       });
     }
-    // Seabed textures are hot-swapped zero-duplicate via `_onSharedTextureLoaded` from asset_loader.mjs
+    // Seabed textures are hot-swapped zero-recompile via `_onSharedTextureLoaded` from asset_loader.mjs
   }
 
-  _configureSharedTileTex(baseTex, isSrgb) {
-    const tex = baseTex.clone();
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = this._getMaxAnisotropy();
-    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.needsUpdate = true;
-    return tex;
+  _onSharedTextureLoaded(url, baseTex, { immediate = false } = {}) {
+    if (!url || !baseTex) return;
+    if (!immediate) {
+      this._pendingTextureSwaps.push({ url, baseTex });
+      return;
+    }
+    this._applySharedTextureSwap(url, baseTex);
   }
 
-  _configureSharedSpriteTex(baseTex, isSrgb) {
-    const tex = baseTex.clone();
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.anisotropy = this._getMaxAnisotropy();
-    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  _onSharedTextureLoaded(url, baseTex) {
+  _applySharedTextureSwap(url, baseTex) {
     if (!url || !baseTex) return;
     const bt = this._biomeTextures;
+    const aniso = this._getMaxAnisotropy();
+    const tileSrgb = { isSrgb: true, wrap: THREE.RepeatWrapping, anisotropy: aniso };
+    const tileLin = { isSrgb: false, wrap: THREE.RepeatWrapping, anisotropy: aniso };
+    const spriteSrgb = { isSrgb: true, wrap: THREE.ClampToEdgeWrapping, anisotropy: aniso };
+    const spriteLin = { isSrgb: false, wrap: THREE.ClampToEdgeWrapping, anisotropy: aniso };
+
     if (url.endsWith('/coral_sand_albedo.png')) {
-      this.seabedMaterial.map = this._configureSharedTileTex(baseTex, true);
+      this.seabedMaterial.map = swapTextureImageSafely(this.seabedMaterial.map, baseTex, tileSrgb);
     } else if (url.endsWith('/coral_sand_normal.png')) {
-      this.seabedMaterial.normalMap = this._configureSharedTileTex(baseTex, false);
+      this.seabedMaterial.normalMap = swapTextureImageSafely(this.seabedMaterial.normalMap, baseTex, tileLin);
       this.seabedMaterial.normalScale.set(1.15, 1.15);
     } else if (url.endsWith('/coral_sand_orm.png')) {
-      const orm = this._configureSharedTileTex(baseTex, false);
+      const orm = swapTextureImageSafely(this.seabedMaterial.roughnessMap, baseTex, tileLin);
       this.seabedMaterial.roughnessMap = orm;
-      this.seabedMaterial.aoMap = orm;
+      if (this.seabedMaterial.aoMap && this.seabedMaterial.aoMap !== orm) {
+        this.seabedMaterial.aoMap = swapTextureImageSafely(this.seabedMaterial.aoMap, baseTex, tileLin);
+      } else {
+        this.seabedMaterial.aoMap = orm;
+      }
       this.seabedMaterial.aoMapIntensity = 0.75;
     } else if (bt && url.endsWith('/kelp_rock_albedo.png')) {
-      bt.tKelpRockMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.tKelpRockMap.value = swapTextureImageSafely(bt.tKelpRockMap.value, baseTex, tileSrgb);
       bt.uBiomeTexReady.value.x = 1.0;
     } else if (bt && url.endsWith('/kelp_rock_normal.png')) {
-      bt.tKelpRockNormal.value = this._configureSharedTileTex(baseTex, false);
+      bt.tKelpRockNormal.value = swapTextureImageSafely(bt.tKelpRockNormal.value, baseTex, tileLin);
     } else if (bt && url.endsWith('/kelp_rock_orm.png')) {
-      bt.tKelpRockOrm.value = this._configureSharedTileTex(baseTex, false);
+      bt.tKelpRockOrm.value = swapTextureImageSafely(bt.tKelpRockOrm.value, baseTex, tileLin);
     } else if (bt && url.endsWith('/basalt_cliff_albedo.png')) {
-      bt.tBasaltMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.tBasaltMap.value = swapTextureImageSafely(bt.tBasaltMap.value, baseTex, tileSrgb);
       bt.uBiomeTexReady.value.y = 1.0;
     } else if (bt && url.endsWith('/basalt_cliff_normal.png')) {
-      bt.tBasaltNormal.value = this._configureSharedTileTex(baseTex, false);
+      bt.tBasaltNormal.value = swapTextureImageSafely(bt.tBasaltNormal.value, baseTex, tileLin);
     } else if (bt && url.endsWith('/basalt_cliff_orm.png')) {
-      bt.tBasaltOrm.value = this._configureSharedTileTex(baseTex, false);
+      bt.tBasaltOrm.value = swapTextureImageSafely(bt.tBasaltOrm.value, baseTex, tileLin);
     } else if (bt && url.endsWith('/vent_obsidian_albedo.png')) {
-      bt.tObsidianMap.value = this._configureSharedTileTex(baseTex, true);
+      bt.tObsidianMap.value = swapTextureImageSafely(bt.tObsidianMap.value, baseTex, tileSrgb);
       bt.uBiomeTexReady.value.z = 1.0;
     } else if (bt && url.endsWith('/vent_obsidian_normal.png')) {
-      bt.tObsidianNormal.value = this._configureSharedTileTex(baseTex, false);
+      bt.tObsidianNormal.value = swapTextureImageSafely(bt.tObsidianNormal.value, baseTex, tileLin);
     } else if (bt && url.endsWith('/vent_obsidian_orm.png')) {
-      bt.tObsidianOrm.value = this._configureSharedTileTex(baseTex, false);
+      bt.tObsidianOrm.value = swapTextureImageSafely(bt.tObsidianOrm.value, baseTex, tileLin);
     } else if (url.endsWith('/kelp_giant_frond_albedo.png') && this._kelpMat) {
-      this._kelpMat.map = this._configureSharedSpriteTex(baseTex, true);
+      this._kelpMat.map = swapTextureImageSafely(this._kelpMat.map, baseTex, spriteSrgb);
     } else if (url.endsWith('/kelp_giant_frond_normal.png') && this._kelpMat) {
-      this._kelpMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+      this._kelpMat.normalMap = swapTextureImageSafely(this._kelpMat.normalMap, baseTex, spriteLin);
     } else if (url.endsWith('/seagrass_eelgrass_albedo.png') && this._seagrassMat) {
-      this._seagrassMat.map = this._configureSharedSpriteTex(baseTex, true);
+      this._seagrassMat.map = swapTextureImageSafely(this._seagrassMat.map, baseTex, spriteSrgb);
     } else if (url.endsWith('/seagrass_eelgrass_normal.png') && this._seagrassMat) {
-      this._seagrassMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+      this._seagrassMat.normalMap = swapTextureImageSafely(this._seagrassMat.normalMap, baseTex, spriteLin);
     } else if (url.endsWith('/gorgonian_seafan_albedo.png') && this._seaFanMat) {
-      this._seaFanMat.map = this._configureSharedSpriteTex(baseTex, true);
+      this._seaFanMat.map = swapTextureImageSafely(this._seaFanMat.map, baseTex, spriteSrgb);
     } else if (url.endsWith('/gorgonian_seafan_normal.png') && this._seaFanMat) {
-      this._seaFanMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+      this._seaFanMat.normalMap = swapTextureImageSafely(this._seaFanMat.normalMap, baseTex, spriteLin);
     } else if (url.endsWith('/deep_whip_tubeworm_albedo.png') && this._deepFloraMat) {
-      this._deepFloraMat.map = this._configureSharedSpriteTex(baseTex, true);
+      this._deepFloraMat.map = swapTextureImageSafely(this._deepFloraMat.map, baseTex, spriteSrgb);
     } else if (url.endsWith('/deep_whip_tubeworm_normal.png') && this._deepFloraMat) {
-      this._deepFloraMat.normalMap = this._configureSharedSpriteTex(baseTex, false);
+      this._deepFloraMat.normalMap = swapTextureImageSafely(this._deepFloraMat.normalMap, baseTex, spriteLin);
     } else if (url.endsWith('/reef_fish_atlas_albedo.png') && this._fishState?.mesh?.material) {
-      this._fishState.mesh.material.map = this._configureSharedSpriteTex(baseTex, true);
-      this._fishState.mesh.material.needsUpdate = true;
+      this._fishState.mesh.material.map = swapTextureImageSafely(this._fishState.mesh.material.map, baseTex, spriteSrgb);
     } else if (url.endsWith('/abyssal_jellyfish_albedo.png') && this._jellyState?.mesh?.material) {
-      this._jellyState.mesh.material.map = this._configureSharedSpriteTex(baseTex, true);
-      this._jellyState.mesh.material.needsUpdate = true;
+      this._jellyState.mesh.material.map = swapTextureImageSafely(this._jellyState.mesh.material.map, baseTex, spriteSrgb);
     }
   }
 
-  _onSharedModelLoaded(modelKey, entry) {
+  _onSharedModelLoaded(modelKey, entry, { immediate = false } = {}) {
+    if (!modelKey || !entry?.scene) return;
+    const propType = PROP_KEY_TO_TYPE[modelKey];
+    const scatterIdx = SCATTER_MODEL_KEY_TO_IDX[modelKey];
+    if (!propType && scatterIdx === undefined) return;
+    if (!immediate) {
+      this._pendingModelIngests.push({ modelKey, entry });
+      return;
+    }
+    this._applySharedModelIngest(modelKey, entry, true);
+  }
+
+  _applySharedModelIngest(modelKey, entry, immediate = false) {
     if (!modelKey || !entry?.scene) return;
     const propType = PROP_KEY_TO_TYPE[modelKey];
     if (propType && !this._propTemplates.has(propType)) {
-      this._ingestPropTemplate(propType, entry.scene.clone(true));
+      this._ingestPropTemplate(propType, entry.scene.clone(true), immediate);
     }
     const scatterIdx = SCATTER_MODEL_KEY_TO_IDX[modelKey];
     if (scatterIdx !== undefined && !this._scatterTemplates[scatterIdx]) {
-      this._ingestScatterTemplate(scatterIdx, SCATTER_VARIANT_KEYS[scatterIdx], entry.scene);
+      this._ingestScatterTemplate(scatterIdx, SCATTER_VARIANT_KEYS[scatterIdx], entry.scene, immediate);
     }
   }
 
@@ -445,16 +494,16 @@ export class OceanChunkManager {
       if (this.heroLandmarkManager) this.heroLandmarkManager.setAssetLoader(loader);
       if (loader.baseTextureCache) {
         for (const [url, tex] of loader.baseTextureCache.entries()) {
-          this._onSharedTextureLoaded(url, tex);
+          this._onSharedTextureLoaded(url, tex, { immediate: true });
         }
       }
       if (loader.modelCache) {
         for (const [k, entry] of loader.modelCache.entries()) {
-          this._onSharedModelLoaded(k, entry);
+          this._onSharedModelLoaded(k, entry, { immediate: true });
         }
       }
-      this._unsubTextureLoaded = loader.onTextureLoaded?.((url, tex) => this._onSharedTextureLoaded(url, tex)) || null;
-      this._unsubModelLoaded = loader.onModelLoaded?.((k, entry) => this._onSharedModelLoaded(k, entry)) || null;
+      this._unsubTextureLoaded = loader.onTextureLoaded?.((url, tex) => this._onSharedTextureLoaded(url, tex, { immediate: false })) || null;
+      this._unsubModelLoaded = loader.onModelLoaded?.((k, entry) => this._onSharedModelLoaded(k, entry, { immediate: false })) || null;
     });
   }
 
@@ -480,11 +529,12 @@ export class OceanChunkManager {
   }
 
   _streamSpriteTextures(mat, baseName, normalScale = 0.85) {
-    if (this._flatNormalTex && !mat.normalMap) {
-      mat.normalMap = this._flatNormalTex;
-      mat.normalScale = new THREE.Vector2(normalScale, normalScale);
-    }
-    // Zero-duplicate sprite texture hydration happens via `_onSharedTextureLoaded` from asset_loader.mjs
+    ensureImmutablePbrPlaceholders(mat, {
+      wrap: THREE.ClampToEdgeWrapping,
+      anisotropy: this._getMaxAnisotropy(),
+    });
+    mat.normalScale = new THREE.Vector2(normalScale, normalScale);
+    // Zero-recompile sprite texture hydration happens via `_onSharedTextureLoaded` from asset_loader.mjs
     void baseName;
   }
 
@@ -599,6 +649,10 @@ export class OceanChunkManager {
       emissive: new THREE.Color('#0ea5e9'),
       emissiveIntensity: 0.16,
     });
+    ensureImmutablePbrPlaceholders(mat, {
+      wrap: THREE.ClampToEdgeWrapping,
+      anisotropy: this._getMaxAnisotropy(),
+    });
 
     // Fish atlas texture hydrates zero-duplicate via `_onSharedTextureLoaded` from asset_loader.mjs
 
@@ -643,7 +697,11 @@ export class OceanChunkManager {
     instMesh.receiveShadow = false;
     instMesh.frustumCulled = false;
     instMesh.userData.isCutoutCardCluster = true;
-    instMesh.count = Math.min(maxFish, this._qualityConfig.fishCount);
+    const initFishTarget =
+      this._qualityTier === 'mobile'
+        ? Math.min(this._qualityConfig.fishCount, MOBILE_TRI_CAP_TUNING.fishCountCap)
+        : this._qualityConfig.fishCount;
+    instMesh.count = Math.min(maxFish, initFishTarget);
 
     const schoolCount = 7;
     const schools = [];
@@ -707,6 +765,10 @@ export class OceanChunkManager {
       side: THREE.DoubleSide,
       roughness: 0.25,
       metalness: 0.05,
+    });
+    ensureImmutablePbrPlaceholders(mat, {
+      wrap: THREE.ClampToEdgeWrapping,
+      anisotropy: this._getMaxAnisotropy(),
     });
 
     // Jellyfish albedo hydrates lazily at depth > 80m via `_onSharedTextureLoaded` from asset_loader.mjs
@@ -1034,7 +1096,7 @@ export class OceanChunkManager {
     return this._gltfLoader;
   }
 
-  _ingestPropTemplate(propType, templateRoot) {
+  _ingestPropTemplate(propType, templateRoot, immediateHydrate = false) {
     if (!templateRoot || this._propTemplates.has(propType)) return;
     const template = templateRoot;
     template.name = `Template_${propType}`;
@@ -1048,6 +1110,9 @@ export class OceanChunkManager {
       obj.castShadow = Boolean(this._qualityConfig.shadowLandmarks);
       obj.receiveShadow = true;
     });
+    // Match exact hook order of asset_loader.mjs & prewarmShaderPermutations (zero mid-dive FXC recompiles!)
+    ensureImmutablePbrPlaceholders(template, { anisotropy: this._getMaxAnisotropy() });
+    applyShaderObstructionDither(template);
     if (this.sharedUniforms) {
       UwShader.applyUnderwaterObjectShader(template, this.sharedUniforms, {
         causticIntensity: 0.62,
@@ -1056,7 +1121,9 @@ export class OceanChunkManager {
       });
     }
     this._propTemplates.set(propType, template);
-    this._hydratePendingProps(propType);
+    if (immediateHydrate) {
+      this._hydratePendingProps(propType, 2.0, 2);
+    }
   }
 
   _loadPropTemplate(propType, url) {
@@ -1083,7 +1150,7 @@ export class OceanChunkManager {
     );
   }
 
-  _ingestScatterTemplate(variantIdx, scatterKey, root) {
+  _ingestScatterTemplate(variantIdx, scatterKey, root, immediateHydrate = false) {
     if (!root || this._scatterTemplates[variantIdx]) return;
     root.updateMatrixWorld(true);
     let extractedMesh = null;
@@ -1100,6 +1167,8 @@ export class OceanChunkManager {
 
     const rawMat = Array.isArray(extractedMesh.material) ? extractedMesh.material[0] : extractedMesh.material;
     const material = rawMat.clone();
+    // Bind immutable 6-slot PBR placeholders before underwater shader to match prewarmShaderPermutations 100%!
+    ensureImmutablePbrPlaceholders(material, { anisotropy: this._getMaxAnisotropy() });
     if (this.sharedUniforms) {
       UwShader.applyUnderwaterObjectShader(material, this.sharedUniforms, {
         causticIntensity: 0.60,
@@ -1113,7 +1182,7 @@ export class OceanChunkManager {
       material,
       triCount: countGeoTriangles(geometry),
     };
-    this._hydrateScatterVariant(variantIdx);
+    this._hydrateScatterVariant(variantIdx, immediateHydrate);
   }
 
   _loadScatterTemplate(variantIdx, scatterKey, url) {
@@ -1140,20 +1209,39 @@ export class OceanChunkManager {
     );
   }
 
-  _hydrateScatterVariant(variantIdx) {
-    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
-    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
-    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
-
+  _hydrateScatterVariant(variantIdx, immediate = false) {
     for (const rec of this._chunks.values()) {
       if (!rec.rockBuckets || !rec.rockBuckets[variantIdx]?.length) continue;
       if (rec.rockMeshes[variantIdx]) continue;
-      const inst = this._buildRockVariantMesh(rec, variantIdx, ox, oy, oz);
+      this._pendingScatterHydrations.push({ chunkKey: rec.key, variantIdx });
+    }
+    if (immediate) {
+      this._drainPendingScatterHydrations(2.0, 2);
+    }
+  }
+
+  _drainPendingScatterHydrations(budgetMs = 1.5, maxCount = 1) {
+    if (!this._pendingScatterHydrations || this._pendingScatterHydrations.length === 0) return 0;
+    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
+    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
+    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let hydrated = 0;
+    while (this._pendingScatterHydrations.length > 0 && hydrated < maxCount) {
+      if (hydrated > 0 && ((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0) >= budgetMs) {
+        break;
+      }
+      const item = this._pendingScatterHydrations.shift();
+      const rec = this._chunks.get(item.chunkKey);
+      if (!rec || rec.rockMeshes[item.variantIdx] || !this._scatterTemplates[item.variantIdx]) continue;
+      const inst = this._buildRockVariantMesh(rec, item.variantIdx, ox, oy, oz);
       if (inst) {
-        rec.rockMeshes[variantIdx] = inst;
+        rec.rockMeshes[item.variantIdx] = inst;
         this.scatterGroup.add(inst);
+        hydrated++;
       }
     }
+    return hydrated;
   }
 
   _buildRockVariantMesh(rec, variantIdx, ox, oy, oz) {
@@ -1199,7 +1287,8 @@ export class OceanChunkManager {
       instMesh.visible = false;
       return;
     }
-    const ratio = Math.min(1.0, this._qualityConfig.floraMult / MAX_FLORA_MULT);
+    const mobileScale = this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.floraScale : 1.0;
+    const ratio = Math.min(1.0, (this._qualityConfig.floraMult / MAX_FLORA_MULT) * mobileScale);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
@@ -1214,7 +1303,8 @@ export class OceanChunkManager {
       return;
     }
     const lodMult = lod >= 1 ? 0.35 : 1.0;
-    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult);
+    const mobileScale = this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.rockScale : 1.0;
+    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * mobileScale);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
@@ -1242,6 +1332,7 @@ export class OceanChunkManager {
         this._disposeChunk(key);
       }
       this._uploadQueue.length = 0;
+      this._queuedUploadKeys.clear();
       this._inFlightKeys.clear();
     }
 
@@ -1258,7 +1349,11 @@ export class OceanChunkManager {
     }
 
     if (this._fishState) {
-      this._fishState.mesh.count = Math.min(this._fishState.maxFish, this._qualityConfig.fishCount);
+      const fishTarget =
+        resolved === 'mobile'
+          ? Math.min(this._qualityConfig.fishCount, MOBILE_TRI_CAP_TUNING.fishCountCap)
+          : this._qualityConfig.fishCount;
+      this._fishState.mesh.count = Math.min(this._fishState.maxFish, fishTarget);
     }
     if (this._jellyState) {
       this._jellyState.mesh.count = Math.min(this._jellyState.maxJellies, this._qualityConfig.jellyCount);
@@ -1327,19 +1422,31 @@ export class OceanChunkManager {
     return streams;
   }
 
-  _hydratePendingProps(loadedPropType) {
+  _hydratePendingProps(loadedPropType = null, budgetMs = 1.5, maxCount = 1) {
+    if (!this._pendingPropHydrations.length) return 0;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const remaining = [];
-    for (const item of this._pendingPropHydrations) {
-      if (item.feature.type !== loadedPropType) {
+    let hydrated = 0;
+    let budgetHit = false;
+    for (let i = 0; i < this._pendingPropHydrations.length; i++) {
+      const item = this._pendingPropHydrations[i];
+      const typeMatch = loadedPropType ? item.feature.type === loadedPropType : this._propTemplates.has(item.feature.type);
+      if (!typeMatch || budgetHit) {
         remaining.push(item);
         continue;
       }
       const sectorRec = this._loadedSectors.get(item.sectorKey);
       if (sectorRec) {
         this._instantiateSectorFeature(sectorRec, item.feature);
+        hydrated++;
+        const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+        if (elapsed >= budgetMs || hydrated >= maxCount) {
+          budgetHit = true;
+        }
       }
     }
     this._pendingPropHydrations = remaining;
+    return hydrated;
   }
 
   _instantiateSectorFeature(sectorRec, feature) {
@@ -1379,7 +1486,8 @@ export class OceanChunkManager {
           if (!msg) return;
           if (msg.type === 'chunk_ready') {
             this._inFlightKeys.delete(msg.key);
-            if (this._desiredKeys.has(msg.key)) {
+            if (this._desiredKeys.has(msg.key) && !this._chunks.has(msg.key) && !this._queuedUploadKeys.has(msg.key)) {
+              this._queuedUploadKeys.add(msg.key);
               this._uploadQueue.push(msg);
             }
           } else if (msg.type === 'chunk_error') {
@@ -1397,7 +1505,7 @@ export class OceanChunkManager {
   }
 
   _requestChunkBuild(chunkSpec) {
-    if (this._chunks.has(chunkSpec.key) || this._inFlightKeys.has(chunkSpec.key)) return;
+    if (this._chunks.has(chunkSpec.key) || this._inFlightKeys.has(chunkSpec.key) || this._queuedUploadKeys.has(chunkSpec.key)) return;
     this._inFlightKeys.add(chunkSpec.key);
 
     const payload = {
@@ -1420,7 +1528,10 @@ export class OceanChunkManager {
       // Fallback synchronous builder (e.g. headless Node tests or sandboxed worker-less context)
       const built = buildChunkGeometryData(payload);
       this._inFlightKeys.delete(chunkSpec.key);
-      this._uploadQueue.push(built);
+      if (!this._chunks.has(chunkSpec.key) && !this._queuedUploadKeys.has(chunkSpec.key)) {
+        this._queuedUploadKeys.add(chunkSpec.key);
+        this._uploadQueue.push(built);
+      }
     }
   }
 
@@ -1463,7 +1574,7 @@ export class OceanChunkManager {
     return inst;
   }
 
-  _uploadChunkToGPU(data) {
+  _uploadChunkToGPU(data, { deferScatter = false } = {}) {
     if (!this._desiredKeys.has(data.key) || this._chunks.has(data.key)) return;
 
     const geo = new THREE.BufferGeometry();
@@ -1639,10 +1750,14 @@ export class OceanChunkManager {
 
     for (let vIdx = 0; vIdx < variantCount; vIdx++) {
       if (rockBuckets[vIdx].length > 0 && this._scatterTemplates[vIdx]) {
-        const inst = this._buildRockVariantMesh(rec, vIdx, ox, oy, oz);
-        if (inst) {
-          rec.rockMeshes[vIdx] = inst;
-          this.scatterGroup.add(inst);
+        if (deferScatter) {
+          this._pendingScatterHydrations.push({ chunkKey: data.key, variantIdx: vIdx });
+        } else {
+          const inst = this._buildRockVariantMesh(rec, vIdx, ox, oy, oz);
+          if (inst) {
+            rec.rockMeshes[vIdx] = inst;
+            this.scatterGroup.add(inst);
+          }
         }
       }
     }
@@ -1683,7 +1798,7 @@ export class OceanChunkManager {
     this._chunks.delete(key);
   }
 
-  _updateSectors(focusWorldX, focusWorldZ) {
+  _updateSectors(focusWorldX, focusWorldZ, { immediate = false } = {}) {
     const { sx: centerSx, sz: centerSz } = getSectorCoords(focusWorldX, focusWorldZ);
     const desiredSectors = new Set();
 
@@ -1703,14 +1818,21 @@ export class OceanChunkManager {
           this._loadedSectors.set(sKey, sectorRec);
 
           for (let i = 0; i < features.length; i++) {
-            this._instantiateSectorFeature(sectorRec, features[i]);
+            if (immediate) {
+              this._instantiateSectorFeature(sectorRec, features[i]);
+            } else {
+              this._pendingPropHydrations.push({ sectorKey: sKey, feature: features[i] });
+            }
           }
         }
       }
     }
 
     // Evict out-of-range sectors & distance-cull / shadow-gate individual landmarks for strict tri budget
-    const lmCull = this._qualityConfig.landmarkCullDistM ?? 255;
+    const lmCull =
+      this._qualityTier === 'mobile'
+        ? MOBILE_TRI_CAP_TUNING.landmarkCullDistM
+        : (this._qualityConfig.landmarkCullDistM ?? 255);
     const allowShadows = Boolean(this._qualityConfig.shadowLandmarks);
     for (const [sKey, rec] of this._loadedSectors.entries()) {
       if (!desiredSectors.has(sKey)) {
@@ -1873,7 +1995,9 @@ export class OceanChunkManager {
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
 
     // 1. Evaluate 4-ring Quadtree desired chunks using active quality-tier LOD profile
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
+    const effRootRadius =
+      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
     const nextDesiredKeys = new Set();
     for (let i = 0; i < desired.length; i++) {
       nextDesiredKeys.add(desired[i].key);
@@ -1882,31 +2006,42 @@ export class OceanChunkManager {
 
     // Request missing chunks from workers (throttle bursts to avoid flooding worker queue)
     let dispatched = 0;
-    for (let i = 0; i < desired.length && dispatched < 8; i++) {
+    for (let i = 0; i < desired.length && dispatched < 6; i++) {
       const c = desired[i];
-      if (!this._chunks.has(c.key) && !this._inFlightKeys.has(c.key)) {
+      if (!this._chunks.has(c.key) && !this._inFlightKeys.has(c.key) && !this._queuedUploadKeys.has(c.key)) {
         this._requestChunkBuild(c);
         dispatched++;
       }
     }
 
-    // 2. Enforce strict <= 4 ms/frame main-thread GPU upload budget
-    const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    let uploaded = 0;
+    // 2. Unified <= 2.4ms/frame streaming budget across chunk GPU upload (<= 1/frame),
+    //    staggered 1K texture swaps, GLB template ingests, prop clones, and rock scatter hydration
+    const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
+    const tStart = nowFn();
+    const frameBudgetMs = Math.min(2.4, this.maxUploadBudgetMs);
+
     while (this._uploadQueue.length > 0) {
-      const elapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart;
-      if (uploaded > 0 && elapsedMs >= this.maxUploadBudgetMs) {
+      const nextData = this._uploadQueue.shift();
+      this._queuedUploadKeys.delete(nextData.key);
+      if (this._desiredKeys.has(nextData.key) && !this._chunks.has(nextData.key)) {
+        this._uploadChunkToGPU(nextData, { deferScatter: true });
         break;
       }
-      const nextData = this._uploadQueue.shift();
-      this._uploadChunkToGPU(nextData);
-      uploaded++;
     }
-    this._lastUploadMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tStart;
+    if (this._pendingTextureSwaps.length > 0 && nowFn() - tStart < frameBudgetMs) {
+      const swap = this._pendingTextureSwaps.shift();
+      this._applySharedTextureSwap(swap.url, swap.baseTex);
+    }
+    if (this._pendingModelIngests.length > 0 && nowFn() - tStart < frameBudgetMs) {
+      const ingest = this._pendingModelIngests.shift();
+      this._applySharedModelIngest(ingest.modelKey, ingest.entry, false);
+    }
 
-    // Evict stale chunks & apply distance culling on chunk scatter rocks & flora (keeps tris <= 1.2M desktop / <= 450K mobile)
-    const rockCull = this._qualityConfig.rockCullDistM ?? 112;
-    const floraCull = this._qualityConfig.floraCullDistM ?? 165;
+    // Evict stale chunks & apply distance culling on chunk scatter rocks & flora (keeps tris <= 1.2M desktop / <= 230K mobile)
+    const rockCull =
+      this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.rockCullDistM : (this._qualityConfig.rockCullDistM ?? 112);
+    const floraCull =
+      this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.floraCullDistM : (this._qualityConfig.floraCullDistM ?? 165);
     for (const key of Array.from(this._chunks.keys())) {
       if (!this._desiredKeys.has(key)) {
         this._disposeChunk(key);
@@ -1929,8 +2064,15 @@ export class OceanChunkManager {
       }
     }
 
-    // 3. Stream deterministic sector landmarks
-    this._updateSectors(wx, wz);
+    // 3. Stream deterministic sector landmarks & strictly time-slice <= 1 prop & <= 1 scatter batch per frame
+    this._updateSectors(wx, wz, { immediate: false });
+    if (nowFn() - tStart < frameBudgetMs) {
+      this._hydratePendingProps(null, Math.max(0.5, frameBudgetMs - (nowFn() - tStart)), 1);
+    }
+    if (nowFn() - tStart < frameBudgetMs) {
+      this._drainPendingScatterHydrations(Math.max(0.5, frameBudgetMs - (nowFn() - tStart)), 1);
+    }
+    this._lastUploadMs = nowFn() - tStart;
 
     // 4. Animate fallback foliage wind hooks, schooling Reef Fish & pulsing Abyssal Jellyfish
     for (let i = 0; i < this._foliageWindHooks.length; i++) {
@@ -2040,12 +2182,22 @@ export class OceanChunkManager {
 
   /**
    * Synchronously generate & upload LOD0/LOD1 seabed chunks around focusWorldPos
-   * on initial spawn or instant bookmark jumps so frame 1 is 100% textured ocean floor.
+   * for instant LookDev bookmarks or deterministic tests.
    */
   ensureImmediateChunks(focusWorldPos) {
     const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
+    while (this._pendingTextureSwaps.length > 0) {
+      const s = this._pendingTextureSwaps.shift();
+      this._applySharedTextureSwap(s.url, s.baseTex);
+    }
+    while (this._pendingModelIngests.length > 0) {
+      const m = this._pendingModelIngests.shift();
+      this._applySharedModelIngest(m.modelKey, m.entry, true);
+    }
+    const effRootRadius =
+      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
     for (let i = 0; i < desired.length; i++) {
       const c = desired[i];
       this._desiredKeys.add(c.key);
@@ -2063,6 +2215,131 @@ export class OceanChunkManager {
       this._inFlightKeys.delete(c.key);
       this._uploadChunkToGPU(built);
     }
+  }
+
+  /**
+   * Non-blocking Web Worker immediate-ring chunk streaming with time-sliced <= 3.0ms/frame GPU uploads
+   * so initial boot never freezes the main thread while reporting 0..1 progress to the Boot Overlay.
+   */
+  ensureImmediateChunksAsync(focusWorldPos, onProgress = null, { uploadBudgetMs = 3.0 } = {}) {
+    const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
+    const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
+    const effRootRadius =
+      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
+    const immediate = [];
+    for (let i = 0; i < desired.length; i++) {
+      const c = desired[i];
+      this._desiredKeys.add(c.key);
+      if (c.lod <= 1) immediate.push(c);
+    }
+
+    const total = immediate.length;
+    const countLoaded = () => {
+      let n = 0;
+      let lod0Total = 0;
+      let lod0Loaded = 0;
+      for (let i = 0; i < immediate.length; i++) {
+        const c = immediate[i];
+        const has = this._chunks.has(c.key);
+        if (has) n++;
+        if (c.lod === 0) {
+          lod0Total++;
+          if (has) lod0Loaded++;
+        }
+      }
+      return { loaded: n, lod0Ready: lod0Loaded >= lod0Total };
+    };
+
+    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const initial = countLoaded();
+    if (total === 0 || initial.loaded >= total) {
+      onProgress?.(1.0, { loaded: total, total, lod0Ready: true });
+      return Promise.resolve({ loaded: total, total, durationMs: 0 });
+    }
+
+    const useWorkers = this._workers.length > 0;
+    const fallbackQueue = [];
+    for (let i = 0; i < immediate.length; i++) {
+      const c = immediate[i];
+      if (this._chunks.has(c.key)) continue;
+      if (useWorkers) {
+        if (!this._inFlightKeys.has(c.key)) this._requestChunkBuild(c);
+      } else {
+        fallbackQueue.push(c);
+      }
+    }
+
+    const budget = Math.max(1.0, Math.min(3.0, Number(uploadBudgetMs) || 3.0));
+    const scheduleNext = (cb) => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(cb);
+      else setTimeout(cb, 0);
+    };
+
+    let lastProgressMs = startMs;
+    let lastLoadedCount = initial.loaded;
+    onProgress?.(initial.loaded / total, { loaded: initial.loaded, total, lod0Ready: initial.lod0Ready });
+
+    return new Promise((resolve) => {
+      const stepSlice = () => {
+        const sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+        // Time-sliced fallback if Web Workers unavailable or stalled > 3.5s
+        if (fallbackQueue.length > 0) {
+          const c = fallbackQueue.shift();
+          if (c && !this._chunks.has(c.key)) {
+            this._uploadQueue.push(
+              buildChunkGeometryData({
+                key: c.key,
+                cx: c.cx,
+                cz: c.cz,
+                size: c.size,
+                segments: c.segments,
+                lod: c.lod,
+                seed: this.seed,
+                skirtDepth: 4.0,
+              })
+            );
+          }
+        } else if (useWorkers && this._uploadQueue.length === 0 && sliceStart - lastProgressMs > 3500) {
+          for (let i = 0; i < immediate.length; i++) {
+            const c = immediate[i];
+            if (!this._chunks.has(c.key)) {
+              this._inFlightKeys.delete(c.key);
+              fallbackQueue.push(c);
+              break;
+            }
+          }
+        }
+
+        let uploaded = 0;
+        while (this._uploadQueue.length > 0) {
+          const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - sliceStart;
+          if (uploaded > 0 && elapsed >= budget) break;
+          const nextData = this._uploadQueue.shift();
+          this._queuedUploadKeys.delete(nextData.key);
+          this._uploadChunkToGPU(nextData);
+          uploaded++;
+        }
+
+        const { loaded, lod0Ready } = countLoaded();
+        if (loaded !== lastLoadedCount) {
+          lastLoadedCount = loaded;
+          lastProgressMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          onProgress?.(Math.min(1.0, loaded / total), { loaded, total, lod0Ready });
+        }
+
+        if (loaded >= total) {
+          const durationMs = +((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs).toFixed(2);
+          onProgress?.(1.0, { loaded: total, total, lod0Ready: true });
+          resolve({ loaded: total, total, durationMs });
+          return;
+        }
+        scheduleNext(stepSlice);
+      };
+
+      scheduleNext(stepSlice);
+    });
   }
 
   getStats() {

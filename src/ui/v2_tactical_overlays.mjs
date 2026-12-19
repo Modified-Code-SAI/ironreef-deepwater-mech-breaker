@@ -215,10 +215,17 @@ export function createV2TacticalOverlays({
   function closePingWheel() { pingWheelOpen = false; pingWheelEl.style.display = 'none'; }
   function selectPingType(type) { if (!QUICK_PING_META[type]) return false; closePingWheel(); onUiSound('confirm'); onQuickPing({ type }); return true; }
 
+  function hideAll() {
+    reticleEl.style.display = 'none';
+    augBarEl.style.display = 'none';
+    radioEl.style.display = 'none';
+    if (pingWheelOpen) closePingWheel();
+  }
+
   function update({ player = null, screen = 'PLAYING', inLookDevMode = false, dt = 0.016, radioCaption = null, radioEnabled = true, subtitlesEnabled = true } = {}) {
     const visible = screen === 'PLAYING' && !inLookDevMode && !!player;
-    reticleEl.style.display = visible ? 'block' : 'none';
-    if (!visible) { augBarEl.style.display = 'none'; radioEl.style.display = 'none'; if (pingWheelOpen) closePingWheel(); return; }
+    if (!visible) { hideAll(); return; }
+    reticleEl.style.display = 'block';
 
     const preset = COLORBLIND_PRESETS[colorblindMode] || COLORBLIND_PRESETS.default;
     if (parryFlashTimer > 0) parryFlashTimer = Math.max(0, parryFlashTimer - dt);
@@ -261,7 +268,7 @@ export function createV2TacticalOverlays({
       radioEl.style.display = 'block';
       const tone = radioCaption.tone === 'hadal' || radioCaption.tone === 'alert' ? radioCaption.tone : 'pelagic';
       radioEl.dataset.tone = tone;
-      const cleanTxt = sanitizeNoEmoji(radioCaption.text);
+      const cleanTxt = sanitizeNoEmoji(radioCaption.text).split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
       if (cleanTxt !== lastCaptionText) {
         lastCaptionText = cleanTxt;
         radioEl.querySelector('#ir-v2-radio-ico').innerHTML = TONE_SVGS[tone] || TONE_SVGS.pelagic;

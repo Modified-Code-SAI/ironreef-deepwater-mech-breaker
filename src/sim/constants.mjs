@@ -61,6 +61,12 @@ export {
   PARRY_WARD_GRACE_SEC,
 };
 
+export const WINGMAN_MODES = Object.freeze({
+  solo: Object.freeze({ id: 'solo', label: 'SOLO', aiWingmen: 0 }),
+  escort_1: Object.freeze({ id: 'escort_1', label: '+1 WING', aiWingmen: 1 }),
+  escort_2: Object.freeze({ id: 'escort_2', label: '+2 WING', aiWingmen: 2 }),
+});
+
 export const EXPEDITION_OPERATIONS = Object.freeze({
   op_1_sunlit_shelf: {
     id: 'op_1_sunlit_shelf',
@@ -510,6 +516,11 @@ export const MECH_FRAMES = Object.freeze({
     maxCapacitor: 100,
     capacitorRegenPerSec: 19,
     ratedDepthM: 500,
+    muzzleOffsets: Object.freeze({
+      primary: Object.freeze([1.8476, 2.9229, -1.3377]),
+      primaryAlt: Object.freeze([1.9831, 2.9596, -1.2811]),
+      harpoon: Object.freeze([-2.1230, 2.6979, -1.1864]),
+    }),
     primary: {
       name: 'Twin Cavitation Autocannon',
       cooldownSec: 0.16,
@@ -579,6 +590,11 @@ export const MECH_FRAMES = Object.freeze({
     maxCapacitor: 115,
     capacitorRegenPerSec: 17,
     ratedDepthM: 760,
+    muzzleOffsets: Object.freeze({
+      primary: Object.freeze([2.0828, 3.0118, -2.5906]),
+      primaryAlt: Object.freeze([2.1076, 2.9016, -2.6148]),
+      harpoon: Object.freeze([-2.3219, 3.0808, -1.2262]),
+    }),
     primary: {
       name: 'Thermal Plasma Cutter',
       cooldownSec: 0.24,
@@ -648,6 +664,11 @@ export const MECH_FRAMES = Object.freeze({
     maxCapacitor: 110,
     capacitorRegenPerSec: 23,
     ratedDepthM: 460,
+    muzzleOffsets: Object.freeze({
+      primary: Object.freeze([0.1662, 2.3282, -2.0387]),
+      primaryAlt: Object.freeze([0.1465, 2.3826, -2.0131]),
+      harpoon: Object.freeze([-0.1878, 2.1601, -1.8741]),
+    }),
     primary: {
       name: 'Rail-Flechette Burst',
       cooldownSec: 0.12,

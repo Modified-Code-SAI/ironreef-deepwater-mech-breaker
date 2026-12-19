@@ -91,7 +91,7 @@ test('1. loadIronreefProfile returns all default overhaul fields & stays backwar
   assert.equal(profile.screenShake, 1.0);
   assert.equal(profile.fov, 62);
   assert.equal(profile.radioComms, true);
-  assert.equal(profile.pointerLock, false);
+  assert.equal(profile.pointerLock, true);
   assert.equal(profile.fpsOverlay, false);
 });
 
@@ -141,7 +141,7 @@ test('2. saveIronreefProfile & loadIronreefProfile round-trip new settings and s
     assert.equal(sanitized.selectedContractId, 'black_box_sweep');
     assert.equal(sanitized.screenShake, 1.0);
     assert.equal(sanitized.fov, 62);
-    assert.equal(sanitized.pointerLock, false); // strictly opt-in boolean
+    assert.equal(sanitized.pointerLock, true); // v4 default pointerLock boolean fallback
   });
 });
 

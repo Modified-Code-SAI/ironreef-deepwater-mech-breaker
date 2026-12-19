@@ -865,6 +865,20 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           outgoingLight = mix(outgoingLight, scatterCol, clamp(scatterT * 0.52, 0.0, 0.68));
         }
 
+        // 4a. Subtle cool pelagic bounce & sculpted back-rim fill on upward backlit Snell-window camera pitch
+        //     (strictly gated on camToFragDir.y > 0.22 & near-camera actor range so LookDev plates stay 100% untouched)
+        if (uUwReceiveScatter > 0.5 && camToFragDir.y > 0.22) {
+          float upViewMask = smoothstep(0.22, 0.62, camToFragDir.y)
+            * (1.0 - smoothstep(45.0, 120.0, uwDepth))
+            * (1.0 - smoothstep(14.0, 28.0, uwCamDist));
+          if (upViewMask > 0.002) {
+            float faceCam = clamp(dot(uwN, -camToFragDir), 0.0, 1.0);
+            float bevelRim = pow(clamp(1.0 - faceCam, 0.0001, 1.0), 2.0) * 0.44 + faceCam * 0.16;
+            vec3 pelagicBounce = mix(uWaterColor * 1.15, vec3(0.46, 0.90, 0.98), 0.50);
+            outgoingLight += pelagicBounce * bevelRim * upViewMask * (0.38 + 0.62 * diffuseColor.rgb) * clamp(uCausticStrength, 0.25, 1.2);
+          }
+        }
+
         // 4b. v2.0 Reactive Bioluminescence Sweep (sonar, parry, hydro-boost emissive response)
         if (uBiolumPulse > 0.005) {
           float bioDist = length(vUwWorldPos - uBiolumOrigin);

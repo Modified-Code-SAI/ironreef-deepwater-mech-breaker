@@ -720,7 +720,7 @@ test('V31. AEGIS KRAKEN-CORE Phase 3: Reactor Overload Rush spawns Leech-Swarmer
   assert.equal(coreHit.damage, Math.round(100 * DIRECT_CORE_MULT));
 });
 
-test('V32. op_4_apex_boss_raid (4P Apex Raid) requires BOTH Kraken-Core and Charybdis kills for Victory', () => {
+test('V32. op_4_apex_boss_raid (4P Apex Raid) requires Kraken-Core, Charybdis, Hadal Relic & Apex Dive-Bell extraction for Victory', () => {
   const state = createMatchState({ operationId: 'op_4_apex_boss_raid', seed: 4409 });
   assert.equal(state.operation.dualBossRaid, true);
   state.stats.krakenSlain = true;
@@ -728,6 +728,13 @@ test('V32. op_4_apex_boss_raid (4P Apex Raid) requires BOTH Kraken-Core and Char
   assert.equal(state.matchStatus, 'active', 'Raid must stay active until Charybdis is also slain');
 
   state.stats.leviathanSlain = true;
+  state.stats.relicsCollectedCount = 1;
+  state.v4Campaign.hadalRelicSecured = true;
+  stepMatchSimulation(state, {}, FIXED_DT);
+  assert.equal(state.v4Campaign.extractionUnlocked, true);
+  assert.equal(state.matchStatus, 'active', 'Raid must wait for voluntary Apex Dive-Bell extraction');
+
+  state.stats.diveBellsBankedCount = (state.stats.diveBellsBankedCount || 0) + 1;
   stepMatchSimulation(state, {}, FIXED_DT);
   assert.equal(state.matchStatus, 'victory');
   assert.equal(state.winnerTeam, 'alpha');

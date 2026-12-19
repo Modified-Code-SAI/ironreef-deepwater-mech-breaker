@@ -239,6 +239,9 @@ export function stepV3BotSquadBehavior(bot, state, _dt = 1 / 60) {
   const out = { role: 'combat_patrol', priorityTargetPos: null, escortCarrierId: null, diveBellId: null, diveBellAction: null, pingType: null };
   if (!bot || !bot.alive || !state) return out;
 
+  const players = Array.isArray(state.players) ? state.players : [];
+  const humanLeader = !bot.isHuman ? players.find((p) => p && p.isHuman && p.alive && p.team === bot.team) || null : null;
+
   const pings = Array.isArray(state.activePings) ? state.activePings : [];
   let activePing = null;
   for (let i = pings.length - 1; i >= 0; i--) {
@@ -259,7 +262,7 @@ export function stepV3BotSquadBehavior(bot, state, _dt = 1 / 60) {
         out.role = 'ping_extract';
         out.diveBellId = nearBell.id;
         out.priorityTargetPos = [nearBell.pos[0], nearBell.pos[1] + 5, nearBell.pos[2]];
-        if (Math.hypot(nearBell.pos[0] - bot.pos[0], nearBell.pos[1] - bot.pos[1], nearBell.pos[2] - bot.pos[2]) <= (nearBell.radiusM || 24)) out.diveBellAction = 'bank';
+        if ((!humanLeader || nearBell.status === 'voting') && Math.hypot(nearBell.pos[0] - bot.pos[0], nearBell.pos[1] - bot.pos[1], nearBell.pos[2] - bot.pos[2]) <= (nearBell.radiusM || 24)) out.diveBellAction = 'bank';
         bot.v3BotRole = out.role;
         return out;
       }
@@ -289,7 +292,6 @@ export function stepV3BotSquadBehavior(bot, state, _dt = 1 / 60) {
   }
 
   let carrier = null, bestCurse = 0;
-  const players = Array.isArray(state.players) ? state.players : [];
   for (let i = 0; i < players.length; i++) {
     const ally = players[i];
     if (!ally || !ally.alive || ally.id === bot.id || ally.team !== bot.team) continue;
@@ -302,8 +304,18 @@ export function stepV3BotSquadBehavior(bot, state, _dt = 1 / 60) {
     out.escortCarrierId = carrier.id;
     if (dc > 20) {
       const ang = (bot.slotIndex || 1) * 1.4;
-      out.priorityTargetPos = [carrier.pos[0] + Math.cos(ang) * 12, carrier.pos[1] + 2, carrier.pos[2] + Math.sin(ang) * 12];
+      out.priorityTargetPos = [carrier.pos[0] + Math.cos(ang) * 18, carrier.pos[1] + 2, carrier.pos[2] + Math.sin(ang) * 18];
     }
+    bot.v3BotRole = out.role;
+    return out;
+  }
+
+  // Strict v4.0 Leashed Escort formation (18-45m around human leader; never wanders to steal objectives)
+  if (humanLeader) {
+    const ang = (bot.slotIndex || 1) * 1.75 + 0.6;
+    out.role = 'escort_leash';
+    out.escortLeaderId = humanLeader.id;
+    out.priorityTargetPos = [humanLeader.pos[0] + Math.cos(ang) * 22, humanLeader.pos[1] + 2.5, humanLeader.pos[2] + Math.sin(ang) * 22];
     bot.v3BotRole = out.role;
     return out;
   }

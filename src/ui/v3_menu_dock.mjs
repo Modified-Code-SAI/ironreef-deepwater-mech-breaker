@@ -39,17 +39,17 @@ export function generateQuickRoomCode(seed = 0) {
 export function buildOperationBriefingData(op, profile = {}) {
   const safeOp = op || { id: 'op_1_sunlit_shelf', code: 'OP 01', label: 'REEF RECLAMATION', mode: 'coop_pve', targetSalvage: 1800 };
   const id = safeOp.id || 'op_1_sunlit_shelf';
-  let shelfBadge = 'SHELF I', shelfTier = 1, iconKey = 'vault';
+  let shelfBadge = 'SHELF I', shelfTier = 1, iconKey = 'vault', isCampaign = true;
   if (id === 'op_2_dreadnought_purge') { shelfBadge = 'SHELF II'; shelfTier = 2; iconKey = 'purge'; }
   else if (id === 'op_3_charybdis_abyss') { shelfBadge = 'SHELF III'; shelfTier = 3; iconKey = 'boss'; }
   else if (id === 'op_4_apex_boss_raid') { shelfBadge = 'HADAL APEX'; shelfTier = 3; iconKey = 'apex'; }
-  else if (id === 'endless_abyss' || safeOp.endless) { shelfBadge = 'DEEP ABYSS'; shelfTier = 3; iconKey = 'endless'; }
-  else if (id === 'pvpve_2v2' || safeOp.mode === 'pvpve_2v2') { shelfBadge = '2V2 ARENA'; shelfTier = 2; iconKey = 'pvpve'; }
+  else if (id === 'endless_abyss' || safeOp.endless) { shelfBadge = 'DEEP ABYSS'; shelfTier = 3; iconKey = 'endless'; isCampaign = false; }
+  else if (id === 'pvpve_2v2' || safeOp.mode === 'pvpve_2v2') { shelfBadge = '2V2 ARENA'; shelfTier = 2; iconKey = 'pvpve'; isCampaign = false; }
   const targetText = safeOp.endless
     ? `BEST ${profile?.careerStats?.endlessBestSalvage || 0}`
-    : safeOp.bossRequired
-      ? `BOSS + ${safeOp.targetSalvage || 3200}`
-      : `TARGET ${safeOp.targetSalvage || 1800}`;
+    : isCampaign
+      ? (safeOp.bossRequired ? '4 STAGES · BOSS' : '4 STAGES · EXPEDITION')
+      : `TARGET ${safeOp.targetSalvage || 2500}`;
   return {
     id,
     code: stripEmoji(safeOp.code || 'OP 01'),
@@ -70,6 +70,8 @@ export function createV3TitleDock({
   getSelectedMode = () => 'coop_pve',
   getActiveRoomCode = () => '',
   getIsRoomHost = () => false,
+  getWingmanMode = () => 'solo',
+  getMissionGuidance = () => true,
   onCycleOperation = () => {},
   onDeployDive = () => {},
   onTrainingDive = () => {},
@@ -77,6 +79,8 @@ export function createV3TitleDock({
   onOpenOnline = () => {},
   onOpenOptions = () => {},
   onSelectMode = () => {},
+  onSelectWingmanMode = () => {},
+  onToggleGuidance = () => {},
   onHostRoom = async () => ({ ok: false }),
   onJoinRoom = async () => ({ ok: false }),
   onCopyInvite = () => {},
@@ -123,6 +127,14 @@ export function createV3TitleDock({
           </button>
           <button class="ir-op-arrow" id="ir-title-op-next" type="button" aria-label="Next Operation">&gt;</button>
         </div>
+        <div class="ir-v4-predive-row" id="ir-v4-predive-row">
+          <div class="ir-v4-squad-pills" role="group" aria-label="Squad Wingmen">
+            <button class="ir-v4-pill" id="ir-squad-solo" data-wingman="solo" data-active="true" type="button">SOLO</button>
+            <button class="ir-v4-pill" id="ir-squad-1" data-wingman="escort_1" data-active="false" type="button">+1 WING</button>
+            <button class="ir-v4-pill" id="ir-squad-2" data-wingman="escort_2" data-active="false" type="button">+2 WING</button>
+          </div>
+          <button class="ir-v4-pill ir-v4-guide-pill" id="ir-title-guidance-btn" data-active="true" type="button">GUIDANCE ON</button>
+        </div>
         <div class="ir-dock-nav">
           <button class="ir-btn" id="ir-btn-mechbay" type="button"><span>MECH BAY</span><span>&gt;</span></button>
           <button class="ir-btn" id="ir-btn-online" type="button"><span>ONLINE ROOM</span><span>&gt;</span></button>
@@ -146,6 +158,8 @@ export function createV3TitleDock({
   const actionBtn = titleBlade.querySelector('#ir-title-room-action');
   const coopPill = titleBlade.querySelector('#ir-title-mode-coop');
   const pvpPill = titleBlade.querySelector('#ir-title-mode-2v2');
+  const squadPills = Array.from(titleBlade.querySelectorAll('[data-wingman]'));
+  const guidanceBtn = titleBlade.querySelector('#ir-title-guidance-btn');
 
   const syncActionLabel = () => {
     if (!actionBtn || actionFlashTimer) return;
@@ -184,6 +198,16 @@ export function createV3TitleDock({
     const mode = getSelectedMode();
     if (coopPill) coopPill.dataset.active = String(mode !== 'pvpve_2v2');
     if (pvpPill) pvpPill.dataset.active = String(mode === 'pvpve_2v2');
+
+    const wingman = getWingmanMode() || profile.wingmanMode || 'solo';
+    for (let i = 0; i < squadPills.length; i++) {
+      squadPills[i].dataset.active = String(squadPills[i].dataset.wingman === wingman);
+    }
+    const guideOn = getMissionGuidance() !== false;
+    if (guidanceBtn) {
+      guidanceBtn.dataset.active = String(guideOn);
+      guidanceBtn.textContent = guideOn ? 'GUIDANCE ON' : 'GUIDANCE OFF';
+    }
     syncActionLabel();
   };
 
@@ -239,6 +263,18 @@ export function createV3TitleDock({
   titleBlade.querySelector('#ir-btn-training')?.addEventListener('click', () => { playConfirm(); onTrainingDive(); });
   coopPill?.addEventListener('click', () => { playTab(); onSelectMode('coop_pve'); render(); });
   pvpPill?.addEventListener('click', () => { playTab(); onSelectMode('pvpve_2v2'); render(); });
+  squadPills.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playTab();
+      onSelectWingmanMode(btn.dataset.wingman || 'solo');
+      render();
+    });
+  });
+  guidanceBtn?.addEventListener('click', () => {
+    playTab();
+    onToggleGuidance();
+    render();
+  });
   actionBtn?.addEventListener('click', handleRoomAction);
 
   codeInput?.addEventListener('input', () => {

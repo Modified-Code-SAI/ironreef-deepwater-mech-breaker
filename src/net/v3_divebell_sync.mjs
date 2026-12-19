@@ -1,8 +1,16 @@
-// Ironreef v3.0: Abyssal Descent — Dive-Bell, Cursed Relics & Depth-Tier Elite Sync
+// Ironreef v4.0: Abyssal Expedition — Dive-Bell, Cursed Relics, Depth-Tier Elites & v4 Campaign/Wingman Sync
 // Pure ES module (zero DOM / Three.js hard dependency; safe in Node tests and browsers).
 
 const ROOM_CODE_CLEAN_RE = /[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g;
 export const V3_DIVE_BELL_ACTIONS = Object.freeze(['bank', 'descend', 'cancel', 'auto']);
+export const V4_WINGMAN_MODES = Object.freeze(['solo', 'escort_1', 'escort_2']);
+
+export function normalizeWingmanMode(mode = 'solo') {
+  const s = String(mode || 'solo').trim().toLowerCase();
+  if (s === 'escort_1' || s === '1' || s === '+1') return 'escort_1';
+  if (s === 'escort_2' || s === '2' || s === '+2') return 'escort_2';
+  return 'solo';
+}
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const cloneVec3 = (v) => (Array.isArray(v) && v.length >= 3 ? [r2(v[0]), r2(v[1]), r2(v[2])] : null);
@@ -91,6 +99,90 @@ function clonePlayerRelic(entry) {
   };
 }
 
+/** Pack compact JSON-safe v4.0 multi-stage campaign state for 20 Hz sync, catch-up & failover. */
+export function packV4CampaignSnapshot(campaign) {
+  if (!campaign || typeof campaign !== 'object') return null;
+  const out = {
+    chapterId: String(campaign.chapterId || campaign.opId || 'op_1_sunlit_shelf'),
+    stageIndex: Math.max(0, Math.floor(Number(campaign.stageIndex) || 0)),
+    totalStages: Math.max(1, Math.floor(Number(campaign.totalStages) || 4)),
+    stageProgress: r2(Math.max(0, Math.min(1, Number(campaign.stageProgress) || 0))),
+    extractionUnlocked: Boolean(campaign.extractionUnlocked),
+    extractionCompletedByPlayer: Boolean(campaign.extractionCompletedByPlayer),
+    discoveredStoryIds: Array.isArray(campaign.discoveredStoryIds)
+      ? Array.from(new Set(campaign.discoveredStoryIds.filter((s) => typeof s === 'string' && s.trim())))
+      : [],
+  };
+  if (campaign.opId) out.opId = String(campaign.opId);
+  if (campaign.chapterCode) out.chapterCode = String(campaign.chapterCode);
+  if (campaign.chapterTitle) out.chapterTitle = String(campaign.chapterTitle);
+  if (campaign.isCampaignOp !== undefined) out.isCampaignOp = Boolean(campaign.isCampaignOp);
+  if (campaign.bankedCountAtUnlock !== undefined) out.bankedCountAtUnlock = Math.max(0, Math.floor(Number(campaign.bankedCountAtUnlock) || 0));
+  if (campaign.kelpArchInvestigated) out.kelpArchInvestigated = true;
+  if (campaign.op1InterceptorSlain) out.op1InterceptorSlain = true;
+  if (campaign.hadalRelicSecured) out.hadalRelicSecured = true;
+  if (campaign.introBeatEmitted) out.introBeatEmitted = true;
+  if (Array.isArray(campaign.storyBeacons)) {
+    out.storyBeacons = campaign.storyBeacons
+      .filter((b) => b && b.id)
+      .map((b) => ({
+        id: String(b.id),
+        pos: cloneVec3(b.pos),
+        scanned: Boolean(b.scanned),
+        scanProgress: r2(b.scanProgress ?? (b.scanned ? 1 : 0)),
+        stageIndex: Number.isFinite(b.stageIndex) ? Math.floor(b.stageIndex) : 0,
+      }));
+  }
+  return out;
+}
+
+/** Apply a packed v4.0 campaign snapshot onto `matchState.v4Campaign` losslessly. */
+export function applyV4CampaignSnapshot(matchState, rawCampaign) {
+  if (!matchState || typeof matchState !== 'object' || !rawCampaign || typeof rawCampaign !== 'object') return matchState;
+  const src = rawCampaign.v4Campaign && typeof rawCampaign.v4Campaign === 'object' ? rawCampaign.v4Campaign : rawCampaign;
+  const dst = matchState.v4Campaign && typeof matchState.v4Campaign === 'object' ? matchState.v4Campaign : (matchState.v4Campaign = {});
+  if (src.opId !== undefined) dst.opId = String(src.opId);
+  dst.chapterId = String(src.chapterId || dst.chapterId || matchState.operationId || 'op_1_sunlit_shelf');
+  if (src.chapterCode !== undefined) dst.chapterCode = String(src.chapterCode);
+  if (src.chapterTitle !== undefined) dst.chapterTitle = String(src.chapterTitle);
+  dst.stageIndex = Math.max(0, Math.floor(Number(src.stageIndex ?? dst.stageIndex ?? 0)));
+  if (src.totalStages !== undefined) dst.totalStages = Math.max(1, Math.floor(Number(src.totalStages) || 4));
+  dst.stageProgress = Math.max(0, Math.min(1, Number(src.stageProgress ?? dst.stageProgress ?? 0)));
+  dst.extractionUnlocked = Boolean(src.extractionUnlocked);
+  if (src.extractionCompletedByPlayer !== undefined) {
+    dst.extractionCompletedByPlayer = Boolean(src.extractionCompletedByPlayer);
+  }
+  if (src.isCampaignOp !== undefined) dst.isCampaignOp = Boolean(src.isCampaignOp);
+  if (src.bankedCountAtUnlock !== undefined) dst.bankedCountAtUnlock = Math.max(0, Math.floor(Number(src.bankedCountAtUnlock) || 0));
+  if (src.kelpArchInvestigated) dst.kelpArchInvestigated = true;
+  if (src.op1InterceptorSlain) dst.op1InterceptorSlain = true;
+  if (src.hadalRelicSecured) dst.hadalRelicSecured = true;
+  if (src.introBeatEmitted) dst.introBeatEmitted = true;
+  if (Array.isArray(src.discoveredStoryIds)) {
+    dst.discoveredStoryIds = Array.from(
+      new Set([...(Array.isArray(dst.discoveredStoryIds) ? dst.discoveredStoryIds : []), ...src.discoveredStoryIds.filter((s) => typeof s === 'string')])
+    );
+  } else if (!Array.isArray(dst.discoveredStoryIds)) {
+    dst.discoveredStoryIds = [];
+  }
+  if (Array.isArray(src.storyBeacons)) {
+    if (!Array.isArray(dst.storyBeacons)) dst.storyBeacons = [];
+    for (const sb of src.storyBeacons) {
+      if (!sb?.id) continue;
+      let ex = dst.storyBeacons.find((b) => b && b.id === sb.id);
+      if (!ex) {
+        ex = { id: sb.id, pos: sb.pos ? [...sb.pos] : [0, -24, -180], scanned: false, scanProgress: 0, stageIndex: sb.stageIndex ?? 0 };
+        dst.storyBeacons.push(ex);
+      }
+      if (Array.isArray(sb.pos)) ex.pos = [...sb.pos];
+      ex.scanned = Boolean(sb.scanned);
+      ex.scanProgress = Number(sb.scanProgress ?? (sb.scanned ? 1 : 0));
+      if (Number.isFinite(sb.stageIndex)) ex.stageIndex = Math.floor(sb.stageIndex);
+    }
+  }
+  return matchState;
+}
+
 /** Pack compact JSON-safe v3.0 state (Dive-Bells, squad votes, Cursed Relics, curse stacks, Elites). */
 export function packV3TierSnapshot(matchState) {
   if (!matchState || typeof matchState !== 'object') return null;
@@ -148,10 +240,15 @@ export function packV3TierSnapshot(matchState) {
     elites.push(rec);
   }
 
+  const v4Campaign = packV4CampaignSnapshot(matchState.v4Campaign);
+  const wingmanMode = matchState.wingmanMode ? normalizeWingmanMode(matchState.wingmanMode) : undefined;
+
   return {
     v: 3,
     shelfMultiplier: r2(matchState.shelfMultiplier ?? packedTier?.shelfMultiplier ?? packedTier?.bankBonusMult ?? 1.0),
     v3Tier: packedTier, cursedRelics, depthRelicMeta, players, elites,
+    ...(v4Campaign ? { v4Campaign } : {}),
+    ...(wingmanMode ? { wingmanMode } : {}),
   };
 }
 
@@ -265,6 +362,13 @@ export function applyV3TierSnapshot(matchState, rawSnap) {
     }
   }
 
+  if (snap.v4Campaign && typeof snap.v4Campaign === 'object') {
+    applyV4CampaignSnapshot(matchState, snap.v4Campaign);
+  }
+  if (snap.wingmanMode) {
+    matchState.wingmanMode = normalizeWingmanMode(snap.wingmanMode);
+  }
+
   return matchState;
 }
 
@@ -274,7 +378,7 @@ export function encodeDiveBellVoteEvent(playerId, bellId, action = 'bank') {
 }
 
 /** Build a shareable 1-click Title Quick-Room Invite URL (`?room=XXXX&mode=...&op=...`). */
-export function buildTitleQuickRoomLink({ roomCode = '', mode = 'coop_pve', opId = '', operationId = '', baseUrl = '' } = {}) {
+export function buildTitleQuickRoomLink({ roomCode = '', mode = 'coop_pve', opId = '', operationId = '', wingmanMode = '', baseUrl = '' } = {}) {
   const code = normalizeQuickCode(roomCode);
   if (!code) return '';
   const params = new URLSearchParams();
@@ -282,6 +386,7 @@ export function buildTitleQuickRoomLink({ roomCode = '', mode = 'coop_pve', opId
   params.set('mode', mode === 'pvpve_2v2' ? 'pvpve_2v2' : 'coop_pve');
   const cleanOp = String(opId || operationId || '').trim();
   if (cleanOp) params.set('op', cleanOp);
+  if (wingmanMode && wingmanMode !== 'solo') params.set('wingman', normalizeWingmanMode(wingmanMode));
 
   const href = baseUrl || (typeof window !== 'undefined' && /^https?:/i.test(window.location?.href || '') ? window.location.href : '');
   if (!href) return `?${params.toString()}`;

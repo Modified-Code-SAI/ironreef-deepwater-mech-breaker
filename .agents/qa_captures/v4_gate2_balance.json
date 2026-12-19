@@ -1,0 +1,297 @@
+{
+  "pass": true,
+  "elapsedSec": 71.01,
+  "checks": {
+    "idleSoloZeroWinsStage0": true,
+    "escortLeashZeroAutonomy": true,
+    "skilledWinGe60": true,
+    "masherWinLe20": true,
+    "zeroNaN": true,
+    "zeroStalls": true,
+    "restarts100Clean": true
+  },
+  "idleSolo": {
+    "episodes": 10,
+    "simulatedSec": 90,
+    "winCount": 0,
+    "anyExtractionUnlocked": false,
+    "maxStageIndex": 0,
+    "nanCount": 0,
+    "details": [
+      {
+        "ep": 4,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 7,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 1,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 8,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 0,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 6,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 9,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 2,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 5,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 3,
+        "playersCount": 1,
+        "status": "defeat",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      }
+    ],
+    "pass": true
+  },
+  "escortLeash": {
+    "episodes": 5,
+    "simulatedSec": 60,
+    "winCount": 0,
+    "objectivesStolen": 0,
+    "avgWingmanDistM": 27.6,
+    "maxWingmanDistM": 69.4,
+    "endMaxWingmanDistM": 50.4,
+    "nanCount": 0,
+    "details": [
+      {
+        "ep": 1,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 28.5,
+        "epMaxDistM": 69.4,
+        "endDistM": 50.4,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 0,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 29.8,
+        "epMaxDistM": 60.9,
+        "endDistM": 25.6,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 4,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 25.7,
+        "epMaxDistM": 58.7,
+        "endDistM": 26.6,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 3,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 27.4,
+        "epMaxDistM": 52.9,
+        "endDistM": 24.3,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 2,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 26.5,
+        "epMaxDistM": 58.8,
+        "endDistM": 21.7,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      }
+    ],
+    "pass": true
+  },
+  "skilled": {
+    "strategy": "skilled",
+    "episodes": 100,
+    "wins": 71,
+    "winRatePct": 71,
+    "nanCount": 0,
+    "stallCount": 0,
+    "avgScore": 9325,
+    "byOp": {
+      "op_1_sunlit_shelf": {
+        "episodes": 25,
+        "wins": 15,
+        "winRatePct": 60,
+        "avgStage": 2.52
+      },
+      "op_2_dreadnought_purge": {
+        "episodes": 25,
+        "wins": 23,
+        "winRatePct": 92,
+        "avgStage": 2.96
+      },
+      "op_3_charybdis_abyss": {
+        "episodes": 25,
+        "wins": 16,
+        "winRatePct": 64,
+        "avgStage": 2.28
+      },
+      "op_4_apex_boss_raid": {
+        "episodes": 25,
+        "wins": 17,
+        "winRatePct": 68,
+        "avgStage": 2.76
+      }
+    }
+  },
+  "masher": {
+    "strategy": "masher",
+    "episodes": 100,
+    "wins": 0,
+    "winRatePct": 0,
+    "nanCount": 0,
+    "stallCount": 0,
+    "avgScore": 125,
+    "byOp": {
+      "op_1_sunlit_shelf": {
+        "episodes": 25,
+        "wins": 0,
+        "winRatePct": 0,
+        "avgStage": 0
+      },
+      "op_2_dreadnought_purge": {
+        "episodes": 25,
+        "wins": 0,
+        "winRatePct": 0,
+        "avgStage": 0
+      },
+      "op_3_charybdis_abyss": {
+        "episodes": 25,
+        "wins": 0,
+        "winRatePct": 0,
+        "avgStage": 0.04
+      },
+      "op_4_apex_boss_raid": {
+        "episodes": 25,
+        "wins": 0,
+        "winRatePct": 0,
+        "avgStage": 0
+      }
+    }
+  },
+  "restarts": {
+    "clean": 100,
+    "total": 100,
+    "pass": true
+  }
+}

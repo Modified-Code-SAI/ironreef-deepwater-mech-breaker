@@ -413,6 +413,32 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
     salvageValue: Math.round(250 * vs.biome.salvageMult),
   });
 
+  // 360° Open-Ocean Sandbox (sectors -4..+4 around spawn): independent RNG stream ensures every compass direction
+  // hosts iconic wrecks/arches/vents & bonus deep vaults without shifting core RNG placement.
+  if (Math.abs(sectorX) <= 4 && Math.abs(sectorZ) <= 4 && !(sectorX === 0 && sectorZ === 0)) {
+    const rng360 = mulberry32((sHash ^ (seed >>> 0) ^ 0x4f1bbcdc) >>> 0);
+    const wx = originX + (0.26 + rng360() * 0.48) * SECTOR_SIZE;
+    const wz = originZ + (0.26 + rng360() * 0.48) * SECTOR_SIZE;
+    const sw = sampleOceanWorld(wx, wz, seed);
+    const siteType =
+      sw.biomeId === 'hydrothermal_trench'
+        ? 'hydrothermal_vent'
+        : ((sectorX * 5 + sectorZ * 3) & 1) === 0
+          ? 'sunken_wreck'
+          : 'basalt_arch';
+    features.push({
+      id: `sec_${sectorX}_${sectorZ}_360_site`,
+      type: siteType,
+      x: wx,
+      y: sw.seabedY - (siteType === 'sunken_wreck' ? 1.8 : 0.8),
+      z: wz,
+      yaw: rng360() * Math.PI * 2,
+      scale: 1.15 + rng360() * 0.35,
+      biomeId: sw.biomeId,
+      heatRadiusM: siteType === 'hydrothermal_vent' ? 30 : 0,
+    });
+  }
+
   for (let i = 0; i < features.length; i++) {
     attachLandmarkCollisionProps(features[i]);
   }

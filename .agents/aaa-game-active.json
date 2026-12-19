@@ -24,6 +24,6 @@
   "visual_audio_audit_passed": true,
   "verified_reload_animation": true,
   "director_verdict_path": "studio/director_verdict.json",
-  "motion_filmstrip_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\live_motion_filmstrip.png",
-  "comparison_sheet_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\reference_vs_chrome_comparison.png"
+  "motion_filmstrip_path": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\live_motion_filmstrip.png",
+  "comparison_sheet_path": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_gameplay_and_controls\\.agents\\qa_captures\\reference_vs_chrome_comparison.png"
 }

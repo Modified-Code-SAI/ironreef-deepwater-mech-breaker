@@ -113,10 +113,14 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     return { root, modelAnchor, glbRoot: null, hydratedKey: null, shaftMesh, shaftMat, fieldHalo };
   });
 
-  const anchorLight = new THREE.PointLight('#22d3ee', 26.0, 68.0, 1.45);
+  // Keep anchorLight directly on scene with visible=true permanently (modulate intensity only)
+  // so NUM_POINT_LIGHTS stays 100% immutable and NEVER triggers mid-dive shader recompiles!
+  const anchorLight = new THREE.PointLight('#22d3ee', 0.0, 68.0, 1.45);
+  anchorLight.name = 'Ironreef_DiveBellAnchorLight';
   anchorLight.castShadow = false;
-  anchorLight.visible = false;
-  group.add(anchorLight);
+  anchorLight.visible = true;
+  if (scene) scene.add(anchorLight);
+  else group.add(anchorLight);
 
   function requestLazily(key) {
     if (!assetLoader || !key) return false;
@@ -161,7 +165,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
   function setVisible(vis) {
     group.visible = Boolean(vis);
-    if (!group.visible) anchorLight.visible = false;
+    if (!group.visible) anchorLight.intensity = 0.0;
   }
 
   function sync(matchState, dt = 0.016, { inTitleMode = false, elapsedSec = 0, isMobile = false, localPlayer = null } = {}) {
@@ -215,12 +219,11 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     for (let i = used; i < POOL_SIZE; i++) slots[i].root.visible = false;
 
     if (nearestDistSq < 180 * 180) {
-      anchorLight.visible = true;
       anchorLight.position.set(nx, ny, nz);
       anchorLight.color.set(nCol);
       anchorLight.intensity = isMobile ? nInt * 0.72 : nInt;
     } else {
-      anchorLight.visible = false;
+      anchorLight.intensity = 0.0;
     }
   }
 
@@ -228,6 +231,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     if (unsubModel) unsubModel();
     shaftGeo.dispose();
     for (let i = 0; i < slots.length; i++) { slots[i].shaftMat.dispose(); slots[i].fieldHalo.dispose(); }
+    if (anchorLight.parent) anchorLight.parent.remove(anchorLight);
     if (group.parent) group.parent.remove(group);
   }
 

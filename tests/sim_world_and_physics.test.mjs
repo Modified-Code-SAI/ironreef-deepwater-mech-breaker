@@ -57,7 +57,7 @@ test('5. Neutral buoyancy keeps an alive stationary mech hovering without sinkin
   assert.ok(Math.abs(body.pos[1] - startY) < 0.05, `Expected neutral hover, drifted to ${body.pos[1]}`);
 });
 
-test('6. COB-above-COG righting torque self-stabilizes pitch and roll when controls are released', () => {
+test('6. Zero forced pitch-righting holds 3D dive trim while COB-above-COG righting stabilizes roll when controls are released', () => {
   const body = createMechPhysicsState('breaker', [0, -30, 0], 0);
   body.pitch = 0.65;
   body.roll = -0.45;
@@ -65,7 +65,7 @@ test('6. COB-above-COG righting torque self-stabilizes pitch and roll when contr
   for (let i = 0; i < 240; i++) {
     stepUnderwaterBody(body, {}, calmWorld, FIXED_DT, { alive: true });
   }
-  assert.ok(Math.abs(body.pitch) < 0.15, `Pitch should right toward 0, got ${body.pitch}`);
+  assert.ok(Math.abs(body.pitch - 0.65) < 0.02, `Pitch must hold steady without forced auto-righting, got ${body.pitch}`);
   assert.ok(Math.abs(body.roll) < 0.05, `Roll should right toward 0, got ${body.roll}`);
 });
 

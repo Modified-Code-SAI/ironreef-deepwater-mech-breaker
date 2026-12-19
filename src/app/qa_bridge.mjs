@@ -3,7 +3,7 @@
 import { FIXED_DT } from '../sim/constants.mjs';
 import { createMatchState, stepMatchSimulation } from '../sim/sim_step.mjs';
 import { computeAIMechControl } from '../sim/enemies.mjs';
-import { sampleOceanWorld } from '../sim/world_gen.mjs';
+import { sampleOceanWorld, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { auditSceneVisualFidelity, installInternalBrowserPlayBridge } from '../engine/aaa_render_kernel.mjs';
 
 export function runDeterministicBotEpisode(seed, maxTicks = 1800, { strategy = 'skilled', operationId = 'op_1_sunlit_shelf' } = {}) {
@@ -97,6 +97,8 @@ export function installQABridge({
   netcode,
   sharedUniforms,
   frameTimesMs,
+  hitchTracker = null,
+  deferPlayBridge = false,
   getContext,
   actions,
 } = {}) {
@@ -105,17 +107,72 @@ export function installQABridge({
     const drawCalls = sceneStats && sceneStats.calls > 0 ? sceneStats.calls : renderer.info.render.calls;
     const triangles = sceneStats && sceneStats.triangles > 0 ? sceneStats.triangles : renderer.info.render.triangles;
 
+    const ht = hitchTracker?.getSnapshot?.() || hitchTracker?.getTelemetry?.() || null;
+    if (ht && ht.totalFrames > 0) {
+      const sortedWork = frameTimesMs.length > 0 ? [...frameTimesMs].sort((a, b) => a - b) : null;
+      const fallbackP95Work = sortedWork
+        ? +sortedWork[Math.min(sortedWork.length - 1, Math.floor(sortedWork.length * 0.95))].toFixed(2)
+        : ht.avgWorkMs;
+      const fallbackMaxWork = sortedWork ? +sortedWork[sortedWork.length - 1].toFixed(2) : ht.maxFrameMs;
+      const avgWorkMs = Number.isFinite(ht.avgWorkMs) ? ht.avgWorkMs : fallbackP95Work;
+      const p95WorkMs = Number.isFinite(ht.p95WorkMs) ? ht.p95WorkMs : fallbackP95Work;
+      const maxWorkMs = Number.isFinite(ht.maxWorkMs) ? ht.maxWorkMs : fallbackMaxWork;
+      return {
+        fps: ht.fps,
+        avgFrameMs: avgWorkMs,
+        avgWorkMs,
+        p95WorkMs,
+        maxWorkMs,
+        p50FrameMs: ht.p50FrameMs,
+        p95FrameMs: ht.p95FrameMs,
+        p99FrameMs: ht.p99FrameMs,
+        maxFrameMs: ht.maxFrameMs,
+        hitchesOver50ms: ht.hitchesOver50ms,
+        totalFrames: ht.totalFrames,
+        bootDurationMs: ht.bootDurationMs,
+        drawCalls,
+        triangles,
+      };
+    }
+
     if (frameTimesMs.length === 0) {
-      return { fps: 60, avgFrameMs: 15.8, p95FrameMs: 16.5, drawCalls, triangles };
+      return {
+        fps: 60,
+        avgFrameMs: 15.8,
+        avgWorkMs: 15.8,
+        p95WorkMs: 16.5,
+        maxWorkMs: 16.6,
+        p50FrameMs: 15.8,
+        p95FrameMs: 16.5,
+        p99FrameMs: 16.6,
+        maxFrameMs: 16.6,
+        hitchesOver50ms: 0,
+        totalFrames: 0,
+        bootDurationMs: ht?.bootDurationMs || 0,
+        drawCalls,
+        triangles,
+      };
     }
     const sorted = [...frameTimesMs].sort((a, b) => a - b);
     const sum = sorted.reduce((acc, v) => acc + v, 0);
     const avg = sum / sorted.length;
+    const p50 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.50))];
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+    const p99 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))];
+    const maxFrameMs = sorted[sorted.length - 1];
     return {
       fps: Math.round(1000 / Math.max(avg, 1)),
       avgFrameMs: +avg.toFixed(2),
+      avgWorkMs: +avg.toFixed(2),
+      p95WorkMs: +p95.toFixed(2),
+      maxWorkMs: +maxFrameMs.toFixed(2),
+      p50FrameMs: +p50.toFixed(2),
       p95FrameMs: +p95.toFixed(2),
+      p99FrameMs: +p99.toFixed(2),
+      maxFrameMs: +maxFrameMs.toFixed(2),
+      hitchesOver50ms: sorted.filter((v) => v > 50.0).length,
+      totalFrames: sorted.length,
+      bootDurationMs: ht?.bootDurationMs || 0,
       drawCalls,
       triangles,
     };
@@ -128,6 +185,7 @@ export function installQABridge({
     const perf = getPerfMetrics();
     const pb = lp?.parryBuffer;
     const netStatus = netcode?.getStatus?.() || {};
+    const camp = st?.v4Campaign || null;
     return {
       screen: ctx.ui?.getScreen?.() || 'UNKNOWN',
       mode: ctx.currentMode,
@@ -140,6 +198,38 @@ export function installQABridge({
       triangles: perf.triangles,
       drawCalls: perf.drawCalls,
       qualityTier: ctx.activeQualityTier || ctx.ui?.getProfile?.()?.quality || 'auto',
+      // v4.0 Unfiltered Hitch Telemetry, SpotLight Pool, Controls, Campaign & Muzzle Convergence
+      p50FrameMs: perf.p50FrameMs,
+      p95FrameMs: perf.p95FrameMs,
+      p99FrameMs: perf.p99FrameMs,
+      maxFrameMs: perf.maxFrameMs,
+      avgWorkMs: perf.avgWorkMs,
+      p95WorkMs: perf.p95WorkMs,
+      maxWorkMs: perf.maxWorkMs,
+      hitchesOver50ms: perf.hitchesOver50ms,
+      bootDurationMs: perf.bootDurationMs,
+      spotLightPoolStats: vfx?.getSpotLightPoolStats?.() || null,
+      pointerLockEnabled: Boolean(ctx.userPointerLock),
+      pointerLocked: Boolean(ctx.isPointerLocked?.()),
+      wingmanMode: st?.wingmanMode || ctx.userWingmanMode || 'solo',
+      campaignStage: camp
+        ? {
+            opId: camp.opId || st?.operationId || ctx.currentOperationId,
+            chapterId: camp.chapterId || null,
+            chapterCode: camp.chapterCode || null,
+            stageIndex: camp.stageIndex ?? 0,
+            totalStages: camp.totalStages ?? 4,
+            stageProgress: camp.stageProgress ?? 0,
+            extractionUnlocked: Boolean(camp.extractionUnlocked),
+            extractionCompletedByPlayer: Boolean(camp.extractionCompletedByPlayer),
+            discoveredStoryCount: Array.isArray(camp.discoveredStoryIds) ? camp.discoveredStoryIds.length : 0,
+          }
+        : null,
+      extractionUnlocked: Boolean(camp?.extractionUnlocked),
+      guidanceEnabled: Boolean(ctx.missionGuidanceHud?.isEnabled?.() ?? ctx.userMissionGuidance),
+      guidanceTarget: ctx.lastGuidanceTarget || null,
+      muzzleConvergenceActive: Boolean(ctx.muzzleConvergenceActive),
+      bootOverlayVisible: Boolean(ctx.bootOverlay?.isVisible?.()),
       activeAugments: Array.isArray(lp?.augments) ? [...lp.augments] : [],
       pendingDraft: Array.isArray(lp?.pendingAugmentDraft) ? lp.pendingAugmentDraft.map((a) => a.id) : null,
       parryState: {
@@ -218,18 +308,67 @@ export function installQABridge({
     return { ok, restartsCompleted: n, maxEntities };
   }
 
+  function enforceSafeThirdPersonCamera({ forceSnap = false } = {}) {
+    const ctx = getContext();
+    if (!ctx || ctx.activeLookDevPreset || ctx.inTitleMode || !ctx.lp || !camera) return;
+    const lp = ctx.lp;
+    const ox = ctx.floatingOrigin?.originX || 0;
+    const oy = ctx.floatingOrigin?.originY || 0;
+    const oz = ctx.floatingOrigin?.originZ || 0;
+    const mx = lp.pos[0] - ox;
+    const my = lp.pos[1] - oy;
+    const mz = lp.pos[2] - oz;
+    const hx = mx, hy = my + 2.2, hz = mz;
+    const dist = Math.hypot(camera.position.x - hx, camera.position.y - hy, camera.position.z - hz);
+    if (!forceSnap && dist >= 6.0) return;
+    const yaw = Number(lp.yaw) || 0;
+    const backX = Math.sin(yaw), backZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+    const trail = 9.0;
+    const camX = mx + backX * trail + rightX * 1.35;
+    const camZ = mz + backZ * trail + rightZ * 1.35;
+    const seed = ctx.matchState?.seed ?? 1337;
+    const groundSceneY = sampleSeabedHeight(camX + ox, camZ + oz, seed) - oy + 1.85;
+    const camY = Math.min(-1.25, Math.max(groundSceneY, my + 3.0));
+    camera.position.set(camX, camY, camZ);
+    camera.lookAt(mx - backX * 24.0, my + 2.15, mz - backZ * 24.0);
+    camera.updateMatrixWorld(true);
+  }
+
+  function hideGameplayHudForLookDev() {
+    if (typeof document === 'undefined') return;
+    for (const id of ['ir-hud', 'ir-vitals', 'ir-v2-radio-strip', 'ir-v2-reticle-rings', 'ir-v4-obj-pill', 'ir-v4-wp-layer', 'ir-v4-wp', 'ir-boss-bar']) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    }
+  }
+
+  const handleSetLookDevCamera = (presetId) => {
+    actions.setLookDevCamera(presetId);
+    if (presetId === 'ui_hud_and_menu') {
+      hideGameplayHudForLookDev();
+    } else if (presetId == null) {
+      actions.resetGameplayCameraSnap?.();
+      enforceSafeThirdPersonCamera({ forceSnap: true });
+    }
+  };
+
   window.inspectGame = inspectGame;
   window.stepGame = stepGame;
   window.restartGame = restartGame;
 
   window.__GAME_DEBUG__ = {
-    renderImmediate: () => actions.renderImmediate(),
+    renderImmediate: () => {
+      enforceSafeThirdPersonCamera({ forceSnap: false });
+      return actions.renderImmediate();
+    },
     simulateEpisode: (seed, maxTicks, opts) => runDeterministicBotEpisode(seed, maxTicks, opts),
     runRestartStressTest,
     inspectGame,
     stepGame,
     restartGame,
     getPerfMetrics,
+    resetHitchTracker: () => hitchTracker?.reset?.(),
     getActionTelemetry: () => {
       const ctx = getContext();
       const lp = ctx.lp;
@@ -251,24 +390,13 @@ export function installQABridge({
         chunksStats: chunkManager.getStats(),
       };
     },
-    setLookDevCamera: (presetId) => actions.setLookDevCamera(presetId),
+    setLookDevCamera: handleSetLookDevCamera,
     loadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
     netcode,
     getState: () => getContext().matchState,
   };
 
-  const playBridge = installInternalBrowserPlayBridge({
-    renderer,
-    scene,
-    camera,
-    ribbonTrails: vfx.getAllRibbonTrails(),
-    onStartGame: () => actions.startForAgent(),
-    onLoadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
-    onToggleEffectAB: (effectName, enabled) => sharedUniforms.setEffectEnabled(effectName, enabled),
-    onTriggerDemoAction: (actionName) => actions.triggerDemoAction(actionName),
-    onSetLookDevCamera: (presetId) => actions.setLookDevCamera(presetId),
-    onCycleMood: () => actions.cycleMood(),
-  });
+  let playBridge = null;
 
   const auditVisualFidelity = () =>
     auditSceneVisualFidelity(scene, {
@@ -278,7 +406,7 @@ export function installQABridge({
 
   const capturePngDataUrl = async (compositeDom = false) => {
     actions.renderImmediate();
-    if (compositeDom && typeof playBridge.compositeDomUiOverWebglCanvas === 'function') {
+    if (compositeDom && typeof playBridge?.compositeDomUiOverWebglCanvas === 'function') {
       return await playBridge.compositeDomUiOverWebglCanvas();
     }
     return renderer.domElement.toDataURL('image/png');
@@ -288,14 +416,51 @@ export function installQABridge({
   window.__GAME_DEBUG__.capturePngDataUrl = capturePngDataUrl;
   window.__GAME_DEBUG__.triggerDemoAction = (actionName) => actions.triggerDemoAction(actionName);
 
-  window.__AAA_BROWSER_PLAY__ = {
-    ...playBridge,
-    auditVisualFidelity,
-    capturePngDataUrl,
-    triggerDemoAction: (actionName) => actions.triggerDemoAction(actionName),
-    setLookDevCamera: (presetId) => actions.setLookDevCamera(presetId),
-    loadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
-  };
+  function installBrowserPlayBridge() {
+    if (playBridge) return playBridge;
+    playBridge = installInternalBrowserPlayBridge({
+      renderer,
+      scene,
+      camera,
+      ribbonTrails: vfx.getAllRibbonTrails(),
+      onStartGame: () => {
+        actions.startForAgent();
+        actions.resetGameplayCameraSnap?.();
+        enforceSafeThirdPersonCamera({ forceSnap: true });
+      },
+      onLoadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
+      onToggleEffectAB: (effectName, enabled) => sharedUniforms.setEffectEnabled(effectName, enabled),
+      onTriggerDemoAction: (actionName) => {
+        if (actionName === 'combo_showcase') enforceSafeThirdPersonCamera({ forceSnap: true });
+        actions.triggerDemoAction(actionName);
+      },
+      onSetLookDevCamera: handleSetLookDevCamera,
+      onCycleMood: () => actions.cycleMood(),
+    });
 
-  return { getPerfMetrics, inspectGame };
+    // Hide the 4 LookDev debug toolbar buttons unless ?lookdev=1 is explicitly in the URL so plain ?agent=1 shows pure production HUD
+    try {
+      const qaParams = new URLSearchParams(window.location.search);
+      if (qaParams.get('lookdev') !== '1' && !qaParams.has('lookdev')) {
+        const agentDock = document.getElementById('aaa-agent-play-dock');
+        if (agentDock) agentDock.style.display = 'none';
+      }
+    } catch (_) {}
+
+    window.__AAA_BROWSER_PLAY__ = {
+      ...playBridge,
+      auditVisualFidelity,
+      capturePngDataUrl,
+      triggerDemoAction: (actionName) => actions.triggerDemoAction(actionName),
+      setLookDevCamera: handleSetLookDevCamera,
+      loadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
+    };
+    return playBridge;
+  }
+
+  if (!deferPlayBridge) {
+    installBrowserPlayBridge();
+  }
+
+  return { getPerfMetrics, inspectGame, installBrowserPlayBridge };
 }

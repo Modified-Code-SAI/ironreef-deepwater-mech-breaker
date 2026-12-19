@@ -143,9 +143,19 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
   }
 
   // Find closest target: Siren Anglers and Manta Drones prioritize active acoustic decoys!
+  // Kraken-Core is strictly range-gated (<=140m) & depth-gated (<= -95m unless final boss combat)
+  // so OP 01 sunlit Shelf I exploration stays peaceful.
   let target = null;
+  const isKrakenNonBossOp =
+    extraCtx.operationId === 'op_1_sunlit_shelf' || extraCtx.operationId === 'op_3_charybdis_abyss';
   const baseAggro =
-    enemy.archetype === 'charybdis_leviathan' || enemy.archetype === 'kraken_core' ? 320 : 175;
+    enemy.archetype === 'kraken_core'
+      ? isKrakenNonBossOp
+        ? 95
+        : 140
+      : enemy.archetype === 'charybdis_leviathan'
+        ? 210
+        : 175;
   let bestDist = baseAggro;
 
   if (
@@ -169,14 +179,25 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
   }
 
   if (!target) {
+    const isKrakenBossStage =
+      extraCtx.operationId === 'op_4_apex_boss_raid' ||
+      extraCtx.operationId === 'op_4_kraken_core' ||
+      (extraCtx.operationId === 'op_2_dreadnought_purge' && (extraCtx.campaignStageIndex || 0) >= 2);
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive) continue;
+      if (enemy.archetype === 'kraken_core') {
+        if (extraCtx.operationId === 'op_1_sunlit_shelf' && p.pos[1] > -120.0) continue;
+        if (!isKrakenBossStage && p.pos[1] > -95.0) continue;
+      }
       const d = Math.hypot(p.pos[0] - enemy.pos[0], p.pos[1] - enemy.pos[1], p.pos[2] - enemy.pos[2]);
       // Kelp canopy provides 45% shorter enemy detection radius; Cursed Relics expand aggro (especially Elites)
-      const curseAggro = enemy.isElite
-        ? (p.curseAggroMult || 1.0)
-        : 1.0 + ((p.curseAggroMult || 1.0) - 1.0) * 0.45;
+      const curseAggro =
+        enemy.archetype === 'kraken_core'
+          ? 1.0
+          : enemy.isElite
+            ? (p.curseAggroMult || 1.0)
+            : 1.0 + ((p.curseAggroMult || 1.0) - 1.0) * 0.45;
       const effectiveAggro = (p.inKelpCanopy ? baseAggro * 0.55 : baseAggro) * curseAggro;
       if (d < effectiveAggro && d < bestDist * curseAggro) {
         bestDist = d;
@@ -539,9 +560,19 @@ export function computeAIMechControl(mech, state, dt) {
     }
   }
 
-  // Priority 0: Rescue nearby downed squadmates (< 45m, hold interactBeacon within 18m)
+  // Detect if this AI mech is a Leashed Escort Wingman supporting a human teammate on its squad
+  const humanLeader = !mech.isHuman
+    ? (state.players || []).find((pl) => pl && pl.isHuman && pl.team === mech.team) || null
+    : null;
+  const isEscortWingman = Boolean(humanLeader);
+  const leaderAlive = Boolean(humanLeader && humanLeader.alive);
+  const distToLeader = leaderAlive
+    ? Math.hypot(humanLeader.pos[0] - mech.pos[0], humanLeader.pos[1] - mech.pos[1], humanLeader.pos[2] - mech.pos[2])
+    : 0;
+
+  // Priority 0: Rescue nearby downed squadmates (< 55m for escort wingmen, < 45m otherwise; hold interactBeacon within 18m)
   let rescueTarget = null;
-  let rescueDist = 45.0;
+  let rescueDist = isEscortWingman ? 55.0 : 45.0;
   for (let i = 0; i < state.players.length; i++) {
     const ally = state.players[i];
     if (ally.id === mech.id || ally.team !== mech.team || ally.alive) continue;
@@ -609,6 +640,82 @@ export function computeAIMechControl(mech, state, dt) {
 
   if (rescueTarget) {
     targetPos = [rescueTarget.pos[0], rescueTarget.pos[1] + 2.0, rescueTarget.pos[2]];
+  } else if (isEscortWingman) {
+    // STRICT LEASHED ESCORT AI (18-45m around human player):
+    // Supports combat & revives, honors G pings, and STRICTLY NEVER cracks vaults, collects relics,
+    // scans story beacons, or initiates uncommanded extractions!
+    const leashExceeded = leaderAlive && distToLeader > 45.0;
+    const escortFormationPos = leaderAlive
+      ? (() => {
+          const ang = (mech.slotIndex || 1) * 1.75 + 0.6;
+          return [humanLeader.pos[0] + Math.cos(ang) * 22, humanLeader.pos[1] + 2.5, humanLeader.pos[2] + Math.sin(ang) * 22];
+        })()
+      : null;
+
+    if (!leashExceeded || (activePing && activePing.type === 'attack')) {
+      for (let i = 0; i < state.enemies.length; i++) {
+        const e = state.enemies[i];
+        if (!e.alive) continue;
+        const d = Math.hypot(e.pos[0] - mech.pos[0], e.pos[1] - mech.pos[1], e.pos[2] - mech.pos[2]);
+        const dLeader = leaderAlive
+          ? Math.hypot(e.pos[0] - humanLeader.pos[0], e.pos[1] - humanLeader.pos[1], e.pos[2] - humanLeader.pos[2])
+          : d;
+        const inAttackPing =
+          activePing &&
+          activePing.type === 'attack' &&
+          Array.isArray(activePing.pos) &&
+          Math.hypot(e.pos[0] - activePing.pos[0], e.pos[1] - activePing.pos[1], e.pos[2] - activePing.pos[2]) < 95;
+        // Engage only threats near the human leader (<= 65m), close self-defense (<= 48m), or explicitly pinged!
+        if (dLeader > 65 && d > 48 && !inAttackPing) continue;
+        let priorityBonus = e.staggerTimer > 0 ? 45 : 0;
+        if (e.archetype === 'shield_tender') priorityBonus += 125;
+        if (e.archetype === 'leech_swarmer' && e.latchedTargetId) priorityBonus += 90;
+        if (inAttackPing) priorityBonus += 140;
+        const score = 200 - d + priorityBonus;
+        if (d < 140 && score > bestScore) {
+          bestScore = score;
+          combatTarget = e;
+          targetPos = e.pos;
+        }
+      }
+    }
+
+    // Honor explicit human Quick-Ping commands (regroup / extract / attack / scout-relic without looting)
+    if (activePing && Array.isArray(activePing.pos)) {
+      const pingDist = Math.hypot(activePing.pos[0] - mech.pos[0], activePing.pos[1] - mech.pos[1], activePing.pos[2] - mech.pos[2]);
+      if (activePing.type === 'regroup' && pingDist > 18) {
+        combatTarget = null;
+        targetPos = [...activePing.pos];
+      } else if (activePing.type === 'extract') {
+        combatTarget = null;
+        targetPos = Array.isArray(v3Squad.priorityTargetPos) ? [...v3Squad.priorityTargetPos] : [...activePing.pos];
+      } else if (activePing.type === 'relic') {
+        // Escort near the pinged site as overwatch without stealing the relic
+        if (pingDist > 18) {
+          combatTarget = null;
+          targetPos = [activePing.pos[0] + 12, activePing.pos[1] + 5, activePing.pos[2] + 12];
+        }
+      } else if (activePing.type === 'attack' && !combatTarget) {
+        targetPos = [...activePing.pos];
+      }
+    } else if (
+      (v3Squad.role === 'dive_bell_vote' || v3Squad.role === 'dive_bell_rally') &&
+      Array.isArray(v3Squad.priorityTargetPos)
+    ) {
+      const closeThreat = combatTarget
+        ? Math.hypot(combatTarget.pos[0] - mech.pos[0], combatTarget.pos[1] - mech.pos[1], combatTarget.pos[2] - mech.pos[2]) < 30
+        : false;
+      if (!closeThreat) {
+        combatTarget = null;
+        targetPos = [...v3Squad.priorityTargetPos];
+      }
+    }
+
+    // Hold 18-45m escort leash around human leader when idle or over-extended
+    if ((!targetPos || leashExceeded) && escortFormationPos) {
+      if (leashExceeded) combatTarget = null;
+      targetPos = escortFormationPos;
+    }
   } else {
     // Check active team extraction to defend, or initiate Lift-Bag extraction when carrying >= 450 salvage
     const extractions = state.extractions || [];
@@ -742,8 +849,8 @@ export function computeAIMechControl(mech, state, dt) {
     }
   }
 
-  // Otherwise navigate toward nearest uncollected Depth-Tier Relic or active salvage vault
-  if (!targetPos) {
+  // Otherwise (non-escort bots only) navigate toward nearest uncollected Depth-Tier Relic or active salvage vault
+  if (!targetPos && !isEscortWingman) {
     let bestObjDist = 1e9;
     const relics = state.depthRelics || [];
     for (let i = 0; i < relics.length; i++) {
@@ -824,6 +931,13 @@ export function computeAIMechControl(mech, state, dt) {
   } else if (relicTarget) {
     control.surge = dist > 3.5 ? 0.98 : 0.45;
     if (dist > 35 && mech.capacitor > 45 && mech.boostCooldown <= 0) {
+      control.boost = true;
+    }
+  } else if (isEscortWingman) {
+    // Escort leash cruise: hold smooth 18-32m formation around human player, never interactBeacon on objectives
+    control.surge = dist > 12 ? 0.92 : dist > 5 ? 0.35 : 0.0;
+    control.interactBeacon = false;
+    if (dist > 40 && mech.capacitor > 50 && mech.boostCooldown <= 0) {
       control.boost = true;
     }
   } else {

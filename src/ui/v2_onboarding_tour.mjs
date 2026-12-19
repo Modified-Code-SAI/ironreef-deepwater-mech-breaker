@@ -43,6 +43,8 @@ export class V2OnboardingTour {
 
     this._pillEl = null;
     this._keyHandler = null;
+    this._plockHandler = null;
+    this._pointerLocked = false;
   }
 
   isCompletedStored() {
@@ -275,12 +277,19 @@ export class V2OnboardingTour {
 
     this._keyHandler = (e) => {
       if (!this.active) return;
-      if (e.code === 'Tab') {
+      if (this._pillEl && this._pillEl.style.display === 'none') return;
+      if (e.code === 'Tab' || e.code === 'Enter') {
         e.preventDefault();
         this.skip();
       }
     };
     window.addEventListener('keydown', this._keyHandler);
+    this._plockHandler = () => {
+      this._pointerLocked = Boolean(typeof document !== 'undefined' && document.pointerLockElement);
+      this._renderDom();
+    };
+    document.addEventListener('pointerlockchange', this._plockHandler);
+    this._pointerLocked = Boolean(document.pointerLockElement);
     this._renderDom();
   }
 
@@ -298,7 +307,13 @@ export class V2OnboardingTour {
       const skipEl = this._pillEl.querySelector('#ir-v2-tour-skip');
       if (stepEl) stepEl.textContent = `${this.stepIndex + 1}/${ONBOARDING_STEPS.length}`;
       if (lblEl) lblEl.textContent = cur.label;
-      if (skipEl) skipEl.style.display = 'inline-block';
+      if (skipEl) {
+        const locked = Boolean(this._pointerLocked || (typeof document !== 'undefined' && document.pointerLockElement));
+        skipEl.style.display = 'inline-block';
+        skipEl.textContent = locked ? 'TAB SKIP' : 'SKIP';
+        skipEl.style.pointerEvents = locked ? 'none' : 'auto';
+        this._pillEl.style.pointerEvents = locked ? 'none' : 'auto';
+      }
     } else if (this._doneBannerTimer > 0) {
       this._pillEl.style.display = 'flex';
       const stepEl = this._pillEl.querySelector('#ir-v2-tour-step');
@@ -316,6 +331,10 @@ export class V2OnboardingTour {
     if (this._keyHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._keyHandler);
       this._keyHandler = null;
+    }
+    if (this._plockHandler && typeof document !== 'undefined') {
+      document.removeEventListener('pointerlockchange', this._plockHandler);
+      this._plockHandler = null;
     }
     if (this._pillEl) {
       this._pillEl.remove();

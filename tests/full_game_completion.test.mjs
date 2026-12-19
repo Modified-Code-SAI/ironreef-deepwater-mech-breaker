@@ -64,13 +64,23 @@ test('F02. Campaign Operation 01, 02, 03 & Endless Abyss configure distinct anch
   assert.ok(op3.players[0].pos[1] < op2.players[0].pos[1], 'OP 03 should spawn deeper than OP 02');
 });
 
-test('F03. Operation 03 requires Charybdis Leviathan kill in addition to salvage target before Victory', () => {
+test('F03. Operation 03 requires Charybdis Leviathan kill & voluntary Dive-Bell extraction before Victory', () => {
   const state = createMatchState({ operationId: 'op_3_charybdis_abyss', seed: 2026 });
   state.teamScores.alpha = state.targetSalvage + 500;
   stepMatchSimulation(state, {}, FIXED_DT);
   assert.equal(state.matchStatus, 'active', 'OP 03 must remain active while Charybdis is still alive');
 
+  // Complete pre-extraction stages (signal + deep vault + Charybdis kill) -> unlocks extraction without auto-ending
+  state.stats.maxDepthReachedM = 300;
+  state.stats.sosScannedCount = 1;
+  state.stats.vaultsCrackedCount = 1;
   state.stats.leviathanSlain = true;
+  stepMatchSimulation(state, {}, FIXED_DT);
+  assert.equal(state.v4Campaign.extractionUnlocked, true);
+  assert.equal(state.matchStatus, 'active', 'OP 03 must never auto-win before player-initiated Dive-Bell extraction');
+
+  // Player completes voluntary Dive-Bell Bank extraction -> Victory!
+  state.stats.diveBellsBankedCount = (state.stats.diveBellsBankedCount || 0) + 1;
   stepMatchSimulation(state, {}, FIXED_DT);
   assert.equal(state.matchStatus, 'victory');
   assert.equal(state.winnerTeam, 'alpha');

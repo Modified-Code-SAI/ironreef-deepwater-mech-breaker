@@ -11,6 +11,10 @@ import { AAAAnimationController } from '../engine/aaa_gameplay_physics_audio.mjs
 import { applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
 import { applyMechWarmRimShader } from '../rendering/ocean_vfx.mjs';
 import { calibrateMechPBRMicroWear } from '../rendering/v3_desktop_optics.mjs';
+import {
+  applyShaderObstructionDither,
+  ensureImmutablePbrPlaceholders,
+} from '../rendering/v4_shader_freeze_guard.mjs';
 
 export const DRACO_DECODER_URL = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 
@@ -204,7 +208,13 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
   });
 }
 
-export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoaded = null } = {}) {
+export function createAssetLoader({
+  renderer,
+  scene = null,
+  camera = null,
+  sharedUniforms,
+  onTacticalPropLoaded = null,
+} = {}) {
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath(DRACO_DECODER_URL);
   const gltfLoader = new GLTFLoader();
@@ -220,6 +230,161 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
   const textureListeners = new Set();
   const streamedTiers = new Set();
   let manifestData = null;
+  let compileScene = scene;
+  let compileCamera = camera;
+  let bootComplete = false;
+
+  const isBrowserEnv = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
+  const yieldFrame = () =>
+    isBrowserEnv ? new Promise((resolve) => requestAnimationFrame(() => resolve())) : Promise.resolve();
+  const yieldIdleMs = (ms = 45) =>
+    isBrowserEnv
+      ? new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), Math.max(0, ms)))
+      : Promise.resolve();
+
+  // Priority-aware single-lane post-boot GPU upload & compileAsync queue (prevents >50ms streaming spikes)
+  const highGpuQueue = [];
+  const lowGpuQueue = [];
+  let gpuQueueRunning = false;
+  let biomeStreamChain = Promise.resolve();
+
+  function pumpGpuQueue() {
+    if (gpuQueueRunning) return;
+    gpuQueueRunning = true;
+    (async () => {
+      try {
+        while (highGpuQueue.length > 0 || lowGpuQueue.length > 0) {
+          const item = highGpuQueue.length > 0 ? highGpuQueue.shift() : lowGpuQueue.shift();
+          try {
+            const out = await item.fn();
+            item.resolve(out);
+          } catch (err) {
+            item.reject(err);
+          }
+        }
+      } finally {
+        gpuQueueRunning = false;
+        if (highGpuQueue.length > 0 || lowGpuQueue.length > 0) pumpGpuQueue();
+      }
+    })();
+  }
+
+  function enqueuePostBootGpuTask(fn, highPriority = true) {
+    if (!bootComplete || !isBrowserEnv) return Promise.resolve().then(fn);
+    return new Promise((resolve, reject) => {
+      (highPriority ? highGpuQueue : lowGpuQueue).push({ fn, resolve, reject });
+      pumpGpuQueue();
+    });
+  }
+
+  function collectUniqueGlbTextures(root) {
+    const out = [];
+    const seen = new Set();
+    if (!root || typeof root.traverse !== 'function') return out;
+    const slots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m) continue;
+        for (let s = 0; s < slots.length; s++) {
+          const t = m[slots[s]];
+          if (t && !t.userData?._v4OwnedPlaceholder && !seen.has(t)) {
+            seen.add(t);
+            out.push(t);
+          }
+        }
+      }
+    });
+    return out;
+  }
+
+  function disposePreviewMaterials(root) {
+    if (!root || typeof root.traverse !== 'function') return;
+    const slots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m) continue;
+        for (let s = 0; s < slots.length; s++) {
+          const t = m[slots[s]];
+          if (t && t.userData?._v4OwnedPlaceholder) {
+            try { t.dispose?.(); } catch (_) {}
+          }
+        }
+        try { m.dispose?.(); } catch (_) {}
+      }
+    });
+  }
+
+  async function precompileModelForSceneAsync(key, entry) {
+    if (!isBrowserEnv || !renderer || !entry?.scene) return;
+    // 1. Upload each embedded GLB texture on its own yielded RAF frame (1 texture/frame)
+    if (typeof renderer.initTexture === 'function') {
+      const glbTextures = collectUniqueGlbTextures(entry.scene);
+      for (let i = 0; i < glbTextures.length; i++) {
+        await yieldFrame();
+        try { renderer.initTexture(glbTextures[i]); } catch (_) {}
+      }
+    }
+    // 2. Compile canonical shader permutation(s) off-thread via KHR_parallel_shader_compile before live attach
+    if (typeof renderer.compileAsync !== 'function' || !compileScene || !compileCamera) return;
+    await yieldFrame();
+    const isProp = String(key || '').startsWith('prop_');
+    const isScatter = String(key || '').startsWith('prop_scatter_');
+    const isMech = key === 'breaker' || key === 'goliath' || key === 'specter';
+
+    if (isScatter) {
+      let sampleMesh = null;
+      entry.scene.traverse((o) => {
+        if (!sampleMesh && o.isMesh && o.geometry && o.material && !/^(UCX|UBX|USP|UCP)_/i.test(o.name || '')) {
+          sampleMesh = o;
+        }
+      });
+      if (sampleMesh) {
+        const rawMat = Array.isArray(sampleMesh.material) ? sampleMesh.material[0] : sampleMesh.material;
+        const previewMat = rawMat.clone();
+        ensureImmutablePbrPlaceholders(previewMat, { anisotropy: getMaxAniso() });
+        if (sharedUniforms) {
+          applyUnderwaterObjectShader(previewMat, sharedUniforms, {
+            causticIntensity: 0.60,
+            sonarBoost: 1.12,
+            sandSkirtHeight: 0.72,
+          });
+        }
+        const previewInst = new THREE.InstancedMesh(sampleMesh.geometry, previewMat, 1);
+        previewInst.frustumCulled = false;
+        previewInst.updateMatrixWorld(true);
+        try {
+          await renderer.compileAsync(previewInst, compileCamera, compileScene);
+        } catch (_) {}
+        disposePreviewMaterials(previewInst);
+      }
+      return;
+    }
+
+    const preview = SkeletonUtils.clone(entry.scene);
+    sanitizeLoadedModel(preview, {
+      isActor: !isProp,
+      isEnemy: !isProp && !isMech,
+      applyUnderwater: true,
+      sandSkirtHeight: isProp ? 0.72 : 0.0,
+    });
+    preview.traverse((o) => {
+      if (o.isMesh && !o.userData?.isCollider) {
+        o.visible = true;
+        o.frustumCulled = false;
+      }
+    });
+    preview.updateMatrixWorld(true);
+    try {
+      await renderer.compileAsync(preview, compileCamera, compileScene);
+    } catch (_) {}
+    disposePreviewMaterials(preview);
+  }
 
   const getMaxAniso = () =>
     renderer?.capabilities?.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -287,9 +452,10 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
             if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, isActor ? 0.38 : 0.42);
             if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, isActor ? 0.48 : 0.46);
             m.envMapIntensity = isActor ? 1.55 : 1.45;
-            if (isActor && m.normalMap) {
+            const hasRealNormal = Boolean(m.normalMap && !m.normalMap.userData?._v4OwnedPlaceholder);
+            if (isActor && hasRealNormal) {
               m.normalScale = new THREE.Vector2(0.85, 0.85);
-            } else if (isActor && !m.normalMap) {
+            } else if (isActor && !hasRealNormal) {
               // Lazy-fetch fallback micro-normal ONLY if GLB lacked an embedded normal map (saves 2.05 MB on boot!)
               if (!cachedMicroNormal && baseTextureCache.has('./assets/textures/rusted_hull_normal.png')) {
                 cachedMicroNormal = loadTex('./assets/textures/rusted_hull_normal.png', false, 4);
@@ -298,9 +464,9 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
                 m.normalMap = cachedMicroNormal;
                 m.normalScale = new THREE.Vector2(0.55, 0.55);
               }
-            } else if (!isActor && m.normalMap) {
+            } else if (!isActor && hasRealNormal) {
               m.normalScale = new THREE.Vector2(1.40, 1.40);
-            } else if (!isActor && propMicroNormalUrl && !m.normalMap) {
+            } else if (!isActor && propMicroNormalUrl && !hasRealNormal) {
               m.normalMap = loadTex(propMicroNormalUrl, false, 5);
               m.normalScale = new THREE.Vector2(1.35, 1.35);
             }
@@ -312,6 +478,12 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     });
 
     if (isActor && liveryId) applyMechLivery(root, liveryId);
+    // Bind neutral 2x2 PBR placeholder DataTextures for all 6 glTF PBR slots before first render!
+    ensureImmutablePbrPlaceholders(root, { anisotropy: getMaxAniso() });
+    // Unified hook order matching prewarmShaderPermutations: placeholders -> dither -> underwater
+    if (!isActor) {
+      applyShaderObstructionDither(root);
+    }
     if (isActor) {
       calibrateMechPBRMicroWear(root, { isEnemy: Boolean(isEnemy), maxAniso: getMaxAniso() });
       applyMechWarmRimShader(root, {
@@ -347,20 +519,27 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     if (inst?.root) onTacticalPropLoaded(key, inst.root);
   }
 
-  function ensureTextureLoaded(url) {
+  function ensureTextureLoaded(url, { priority = true } = {}) {
     if (!url) return Promise.resolve(null);
     if (baseTextureCache.has(url)) return Promise.resolve(baseTextureCache.get(url));
     if (inFlightTextures.has(url)) return inFlightTextures.get(url);
     const p = texLoader
       .loadAsync(url)
-      .then((tex) => {
-        baseTextureCache.set(url, tex);
-        inFlightTextures.delete(url);
-        for (const fn of textureListeners) {
-          try { fn(url, tex); } catch (_) {}
-        }
-        return tex;
-      })
+      .then((tex) =>
+        enqueuePostBootGpuTask(async () => {
+          if (bootComplete && isBrowserEnv && typeof renderer?.initTexture === 'function') {
+            await yieldFrame();
+            try { renderer.initTexture(tex); } catch (_) {}
+            await yieldFrame();
+          }
+          baseTextureCache.set(url, tex);
+          inFlightTextures.delete(url);
+          for (const fn of textureListeners) {
+            try { fn(url, tex); } catch (_) {}
+          }
+          return tex;
+        }, priority)
+      )
       .catch(() => {
         inFlightTextures.delete(url);
         return null;
@@ -369,7 +548,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     return p;
   }
 
-  function ensureModelLoaded(key) {
+  function ensureModelLoaded(key, { priority = true } = {}) {
     if (!key || !MODEL_PATHS[key]) return Promise.resolve(null);
     if (modelCache.has(key)) return Promise.resolve(modelCache.get(key));
     if (inFlightModels.has(key)) return inFlightModels.get(key);
@@ -379,14 +558,27 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
       gltfLoader.load(
         path,
         (gltf) => {
+          // Ensure canonical immutable PBR placeholder textures exist on every raw GLB material once loaded
+          ensureImmutablePbrPlaceholders(gltf.scene, { anisotropy: getMaxAniso() });
           const entry = { scene: gltf.scene, animations: gltf.animations || [] };
-          modelCache.set(key, entry);
-          inFlightModels.delete(key);
-          notifyTacticalIfReady(key);
-          for (const fn of modelListeners) {
-            try { fn(key, entry); } catch (_) {}
-          }
-          resolve(entry);
+          enqueuePostBootGpuTask(async () => {
+            if (bootComplete && isBrowserEnv) {
+              await precompileModelForSceneAsync(key, entry);
+              await yieldFrame();
+            }
+            modelCache.set(key, entry);
+            inFlightModels.delete(key);
+            notifyTacticalIfReady(key);
+            for (const fn of modelListeners) {
+              try { fn(key, entry); } catch (_) {}
+            }
+            return entry;
+          }, priority)
+            .then(resolve)
+            .catch(() => {
+              inFlightModels.delete(key);
+              resolve(null);
+            });
         },
         undefined,
         (err) => {
@@ -431,7 +623,7 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
    * Strict < 12 MB Critical Boot loader: loads ONLY the selected hero mech,
    * essential shallow coral/kelp textures, and starter shallow props.
    */
-  async function preloadCriticalBootAssets(selectedFrameId = 'breaker') {
+  async function preloadCriticalBootAssets(selectedFrameId = 'breaker', onProgress = null) {
     try {
       const res = await fetch('./assets/manifest.json');
       if (res.ok) manifestData = await res.json();
@@ -439,11 +631,29 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
 
     const heroKey = MODEL_PATHS[selectedFrameId] ? selectedFrameId : 'breaker';
     const criticalModels = [heroKey, ...CRITICAL_BOOT_PROPS];
+    const total = CRITICAL_BOOT_TEXTURES.length + criticalModels.length;
+    let done = 0;
+    const report = (label) => {
+      done++;
+      if (typeof onProgress === 'function') {
+        try { onProgress(Math.min(1, done / Math.max(1, total)), label); } catch (_) {}
+      }
+    };
 
-    await Promise.all([
-      loadTextureUrlsBatched(CRITICAL_BOOT_TEXTURES, 4),
-      loadModelKeysBatched(criticalModels, 2),
-    ]);
+    const loadTexWithProgress = async () => {
+      for (let i = 0; i < CRITICAL_BOOT_TEXTURES.length; i += 4) {
+        const batch = CRITICAL_BOOT_TEXTURES.slice(i, i + 4);
+        await Promise.all(batch.map((url) => ensureTextureLoaded(url).finally(() => report('CALIBRATING HYDRO-OPTICS'))));
+      }
+    };
+    const loadModelsWithProgress = async () => {
+      for (let i = 0; i < criticalModels.length; i += 2) {
+        const batch = criticalModels.slice(i, i + 2);
+        await Promise.all(batch.map((key) => ensureModelLoaded(key).finally(() => report('LOADING BATHYS-FRAME'))));
+      }
+    };
+
+    await Promise.all([loadTexWithProgress(), loadModelsWithProgress()]);
   }
 
   /**
@@ -456,12 +666,14 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     const needTier1 = d > 38 || (op !== '' && op !== 'op_1_sunlit_shelf');
     const needTier2 =
       d > 80 ||
+      op === 'op_2_dreadnought_purge' ||
       op === 'op_2_dreadnought_graveyard' ||
       op === 'op_4_apex_boss_raid' ||
       op === 'endless_abyss' ||
       op === 'pvpve_2v2';
     const needTier3 =
       d > 190 ||
+      op === 'op_3_charybdis_abyss' ||
       op === 'op_3_abyssal_trench' ||
       op === 'op_4_apex_boss_raid' ||
       op === 'endless_abyss';
@@ -472,15 +684,27 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     if (needTier3 && !streamedTiers.has(3)) tiersToQueue.push(3);
     if (tiersToQueue.length === 0) return Promise.resolve(false);
 
-    const tasks = [];
-    for (const tier of tiersToQueue) {
-      streamedTiers.add(tier);
-      const spec = BIOME_STREAM_TIERS[tier];
-      if (!spec) continue;
-      tasks.push(loadTextureUrlsBatched(spec.textures, 3));
-      tasks.push(loadModelKeysBatched(spec.models, 2));
-    }
-    return Promise.all(tasks).then(() => true).catch(() => false);
+    const runStaggeredTiers = async () => {
+      for (const tier of tiersToQueue) {
+        const spec = BIOME_STREAM_TIERS[tier];
+        if (!spec) continue;
+        // Strictly staggered 1-at-a-time streaming with idle frame yields so mid-dive play has 0 >50ms hitches
+        for (const url of spec.textures) {
+          if (baseTextureCache.has(url)) continue;
+          await yieldIdleMs(40);
+          await ensureTextureLoaded(url, { priority: false });
+        }
+        for (const key of spec.models) {
+          if (modelCache.has(key)) continue;
+          await yieldIdleMs(70);
+          await ensureModelLoaded(key, { priority: false });
+        }
+      }
+      return true;
+    };
+    for (const tier of tiersToQueue) streamedTiers.add(tier);
+    biomeStreamChain = biomeStreamChain.then(runStaggeredTiers, runStaggeredTiers).catch(() => false);
+    return biomeStreamChain;
   }
 
   function streamRemainingAssetsInBackground({ eager = false } = {}) {
@@ -511,6 +735,13 @@ export function createAssetLoader({ renderer, sharedUniforms, onTacticalPropLoad
     baseTextureCache,
     getManifest: () => manifestData,
     getStreamedTiers: () => Array.from(streamedTiers),
+    setCompileContext: ({ scene: nextScene = null, camera: nextCamera = null } = {}) => {
+      if (nextScene) compileScene = nextScene;
+      if (nextCamera) compileCamera = nextCamera;
+    },
+    setBootComplete: (done = true) => {
+      bootComplete = Boolean(done);
+    },
     loadTex,
     loadSpriteTex,
     sanitizeLoadedModel,

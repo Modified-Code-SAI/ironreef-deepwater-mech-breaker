@@ -19,15 +19,20 @@ import {
   createDiegeticStaggerSparks,
   createSoftFresnelFieldMesh,
 } from './v3_combat_vfx_polish.mjs';
+import { createCrepuscularSunRays } from './v4_crepuscular_rays.mjs';
+import { createConstantSpotLightPool } from './v4_shader_freeze_guard.mjs';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
 const _vD = new THREE.Vector3();
+const _vE = new THREE.Vector3();
+const _vF = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _vDown = new THREE.Vector3(0, -1, 0);
 const _vFwdZ = new THREE.Vector3(0, 0, 1);
 const _quat = new THREE.Quaternion();
+const _quatB = new THREE.Quaternion();
 const _mat4 = new THREE.Matrix4();
 const _colorTmp = new THREE.Color();
 const _scaleTmp = new THREE.Vector3();
@@ -241,11 +246,27 @@ export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
       scale = 1.0,
       lifeSec = 0.46,
       gravity = -2.2,
+      dir = null,
+      coneSpread = 0.45,
     } = {}) {
       const sx = Array.isArray(scenePos) ? scenePos[0] : (scenePos?.x ?? 0);
       const sy = Array.isArray(scenePos) ? scenePos[1] : (scenePos?.y ?? 0);
       const sz = Array.isArray(scenePos) ? scenePos[2] : (scenePos?.z ?? 0);
       const nSparks = Math.min(count, Math.max(1, Math.floor(burstCount)));
+
+      let hasDir = false;
+      if (dir) {
+        const dx = Array.isArray(dir) ? dir[0] : (dir.x ?? 0);
+        const dy = Array.isArray(dir) ? dir[1] : (dir.y ?? 0);
+        const dz = Array.isArray(dir) ? dir[2] : (dir.z ?? 0);
+        const dLen = Math.hypot(dx, dy, dz);
+        if (dLen > 1e-4) {
+          _vE.set(dx / dLen, dy / dLen, dz / dLen);
+          _vF.crossVectors(_vE, Math.abs(_vE.y) < 0.9 ? _vUp : _vFwdZ).normalize();
+          _vC.crossVectors(_vE, _vF).normalize();
+          hasDir = true;
+        }
+      }
 
       _colorTmp.set(colorHex);
       for (let k = 0; k < nSparks; k++) {
@@ -254,17 +275,30 @@ export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
         if (pLife[i] <= 0) activeCount++;
 
         const theta = Math.random() * Math.PI * 2;
-        const cosPhi = Math.random() * 2 - 1;
-        const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
         const spd = speed * (0.48 + Math.random() * 0.85);
 
-        pPos[i * 3 + 0] = sx + (Math.random() - 0.5) * 0.18;
-        pPos[i * 3 + 1] = sy + (Math.random() - 0.5) * 0.18;
-        pPos[i * 3 + 2] = sz + (Math.random() - 0.5) * 0.18;
+        pPos[i * 3 + 0] = sx + (Math.random() - 0.5) * 0.14;
+        pPos[i * 3 + 1] = sy + (Math.random() - 0.5) * 0.14;
+        pPos[i * 3 + 2] = sz + (Math.random() - 0.5) * 0.14;
 
-        pVel[i * 3 + 0] = sinPhi * Math.cos(theta) * spd;
-        pVel[i * 3 + 1] = cosPhi * spd + 1.4;
-        pVel[i * 3 + 2] = sinPhi * Math.sin(theta) * spd;
+        if (hasDir) {
+          const spread = Math.random() * coneSpread;
+          const ca = Math.cos(theta) * spread;
+          const sa = Math.sin(theta) * spread;
+          const vx = _vE.x + _vF.x * ca + _vC.x * sa;
+          const vy = _vE.y + _vF.y * ca + _vC.y * sa;
+          const vz = _vE.z + _vF.z * ca + _vC.z * sa;
+          const vl = Math.hypot(vx, vy, vz) || 1.0;
+          pVel[i * 3 + 0] = (vx / vl) * spd;
+          pVel[i * 3 + 1] = (vy / vl) * spd;
+          pVel[i * 3 + 2] = (vz / vl) * spd;
+        } else {
+          const cosPhi = Math.random() * 2 - 1;
+          const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+          pVel[i * 3 + 0] = sinPhi * Math.cos(theta) * spd;
+          pVel[i * 3 + 1] = cosPhi * spd + 1.4;
+          pVel[i * 3 + 2] = sinPhi * Math.sin(theta) * spd;
+        }
 
         const dur = Math.max(0.12, lifeSec * (0.65 + Math.random() * 0.55));
         pLife[i] = dur;
@@ -355,6 +389,215 @@ export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
       if (instMesh.parent) instMesh.parent.remove(instMesh);
       geo.dispose();
       mat.dispose();
+    },
+  };
+}
+
+/**
+ * Zero-allocation directional gun-barrel muzzle flash, radiant tip halo & cavitation plume pool oriented along +Z.
+ */
+function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
+  const count = Math.max(4, Math.floor(maxFlashes));
+  // Crossed forward-jetting flare ribbons along +Z (aMode=0) + symmetric radial-disc barrel starburst quad (aMode=1)
+  const pos = new Float32Array([
+    // Horizontal flare ribbon (mode 0)
+    -0.44, 0, -0.06,   0.44, 0, -0.06,   0.14, 0, 2.35,  -0.14, 0, 2.35,
+    // Vertical flare ribbon (mode 0)
+    0, -0.44, -0.06,   0, 0.44, -0.06,   0, 0.14, 2.35,   0, -0.14, 2.35,
+    // Transverse barrel-tip symmetric square quad for soft radial disc + 6-point plasma star (mode 1)
+    -0.78, -0.78, 0.14,   0.78, -0.78, 0.14,   0.78, 0.78, 0.14,   -0.78, 0.78, 0.14,
+  ]);
+  const uvs = new Float32Array([
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1,
+  ]);
+  const modes = new Float32Array([
+    0, 0, 0, 0,
+    0, 0, 0, 0,
+    1, 1, 1, 1,
+  ]);
+  const idx = new Uint16Array([
+    0, 1, 2,  0, 2, 3,
+    4, 5, 6,  4, 6, 7,
+    8, 9, 10,  8, 10, 11,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('aMode', new THREE.BufferAttribute(modes, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+
+  const haloGeo = new THREE.SphereGeometry(0.46, 12, 8);
+  const slots = [];
+  let cursor = 0;
+  for (let i = 0; i < count; i++) {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color('#38bdf8') },
+        uAlpha: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aMode;
+        varying vec2 vUv;
+        varying float vMode;
+        void main() {
+          vUv = uv;
+          vMode = aMode;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uAlpha;
+        varying vec2 vUv;
+        varying float vMode;
+        void main() {
+          float core = 0.0;
+          if (vMode > 0.5) {
+            // Symmetric radial-disc falloff reaching exact 0.0 at r >= 0.88 before every quad edge (zero hard diamonds!)
+            vec2 p = vUv * 2.0 - 1.0;
+            float r = length(p);
+            if (r >= 0.90) discard;
+            float disc = 1.0 - smoothstep(0.05, 0.88, r);
+            float ang = atan(p.y, p.x);
+            float spike = 0.62 + 0.38 * pow(clamp(0.5 + 0.5 * cos(ang * 6.0), 0.0001, 1.0), 2.4);
+            core = pow(clamp(disc, 0.0001, 1.0), 1.6) * mix(1.0, spike, smoothstep(0.14, 0.58, r));
+          } else {
+            // Smoothly feathered axial ribbon fading to exact 0.0 on all 4 polygon edges
+            float across = 1.0 - smoothstep(0.0, 0.88, abs(vUv.x * 2.0 - 1.0));
+            float axial = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));
+            core = pow(clamp(across, 0.0001, 1.0), 1.55) * axial;
+          }
+          vec3 col = mix(uColor * 2.15, vec3(1.0, 0.99, 0.94) * 2.05, clamp(core * 0.82, 0.0, 1.0));
+          float a = clamp(core * uAlpha, 0.0, 0.96);
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.2)), a);
+        }
+      `,
+    });
+    const haloMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color('#38bdf8') },
+        uAlpha: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vec3 n = normalMatrix * normal;
+          vN = n / max(length(n), 0.0001);
+          vV = (-mv.xyz) / max(length(mv.xyz), 0.0001);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uAlpha;
+        varying vec3 vN;
+        varying vec3 vV;
+        void main() {
+          float ndotv = clamp(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001)), 0.0, 1.0);
+          float core = pow(max(ndotv, 0.0001), 2.1);
+          vec3 col = mix(uColor * 2.0, vec3(1.0, 0.99, 0.94) * 2.4, clamp(core * 0.85, 0.0, 1.0));
+          float a = clamp(core * uAlpha * 0.92, 0.0, 0.94);
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.5)), a);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = `Ironreef_MuzzleFlash_${i}`;
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.userData.isVFX = true;
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.position.set(0, 0, 0.14);
+    haloMesh.frustumCulled = false;
+    haloMesh.userData.isVFX = true;
+    mesh.add(haloMesh);
+    parent.add(mesh);
+    slots.push({ mesh, mat, haloMesh, haloMat, age: 0, dur: 0.165, baseScale: 1.0, active: false });
+  }
+
+  return {
+    slots,
+    spawn(scenePos, dir = null, { colorHex = '#38bdf8', scale = 1.0, durationSec = 0.165 } = {}) {
+      const slot = slots[cursor];
+      cursor = (cursor + 1) % count;
+      const sx = Array.isArray(scenePos) ? scenePos[0] : (scenePos?.x ?? 0);
+      const sy = Array.isArray(scenePos) ? scenePos[1] : (scenePos?.y ?? 0);
+      const sz = Array.isArray(scenePos) ? scenePos[2] : (scenePos?.z ?? 0);
+
+      slot.active = true;
+      slot.age = 0;
+      slot.dur = Math.max(0.06, durationSec);
+      slot.baseScale = Math.max(0.45, scale);
+      slot.mesh.position.set(sx, sy, sz);
+
+      if (dir) {
+        const dx = Array.isArray(dir) ? dir[0] : (dir.x ?? 0);
+        const dy = Array.isArray(dir) ? dir[1] : (dir.y ?? 0);
+        const dz = Array.isArray(dir) ? dir[2] : (dir.z ?? -1);
+        const dLen = Math.hypot(dx, dy, dz);
+        if (dLen > 1e-4) {
+          _vE.set(dx / dLen, dy / dLen, dz / dLen);
+          _quat.setFromUnitVectors(_vFwdZ, _vE);
+          _quatB.setFromAxisAngle(_vFwdZ, Math.random() * Math.PI * 2);
+          slot.mesh.quaternion.copy(_quat).multiply(_quatB);
+        }
+      }
+      slot.mesh.scale.set(slot.baseScale * 0.95, slot.baseScale * 0.95, slot.baseScale * 0.88);
+      slot.mat.uniforms.uColor.value.set(colorHex);
+      slot.mat.uniforms.uAlpha.value = 0.98;
+      slot.haloMat.uniforms.uColor.value.set(colorHex);
+      slot.haloMat.uniforms.uAlpha.value = 0.96;
+      slot.mesh.visible = true;
+    },
+    update(dt) {
+      if (dt <= 0) return;
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        if (!s.active) continue;
+        s.age += dt;
+        const t = Math.min(1.0, s.age / s.dur);
+        if (t >= 1.0) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        const grow = 0.88 + t * 0.52;
+        const fade = (1.0 - t) * (1.0 - t * 0.45);
+        s.mesh.scale.set(s.baseScale * (1.0 - t * 0.20), s.baseScale * (1.0 - t * 0.20), s.baseScale * grow);
+        s.mat.uniforms.uAlpha.value = fade * 0.98;
+        s.haloMat.uniforms.uAlpha.value = (1.0 - t) * (1.0 - t) * 0.96;
+      }
+    },
+    shiftOrigin(dx, dy, dz) {
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        if (!s.active) continue;
+        s.mesh.position.set(s.mesh.position.x - dx, s.mesh.position.y - dy, s.mesh.position.z - dz);
+      }
+    },
+    dispose() {
+      for (let i = 0; i < count; i++) {
+        if (slots[i].mesh.parent) slots[i].mesh.parent.remove(slots[i].mesh);
+        slots[i].mat.dispose();
+        slots[i].haloMat.dispose();
+      }
+      geo.dispose();
+      haloGeo.dispose();
     },
   };
 }
@@ -510,7 +753,7 @@ export class OceanVFXSystem {
   constructor(scene, sharedUniforms, {
     marineSnowCount = 2500,
     maxParticles = 1400,
-    godRayCount = 14,
+    godRayCount = 16,
     maxVentPuffs = 320,
   } = {}) {
     this.scene = scene;
@@ -520,7 +763,7 @@ export class OceanVFXSystem {
     this.scene.add(this.root);
 
     this._maxMarineSnowCount = Math.max(100, Math.floor(marineSnowCount));
-    this._maxGodRayCount = Math.max(14, Math.floor(godRayCount));
+    this._maxGodRayCount = Math.max(14, Math.min(18, Math.floor(godRayCount) || 16));
     this._activeGodRayCount = this._maxGodRayCount;
     this._godRayOpticsMult = 1.0;
     this._floodDustOpticsMult = 1.0;
@@ -534,9 +777,14 @@ export class OceanVFXSystem {
       maxTelegraphs: 18,
     });
 
-    // Zero-allocation underwater refraction shockwaves & velocity-stretched spark bursts
+    // Zero-allocation underwater refraction shockwaves, directional muzzle flashes & velocity-stretched sparks
     this.refractionShockwaves = createRefractionShockwavePool(this.root, { maxWaves: 18 });
     this.velocitySparks = createVelocitySparkBurstPool(this.root, { maxSparks: 280 });
+    this.muzzleFlashes = createMuzzleFlashPool(this.root, { maxFlashes: 16 });
+
+    // Constant pre-allocated pool of 4 SpotLights at boot so NUM_SPOT_LIGHTS NEVER mutates mid-game!
+    this._spotLightPool = createConstantSpotLightPool(this.scene, { count: 4 });
+    this._spotLightFocus = null;
 
     // Shared projectile geometry/material cache (low-draw-call, zero per-shot shader compiles)
     this._projAssetCache = null;
@@ -662,20 +910,27 @@ export class OceanVFXSystem {
           float dist = max(length(toSurf), 0.001);
           vec3 viewDir = toSurf / dist;
 
-          // Strictly NaN-safe refracted normal with wave ripple perturbation
+          // Strictly NaN-safe refracted normal with multi-octave surface wave ripple perturbation
           vec3 rawSurfN = vec3(vWaveSlope.x, -1.0, vWaveSlope.y);
           vec3 surfN = rawSurfN / max(length(rawSurfN), 0.0001);
-          // Softened Snell's Window refraction cone (eliminates sharp pale circular disc rim)
           float cosTheta = clamp(dot(viewDir, -surfN), 0.0, 1.0);
-          float snellWindow = smoothstep(0.30, 0.86, cosTheta);
+          float rippleA = 0.5 + 0.5 * sin(vWorldPos.x * 0.42 + uTime * 2.0 + sin(vWorldPos.z * 0.26 - uTime * 1.1) * 1.4);
+          float rippleB = 0.5 + 0.5 * cos(vWorldPos.z * 0.54 - vWorldPos.x * 0.28 - uTime * 1.65);
+          float rippleWeb = clamp(rippleA * 0.58 + rippleB * 0.42, 0.0, 1.0);
 
-          // Crisp solar refraction glint inside Snell's window
+          // Organic rippled Snell's Window falloff so overhead zenith never blows out into a solid white orb
+          float rippledCos = clamp(cosTheta + (rippleWeb - 0.5) * 0.14, 0.0, 1.0);
+          float snellWindow = smoothstep(0.28, 0.88, rippledCos);
+
+          // Fractured solar refraction shimmer broken up by surface wave facets (below bloom washout threshold)
           vec3 sunD = uSunDir / max(length(uSunDir), 0.0001);
-          float sunGlint = pow(clamp(dot(viewDir, sunD), 0.0001, 1.0), 18.0) * snellWindow;
-          float causticRipple = 0.5 + 0.5 * sin(vWorldPos.x * 0.45 + uTime * 2.1) * cos(vWorldPos.z * 0.42 - uTime * 1.7);
+          float sunAlign = clamp(dot(viewDir, sunD), 0.0001, 1.0);
+          float sunHalo = pow(sunAlign, 10.0) * snellWindow * (0.45 + 0.55 * rippleWeb);
+          float sunSparkle = pow(sunAlign, 36.0) * snellWindow * pow(clamp(rippleWeb, 0.0001, 1.0), 1.8);
 
-          vec3 skyRefract = mix(uWaterColor * 1.45, vec3(0.52, 0.94, 0.98), 0.55) + uSunColor * (0.35 + 1.4 * sunGlint);
-          vec3 totalInternalReflect = mix(uFogColor * 0.92, uWaterColor * 0.62, causticRipple * 0.38);
+          vec3 skyRefract = mix(uWaterColor * 1.12, vec3(0.36, 0.82, 0.90), 0.46)
+            + uSunColor * (0.11 + 0.34 * sunHalo + 0.42 * sunSparkle);
+          vec3 totalInternalReflect = mix(uFogColor * 0.92, uWaterColor * 0.62, rippleWeb * 0.38);
           vec3 col = mix(totalInternalReflect, skyRefract, snellWindow);
 
           // Smooth outer horizon fade merging seamlessly into uFogColor with zero hard disc edge
@@ -687,9 +942,9 @@ export class OceanVFXSystem {
           // Smoothly fade surface canopy to exact 0.0 in deep water (zero abyssal glow at -450m!)
           float depthFade = smoothstep(140.0, 15.0, max(-uCameraWorldPos.y, 0.0));
           float smoothAlpha = horizonFade * horizonFade;
-          float alpha = clamp(smoothAlpha * (0.24 + 0.62 * snellWindow) * depthFade, 0.0, 0.88);
+          float alpha = clamp(smoothAlpha * (0.20 + 0.54 * snellWindow) * depthFade, 0.0, 0.80);
           if (alpha < 0.006) discard;
-          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(8.0)), alpha);
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(1.12)), alpha);
         }
       `,
     });
@@ -704,43 +959,12 @@ export class OceanVFXSystem {
   }
 
   _initGodRays(count) {
-    this.godRayGroup = new THREE.Group();
-    this.godRayGroup.name = 'Ironreef_GodRays';
-    this.godRaySlots = [];
-
-    // Open-ended tapered volumetric cone: narrow at ocean surface wave opening (y=0), widening downward
-    const coneGeo = new THREE.CylinderGeometry(2.1, 14.8, 120, 24, 1, true);
-    coneGeo.translate(0, -60, 0); // pivot locked at ocean surface y = 0
-
-    this.godRayMat = createVolumetricBeamMaterial({
-      colorHex: '#67e8f9',
-      opacity: 0.15,
-      fresnelPower: 2.35,
-      axialStart: 0.14,
-      axialEnd: 0.92,
-      isGodRay: true,
+    this.crepuscularRays = createCrepuscularSunRays(this.sharedUniforms, {
+      sheetCount: Math.max(14, Math.min(18, Math.floor(count) || 16)),
     });
-
-    for (let i = 0; i < count; i++) {
-      const goldenAng = i * 2.399963229728653; // Golden-angle spiral avoids radial clumping
-      const rad = 14 + (i % 5) * 19 + ((i * 17) % 15);
-      // Varied beam widths (narrow sunlit shafts to wide cathedral columns) & depths
-      const scaleXZ = 0.56 + ((i * 37 + 5) % 11) * 0.095;
-      const scaleY = 0.84 + ((i * 23 + 3) % 8) * 0.085;
-      const mesh = new THREE.Mesh(coneGeo, this.godRayMat);
-      mesh.scale.set(scaleXZ, scaleY, scaleXZ);
-      mesh.userData.isVFX = true;
-      mesh.frustumCulled = false;
-      this.godRayGroup.add(mesh);
-      this.godRaySlots.push({
-        mesh,
-        offsetX: Math.cos(goldenAng) * rad,
-        offsetZ: Math.sin(goldenAng) * rad,
-        baseScaleXZ: scaleXZ,
-        baseScaleY: scaleY,
-        phase: i * 1.31,
-      });
-    }
+    this.godRayGroup = this.crepuscularRays.group;
+    this.godRaySlots = this.crepuscularRays.sheets || [];
+    this.godRayMat = this.crepuscularRays.material || null;
     this.root.add(this.godRayGroup);
   }
 
@@ -1265,11 +1489,9 @@ export class OceanVFXSystem {
       this.marineSnowPoints.geometry.setDrawRange(0, snowCount);
     }
 
-    // 2. Scale visible volumetric god-ray shaft count (ultra: 14, high/auto: 12, balanced: 7)
-    this._activeGodRayCount = Math.min(this.godRaySlots.length, cfg.godRayCount);
-    for (let i = 0; i < this.godRaySlots.length; i++) {
-      this.godRaySlots[i].mesh.visible = i < this._activeGodRayCount;
-    }
+    // 2. Scale visible fractured crepuscular ray-sheet count cleanly by quality tier
+    const rayTier = this.crepuscularRays?.setQualityTier?.(cfg.tier);
+    this._activeGodRayCount = rayTier?.activeSheets ?? Math.min(this.godRaySlots.length, cfg.godRayCount);
 
     // 3. Scale hydrothermal plume & ambient bubble emission rate
     this._ventEmissionScale = cfg.ventEmissionRate;
@@ -1288,6 +1510,7 @@ export class OceanVFXSystem {
   setOpticsBoost({ godRayIntensity = 1.0, floodDustIntensity = 1.0 } = {}) {
     this._godRayOpticsMult = THREE.MathUtils.clamp(Number(godRayIntensity) || 1.0, 0.35, 2.0);
     this._floodDustOpticsMult = THREE.MathUtils.clamp(Number(floodDustIntensity) || 1.0, 0.35, 2.0);
+    this.crepuscularRays?.setIntensityMult?.(this._godRayOpticsMult);
     return {
       godRayIntensity: this._godRayOpticsMult,
       floodDustIntensity: this._floodDustOpticsMult,
@@ -1344,17 +1567,19 @@ export class OceanVFXSystem {
   }
 
   /**
-   * Attach dual shoulder 3200K tungsten volumetric floodlight cones + optional pooled SpotLights
-   * directly onto a Diver-Mech's Three.js root Object3D.
+   * Attach dual shoulder 3200K tungsten volumetric floodlight cones backed by the constant
+   * pre-allocated SpotLight pool (zero runtime THREE.SpotLight scene additions => zero shader freezes!).
    */
   attachMechFloodlights(mechId, mechRoot, {
     useSpotLights = true,
     shoulderOffsetX = 0.92,
     shoulderOffsetY = 3.25,
     shoulderOffsetZ = -0.55,
-    beamLength = 32.0,
-    beamRadius = 6.2,
+    beamLength = 30.0,
+    beamRadius = 5.4,
     colorHex = '#ffdfa3',
+    range = 95,
+    priority = null,
     enabled = true,
   } = {}) {
     if (!mechRoot) return null;
@@ -1366,16 +1591,17 @@ export class OceanVFXSystem {
     group.name = `Ironreef_Floodlights_${mechId}`;
 
     // Cone geometry oriented along -Z (mech forward!)
-    const coneGeo = new THREE.CylinderGeometry(0.18, beamRadius, beamLength, 20, 1, true);
+    const coneGeo = new THREE.CylinderGeometry(0.16, beamRadius, beamLength, 20, 1, true);
     coneGeo.translate(0, -beamLength * 0.5, 0);
     coneGeo.rotateX(-Math.PI * 0.5); // apex at 0, widens toward -Z
 
+    // High Fresnel power + gentle axial fade keep cones whisper-soft in sunlit shallows (never opaque tubes)
     const leftMat = createVolumetricBeamMaterial({
       colorHex,
-      opacity: 0.16,
-      fresnelPower: 2.0,
-      axialStart: 0.08,
-      axialEnd: 0.94,
+      opacity: 0.045,
+      fresnelPower: 2.75,
+      axialStart: 0.12,
+      axialEnd: 0.88,
     });
     const rightMat = leftMat.clone();
 
@@ -1388,25 +1614,18 @@ export class OceanVFXSystem {
     rightCone.userData.isVFX = true;
 
     group.add(leftCone, rightCone);
-
-    let leftSpot = null;
-    let rightSpot = null;
-    if (useSpotLights) {
-      leftSpot = new THREE.SpotLight(colorHex, 28.0, 95, Math.PI * 0.24, 0.65, 1.35);
-      leftSpot.position.set(-shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ);
-      leftSpot.target.position.set(-shoulderOffsetX * 0.35, shoulderOffsetY - 1.5, shoulderOffsetZ - 26);
-      leftSpot.castShadow = false;
-      group.add(leftSpot, leftSpot.target);
-
-      rightSpot = new THREE.SpotLight(colorHex, 28.0, 95, Math.PI * 0.24, 0.65, 1.35);
-      rightSpot.position.set(shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ);
-      rightSpot.target.position.set(shoulderOffsetX * 0.35, shoulderOffsetY - 1.5, shoulderOffsetZ - 26);
-      rightSpot.castShadow = false;
-      group.add(rightSpot, rightSpot.target);
-    }
-
-    group.visible = Boolean(enabled);
+    leftCone.visible = Boolean(enabled);
+    rightCone.visible = Boolean(enabled);
+    group.visible = true;
     mechRoot.add(group);
+
+    const lightPriority = priority != null ? Number(priority) : (mechId === 'p1' ? 10 : 1);
+    const leftPoolId = `${mechId}:L`;
+    const rightPoolId = `${mechId}:R`;
+    if (useSpotLights && this._spotLightPool) {
+      this._spotLightPool.assign(leftPoolId, { color: colorHex, distance: range, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
+      this._spotLightPool.assign(rightPoolId, { color: colorHex, distance: range, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
+    }
 
     const rec = {
       group,
@@ -1415,8 +1634,15 @@ export class OceanVFXSystem {
       rightCone,
       leftMat,
       rightMat,
-      leftSpot,
-      rightSpot,
+      leftPoolId,
+      rightPoolId,
+      leftOriginLocal: new THREE.Vector3(-shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ),
+      rightOriginLocal: new THREE.Vector3(shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ),
+      leftTargetLocal: new THREE.Vector3(-shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 26),
+      rightTargetLocal: new THREE.Vector3(shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 26),
+      colorHex,
+      range: Number(range) || 95,
+      priority: lightPriority,
       enabled: Boolean(enabled),
       hasSpotLights: Boolean(useSpotLights),
     };
@@ -1427,11 +1653,32 @@ export class OceanVFXSystem {
   detachMechFloodlights(mechId) {
     const rec = this._floodlights.get(mechId);
     if (!rec) return;
+    if (this._spotLightPool) {
+      this._spotLightPool.release(rec.leftPoolId);
+      this._spotLightPool.release(rec.rightPoolId);
+    }
     if (rec.group.parent) rec.group.parent.remove(rec.group);
     rec.leftCone.geometry.dispose();
     rec.leftMat.dispose();
     rec.rightMat.dispose();
     this._floodlights.delete(mechId);
+  }
+
+  getSpotLightPoolStats() {
+    return this._spotLightPool ? this._spotLightPool.getStats() : null;
+  }
+
+  setSpotLightFocus(scenePos) {
+    if (!scenePos) {
+      this._spotLightFocus = null;
+      return;
+    }
+    if (!this._spotLightFocus) this._spotLightFocus = new THREE.Vector3();
+    if (Array.isArray(scenePos)) {
+      this._spotLightFocus.set(scenePos[0] ?? 0, scenePos[1] ?? -18, scenePos[2] ?? 0);
+    } else {
+      this._spotLightFocus.set(scenePos.x ?? 0, scenePos.y ?? -18, scenePos.z ?? 0);
+    }
   }
 
   /**
@@ -1545,13 +1792,12 @@ export class OceanVFXSystem {
     const rec = this._floodlights.get(mechId);
     if (!rec) return false;
     rec.enabled = Boolean(enabled);
-    // Keep group/SpotLights visible=true (intensity=0 when off) so NUM_SPOT_LIGHTS never triggers shader recompile
     rec.group.visible = true;
     if (rec.leftCone) rec.leftCone.visible = rec.enabled;
     if (rec.rightCone) rec.rightCone.visible = rec.enabled;
-    if (!rec.enabled) {
-      if (rec.leftSpot) rec.leftSpot.intensity = 0.0;
-      if (rec.rightSpot) rec.rightSpot.intensity = 0.0;
+    if (rec.hasSpotLights && this._spotLightPool) {
+      this._spotLightPool.assign(rec.leftPoolId, { enabled: rec.enabled, intensity: rec.enabled ? undefined : 0.0 });
+      this._spotLightPool.assign(rec.rightPoolId, { enabled: rec.enabled, intensity: rec.enabled ? undefined : 0.0 });
     }
     return rec.enabled;
   }
@@ -1900,35 +2146,45 @@ export class OceanVFXSystem {
   }
 
   /**
-   * Crisp zero-allocation underwater weapon muzzle flash + forward cavitation bubble puff.
+   * Crisp zero-allocation directional underwater weapon muzzle flash + forward cavitation sparks & bubble puff
+   * oriented along barrel aim vector `dir` directly at the barrel tip socket.
    */
-  spawnMuzzleFlash(scenePos, camera = null, { colorHex = '#38bdf8', scale = 1.0 } = {}) {
+  spawnMuzzleFlash(scenePos, camera = null, { colorHex = '#38bdf8', scale = 1.0, dir = null } = {}) {
     if (!scenePos) return;
     const sc = Number.isFinite(scale) && scale > 0 ? scale : 1.0;
+    if (this.muzzleFlashes) {
+      this.muzzleFlashes.spawn(scenePos, dir, {
+        colorHex,
+        scale: 1.28 * sc,
+        durationSec: 0.165,
+      });
+    }
     if (this.refractionShockwaves) {
       this.refractionShockwaves.spawn(scenePos, camera, {
         colorHex,
-        scale: 0.55 * sc,
-        durationSec: 0.16,
+        scale: 0.64 * sc,
+        durationSec: 0.18,
       });
     }
     if (this.velocitySparks) {
       this.velocitySparks.spawn(scenePos, {
         colorHex,
-        count: Math.max(4, Math.round(6 * sc)),
-        speed: 11.0 * sc,
-        scale: 0.68 * sc,
-        lifeSec: 0.22,
-        gravity: 0.8,
+        count: Math.max(8, Math.round(11 * sc)),
+        speed: 16.0 * sc,
+        scale: 0.92 * sc,
+        lifeSec: 0.28,
+        gravity: 0.55,
+        dir,
+        coneSpread: 0.36,
       });
     }
     this.vfxPool.spawnBurst(scenePos, {
       hex: '#e0f2fe',
-      hdrBoost: 1.85,
-      count: Math.max(3, Math.round(5 * sc)),
-      speed: 3.2,
-      spread: 0.75,
-      upBias: 1.2,
+      hdrBoost: 2.55,
+      count: Math.max(5, Math.round(7 * sc)),
+      speed: 3.8,
+      spread: 0.68,
+      upBias: 1.15,
       lifeSec: 0.42,
       gravity: 1.9,
     });
@@ -2074,31 +2330,31 @@ export class OceanVFXSystem {
             float core = pow(ndotv, 1.55);
             float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 1.85);
             float pulse = 1.0 + sin(uTime * uPulseFreq + vUv.y * 12.0) * uPulseAmp;
-            vec3 col = mix(uRimCol * 1.35, uCoreCol * 1.95, core) * pulse;
-            col += uRimCol * rim * 1.15 * pulse;
-            float alpha = clamp((0.36 + core * 0.64 + rim * 0.45) * uOpacity, 0.0, 0.98);
+            vec3 col = mix(uRimCol * 1.55, uCoreCol * 2.35, core) * pulse;
+            col += uRimCol * rim * 1.35 * pulse;
+            float alpha = clamp((0.42 + core * 0.64 + rim * 0.48) * uOpacity, 0.0, 0.99);
             if (alpha < 0.01) discard;
-            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(7.5)), alpha);
           }
         `,
       });
 
     // Geometries aligned along +Z (matching Object3D.lookAt(pos + velDir) in src/main.mjs)
-    const cavOuterGeo = new THREE.CylinderGeometry(0.025, 0.145, 2.25, 10, 1, false);
+    const cavOuterGeo = new THREE.CylinderGeometry(0.055, 0.22, 3.1, 10, 1, false);
     cavOuterGeo.rotateX(Math.PI * 0.5);
-    const cavCoreGeo = new THREE.CylinderGeometry(0.014, 0.068, 1.85, 8, 1, false);
+    const cavCoreGeo = new THREE.CylinderGeometry(0.030, 0.115, 2.5, 8, 1, false);
     cavCoreGeo.rotateX(Math.PI * 0.5);
-    cavCoreGeo.translate(0, 0, 0.14);
+    cavCoreGeo.translate(0, 0, 0.16);
 
-    const plasmaOuterGeo = new THREE.CylinderGeometry(0.06, 0.21, 2.85, 10, 1, false);
+    const plasmaOuterGeo = new THREE.CylinderGeometry(0.10, 0.30, 3.6, 10, 1, false);
     plasmaOuterGeo.rotateX(Math.PI * 0.5);
-    const plasmaCoreGeo = new THREE.CylinderGeometry(0.03, 0.095, 2.35, 8, 1, false);
+    const plasmaCoreGeo = new THREE.CylinderGeometry(0.055, 0.155, 3.0, 8, 1, false);
     plasmaCoreGeo.rotateX(Math.PI * 0.5);
-    plasmaCoreGeo.translate(0, 0, 0.16);
+    plasmaCoreGeo.translate(0, 0, 0.18);
 
-    const railNeedleGeo = new THREE.CylinderGeometry(0.012, 0.052, 3.85, 8, 1, false);
+    const railNeedleGeo = new THREE.CylinderGeometry(0.032, 0.105, 5.2, 8, 1, false);
     railNeedleGeo.rotateX(Math.PI * 0.5);
-    const railSheathGeo = new THREE.CylinderGeometry(0.04, 0.11, 3.25, 8, 1, true);
+    const railSheathGeo = new THREE.CylinderGeometry(0.085, 0.22, 4.4, 8, 1, true);
     railSheathGeo.rotateX(Math.PI * 0.5);
     railSheathGeo.translate(0, 0, -0.2);
 
@@ -3271,6 +3527,7 @@ export class OceanVFXSystem {
     }
     if (this.refractionShockwaves) this.refractionShockwaves.shiftOrigin(dx, dy, dz);
     if (this.velocitySparks) this.velocitySparks.shiftOrigin(dx, dy, dz);
+    if (this.muzzleFlashes) this.muzzleFlashes.shiftOrigin(dx, dy, dz);
 
     // 2. Shift active hydrothermal black-smoker billowing puffs cleanly across origin recenter
     if (this._puffPos && this._puffMaxAge) {
@@ -3328,20 +3585,59 @@ export class OceanVFXSystem {
     if (this.surfaceMesh) {
       this.surfaceMesh.visible = !this._suppressSurfaceCanopy;
     }
+    if (this._suppressSurfaceCanopy) {
+      // Clear lingering gameplay biolum/floodlight pulses so LookDev reference plates stay calibrated
+      if (this.sharedUniforms?.uBiolumPulse) this.sharedUniforms.uBiolumPulse.value = 0.0;
+      if (this._spotLightPool) {
+        for (const rec of this._floodlights.values()) {
+          if (!rec.hasSpotLights) continue;
+          this._spotLightPool.assign(rec.leftPoolId, { enabled: false, intensity: 0.0 });
+          this._spotLightPool.assign(rec.rightPoolId, { enabled: false, intensity: 0.0 });
+        }
+        this._spotLightPool.syncAll(null);
+      }
+    }
+  }
+
+  _isHierarchyVisible(obj) {
+    let cur = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return Boolean(obj);
   }
 
   /**
-   * Boot-time GLSL ShaderMaterial pre-warming (`renderer.compile`) across all pooled VFX,
-   * sonar shell, refraction waves, tactical overlays, projectiles, tethers, and overload auras
-   * so mid-combat ability casts never trigger synchronous D3D11/ANGLE shader compilation stalls.
+   * Keeps ALL pooled VFX, projectile tracers, muzzle flashes + halos, shockwaves, sparks,
+   * sonar shell, ribbons, thrusters, tactical overlays, and FLIP_SIDED basic/depth dummies
+   * visibly positioned inside camera frustum with non-zero alpha through EffectComposer's
+   * live `pipeline.renderFrame()` pre-warm pass (shadowMap=true, HalfFloat HDR), then
+   * cleanly restores everything when the returned cleanup callback runs.
    */
-  prewarmShaders(renderer, camera) {
-    if (!renderer || !camera || typeof renderer.compile !== 'function') return;
+  beginComposerPrewarm(camera) {
+    if (!camera) return () => {};
+    if (this._activeComposerWarmCleanup) return this._activeComposerWarmCleanup;
     const restoreVis = [];
+    const restoreCustom = [];
     const showTemp = (obj) => {
       if (!obj) return;
-      restoreVis.push([obj, obj.visible]);
+      restoreVis.push([obj, obj.visible, obj.frustumCulled]);
       obj.visible = true;
+      obj.frustumCulled = false;
+    };
+
+    const warmPos = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(4.5).add(camera.position);
+    const moveTemp = (obj, scale = null) => {
+      if (!obj) return;
+      const pPos = obj.position.clone();
+      const pSc = obj.scale.clone();
+      obj.position.copy(warmPos);
+      if (scale != null) obj.scale.setScalar(scale);
+      restoreCustom.push(() => {
+        obj.position.copy(pPos);
+        obj.scale.copy(pSc);
+      });
     };
 
     showTemp(this.root);
@@ -3351,51 +3647,216 @@ export class OceanVFXSystem {
     showTemp(this.ventPlumePoints);
     showTemp(this.sonarShellMesh);
     showTemp(this.tacticalGroup);
+    showTemp(this.velocitySparks?.mesh);
 
+    if (this.sonarShellMesh && this.sonarShellMat?.uniforms?.uAlpha) {
+      moveTemp(this.sonarShellMesh, 0.35);
+      const pA = this.sonarShellMat.uniforms.uAlpha.value;
+      this.sonarShellMat.uniforms.uAlpha.value = 0.45;
+      restoreCustom.push(() => { this.sonarShellMat.uniforms.uAlpha.value = pA; });
+    }
     if (this.refractionShockwaves?.slots?.[0]?.mesh) {
       showTemp(this.refractionShockwaves.slots[0].mesh);
     }
+    if (this.muzzleFlashes?.slots?.[0]?.mesh) {
+      showTemp(this.muzzleFlashes.slots[0].mesh);
+    }
+    if (this.vfxPool) {
+      showTemp(this.vfxPool.points);
+      if (this.vfxPool.rings?.[0]?.mesh) { showTemp(this.vfxPool.rings[0].mesh); moveTemp(this.vfxPool.rings[0].mesh, 0.15); }
+      if (this.vfxPool.telegraphs?.[0]?.group) { showTemp(this.vfxPool.telegraphs[0].group); moveTemp(this.vfxPool.telegraphs[0].group, 0.15); }
+      if (this.vfxPool.slashArcs?.[0]?.mesh) { showTemp(this.vfxPool.slashArcs[0].mesh); moveTemp(this.vfxPool.slashArcs[0].mesh, 0.15); }
+    }
+    if (this._freeProjectileWakes?.[0]) {
+      const wake = this._freeProjectileWakes[0];
+      showTemp(wake.mesh);
+      showTemp(wake.edgeMesh);
+      if (typeof wake.pushSample === 'function') {
+        const b1 = warmPos.clone().add(new THREE.Vector3(-0.08, -0.04, 0));
+        const t1 = warmPos.clone().add(new THREE.Vector3(0.08, 0.04, 0));
+        const b2 = b1.clone().add(new THREE.Vector3(0, 0, -0.25));
+        const t2 = t1.clone().add(new THREE.Vector3(0, 0, -0.25));
+        wake.pushSample(b1, t1, true);
+        wake.pushSample(b2, t2, true);
+        restoreCustom.push(() => { wake.clear?.(); });
+      }
+    }
+    for (const pair of this._mechWakes.values()) {
+      showTemp(pair.left?.mesh);
+      showTemp(pair.left?.edgeMesh);
+      showTemp(pair.right?.mesh);
+      showTemp(pair.right?.edgeMesh);
+      break;
+    }
+    for (const rec of this._thrusters.values()) {
+      showTemp(rec.group);
+      showTemp(rec.leftCone);
+      showTemp(rec.rightCone);
+      const pL = rec.leftMat?.uniforms?.uOpacity?.value ?? 0;
+      const pR = rec.rightMat?.uniforms?.uOpacity?.value ?? 0;
+      if (rec.leftMat?.uniforms?.uOpacity) rec.leftMat.uniforms.uOpacity.value = 0.35;
+      if (rec.rightMat?.uniforms?.uOpacity) rec.rightMat.uniforms.uOpacity.value = 0.35;
+      restoreCustom.push(() => {
+        if (rec.leftMat?.uniforms?.uOpacity) rec.leftMat.uniforms.uOpacity.value = pL;
+        if (rec.rightMat?.uniforms?.uOpacity) rec.rightMat.uniforms.uOpacity.value = pR;
+      });
+      break;
+    }
+    for (const rec of this._floodlights.values()) {
+      showTemp(rec.group);
+      showTemp(rec.leftCone);
+      showTemp(rec.rightCone);
+      break;
+    }
     if (this._tacticalPools) {
       const tp = this._tacticalPools;
-      showTemp(tp.extractions?.[0]?.group);
-      showTemp(tp.seaMines?.[0]?.group);
-      showTemp(tp.salvageDrops?.[0]?.group);
-      showTemp(tp.decoys?.[0]?.group);
-      showTemp(tp.sightlines?.[0]?.group);
-      showTemp(tp.weakNodes?.[0]?.group);
-      showTemp(tp.vortexes?.[0]?.group);
-      showTemp(tp.telegraphRings?.[0]?.mesh);
-      showTemp(tp.shieldTethers?.[0]?.group);
-      showTemp(tp.shieldTethers?.[0]?.halo);
+      const showMove = (obj) => { if (obj) { showTemp(obj); moveTemp(obj, 0.08); } };
+      showMove(tp.extractions?.[0]?.group);
+      showMove(tp.seaMines?.[0]?.group);
+      showMove(tp.salvageDrops?.[0]?.group);
+      showMove(tp.decoys?.[0]?.group);
+      showMove(tp.sightlines?.[0]?.group);
+      showMove(tp.weakNodes?.[0]?.group);
+      showMove(tp.vortexes?.[0]?.group);
+      if (tp.telegraphRings?.[0]?.mesh) {
+        showMove(tp.telegraphRings[0].mesh);
+        const trMat = tp.telegraphRings[0].mat;
+        if (trMat?.uniforms?.uOpacity) {
+          const pOp = trMat.uniforms.uOpacity.value;
+          trMat.uniforms.uOpacity.value = 0.55;
+          restoreCustom.push(() => { trMat.uniforms.uOpacity.value = pOp; });
+        }
+      }
+      showMove(tp.shieldTethers?.[0]?.group);
+      showMove(tp.shieldTethers?.[0]?.halo);
     }
     for (const rec of this._auras.values()) {
       showTemp(rec.aura?.group);
       break;
     }
 
-    // Create a temporary off-axis dummy group for projectile & tether materials so ANGLE compiles them at boot
+    // Create a temporary dummy group right inside camera frustum for ALL projectile, thruster,
+    // tether & negative-scale FLIP_SIDED MeshBasic/MeshDepth shaders
     const warmGroup = new THREE.Group();
     warmGroup.name = 'Ironreef_ShaderWarmupTmp';
+    warmGroup.position.copy(warmPos);
+    warmGroup.scale.setScalar(0.015);
     const projTypes = ['cavitation_bolt', 'plasma_lance', 'rail_flechette', 'depth_mortar', 'emp_torpedo', 'shock_lance', 'plasma_orb'];
     for (const pt of projTypes) {
       warmGroup.add(this.createCustomProjectileMesh(pt, 'alpha'));
     }
     warmGroup.add(this.createCustomProjectileMesh('cavitation_bolt', 'bravo'));
     warmGroup.add(this.createCustomProjectileMesh('depth_mortar', 'hostile'));
+
+    const tempDisposables = [];
+    if (this._thrusters.size === 0) {
+      const g = new THREE.CylinderGeometry(0.11, 0.34, 1.0, 8, 1, true);
+      const m = createVolumetricBeamMaterial({ colorHex: '#38bdf8', opacity: 0.35, fresnelPower: 1.75 });
+      warmGroup.add(new THREE.Mesh(g, m));
+      tempDisposables.push(g, m);
+    }
+    // Pre-compile FLIP_SIDED MeshBasicMaterial (35-41ms!) and MeshDepthMaterial + FLIP_SIDED (2.1ms!) inside EffectComposer
+    const flipGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+    const flipBasicMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false });
+    const flipBasicAddMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
+    const flipStdMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.7, metalness: 0.1 });
+    const flipM1 = new THREE.Mesh(flipGeo, flipBasicMat); flipM1.scale.set(-1, 1, 1);
+    const flipM2 = new THREE.Mesh(flipGeo, flipBasicAddMat); flipM2.scale.set(-1, 1, 1);
+    const flipM3 = new THREE.Mesh(flipGeo, flipStdMat); flipM3.scale.set(-1, 1, 1); flipM3.castShadow = true; flipM3.receiveShadow = true;
+    warmGroup.add(flipM1, flipM2, flipM3);
+    tempDisposables.push(flipGeo, flipBasicMat, flipBasicAddMat, flipStdMat);
+
+    warmGroup.traverse((o) => { if (o.isMesh || o.isPoints) o.frustumCulled = false; });
     this.root.add(warmGroup);
 
-    // Pre-create one tether shader & hide immediately after compile
-    this.updateHarpoonTether('__prewarm__', [0, -20, 0], [0, -20, -1], 0.5, true);
+    // Pre-create one tether shader right in front of camera
+    const tEnd = warmPos.clone().add(new THREE.Vector3(0.25, 0, -0.25));
+    this.updateHarpoonTether('__prewarm__', warmPos, tEnd, 0.5, true);
 
-    try {
-      renderer.compile(this.scene, camera);
-    } catch (_) {}
-
-    this.updateHarpoonTether('__prewarm__', [0, -20, 0], [0, -20, -1], 0.0, false);
-    this.root.remove(warmGroup);
-    for (let i = restoreVis.length - 1; i >= 0; i--) {
-      restoreVis[i][0].visible = restoreVis[i][1];
+    const mfSlot = this.muzzleFlashes?.slots?.[0];
+    if (mfSlot?.mesh && mfSlot.mat?.uniforms?.uAlpha) {
+      const pPos = mfSlot.mesh.position.clone();
+      const pSc = mfSlot.mesh.scale.clone();
+      const pA = mfSlot.mat.uniforms.uAlpha.value;
+      const pHA = mfSlot.haloMat?.uniforms?.uAlpha?.value ?? 0;
+      mfSlot.mesh.position.copy(warmPos);
+      mfSlot.mesh.scale.setScalar(0.18);
+      mfSlot.mat.uniforms.uAlpha.value = 0.65;
+      if (mfSlot.haloMat?.uniforms?.uAlpha) mfSlot.haloMat.uniforms.uAlpha.value = 0.65;
+      restoreCustom.push(() => {
+        mfSlot.mesh.position.copy(pPos);
+        mfSlot.mesh.scale.copy(pSc);
+        mfSlot.mat.uniforms.uAlpha.value = pA;
+        if (mfSlot.haloMat?.uniforms?.uAlpha) mfSlot.haloMat.uniforms.uAlpha.value = pHA;
+      });
     }
+    const swSlot = this.refractionShockwaves?.slots?.[0];
+    if (swSlot?.mesh && swSlot.mat?.uniforms?.uOpacity && swSlot.mat?.uniforms?.uProgress) {
+      const pPos = swSlot.mesh.position.clone();
+      const pSc = swSlot.mesh.scale.clone();
+      const pOp = swSlot.mat.uniforms.uOpacity.value;
+      const pPr = swSlot.mat.uniforms.uProgress.value;
+      swSlot.mesh.position.copy(warmPos);
+      swSlot.mesh.scale.setScalar(0.18);
+      swSlot.mat.uniforms.uOpacity.value = 0.55;
+      swSlot.mat.uniforms.uProgress.value = 0.35;
+      restoreCustom.push(() => {
+        swSlot.mesh.position.copy(pPos);
+        swSlot.mesh.scale.copy(pSc);
+        swSlot.mat.uniforms.uOpacity.value = pOp;
+        swSlot.mat.uniforms.uProgress.value = pPr;
+      });
+    }
+    if (this.velocitySparks?.mesh) {
+      const spMesh = this.velocitySparks.mesh;
+      const prevM = new THREE.Matrix4();
+      spMesh.getMatrixAt(0, prevM);
+      _scaleTmp.set(0.4, 0.4, 0.8);
+      _quat.identity();
+      _mat4.compose(warmPos, _quat, _scaleTmp);
+      spMesh.setMatrixAt(0, _mat4);
+      spMesh.instanceMatrix.needsUpdate = true;
+      restoreCustom.push(() => {
+        spMesh.setMatrixAt(0, prevM);
+        spMesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      this._activeComposerWarmCleanup = null;
+      for (let i = restoreCustom.length - 1; i >= 0; i--) restoreCustom[i]();
+      this.updateHarpoonTether('__prewarm__', [0, -20, 0], [0, -20, -1], 0.0, false);
+      this.root.remove(warmGroup);
+      for (let i = 0; i < tempDisposables.length; i++) tempDisposables[i].dispose?.();
+      for (let i = restoreVis.length - 1; i >= 0; i--) {
+        restoreVis[i][0].visible = restoreVis[i][1];
+        restoreVis[i][0].frustumCulled = restoreVis[i][2];
+      }
+    };
+    this._activeComposerWarmCleanup = cleanup;
+    return cleanup;
+  }
+
+  /**
+   * Boot-time GLSL ShaderMaterial pre-warming (`renderer.compile`) across all pooled VFX,
+   * sonar shell, refraction waves, tactical overlays, projectiles, tethers, and overload auras.
+   * When `beginComposerPrewarm()` is already active (from `visualSync.prewarmProjectiles()`),
+   * leaves everything visible so EffectComposer's `pipeline.renderFrame()` compiles matching HDR PSOs!
+   */
+  prewarmShaders(renderer, camera, { keepVisible = false } = {}) {
+    if (!renderer || !camera || typeof renderer.compile !== 'function') return () => {};
+    if (this._activeComposerWarmCleanup) {
+      try { renderer.compile(this.scene, camera); } catch (_) {}
+      return keepVisible ? this._activeComposerWarmCleanup : () => {};
+    }
+    const cleanup = this.beginComposerPrewarm(camera);
+    try { renderer.compile(this.scene, camera); } catch (_) {}
+    if (keepVisible) return cleanup;
+    cleanup();
+    return () => {};
   }
 
   /**
@@ -3418,47 +3879,12 @@ export class OceanVFXSystem {
     this.surfaceMesh.position.set(cx, -oy, cz);
     this.surfaceMesh.visible = !this._suppressSurfaceCanopy && worldDepthM < 142.0;
 
-    // 2. Update sun-aligned Fresnel-faded god-ray shafts (active in sunlit coral & kelp depths)
-    const godRayEnabled = this.sharedUniforms.uEnableGodRays.value > 0.5;
-    const depthFade = 1.0 - THREE.MathUtils.smoothstep(worldDepthM, 42.0, 155.0);
-    const causticStrength = this.sharedUniforms.uCausticStrength.value;
-    const godRayAlpha = godRayEnabled ? 0.16 * depthFade * Math.min(1.2, causticStrength) * this._godRayOpticsMult : 0.0;
-    this.godRayGroup.visible = godRayAlpha > 0.004 && this._activeGodRayCount > 0;
-    if (this.godRayGroup.visible) {
-      this.godRayMat.uniforms.uTime.value = elapsedSec;
-      this.godRayMat.uniforms.uOpacity.value = godRayAlpha;
-      this.godRayMat.uniforms.uColor.value
-        .copy(this.sharedUniforms.uSunColor.value)
-        .lerp(this.sharedUniforms.uWaterColor.value, 0.38);
-
-      // Slant volumetric sun-shaft cones dynamically parallel to uSunDir downward from y = 0
-      _vA.copy(this.sharedUniforms.uSunDir.value);
-      if (_vA.lengthSq() < 1e-6) {
-        _vA.set(0.32, 0.91, 0.26);
-      }
-      _vA.normalize();
-      // Refracted underwater sun ray direction descending from surface y = 0
-      _vB.set(-_vA.x * 0.82, -Math.max(0.28, Math.abs(_vA.y)), -_vA.z * 0.82).normalize();
-      _quat.setFromUnitVectors(_vDown, _vB);
-
-      // Offset surface anchor slightly sunward so slanted shafts pass right through the camera's sightline
-      const sunLeadX = _vA.x * Math.min(worldDepthM, 75.0) * 0.65;
-      const sunLeadZ = _vA.z * Math.min(worldDepthM, 75.0) * 0.65;
-      const anchorX = Math.floor((cx + ox + sunLeadX) / 36.0) * 36.0 - ox;
-      const anchorZ = Math.floor((cz + oz + sunLeadZ) / 36.0) * 36.0 - oz;
-      for (let i = 0; i < this.godRaySlots.length; i++) {
-        const slot = this.godRaySlots[i];
-        const visible = i < this._activeGodRayCount;
-        slot.mesh.visible = visible;
-        if (!visible) continue;
-        const driftX = Math.sin(elapsedSec * 0.24 + slot.phase) * 3.8;
-        const driftZ = Math.cos(elapsedSec * 0.19 + slot.phase) * 3.8;
-        const widthPulse = 1.0 + 0.08 * Math.sin(elapsedSec * 0.72 + slot.phase);
-        slot.mesh.scale.set(slot.baseScaleXZ * widthPulse, slot.baseScaleY, slot.baseScaleXZ * widthPulse);
-        slot.mesh.position.set(anchorX + slot.offsetX + driftX, -oy - 0.35, anchorZ + slot.offsetZ + driftZ);
-        slot.mesh.quaternion.copy(_quat);
-      }
-    }
+    // 2. Update fractured wave-caustic crepuscular sun-ray ribbons (0..125m depth)
+    _vD.set(cx, cy, cz);
+    this.crepuscularRays?.update?.(elapsedSec, _vD, {
+      depthM: worldDepthM,
+      causticStrength: this.sharedUniforms.uCausticStrength.value,
+    });
 
     // 3. Update GPU-wrapped Marine Snow & Bioluminescent Plankton
     this.marineSnowPoints.visible = this.sharedUniforms.uEnableMarineSnow.value > 0.5;
@@ -3466,17 +3892,61 @@ export class OceanVFXSystem {
       this.marineSnowMat.uniforms.uCameraScenePos.value.set(cx, cy, cz);
     }
 
-    // 4. Scale shoulder floodlight intensity smoothly with depth & High-Visibility toggle
-    const depthBoost = THREE.MathUtils.smoothstep(worldDepthM, 60.0, 280.0);
-    const spotPower = (highVisibilityMode ? 48.0 : 28.0) * (0.75 + depthBoost * 1.15);
-    const beamOpacity = (highVisibilityMode ? 0.22 : 0.14) * (0.65 + depthBoost * 0.95) * this._floodDustOpticsMult;
-    for (const rec of this._floodlights.values()) {
-      if (!rec.enabled) continue;
-      rec.leftMat.uniforms.uOpacity.value = beamOpacity;
-      rec.rightMat.uniforms.uOpacity.value = beamOpacity;
-      if (rec.leftSpot) rec.leftSpot.intensity = spotPower;
-      if (rec.rightSpot) rec.rightSpot.intensity = spotPower;
+    // 4. Soften shoulder floodlight cones in sunlit shallows & ramp intensity smoothly into deep water
+    //    via the constant pre-allocated SpotLight pool (zero scene light add/remove!)
+    const depthDarkness = THREE.MathUtils.smoothstep(worldDepthM, 34.0, 240.0);
+    const spotPower = (highVisibilityMode ? 48.0 : 32.0) * (0.36 + depthDarkness * 1.48);
+    const baseConeOp = highVisibilityMode ? 0.052 : 0.028;
+    const deepConeAdd = highVisibilityMode ? 0.165 : 0.128;
+    const beamOpacity = (baseConeOp + depthDarkness * deepConeAdd) * this._floodDustOpticsMult;
+
+    // Keep LookDev dioramas free of frozen combat bioluminescence sweeps
+    if (this._suppressSurfaceCanopy && this.sharedUniforms?.uBiolumPulse) {
+      this.sharedUniforms.uBiolumPulse.value = 0.0;
     }
+
+    for (const rec of this._floodlights.values()) {
+      const active = Boolean(!this._suppressSurfaceCanopy && rec.enabled && this._isHierarchyVisible(rec.mechRoot));
+      if (rec.leftCone) rec.leftCone.visible = active;
+      if (rec.rightCone) rec.rightCone.visible = active;
+      if (active) {
+        rec.leftMat.uniforms.uOpacity.value = beamOpacity;
+        rec.rightMat.uniforms.uOpacity.value = beamOpacity;
+        rec.leftMat.uniforms.uTime.value = elapsedSec;
+        rec.rightMat.uniforms.uTime.value = elapsedSec;
+      }
+      if (rec.hasSpotLights && this._spotLightPool) {
+        if (active) {
+          rec.group.updateMatrixWorld();
+          _vA.copy(rec.leftOriginLocal).applyMatrix4(rec.group.matrixWorld);
+          _vB.copy(rec.leftTargetLocal).applyMatrix4(rec.group.matrixWorld);
+          this._spotLightPool.assign(rec.leftPoolId, {
+            enabled: true,
+            position: _vA,
+            target: _vB,
+            color: rec.colorHex,
+            intensity: spotPower,
+            distance: rec.range,
+            priority: rec.priority,
+          });
+          _vA.copy(rec.rightOriginLocal).applyMatrix4(rec.group.matrixWorld);
+          _vB.copy(rec.rightTargetLocal).applyMatrix4(rec.group.matrixWorld);
+          this._spotLightPool.assign(rec.rightPoolId, {
+            enabled: true,
+            position: _vA,
+            target: _vB,
+            color: rec.colorHex,
+            intensity: spotPower,
+            distance: rec.range,
+            priority: rec.priority,
+          });
+        } else {
+          this._spotLightPool.assign(rec.leftPoolId, { enabled: false, intensity: 0.0 });
+          this._spotLightPool.assign(rec.rightPoolId, { enabled: false, intensity: 0.0 });
+        }
+      }
+    }
+    this._spotLightPool?.syncAll(this._spotLightFocus || _vD);
 
     // 5. Update 3D Expanding Sonar Acoustic Shell (hide when camera is inside so it never veils the lens)
     const sonarEnabled = this.sharedUniforms.uEnableSonarWave.value > 0.5;
@@ -3512,6 +3982,7 @@ export class OceanVFXSystem {
     _vD.set(cx, cy, cz);
     if (this.refractionShockwaves) this.refractionShockwaves.update(safeDt, _vD);
     if (this.velocitySparks) this.velocitySparks.update(safeDt);
+    if (this.muzzleFlashes) this.muzzleFlashes.update(safeDt);
     if (this.tacticalGroup) {
       this.tacticalGroup.visible = this._tacticalVfxVisible && this.root.visible;
     }
@@ -3520,10 +3991,10 @@ export class OceanVFXSystem {
   dispose() {
     this.surfaceMesh.geometry.dispose();
     this.surfaceMat.dispose();
-    if (this.godRaySlots.length > 0) {
-      this.godRaySlots[0].mesh.geometry.dispose();
+    if (this.crepuscularRays) {
+      this.crepuscularRays.dispose();
+      this.crepuscularRays = null;
     }
-    this.godRayMat.dispose();
     this.marineSnowPoints.geometry.dispose();
     this.marineSnowMat.dispose();
     if (this.ventPlumePoints) {
@@ -3534,6 +4005,8 @@ export class OceanVFXSystem {
     this.sonarShellMat.dispose();
     if (this.refractionShockwaves) this.refractionShockwaves.dispose();
     if (this.velocitySparks) this.velocitySparks.dispose();
+    if (this.muzzleFlashes) this.muzzleFlashes.dispose();
+    if (this._spotLightPool) this._spotLightPool.dispose();
     if (this._projAssetCache) {
       for (const g of Object.values(this._projAssetCache.geos)) g.dispose();
       for (const m of Object.values(this._projAssetCache.mats)) m.dispose();

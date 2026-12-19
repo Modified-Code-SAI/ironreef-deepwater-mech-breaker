@@ -1,6 +1,34 @@
-// Ironreef: Unified KB/M, Opt-In Pointer Lock, HTML5 Dual-Stick Gamepad + Rumble & Touch Input Controller.
-// v2.0 adds Counter-Pulse Parry (X / MB4 / LB+RB), Seabed Mag-Lock (Z / L3), Overdrive Surge (V / R3),
-// 4-Way Quick-Ping Wheel (G / MMB / D-Pad / mobile Ping), and Field Augment Quick-Pick (1 / 2 / 3).
+// Ironreef: Unified KB/M, Default Desktop Pointer Lock, HTML5 Dual-Stick Gamepad + Rumble & Touch Input Controller.
+// v4.0 adds seamless Default Pointer Lock with clean Esc release, 1:1 direct mouse yaw/pitch steering,
+// [H] Mission Guidance toggle, and live gun-barrel convergence (aimWorldPoint / muzzleWorldHint).
+
+let _activePointerLockRequester = null;
+
+function isMobileOrCoarseViewport() {
+  if (typeof window === 'undefined') return false;
+  if (window.innerWidth <= 640) return true;
+  return Boolean(typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+}
+
+/**
+ * Request gameplay Pointer Lock for desktop mouse users.
+ * Strictly bypassed in `?agent=1` automation mode and mobile/coarse viewports.
+ */
+export function requestGameplayPointerLock(targetEl = null, { isAgentMode = false, userPointerLock = true } = {}) {
+  if (!targetEl && typeof _activePointerLockRequester === 'function') {
+    return _activePointerLockRequester();
+  }
+  if (isAgentMode || !userPointerLock || isMobileOrCoarseViewport()) return false;
+  if (typeof document === 'undefined' || !targetEl || typeof targetEl.requestPointerLock !== 'function') return false;
+  if (document.pointerLockElement === targetEl) return true;
+  try {
+    const p = targetEl.requestPointerLock();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 export function createInputController({
   renderer,
@@ -11,19 +39,36 @@ export function createInputController({
   onQuickPingToggle = () => {},
   onQuickPingSelect = () => {},
   onAugmentQuickPick = () => {},
+  onToggleGuidance = () => {},
+  onPointerLockReleased = () => {},
+  onPointerLockChange = () => {},
+  getAimWorldPoint = null,
+  getMuzzleWorldHint = null,
 } = {}) {
   const keys = new Set();
+  const callbacks = {
+    onToggleGuidance,
+    onPointerLockReleased,
+    onPointerLockChange,
+  };
+  const aimProviders = {
+    getAimWorldPoint,
+    getMuzzleWorldHint,
+  };
   const mouseState = {
     downLeft: false,
     downRight: false,
     downMiddle: false,
     yawAccum: 0,
     pitchAccum: 0,
+    yawDirectAccum: 0,
+    pitchDirectAccum: 0,
     dragging: false,
     hasHover: false,
     lastX: 0,
     lastY: 0,
   };
+  let wasPointerLocked = false;
 
   let oneShotBoost = false;
   let oneShotSonar = false;
@@ -180,6 +225,10 @@ export function createInputController({
       const flags = getFlags();
       if (!flags.inTitleMode && !flags.isPaused) onQuickPingToggle();
     }
+    if (code === 'KeyH' && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode && !flags.isPaused) callbacks.onToggleGuidance?.();
+    }
     if (!isRepeat && (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')) {
       const flags = getFlags();
       if (!flags.inTitleMode && !flags.isPaused) {
@@ -203,27 +252,71 @@ export function createInputController({
     keys.delete(e.code);
   });
 
+  function requestLocalPointerLock() {
+    if (isAgentMode) return false;
+    const flags = getFlags();
+    return requestGameplayPointerLock(renderer?.domElement, {
+      isAgentMode,
+      userPointerLock: flags.userPointerLock !== false,
+    });
+  }
+
+  function exitLocalPointerLock() {
+    if (typeof document !== 'undefined' && document.pointerLockElement === renderer?.domElement) {
+      try { document.exitPointerLock?.(); } catch (_) {}
+    }
+  }
+
+  function isPointerLocked() {
+    return typeof document !== 'undefined' && document.pointerLockElement === renderer?.domElement;
+  }
+
+  _activePointerLockRequester = requestLocalPointerLock;
+
+  const onDocumentPointerLockChange = () => {
+    const locked = isPointerLocked();
+    mouseState.yawAccum = 0;
+    mouseState.pitchAccum = 0;
+    mouseState.yawDirectAccum = 0;
+    mouseState.pitchDirectAccum = 0;
+    mouseState.hasHover = false;
+    if (!locked) {
+      mouseState.downLeft = false;
+      mouseState.downRight = false;
+      mouseState.dragging = false;
+    }
+    callbacks.onPointerLockChange?.(locked);
+    if (wasPointerLocked && !locked && !isAgentMode) {
+      const flags = getFlags();
+      if (!flags.inTitleMode && !flags.isPaused) {
+        callbacks.onPointerLockReleased?.();
+      }
+    }
+    wasPointerLocked = locked;
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerlockchange', onDocumentPointerLockChange);
+  }
+
   renderer.domElement.addEventListener('pointerdown', (e) => {
     audioStudio.unlock();
     const flags = getFlags();
     if (flags.inTitleMode || flags.isPaused) return;
+    // Engage seamless desktop Pointer Lock on canvas click during active play — NEVER in ?agent=1 mode!
+    if (
+      !isAgentMode &&
+      flags.userPointerLock &&
+      !isPointerLocked() &&
+      e.pointerType === 'mouse' &&
+      (e.button === 0 || e.button === 2)
+    ) {
+      requestLocalPointerLock();
+    }
     if (e.button === 0) {
       mouseState.downLeft = true;
       mouseState.dragging = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
-      // Strictly opt-in Pointer Lock — NEVER activated in ?agent=1 mode!
-      if (
-        !isAgentMode &&
-        flags.userPointerLock &&
-        document.pointerLockElement !== renderer.domElement &&
-        e.pointerType === 'mouse'
-      ) {
-        try {
-          const p = renderer.domElement.requestPointerLock?.();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch (_) {}
-      }
     } else if (e.button === 1) {
       e.preventDefault();
       mouseState.downMiddle = true;
@@ -258,22 +351,24 @@ export function createInputController({
     const sens = Number(flags.userMouseSensitivity) || 1.0;
     const pitchSign = flags.userInvertPitch ? -1 : 1;
 
-    if (document.pointerLockElement === renderer.domElement) {
-      mouseState.yawAccum -= e.movementX * 0.0045 * sens;
-      mouseState.pitchAccum -= e.movementY * 0.0038 * sens * pitchSign;
+    if (isPointerLocked()) {
+      const mx = Math.max(-220, Math.min(220, e.movementX || 0));
+      const my = Math.max(-220, Math.min(220, e.movementY || 0));
+      mouseState.yawDirectAccum -= mx * 0.0028 * sens;
+      mouseState.pitchDirectAccum -= my * 0.0024 * sens * pitchSign;
     } else if (mouseState.dragging || mouseState.downMiddle || mouseState.downRight) {
       const dx = e.clientX - mouseState.lastX;
       const dy = e.clientY - mouseState.lastY;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
-      mouseState.yawAccum -= dx * 0.0055 * sens;
-      mouseState.pitchAccum -= dy * 0.0045 * sens * pitchSign;
+      mouseState.yawDirectAccum -= dx * 0.0036 * sens;
+      mouseState.pitchDirectAccum -= dy * 0.0030 * sens * pitchSign;
     } else if (e.pointerType === 'mouse' && !isAgentMode) {
       if (mouseState.hasHover) {
         const dx = e.clientX - mouseState.lastX;
         const dy = e.clientY - mouseState.lastY;
-        mouseState.yawAccum -= dx * 0.0032 * sens;
-        mouseState.pitchAccum -= dy * 0.0026 * sens * pitchSign;
+        mouseState.yawDirectAccum -= dx * 0.0022 * sens;
+        mouseState.pitchDirectAccum -= dy * 0.0019 * sens * pitchSign;
       }
       mouseState.hasHover = true;
       mouseState.lastX = e.clientX;
@@ -329,6 +424,11 @@ export function createInputController({
     mouseState.yawAccum = 0;
     mouseState.pitchAccum = 0;
 
+    const yawDirectDelta = Math.max(-0.55, Math.min(0.55, mouseState.yawDirectAccum));
+    const pitchDirectDelta = Math.max(-0.55, Math.min(0.55, mouseState.pitchDirectAccum));
+    mouseState.yawDirectAccum = 0;
+    mouseState.pitchDirectAccum = 0;
+
     if (demo && demo.timer > 0) {
       if (demo.type === 'move_and_jump') {
         surge = 1.0;
@@ -383,11 +483,21 @@ export function createInputController({
 
     const firePrimaryNow =
       mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || (demo?.timer || 0) > 0;
-    // Core-6 contextual Mag-Lock: auto-plant when firing while holding still next to seabed / wreck surfaces
+    // Core-6 contextual Mag-Lock: auto-plant ONLY when firing still with <= 3.5m seabed clearance (never mid-water!)
+    const nearSeabedForAutoLock = Number.isFinite(flags.seabedClearanceM)
+      ? flags.seabedClearanceM <= 3.5
+      : Boolean(flags.isGroundedNearSeabed);
     const contextualMagLock = Boolean(
-      flags.canMagLock && firePrimaryNow && !boostNow &&
+      flags.canMagLock && nearSeabedForAutoLock && firePrimaryNow && !boostNow &&
       Math.abs(surge) < 0.12 && Math.abs(strafe) < 0.12 && Math.abs(heave) < 0.12
     );
+
+    const rawAimPoint = typeof aimProviders.getAimWorldPoint === 'function' ? aimProviders.getAimWorldPoint() : null;
+    const aimWorldPoint =
+      Array.isArray(rawAimPoint) && rawAimPoint.length >= 3 && rawAimPoint.every(Number.isFinite)
+        ? [rawAimPoint[0], rawAimPoint[1], rawAimPoint[2]]
+        : null;
+    const muzzleWorldHint = typeof aimProviders.getMuzzleWorldHint === 'function' ? aimProviders.getMuzzleWorldHint() : null;
 
     const ctrl = {
       surge: Math.max(-1, Math.min(1, surge)),
@@ -395,6 +505,10 @@ export function createInputController({
       heave: Math.max(-1, Math.min(1, heave)),
       yawDelta: Math.max(-1.4, Math.min(1.4, yawDelta)),
       pitchDelta: Math.max(-1.4, Math.min(1.4, pitchDelta)),
+      yawDirectDelta,
+      pitchDirectDelta,
+      aimWorldPoint,
+      muzzleWorldHint: muzzleWorldHint || null,
       boost: boostNow,
       firePrimary: firePrimaryNow,
       fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon || pad.fireHarpoon,
@@ -431,6 +545,18 @@ export function createInputController({
   return {
     readLocalControlInput,
     triggerGamepadRumble,
+    requestGameplayPointerLock: requestLocalPointerLock,
+    exitGameplayPointerLock: exitLocalPointerLock,
+    isPointerLocked,
+    setAimProviders: ({ getAimWorldPoint: gAim, getMuzzleWorldHint: gMuzzle } = {}) => {
+      if (gAim !== undefined) aimProviders.getAimWorldPoint = gAim;
+      if (gMuzzle !== undefined) aimProviders.getMuzzleWorldHint = gMuzzle;
+    },
+    setCallbacks: ({ onToggleGuidance: onGuide, onPointerLockReleased: onRel, onPointerLockChange: onChg } = {}) => {
+      if (typeof onGuide === 'function') callbacks.onToggleGuidance = onGuide;
+      if (typeof onRel === 'function') callbacks.onPointerLockReleased = onRel;
+      if (typeof onChg === 'function') callbacks.onPointerLockChange = onChg;
+    },
     queueAugmentPick: (idxOrId) => { queuedAugmentPick = idxOrId; },
     queueQuickPing: (pingObj) => { queuedQuickPing = pingObj; },
     queueDiveBellAction: (action) => { queuedDiveBellAction = action || null; },
@@ -445,6 +571,18 @@ export function createInputController({
       queuedDiveBellAction = null;
       interactHeldSinceMs = null;
       interactLongFired = false;
+      mouseState.yawAccum = 0;
+      mouseState.pitchAccum = 0;
+      mouseState.yawDirectAccum = 0;
+      mouseState.pitchDirectAccum = 0;
+    },
+    destroy: () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('pointerlockchange', onDocumentPointerLockChange);
+      }
+      if (_activePointerLockRequester === requestLocalPointerLock) {
+        _activePointerLockRequester = null;
+      }
     },
   };
 }

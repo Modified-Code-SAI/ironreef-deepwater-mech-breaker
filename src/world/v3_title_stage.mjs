@@ -217,35 +217,55 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   dockHalo.mesh.position.set(0, 0.03, 0);
   group.add(dockHalo.mesh);
 
-  const warmRimSpot = new THREE.SpotLight('#ffcb77', 20.0, 38.0, Math.PI * 0.26, 0.78, 1.4);
-  warmRimSpot.position.set(-7.5, 9.2, 6.8); warmRimSpot.target.position.set(0.0, 2.2, 0.0); warmRimSpot.castShadow = false;
-  const canyonCrownLight = new THREE.PointLight('#67e8f9', 3.2, 28.0, 1.6);
-  canyonCrownLight.position.set(2.8, 10.5, 4.2);
-  group.add(warmRimSpot, warmRimSpot.target, canyonCrownLight);
+  // Attach stage lights directly to scene with visible=true permanently (modulate intensity only!)
+  // so TITLE -> PLAYING NEVER mutates NUM_SPOT_LIGHTS / NUM_POINT_LIGHTS or triggers full-scene recompiles!
+  const warmRimSpot = new THREE.SpotLight('#ffcb77', 0.0, 38.0, Math.PI * 0.26, 0.78, 1.4);
+  warmRimSpot.name = 'Ironreef_V3TitleWarmRimSpot';
+  warmRimSpot.position.set(-7.5, -17.6, 6.8);
+  warmRimSpot.target.position.set(0.0, -24.6, 0.0);
+  warmRimSpot.castShadow = false;
+  warmRimSpot.visible = true;
+  const canyonCrownLight = new THREE.PointLight('#67e8f9', 0.0, 28.0, 1.6);
+  canyonCrownLight.name = 'Ironreef_V3TitleCanyonCrownLight';
+  canyonCrownLight.position.set(2.8, -16.3, 4.2);
+  canyonCrownLight.visible = true;
+  if (scene) scene.add(warmRimSpot, warmRimSpot.target, canyonCrownLight);
+  else group.add(warmRimSpot, warmRimSpot.target, canyonCrownLight);
 
   hydrateAllAvailable();
   const unsubModel = assetLoader?.onModelLoaded?.(() => hydrateAllAvailable()) || null;
   const unsubTex = assetLoader?.onTextureLoaded?.((url, tex) => {
     if (url?.endsWith('/kelp_giant_frond_albedo.png') && tex) {
       const cloned = tex.clone(); cloned.colorSpace = THREE.SRGBColorSpace; cloned.needsUpdate = true;
-      kelpMat.map = cloned; kelpMat.needsUpdate = true;
+      kelpMat.map = cloned;
     }
   }) || null;
 
   function setVisible(vis) {
     const show = Boolean(vis);
-    group.visible = show; warmRimSpot.visible = show; canyonCrownLight.visible = show;
+    group.visible = show;
+    if (!show) {
+      warmRimSpot.intensity = 0.0;
+      canyonCrownLight.intensity = 0.0;
+    }
   }
 
   function update({ inTitleMode = false, uiScreen = 'TITLE', elapsedSec = 0, isMobile = false, heroWorldPos = null, seabedY = -26.8 } = {}) {
-    if (!inTitleMode) { if (group.visible) setVisible(false); return; }
+    if (!inTitleMode) { if (group.visible || warmRimSpot.intensity > 0 || canyonCrownLight.intensity > 0) setVisible(false); return; }
     if (!group.visible) setVisible(true);
     hydrateAllAvailable();
 
     const ox = floatingOrigin?.originX || 0, oy = floatingOrigin?.originY || 0, oz = floatingOrigin?.originZ || 0;
     const hx = Array.isArray(heroWorldPos) ? heroWorldPos[0] : (heroWorldPos?.x ?? 0);
     const hz = Array.isArray(heroWorldPos) ? heroWorldPos[2] : (heroWorldPos?.z ?? 0);
-    group.position.set(hx - ox, seabedY - oy, hz - oz);
+    const gx = hx - ox, gy = seabedY - oy, gz = hz - oz;
+    group.position.set(gx, gy, gz);
+    warmRimSpot.position.set(gx - 7.5, gy + 9.2, gz + 6.8);
+    warmRimSpot.target.position.set(gx, gy + 2.2, gz);
+    warmRimSpot.target.updateMatrixWorld();
+    warmRimSpot.intensity = 20.0;
+    canyonCrownLight.position.set(gx + 2.8, gy + 10.5, gz + 4.2);
+    canyonCrownLight.intensity = 3.2;
 
     const screen = String(uiScreen || 'TITLE').toUpperCase();
     kelpMesh.count = isMobile ? 8 : KELP_PLACEMENTS.length;
@@ -269,6 +289,9 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     if (unsubModel) unsubModel(); if (unsubTex) unsubTex();
     kelpGeo.dispose(); kelpMat.dispose(); rayGeo.dispose(); dockHalo.dispose();
     for (let i = 0; i < raySlots.length; i++) raySlots[i].mat.dispose();
+    if (warmRimSpot.parent) warmRimSpot.parent.remove(warmRimSpot);
+    if (warmRimSpot.target?.parent) warmRimSpot.target.parent.remove(warmRimSpot.target);
+    if (canyonCrownLight.parent) canyonCrownLight.parent.remove(canyonCrownLight);
     if (group.parent) group.parent.remove(group);
   }
 

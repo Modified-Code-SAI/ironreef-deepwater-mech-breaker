@@ -160,24 +160,31 @@ export class IronreefAudioStudio {
     duckMusic.connect(masterGain);
     this._duckGainMusic = duckMusic;
 
-    // Procedural Underwater Abyssal Convolution Reverb (2.35s low-passed cavernous decay)
+    // Procedural Underwater Abyssal Convolution Reverb (deferred off first user-gesture frame => 0ms input hitch!)
     const reverb = ctx.createConvolver();
-    const rate = ctx.sampleRate;
-    const irLen = Math.floor(rate * 2.35);
-    const ir = ctx.createBuffer(2, irLen, rate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = ir.getChannelData(ch);
-      let prev = 0;
-      for (let i = 0; i < irLen; i++) {
-        const t = i / irLen;
-        const white = Math.random() * 2.0 - 1.0;
-        // One-pole lowpass softens high frequencies inside water reverb tail
-        prev = prev * 0.84 + white * 0.16;
-        data[i] = prev * Math.pow(1.0 - t, 2.35) * 0.65;
-      }
-    }
-    reverb.buffer = ir;
     this._abyssReverb = reverb;
+    const populateReverbIR = () => {
+      if (!this._abyssReverb || this.ctx !== ctx) return;
+      try {
+        const rate = ctx.sampleRate || 48000;
+        const irLen = Math.floor(rate * 1.45);
+        const ir = ctx.createBuffer(2, irLen, rate);
+        const invLen = 1 / Math.max(1, irLen);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = ir.getChannelData(ch);
+          let prev = 0;
+          for (let i = 0; i < irLen; i++) {
+            const d = 1.0 - i * invLen;
+            const white = Math.random() * 2.0 - 1.0;
+            prev = prev * 0.84 + white * 0.16;
+            data[i] = prev * (d * d * d) * 0.65;
+          }
+        }
+        reverb.buffer = ir;
+      } catch (_) {}
+    };
+    if (typeof setTimeout === 'function') setTimeout(populateReverbIR, 48);
+    else populateReverbIR();
 
     const reverbReturn = ctx.createGain();
     reverbReturn.gain.value = 0.42;
@@ -601,21 +608,22 @@ export class IronreefAudioStudio {
     this._thrusterHumOsc.frequency.setTargetAtTime(56 + speed01 * 92 + (boostActive ? 44 : 0), now, 0.06);
     this._thrusterHumGain.gain.setTargetAtTime(0.01 + speed01 * 0.065 + (boostActive ? 0.04 : 0), now, 0.06);
 
-    // 3. Crossfade 4-stem adaptive deep-ocean score by depth, combat, boss & active extraction
+    // 3. Dynamic Exploration-to-Combat Hydrophone Mix across 4 core stems
     const depth01 = clamp(this.depthM / 460, 0, 1);
     const extBoost = this.extractionActive ? 0.72 : 0.0;
     const tension = clamp(Math.max(this.combatIntensity, this.bossProximity * 0.9, extBoost), 0, 1);
+    const calmExplore = 1.0 - clamp((tension - 0.16) / 0.42, 0, 1);
 
-    // Stem 1: Abyssal Sub-Drone rises deeper in the ocean
-    this.submix.stems.subDrone.gain.setTargetAtTime(0.32 + depth01 * 0.52 + tension * 0.18, now, 0.25);
-    // Stem 2: Bioluminescent Pad lush in sunlit/mid-water, eerie lower gain in high combat
-    this.submix.stems.biolumPad.gain.setTargetAtTime(0.48 * (1.0 - tension * 0.35), now, 0.25);
-    // Stem 3: Sonar Pulse Ostinato engages above 0.20 tension, deeper than 140m, or active Lift-Bag holdout
-    const ostGain = clamp((tension - 0.12) * 1.15 + depth01 * 0.22 + (this.extractionActive ? 0.22 : 0), 0, 0.78);
-    this.submix.stems.sonarOstinato.gain.setTargetAtTime(ostGain, now, 0.22);
+    // Stem 1: Abyssal Sub-Drone deepens gently during descent & combat
+    this.submix.stems.subDrone.gain.setTargetAtTime(0.28 + depth01 * 0.54 + tension * 0.18, now, 0.28);
+    // Stem 2: Bioluminescent Pad stays warm & serene during calm exploration, ducks smoothly in combat
+    this.submix.stems.biolumPad.gain.setTargetAtTime(0.42 + calmExplore * 0.14 - tension * 0.18, now, 0.28);
+    // Stem 3: Sonar Pulse Ostinato sleeps silently during calm sunlit exploration, ramps organically into combat
+    const ostGain = clamp((tension - 0.18) * 1.18 + Math.max(0, depth01 - 0.30) * 0.26 + (this.extractionActive ? 0.24 : 0), 0, 0.78);
+    this.submix.stems.sonarOstinato.gain.setTargetAtTime(ostGain, now, 0.24);
     // Stem 4: Leviathan Brass/Percussion surges in heavy combat, boss encounters, or active extraction holdout
-    const brassGain = clamp((tension - 0.45) * 1.7 + this.bossProximity * 0.55 + (this.extractionActive ? 0.30 : 0), 0, 0.88);
-    this.submix.stems.leviathanBrass.gain.setTargetAtTime(brassGain, now, 0.22);
+    const brassGain = clamp((tension - 0.44) * 1.72 + this.bossProximity * 0.55 + (this.extractionActive ? 0.30 : 0), 0, 0.88);
+    this.submix.stems.leviathanBrass.gain.setTargetAtTime(brassGain, now, 0.24);
 
     // 4. Pressurized hull stress groans & dry cockpit warning when crushStress > 0
     if (this.crushStress > 0.02) {
@@ -755,6 +763,33 @@ export class IronreefAudioStudio {
   playEliteTelegraph(unblockable = false, worldPos = null) {
     if (!this.unlocked || !this.ctx || !this.submix || !this.v3Hydro) return;
     this.v3Hydro.playEliteTelegraphChirp(Boolean(unblockable), worldPos);
+  }
+
+  /** v4.0 Harmonic discovery swell on expedition stage advance, landmarks, SOS beacons & extraction unlock. */
+  playDiscoverySwell(kind = 'stage', worldPos = null) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    if (this.v3Hydro?.playDiscoverySwell) {
+      this.v3Hydro.playDiscoverySwell(kind, worldPos);
+    }
+  }
+
+  /** v4.0 Dry cockpit Mission Guidance [H] toggle chirp. */
+  playGuidanceToggle(enabled = true) {
+    if (!this.unlocked || !this.ctx || !this.submix) return;
+    if (this.v3Hydro?.playGuidanceToggle) {
+      this.v3Hydro.playGuidanceToggle(Boolean(enabled));
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(enabled ? 1960 : 2480, now);
+    osc.frequency.exponentialRampToValueAtTime(enabled ? 2960 : 1560, now + 0.06);
+    const g = ctxGainEnv(this.ctx, now, 0.09, 0.07);
+    osc.connect(g);
+    g.connect(this.submix.dryCockpit);
+    osc.start(now);
+    osc.stop(now + 0.08);
   }
 
   _makeSpatialPanner(worldPos, targetBus, maxDist = 240) {
@@ -1042,6 +1077,9 @@ export class IronreefAudioStudio {
     const now = ctx.currentTime;
     const jitter = 0.92 + Math.random() * 0.16;
     const out = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 195);
+
+    // Layer crisp spatial gun-muzzle mechanical bolt percussion + hydraulic recoil cushion
+    this.v3Hydro?.playMuzzleMechanics?.(type, worldPos);
 
     if (type === 'plasma_lance') {
       // Superheated low-mid plasma boil + resonant upward-to-downward sweep
@@ -2046,7 +2084,7 @@ export class IronreefAudioStudio {
           break;
         }
         case 'projectile_fire':
-          this.playWeaponFire(evt.type, evt.pos);
+          this.playWeaponFire(evt.type, evt.muzzlePos || evt.pos);
           break;
         case 'harpoon_latch':
           this.playHarpoonLatch(evt.pos);
@@ -2122,7 +2160,20 @@ export class IronreefAudioStudio {
           this.ecology.playBrineSizzleBurst(evt.pos);
           break;
         case 'sos_scanned':
+          this.playDiscoverySwell('sos', evt.pos);
           this.playQuickPing('relic', evt.pos);
+          break;
+        case 'campaign_stage_advance':
+          this.playDiscoverySwell('stage', evt.pos);
+          break;
+        case 'campaign_story_beat':
+          this.playDiscoverySwell('story', evt.pos);
+          break;
+        case 'extraction_unlocked':
+          this.playDiscoverySwell('extraction', evt.pos);
+          break;
+        case 'landmark_entered':
+          this.playDiscoverySwell('landmark', evt.pos);
           break;
         case 'kraken_phase':
           if ((evt.phase || 1) >= 3) this.playLeviathanPhase3(evt.pos || evt.origin);

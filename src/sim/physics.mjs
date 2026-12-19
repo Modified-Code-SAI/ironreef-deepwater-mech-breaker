@@ -16,6 +16,8 @@ import {
 import { clamp } from './prng.mjs';
 import { computeHydrostaticPressure } from './world_gen.mjs';
 
+export const MAX_PITCH_RAD = 1.36; // ±78° effortless 3D diving & ascending
+
 export function buildBasisFromEuler(yaw, pitch, roll) {
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
@@ -144,19 +146,29 @@ export function stepUnderwaterBody(
   body.recoilSpreadMult = body.magLocked ? 1.0 - MAG_LOCK_RECOIL_REDUCTION : 1.0;
   const magLockChanged = body.magLocked !== prevMagLocked;
 
-  // 1. Angular steering with hydrodynamic rotational damping + COB-above-COG righting torque
+  // 1. Crisp 3D underwater angular steering (zero forced pitchRighting fight; ±78° pitch)
   const inputYaw = alive && !staggered ? clamp(control.yawDelta || 0, -1.5, 1.5) : 0;
   const inputPitch = alive && !staggered ? clamp(control.pitchDelta || 0, -1.5, 1.5) : 0;
+  const directYaw =
+    alive && !staggered && Number.isFinite(control.yawDirectDelta)
+      ? clamp(control.yawDirectDelta, -0.65, 0.65)
+      : 0;
+  const directPitch =
+    alive && !staggered && Number.isFinite(control.pitchDirectDelta)
+      ? clamp(control.pitchDirectDelta, -0.65, 0.65)
+      : 0;
 
   const targetYawRate = inputYaw * spec.turnRateRadSec;
   const targetPitchRate = inputPitch * spec.pitchRateRadSec;
   body.yawRate += (targetYawRate - body.yawRate) * clamp(dt * 8.5, 0, 1);
   body.pitchRate += (targetPitchRate - body.pitchRate) * clamp(dt * 8.0, 0, 1);
 
-  body.yaw += body.yawRate * dt;
-  // Passive COB-above-COG righting torque gently restores pitch toward neutral trim when hands-off
-  const pitchRighting = -Math.sin(body.pitch) * spec.cobOffsetY * 1.45;
-  body.pitch = clamp(body.pitch + (body.pitchRate + (Math.abs(inputPitch) < 0.02 ? pitchRighting : 0)) * dt, -1.08, 1.08);
+  body.yaw += body.yawRate * dt + directYaw;
+  body.pitch = clamp(body.pitch + body.pitchRate * dt + directPitch, -MAX_PITCH_RAD, MAX_PITCH_RAD);
+
+  const effectiveYawRate =
+    body.yawRate +
+    (dt > 1e-5 ? clamp(directYaw / dt, -spec.turnRateRadSec * 1.4, spec.turnRateRadSec * 1.4) : 0);
 
   const basis = buildBasisFromEuler(body.yaw, body.pitch, body.roll);
 
@@ -197,7 +209,7 @@ export function stepUnderwaterBody(
 
   // Velocity-coupled roll banking into turns (clamped to <= 28 deg) balanced by COB-COG righting
   const targetBank = alive
-    ? clamp(-body.yawRate * Math.max(0, vLocalF) * 0.032 - (control.strafe || 0) * 0.22, -spec.maxBankRad, spec.maxBankRad)
+    ? clamp(-effectiveYawRate * Math.max(0, vLocalF) * 0.032 - (control.strafe || 0) * 0.22, -spec.maxBankRad, spec.maxBankRad)
     : 0;
   const rollError = targetBank - body.roll;
   const cobRollRighting = -Math.sin(body.roll) * spec.cobOffsetY * 1.1;
@@ -211,8 +223,10 @@ export function stepUnderwaterBody(
   const heaveIn = alive && !staggered ? clamp(control.heave || 0, -1, 1) * anchorThrustScale : 0;
 
   let forceLocalX = strafeIn * spec.thrustStrafeN * surgeUpgradeMult;
-  let forceLocalY = heaveIn * spec.thrustHeaveN * surgeUpgradeMult;
+  let forceLocalY = 0;
   let forceLocalF = surgeIn * spec.thrustSurgeN * surgeUpgradeMult;
+  // Crisp world-vertical hover heave (Space / Ctrl) stays purely vertical even at steep ±78° dive pitch
+  const worldHeaveAccY = (heaveIn * spec.thrustHeaveN * surgeUpgradeMult) / (spec.massKg * spec.addedMass[1]);
 
   // Ground-Skim traction: skimming within 4m of seabed clearance boosts forward surge by +12%
   if (alive && body.pos[1] - clearanceY < 4.0 && surgeIn > 0.1) {
@@ -312,9 +326,9 @@ export function stepUnderwaterBody(
   const accLocalY = forceLocalY / (spec.massKg * spec.addedMass[1]);
   const accLocalF = forceLocalF / (spec.massKg * spec.addedMass[2]);
 
-  // Transform local acceleration back to world space
+  // Transform local acceleration back to world space + world-vertical hover heave
   let ax = basis.right[0] * accLocalX + basis.up[0] * accLocalY + basis.forward[0] * accLocalF;
-  let ay = basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF;
+  let ay = basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF + worldHeaveAccY;
   let az = basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
 
   // Neutral buoyancy equilibrium (W = B when alive; negative sink in Brine Pools or if KO'd)

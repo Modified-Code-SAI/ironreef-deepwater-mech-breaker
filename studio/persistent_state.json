@@ -1,7 +1,7 @@
 {
   "schema_version": "9.0",
-  "updated_at_utc": "2026-12-18T19:24:00Z",
-  "title": "Ironreef: Deepwater Mech-Breaker (v3.0 Abyssal Descent)",
+  "updated_at_utc": "2026-12-19T19:59:00Z",
+  "title": "Ironreef: Deepwater Mech-Breaker (v4.0 Overhaul)",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
   "architectural_decisions": [
@@ -21,48 +21,48 @@
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "v3.0 Abyssal Descent: 164/164 deterministic unit tests passing (132 existing + 32 new v3 tests covering Dive-Bell Bank/Descend/votes, 1x-6x Cursed Relics & Parry/Breach synergies, stepped shelf bathymetry, Pack AI & Elite Mutators, 30/60/120 Hz invariance, and restart determinism)",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "v4.0.0 Overhaul: 199/199 deterministic unit tests passing (including X18-X23 3D mouse-pitch swimming, X24-X27 gun-height muzzle convergence, X31 restart determinism, X34 Kraken depth/range gate, and X35 OP 03 crush-safe spawn)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "external_assets_and_pbr_forge": {
       "status": "completed",
-      "summary": "25 neural 3D Draco GLB assets (including refined prop_dive_bell.glb, 1.021 MB, 25,804 tris, clean swept cage bands) + 32 PBR/vista/sprite/portrait images validated rc=0 (66.69 MB manifest / 80.645 MB total assets/ <= 100.00 MB Desktop-First budget, 0 .blend files)",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "25 neural 3D Draco GLB assets validated rc=0 (80.559 MB total assets/ <= 100.00 MB Desktop-First budget, 0 .blend files); Gate 1 Blender 5.2 rigidity audit passes all 3 mechs (0.00019-0.00039% deform, 0.0m muzzle socket drift)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "renderer_vistas_and_vfx_integration": {
       "status": "completed",
-      "summary": "v3.0 Live-3D Sunlit Coral-Canyon Title Stage, pooled physical Dive-Bell gates & sonar guide shafts, Desktop-First High-Fidelity Optics (2048px shadows, PBR micro-wear calibration), seabed-conformed Brine Pools, organic flora colonies, 0 RingGeometry across all active dirs, 6-stem hydrophone audio, and Bathysphere Glass-Blade Command Dock UI",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "v4.0.0: constant 4-SpotLight pool (recompileRisk=0), radial-disc feathered plasma muzzle flares (zero diamond/square edges), axial-feathered Fresnel Mag-Lock clamps, fractured crepuscular rays + pelagic back-rim fill, rgba(4,12,24,0.92) Title Dock, and 6-stem hydrophone audio",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "early_internal_browser_playcheck": {
       "status": "completed",
-      "summary": "Live Chromium v3.0 Gate 3+4 verified: 10.925 MB boot (<12 MB), 168 FPS / 8.0 ms p95 desktop, 6.1% HUD / 17 words / 0 emojis, 18px boss-bar gap, 16-entry Codex 0px overflow, mobile 390x844 centered hero (0.486) / 242K tris / 0px2 touch overlap, and 2-tab Gate 4 sync (0.005m posErr) + host failover with 0 errors",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "Live Chromium v4.0.0 Gate 3+4 verified: 11.133 MB boot (<12 MB), 60 FPS / 5.2 ms p95WorkMs / 9.4 ms maxWorkMs / 0 hitches > 50ms (hitchLog[0] tMs=164), 8.2% HUD / 25 words / maxEl=4 / 0 emojis, v4_04 waypoint/toast clear, v4_09 clean Pause CONTROLS, mobile 390x844 220,382 tris / 0px2 overlap, and Gate 4 2-tab sync (PXBW, 0.0037m posErr) + failover (promoted=true, 0 errors)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "bot_100_balance_and_perf_profile": {
       "status": "completed",
-      "summary": "v3.0 Gate 2+3: 100v100 bots (80.0% skilled win vs 0.0% masher, 0 NaNs, 0 stalls), 100/100 headless + 100/100 live restartGame() resets, 30-FPS video 90 frames (0 frozen, 0 flashes)",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "v4.0.0 Gate 2+3: skilled 71/100 (71.0%, avgScore=9325; OP 01 60%, OP 02 92%, OP 03 64%, OP 04 68%) vs masher 0/100 (0.0%, avgScore=125), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0, 100/100 clean headless + 100/100 live restarts, 30-FPS 90-frame video (0 frozen, 0 flashes)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "adversarial_visual_and_motion_signoff": {
       "status": "completed",
-      "summary": "Fresh v3.0 6-plate LookDev captures passed verify_graphics_vs_reference.py --require-motion (meanSim 0.870 >= 0.78), 0 untextured primitives, 0 RingGeometry, 0 console/page/HTTP errors",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "Fresh v4.0.0 RC3 6-plate LookDev captures passed verify_graphics_vs_reference.py (meanSim 0.858 >= 0.78), clean 6/6 live_motion_filmstrip.png (meanFrameDelta=16.71, maxDelta=25.51), 0 untextured primitives, 0 RingGeometry, 0 console/page/HTTP errors",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "github_mcp_repo_published": {
       "status": "completed",
-      "summary": "Published v3.0 Abyssal Descent cleanly to origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker) with GitHub Pages workflow verified",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "v4.0.0 RC3 (Director Audit 9.13/10) published to origin/fix_gameplay_and_controls and origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "node tools/qa_v3_full_suite.mjs --all: ALL 4 GATES 100% PASS (164/164 tests, 25 GLBs <= 100 MB, 80% vs 0% bots, meanSim 0.870, 0.005m 2-tab sync + failover, 0 errors)",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "tools/qa_v4_full_suite.mjs: ALL 4 GATES 100% PASS (199/199 tests, 25 GLBs / 80.559 MB, 71% vs 0% bots, meanSim 0.858, 0 hitches > 50ms, 0.0037m 2-tab sync + failover, 0 errors)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "Independent Studio Director Audit APPROVED FOR MARKET RELEASE (9.21/10 across all 7 pillars >= 9.0, approved: true in studio/director_verdict.json)",
-      "updated_at_utc": "2026-12-18T19:24:00Z"
+      "summary": "Context-Isolated AAA Studio Director Audit (RC3) APPROVED v4.0.0 (9.13/10 across all 7 pillars >= 9.0, 22/22 visual parity booleans true, 10/10 disciplines implemented in studio/director_verdict.json)",
+      "updated_at_utc": "2026-12-19T19:59:00Z"
     }
   },
   "asset_provenance": [],
@@ -94,7 +94,7 @@
       "label": "v3_abyssal_descent_director_qa_9_21",
       "boot_transfer_mb": 10.925,
       "desktop_fps": 168,
-      "desktop_p95_ms": 8.0,
+      "desktop_p95_ms": 8,
       "desktop_triangles": 544582,
       "mobile_triangles": 242456,
       "hud_coverage_ratio": 0.061,
@@ -102,6 +102,25 @@
       "reference_mean_sim": 0.87,
       "two_tab_pos_err_m": 0.005,
       "director_score": 9.21
+    },
+    {
+      "timestamp_utc": "2026-12-19T19:59:00Z",
+      "label": "v4_0_overhaul_director_qa_9_13",
+      "boot_transfer_mb": 11.133,
+      "desktop_fps": 60,
+      "desktop_p95_frame_ms": 16.8,
+      "desktop_p95_work_ms": 5.2,
+      "desktop_avg_work_ms": 4.1,
+      "desktop_max_work_ms": 9.4,
+      "hitches_over_50ms": 0,
+      "desktop_triangles": 44092,
+      "peak_streamed_triangles": 468278,
+      "mobile_triangles": 220382,
+      "hud_coverage_ratio": 0.082,
+      "hud_words": 25,
+      "reference_mean_sim": 0.858,
+      "two_tab_pos_err_m": 0.0037,
+      "director_score": 9.13
     }
   ],
   "reusable_lessons": [
@@ -212,5 +231,15 @@
       ]
     }
   },
-  "_refresh_spec_from_dossier": true
+  "_refresh_spec_from_dossier": true,
+  "release_status": {
+    "version": "4.0.0",
+    "director_verdict": "APPROVED",
+    "director_approved": true,
+    "director_score": 9.13,
+    "all_4_gates_passed": true,
+    "audited_at_utc": "2026-12-19T19:59:00Z",
+    "published_to_origin": true,
+    "pending_action": "none"
+  }
 }

@@ -211,6 +211,8 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
     boss.laserActiveTimer = 0;
     boss.patrolAngle += dt * 0.25;
     boss.pos[0] = boss.homePos[0] + Math.cos(boss.patrolAngle) * 28;
+    const homeY = Math.min(-95.0, boss.homePos[1]);
+    boss.pos[1] = Math.min(-95.0, boss.pos[1] + (homeY - boss.pos[1]) * clamp(dt * 1.5, 0, 1));
     boss.pos[2] = boss.homePos[2] + Math.sin(boss.patrolAngle) * 28;
     boss.animState = 'patrol';
     return;
@@ -230,7 +232,7 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
   boss.vel[1] += (clamp(target.pos[1] + 4 - boss.pos[1], -6, 6) * 0.75 - boss.vel[1]) * blend;
   boss.vel[2] += ((dirZ * radialSign + dirX * Math.sin(boss.patrolAngle) * 0.65) * spd - boss.vel[2]) * blend;
   boss.pos[0] += boss.vel[0] * dt;
-  boss.pos[1] = clamp(boss.pos[1] + boss.vel[1] * dt, (worldSample?.seabedY ?? -260) + 10.0, -18.0);
+  boss.pos[1] = clamp(boss.pos[1] + boss.vel[1] * dt, (worldSample?.seabedY ?? -260) + 10.0, -95.0);
   boss.pos[2] += boss.vel[2] * dt;
 
   // Phase 2+: Rotating Crimson Unblockable Containment Laser Grid + Radial Magnetic Sea-Mine Volley

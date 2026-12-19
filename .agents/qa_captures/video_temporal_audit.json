@@ -3,8 +3,8 @@
   "sampled_fps": 30,
   "frames_analyzed": 90,
   "duration_sec": 3.0,
-  "peak_transient_frame": 60,
-  "peak_transient_time_sec": 2.0,
+  "peak_transient_frame": 42,
+  "peak_transient_time_sec": 1.4,
   "max_consecutive_frozen_frames": 0,
   "subsecond_flash_or_jump_events": [],
   "autozoom_contact_sheet": ".agents\\qa_captures\\subsecond_30fps_autozoom_sheet.png"

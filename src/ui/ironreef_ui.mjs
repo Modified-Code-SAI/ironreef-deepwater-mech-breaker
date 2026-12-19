@@ -125,6 +125,8 @@ const VALID_SCREEN_SHAKES = Object.freeze([1.0, 0.5, 0.0]);
 const VALID_FOVS = Object.freeze([62, 70, 76]);
 const VALID_SENSITIVITIES = Object.freeze([0.65, 0.85, 1.0, 1.3, 1.65]);
 const VALID_MOTION_BLURS = Object.freeze([0.0, 0.5, 1.0]);
+const VALID_WINGMAN_MODES = Object.freeze(['solo', 'escort_1', 'escort_2']);
+const WINGMAN_LABELS = Object.freeze({ solo: 'SOLO', escort_1: '+1 WING', escort_2: '+2 WING' });
 const CODEX_PAGE_SIZE = 4;
 
 const DEFAULT_PROFILE = Object.freeze({
@@ -175,7 +177,9 @@ const DEFAULT_PROFILE = Object.freeze({
   colorblindMode: 'default', // 'default' | 'deuteranopia' | 'protanopia' | 'tritanopia'
   motionBlur: 0.5, // 0.0 | 0.5 | 1.0
   hudScale: 1.0, // 0.85 | 1.0 | 1.15
-  pointerLock: false, // strictly opt-in
+  pointerLock: true, // desktop default ON (auto-bypassed in ?agent=1 & mobile; toggleable in Options)
+  missionGuidance: true, // toggleable via [H], Title Dock, or Options
+  wingmanMode: 'solo', // 'solo' | 'escort_1' | 'escort_2'
   onboardingDone: false,
 });
 
@@ -318,7 +322,9 @@ export function loadIronreefProfile() {
       colorblindMode,
       motionBlur,
       hudScale,
-      pointerLock: parsed?.pointerLock === true,
+      pointerLock: typeof parsed?.pointerLock === 'boolean' ? parsed.pointerLock : DEFAULT_PROFILE.pointerLock,
+      missionGuidance: typeof parsed?.missionGuidance === 'boolean' ? parsed.missionGuidance : DEFAULT_PROFILE.missionGuidance,
+      wingmanMode: VALID_WINGMAN_MODES.includes(parsed?.wingmanMode) ? parsed.wingmanMode : DEFAULT_PROFILE.wingmanMode,
       onboardingDone: parsed?.onboardingDone === true,
     };
   } catch (_) {
@@ -389,23 +395,25 @@ const MECH_ROSTER_LIST = [
 ];
 
 const CONTROLS_TABLE = [
+  ['DIVE / ASCEND', 'MOUSE + W'],
   ['SURGE / STRAFE', 'W A S D'],
-  ['ASCEND / DIVE', 'SPACE / CTRL'],
+  ['HOVER UP / DOWN', 'SPACE / CTRL'],
   ['HYDRO-BOOST', 'SHIFT'],
   ['AUTOCANNON', 'LMB'],
   ['HARPOON / RIP', 'RMB'],
+  ['ACTIVE SONAR', 'Q'],
+  ['TORPEDO SALVO', 'E'],
   ['COUNTER-PARRY', 'X / MB4'],
   ['SEABED MAG-LOCK', 'Z / L3'],
   ['OVERDRIVE SURGE', 'V / R3'],
+  ['INTERACT / DIVE-BELL', 'F'],
+  ['MISSION GUIDANCE', 'H'],
   ['QUICK-PING WHEEL', 'G / MMB'],
   ['FIELD AUGMENT', '1 / 2 / 3'],
-  ['ACTIVE SONAR', 'Q'],
-  ['TORPEDO SALVO', 'E'],
-  ['INTERACT / LIFT-BAG', 'F'],
   ['FLOODLIGHTS', 'L'],
   ['GAMEPAD', 'DUAL-STICK'],
   ['MOOD CYCLE', 'T'],
-  ['PAUSE / MENU', 'ESC'],
+  ['FREE CURSOR / PAUSE', 'ESC'],
 ];
 
 /**
@@ -419,6 +427,8 @@ export function createIronreefUI({
   onSelectMech = () => {},
   onSelectLivery = () => {},
   onSelectOperation = () => {},
+  onWingmanModeChange = () => {},
+  onMissionGuidanceChange = () => {},
   onUpgradesChanged = () => {},
   onHostRoom = async () => ({ ok: true, roomCode: 'K7M4' }),
   onJoinRoom = async () => ({ ok: false }),
@@ -435,6 +445,7 @@ export function createIronreefUI({
   onProfileReset = () => {},
   onFpsToggle = () => {},
   onPauseChange = () => {},
+  onResumeFromPause = () => {},
   onReturnToTitle = () => {},
   onUiSound = () => {},
   audioCallbacks = null,
@@ -1098,11 +1109,11 @@ export function createIronreefUI({
       }
       .ir-net-tag { color: #94A3B8; font-size: 10px; }
 
-      /* Slim Contextual Charybdis 3-Phase Boss Bar (hidden unless bossHud active) */
+      /* Slim Contextual Boss Bar (hidden unless bossHud active; anchored below compass with dark chamfered glass backing) */
       .ir-boss-bar {
         display: none;
         position: fixed;
-        top: 62px;
+        top: 52px;
         left: 50%;
         transform: translateX(-50%) skewX(-4deg);
         width: min(316px, 52vw);
@@ -1114,12 +1125,17 @@ export function createIronreefUI({
         display: flex;
         align-items: center;
         justify-content: space-between;
+        padding: 3px 9px;
+        background: rgba(5, 16, 28, 0.82);
+        border: 1px solid rgba(239, 68, 68, 0.38);
+        border-left: 2px solid #EF4444;
+        clip-path: polygon(0% 0%, calc(100% - 7px) 0%, 100% 7px, 100% 100%, 7px 100%, 0% calc(100% - 7px));
         font-family: 'Orbitron', sans-serif;
         font-size: 10px;
         font-weight: 900;
         letter-spacing: 0.14em;
         color: #FCA5A5;
-        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
       }
       .ir-boss-vortex {
         color: #F59E0B;
@@ -1545,18 +1561,23 @@ export function createIronreefUI({
       }
       @media (max-width: 640px) {
         .ir-ctx-prompt {
-          bottom: 205px;
-          top: auto;
-          font-size: 11px;
+          top: 96px;
+          bottom: auto;
+          padding: 4px 12px;
+          font-size: 10px;
+          white-space: nowrap;
+          max-width: 92vw;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
       }
 
-      /* Optional FPS Overlay (OFF by default in player mode) */
+      /* Optional FPS Overlay (OFF by default in player mode; top-right so zero overlap with top-left guidance pill) */
       .ir-fps-pill {
         display: none;
         position: fixed;
         top: 10px;
-        left: 14px;
+        right: 14px;
         padding: 3px 8px;
         background: rgba(7, 11, 18, 0.78);
         border: 1px solid rgba(34, 211, 238, 0.25);
@@ -1659,7 +1680,7 @@ export function createIronreefUI({
           height: 26px;
         }
         .ir-boss-bar {
-          top: 52px;
+          top: 66px;
           width: min(220px, 60vw);
         }
         .ir-vitals-cluster {
@@ -1938,6 +1959,9 @@ export function createIronreefUI({
         ).join('')}
       </div>
       <div id="ir-ptab-access" class="ir-opt-scroll" style="display:none;flex-direction:column;gap:6px;">
+        <button class="ir-btn ir-btn-sm" id="ir-opt-guidance"><span>MISSION GUIDANCE: ON</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-wingman"><span>SQUAD WINGMEN: SOLO</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-plock"><span>POINTER LOCK: ON</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-cb"><span>COLORBLIND: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span>#</span></button>
@@ -1949,7 +1973,6 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-sens"><span>AIM SENS: 1.00X</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-invert"><span>INVERT PITCH: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-radio"><span>RADIO COMMS: ON</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-plock"><span>POINTER LOCK: OFF</span><span>#</span></button>
       </div>
       <button class="ir-btn" data-primary="true" id="ir-pause-resume"><span>RESUME</span><span>&gt;</span></button>
       <button class="ir-btn ir-btn-sm" id="ir-pause-title"><span>MAIN MENU</span><span>&lt;</span></button>
@@ -2469,6 +2492,10 @@ export function createIronreefUI({
     if (invBtn) invBtn.textContent = `INVERT PITCH: ${profile.invertPitch ? 'ON' : 'OFF'}`;
     pauseBlade.querySelector('#ir-opt-radio span').textContent = `RADIO COMMS: ${profile.radioComms ? 'ON' : 'OFF'}`;
     pauseBlade.querySelector('#ir-opt-plock span').textContent = `POINTER LOCK: ${profile.pointerLock ? 'ON' : 'OFF'}`;
+    const guideSpan = pauseBlade.querySelector('#ir-opt-guidance span');
+    if (guideSpan) guideSpan.textContent = `MISSION GUIDANCE: ${profile.missionGuidance !== false ? 'ON' : 'OFF'}`;
+    const wingSpan = pauseBlade.querySelector('#ir-opt-wingman span');
+    if (wingSpan) wingSpan.textContent = `SQUAD WINGMEN: ${WINGMAN_LABELS[profile.wingmanMode] || 'SOLO'}`;
     hudEl.querySelector('#ir-fps-pill').style.display = showFps ? 'block' : 'none';
   };
 
@@ -2494,20 +2521,32 @@ export function createIronreefUI({
     onlineBlade.style.display = next === 'ONLINE' ? 'flex' : 'none';
     pauseBlade.style.display = next === 'PAUSED' ? 'flex' : 'none';
     resultBlade.style.display = next === 'RESULT' ? 'flex' : 'none';
-    hudEl.style.display = next === 'PLAYING' || next === 'PAUSED' || isComposite ? 'block' : 'none';
+    hudEl.style.display = next === 'PLAYING' ? 'block' : 'none';
     if (next !== 'PLAYING') {
-      const wm = hudEl.querySelector('#ir-world-markers');
-      if (wm) wm.style.display = 'none';
-      const bb = hudEl.querySelector('#ir-boss-bar');
-      if (bb) bb.style.display = 'none';
-      const bellEl = hudEl.querySelector('#ir-divebell-prompt');
-      if (bellEl) bellEl.style.display = 'none';
+      for (const hid of [
+        '#ir-world-markers',
+        '#ir-boss-bar',
+        '#ir-divebell-prompt',
+        '#ir-aim-reticle',
+        '#ir-vitals',
+        '#ir-v2-radio-strip',
+        '#ir-v2-reticle-rings',
+        '#ir-v2-augment-bar',
+        '#ir-v4-obj-pill',
+        '#ir-v4-wp-layer',
+        '#ir-v4-wp',
+      ]) {
+        const node = hudEl.querySelector(hid);
+        if (node) node.style.display = 'none';
+      }
       hudEl.dataset.divebellVisible = 'false';
-      const aimEl = hudEl.querySelector('#ir-aim-reticle');
-      if (aimEl) aimEl.style.display = 'none';
+      const ctxEl = hudEl.querySelector('#ir-ctx-prompt');
+      if (ctxEl) ctxEl.style.opacity = '0';
       const vigEl = hudEl.querySelector('#ir-hit-vignette');
       if (vigEl) vigEl.style.opacity = '0';
     } else {
+      const vitEl = hudEl.querySelector('#ir-vitals');
+      if (vitEl) vitEl.style.display = '';
       const aimEl = hudEl.querySelector('#ir-aim-reticle');
       if (aimEl) aimEl.style.display = 'block';
     }
@@ -2587,6 +2626,8 @@ export function createIronreefUI({
       frameId: profile.selectedFrameId,
       liveryId: profile.selectedLiveryId,
       contractId: profile.selectedContractId,
+      wingmanMode: profile.wingmanMode || 'solo',
+      missionGuidance: profile.missionGuidance !== false,
       equippedMods: getEquippedModsForFrame(profile.selectedFrameId),
       upgrades: { ...profile.upgrades },
     });
@@ -2627,11 +2668,37 @@ export function createIronreefUI({
     return inviteUrl;
   };
 
+  const setWingmanModeInternal = (nextMode, { emit = true } = {}) => {
+    const clean = VALID_WINGMAN_MODES.includes(nextMode) ? nextMode : 'solo';
+    profile.wingmanMode = clean;
+    saveIronreefProfile(profile);
+    renderTitleOperationPill();
+    renderPauseOptions();
+    if (emit) {
+      onWingmanModeChange(clean);
+      emitSettingsChange();
+    }
+    return clean;
+  };
+
+  const setMissionGuidanceInternal = (nextOn, { emit = true } = {}) => {
+    profile.missionGuidance = Boolean(nextOn);
+    saveIronreefProfile(profile);
+    renderTitleOperationPill();
+    renderPauseOptions();
+    if (emit) {
+      onMissionGuidanceChange(profile.missionGuidance);
+      emitSettingsChange();
+    }
+    return profile.missionGuidance;
+  };
+
   const hostRoomAction = async () => {
     const res = await onHostRoom({
       mode: selectedMode,
       operationId: profile.selectedOperationId,
       contractId: profile.selectedContractId,
+      wingmanMode: profile.wingmanMode || 'solo',
       frameId: profile.selectedFrameId,
     });
     const code = typeof res === 'string' ? res : res?.roomCode || '';
@@ -2692,6 +2759,8 @@ export function createIronreefUI({
         frameId: profile.selectedFrameId,
         liveryId: profile.selectedLiveryId,
         contractId: profile.selectedContractId,
+        wingmanMode: profile.wingmanMode || 'solo',
+        missionGuidance: profile.missionGuidance !== false,
         equippedMods: getEquippedModsForFrame(profile.selectedFrameId),
         upgrades: { ...profile.upgrades },
       });
@@ -2710,7 +2779,11 @@ export function createIronreefUI({
     getSelectedMode: () => selectedMode,
     getActiveRoomCode: () => activeRoomCode,
     getIsRoomHost: () => isRoomHost,
+    getWingmanMode: () => profile.wingmanMode || 'solo',
+    getMissionGuidance: () => profile.missionGuidance !== false,
     onCycleOperation: (delta) => cycleOperation(delta),
+    onSelectWingmanMode: (wm) => setWingmanModeInternal(wm),
+    onToggleGuidance: () => setMissionGuidanceInternal(!(profile.missionGuidance !== false)),
     onDeployDive: () => {
       const op = getSelectedOperation();
       selectedMode = op.mode || 'coop_pve';
@@ -3064,6 +3137,17 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
+  pauseBlade.querySelector('#ir-opt-guidance')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    setMissionGuidanceInternal(!(profile.missionGuidance !== false));
+  });
+
+  pauseBlade.querySelector('#ir-opt-wingman')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const idx = (VALID_WINGMAN_MODES.indexOf(profile.wingmanMode) + 1) % VALID_WINGMAN_MODES.length;
+    setWingmanModeInternal(VALID_WINGMAN_MODES[idx]);
+  });
+
   pauseBlade.querySelector('#ir-opt-plock').addEventListener('click', () => {
     onUiSound('confirm');
     profile.pointerLock = !profile.pointerLock;
@@ -3074,7 +3158,9 @@ export function createIronreefUI({
 
   pauseBlade.querySelector('#ir-pause-resume').addEventListener('click', () => {
     onUiSound('confirm');
-    setScreen(previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE');
+    const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+    setScreen(targetScreen);
+    if (targetScreen === 'PLAYING') onResumeFromPause();
   });
 
   pauseBlade.querySelector('#ir-pause-title').addEventListener('click', () => {
@@ -3113,7 +3199,9 @@ export function createIronreefUI({
         setScreen('PAUSED');
       } else if (screen === 'PAUSED') {
         onUiSound('confirm');
-        setScreen(previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE');
+        const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+        setScreen(targetScreen);
+        if (targetScreen === 'PLAYING') onResumeFromPause();
       } else if (screen === 'MECH_BAY' || screen === 'ONLINE') {
         onUiSound('back');
         setScreen('TITLE');
@@ -3214,6 +3302,8 @@ export function createIronreefUI({
     notifyOnboardingAction,
     getEquippedModsForFrame,
     getSelectedOperation,
+    setWingmanMode: setWingmanModeInternal,
+    setMissionGuidance: setMissionGuidanceInternal,
     getTouchControlState: () => ({ ...touchState }),
     getHudMetrics: () => v3HudCtrl.getHudMetrics(),
 

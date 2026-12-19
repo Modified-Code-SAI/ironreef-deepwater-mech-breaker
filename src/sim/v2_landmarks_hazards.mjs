@@ -73,15 +73,21 @@ export function getSectorHeroLandmarks(sectorX, sectorZ, seed, sampleHeightFn) {
   } else if (sectorX === 0 && sectorZ === -2) {
     const cy = clamp(sampleHeightFn(198, -352, seed), -510, -335);
     landmarks.push(makeHeroLandmarkObject('lm_hadal_caldera_core', 'hadal_caldera_ring', 198, cy, -352, 0.9, 1.0));
-  } else if ((sectorX & 1) === 0 && (sectorZ & 1) === 0 && !(sectorX === 0 && sectorZ === 0)) {
-    const h = Math.floor(hash2i(sectorX, sectorZ, seed + 88211) * 0x7fffffff);
-    const rng = mulberry32((h ^ (seed >>> 0)) >>> 0);
-    const lx = (sectorX + 0.25 + rng() * 0.5) * SECTOR_SIZE;
-    const lz = (sectorZ + 0.25 + rng() * 0.5) * SECTOR_SIZE;
-    const sy = sampleHeightFn(lx, lz, seed);
-    const depth = -sy;
-    const type = depth >= 300 ? 'hadal_caldera_ring' : depth >= 135 ? 'dreadnought_reactor_bay' : 'kelp_cathedral_arch';
-    landmarks.push(makeHeroLandmarkObject(`lm_${sectorX}_${sectorZ}`, type, lx, sy, lz, rng() * Math.PI * 2, 0.95 + rng() * 0.2));
+  } else if (!(sectorX === 0 && sectorZ === 0)) {
+    // 360° Open-Ocean Sandbox: spread Hero Landmarks in all compass quadrants across 2+ km radius (sectors -4..+4 and beyond)
+    const inSandboxRing = Math.abs(sectorX) <= 4 && Math.abs(sectorZ) <= 4;
+    const isCardinalRing1 = Math.abs(sectorX) + Math.abs(sectorZ) === 1;
+    const isChecker = ((sectorX + sectorZ) & 1) === 0;
+    if (isCardinalRing1 || (inSandboxRing ? isChecker : ((sectorX & 1) === 0 && (sectorZ & 1) === 0))) {
+      const h = Math.floor(hash2i(sectorX, sectorZ, seed + 88211) * 0x7fffffff);
+      const rng = mulberry32((h ^ (seed >>> 0)) >>> 0);
+      const lx = (sectorX + 0.25 + rng() * 0.5) * SECTOR_SIZE;
+      const lz = (sectorZ + 0.25 + rng() * 0.5) * SECTOR_SIZE;
+      const sy = sampleHeightFn(lx, lz, seed);
+      const depth = -sy;
+      const type = depth >= 300 ? 'hadal_caldera_ring' : depth >= 135 ? 'dreadnought_reactor_bay' : 'kelp_cathedral_arch';
+      landmarks.push(makeHeroLandmarkObject(`lm_${sectorX}_${sectorZ}`, type, lx, sy, lz, rng() * Math.PI * 2, 0.95 + rng() * 0.2));
+    }
   }
   return landmarks;
 }
@@ -176,6 +182,22 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
       const ws = sampleWorldFn(b.x, b.z, seed);
       sosBeacons.push({ id: b.id, codexId: b.codexId, pos: [b.x, ws.seabedY + 2.2, b.z], scanProgress: 0, scanned: false, radiusM: SOS_SCAN_RADIUS_M });
     }
+  }
+  // 5. 360° Open-Ocean Sandbox Outer-Ring SOS Beacons across sectors -4..+4 (outside initial core [-1..1]x[-2..1])
+  const inInitialCore = sectorX >= -1 && sectorX <= 1 && sectorZ >= -2 && sectorZ <= 1;
+  if (!inInitialCore && Math.abs(sectorX) <= 4 && Math.abs(sectorZ) <= 4 && ((sectorX + sectorZ) & 1) === 0) {
+    const bx = originX + (0.24 + rng() * 0.52) * SECTOR_SIZE;
+    const bz = originZ + (0.24 + rng() * 0.52) * SECTOR_SIZE;
+    const ws = sampleWorldFn(bx, bz, seed);
+    const codexIdx = Math.abs(sectorX * 3 + sectorZ * 7) % WRECK_SOS_CODEX_IDS.length;
+    sosBeacons.push({
+      id: `sos_360_${sectorX}_${sectorZ}`,
+      codexId: WRECK_SOS_CODEX_IDS[codexIdx],
+      pos: [bx, ws.seabedY + 2.2, bz],
+      scanProgress: 0,
+      scanned: false,
+      radiusM: SOS_SCAN_RADIUS_M,
+    });
   }
   return { thermoclines, brinePools, depthRelics, sosBeacons };
 }

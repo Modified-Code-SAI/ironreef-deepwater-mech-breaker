@@ -6,6 +6,7 @@ import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { buildBasisFromEuler } from '../sim/physics.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
 import { getMenuCameraPose } from '../world/v3_title_stage.mjs';
+import { setObstructionDitherFade } from '../rendering/v4_shader_freeze_guard.mjs';
 
 const _domeZenithTint = new THREE.Color('#5be3ee');
 const _domeAbyssTint = new THREE.Color('#031024');
@@ -125,23 +126,30 @@ export function createCameraController({
 } = {}) {
   let titleCameraSnapped = false;
   const smoothedMenuLookAt = new THREE.Vector3();
+  const smoothedGameplayLookAt = new THREE.Vector3();
+  let gameplayLookSnapped = false;
   let fovBase = 62;
   let shakeScale = 1.0;
   let motionBlurScale = 0.35;
   let obstructionDitherEnabled = Boolean(enableCameraObstructionDither);
   let smoothedFovDelta = 0;
 
-  // Zero-allocation raycaster & material fade tracker for camera obstruction dithering
+  // Zero-allocation raycaster & uniform-only shader dither tracker (NEVER mutates mat.transparent!)
   const raycaster = new THREE.Raycaster();
   const rayHits = [];
   const currentlyOccluding = new Set();
-  const fadedMaterials = new Map(); // material -> { origTransparent, origOpacity, origDepthWrite }
+  const fadedMaterials = new Map(); // material -> { fade: number, origOpacity: number }
+
+  function applySafeMaterialFade(mat, fadeVal) {
+    if (!mat) return;
+    const clamped = THREE.MathUtils.clamp(fadeVal, 0.0, 1.0);
+    setObstructionDitherFade(mat, clamped);
+  }
 
   function restoreMaterial(mat, rec) {
     if (!mat || !rec) return;
-    mat.opacity = rec.origOpacity;
-    mat.transparent = rec.origTransparent;
-    mat.depthWrite = rec.origDepthWrite;
+    const restoreVal = mat.transparent === true ? rec.origOpacity : 1.0;
+    applySafeMaterialFade(mat, restoreVal);
     fadedMaterials.delete(mat);
   }
 
@@ -184,35 +192,39 @@ export function createCameraController({
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (let m = 0; m < mats.length; m++) {
             const mat = mats[m];
-            if (!mat || typeof mat.opacity !== 'number') continue;
+            if (!mat) continue;
             currentlyOccluding.add(mat);
-            if (!fadedMaterials.has(mat)) {
-              fadedMaterials.set(mat, {
-                origTransparent: Boolean(mat.transparent),
-                origOpacity: mat.opacity,
-                origDepthWrite: Boolean(mat.depthWrite),
-              });
+            let rec = fadedMaterials.get(mat);
+            if (!rec) {
+              rec = {
+                fade: mat.transparent === true && typeof mat.opacity === 'number' ? mat.opacity : 1.0,
+                origOpacity: typeof mat.opacity === 'number' ? mat.opacity : 1.0,
+              };
+              fadedMaterials.set(mat, rec);
             }
-            mat.transparent = true;
-            mat.depthWrite = false;
-            mat.opacity += (0.26 - mat.opacity) * Math.min(1, dt * 12.0);
+            rec.fade += (0.26 - rec.fade) * Math.min(1, dt * 12.0);
+            applySafeMaterialFade(mat, rec.fade);
           }
         }
       }
     }
 
-    // Smoothly restore materials that are no longer obstructing the camera sightline
+    // Smoothly restore materials that are no longer obstructing the camera sightline (uniform-only!)
     for (const [mat, rec] of Array.from(fadedMaterials.entries())) {
       if (currentlyOccluding.has(mat)) continue;
-      mat.opacity += (rec.origOpacity - mat.opacity) * Math.min(1, dt * 9.5);
-      if (Math.abs(mat.opacity - rec.origOpacity) <= 0.015) {
+      const targetVal = mat.transparent === true ? rec.origOpacity : 1.0;
+      rec.fade += (targetVal - rec.fade) * Math.min(1, dt * 9.5);
+      if (Math.abs(rec.fade - targetVal) <= 0.015) {
         restoreMaterial(mat, rec);
+      } else {
+        applySafeMaterialFade(mat, rec.fade);
       }
     }
   }
 
   function resetTitleSnap() {
     titleCameraSnapped = false;
+    gameplayLookSnapped = false;
     clearAllObstructionFades();
   }
 
@@ -262,6 +274,7 @@ export function createCameraController({
     floatingOrigin.worldToSceneVec(lp.pos, _tmpScenePos);
 
     if (inTitleMode) {
+      gameplayLookSnapped = false;
       if (fadedMaterials.size > 0) clearAllObstructionFades();
       const reefFloorY = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed) - floatingOrigin.originY;
       const isMobile =
@@ -294,7 +307,11 @@ export function createCameraController({
       return;
     }
 
-    const basis = buildBasisFromEuler(lp.yaw, lp.pitch, 0);
+    // Smooth full -78..+78 deg vertical pitch tracking with zero gimbal flip or seabed/surface jolt
+    const clampedPitch = THREE.MathUtils.clamp(Number(lp.pitch) || 0, -1.36, 1.36);
+    const cosP = Math.cos(clampedPitch);
+    const sinP = Math.sin(clampedPitch);
+    const basis = buildBasisFromEuler(lp.yaw, clampedPitch, 0);
     const magLocked = Boolean(lp.magLocked);
     const speedMps = Array.isArray(lp.vel) ? Math.hypot(lp.vel[0] || 0, lp.vel[1] || 0, lp.vel[2] || 0) : 0;
 
@@ -316,11 +333,16 @@ export function createCameraController({
     const portraitShoulderScale = camera.aspect < 0.75 ? THREE.MathUtils.clamp((camera.aspect - 0.44) / 0.31, 0.0, 1.0) : 1.0;
     const trailDist = (magLocked ? 8.15 : 9.2) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
     const shoulderRight = (magLocked ? 1.55 : 1.4) * portraitShoulderScale;
-    const heightOff = magLocked ? 2.85 : 3.2;
+    const heightOff = (magLocked ? 2.85 : 3.2) * (0.42 + 0.58 * cosP);
+    // Keep minimum horizontal aft distance even at ±78 deg so camera.lookAt never hits vertical pole
+    const horizDist = Math.max(3.15, cosP * trailDist);
+    const horizBackX = Math.sin(lp.yaw);
+    const horizBackZ = Math.cos(lp.yaw);
+    const vertTrail = -sinP * trailDist * 0.88;
     _tmpCamDesired.set(
-      _tmpScenePos.x - basis.forward[0] * trailDist + basis.right[0] * shoulderRight,
-      _tmpScenePos.y - basis.forward[1] * trailDist + heightOff,
-      _tmpScenePos.z - basis.forward[2] * trailDist + basis.right[2] * shoulderRight
+      _tmpScenePos.x + horizBackX * horizDist + basis.right[0] * shoulderRight,
+      _tmpScenePos.y + vertTrail + heightOff,
+      _tmpScenePos.z + horizBackZ * horizDist + basis.right[2] * shoulderRight
     );
 
     const camWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
@@ -343,12 +365,59 @@ export function createCameraController({
         camWorld[2] += (dz / d) * push;
       }
     }
-    const camGroundY = sampleSeabedHeight(camWorld[0], camWorld[2], matchState.seed) - floatingOrigin.originY + 1.8;
-    if (_tmpCamDesired.y < camGroundY) _tmpCamDesired.y = camGroundY;
-    if (_tmpCamDesired.y > -1.2) _tmpCamDesired.y = -1.2;
+    const camGroundY = sampleSeabedHeight(camWorld[0], camWorld[2], matchState.seed) - floatingOrigin.originY + 1.85;
+    const camCeilY = -1.25;
+    if (_tmpCamDesired.y < camGroundY) {
+      const deficit = Math.min(6.0, camGroundY - _tmpCamDesired.y);
+      const pullIn = THREE.MathUtils.clamp(deficit / 11.0, 0, 0.35);
+      _tmpCamDesired.x = THREE.MathUtils.lerp(_tmpCamDesired.x, _tmpScenePos.x + basis.right[0] * shoulderRight, pullIn);
+      _tmpCamDesired.z = THREE.MathUtils.lerp(_tmpCamDesired.z, _tmpScenePos.z + basis.right[2] * shoulderRight, pullIn);
+      _tmpCamDesired.y = camGroundY;
+    } else if (_tmpCamDesired.y > camCeilY) {
+      const excess = Math.min(6.0, _tmpCamDesired.y - camCeilY);
+      const pullIn = THREE.MathUtils.clamp(excess / 12.0, 0, 0.28);
+      _tmpCamDesired.x = THREE.MathUtils.lerp(_tmpCamDesired.x, _tmpScenePos.x + basis.right[0] * shoulderRight, pullIn);
+      _tmpCamDesired.z = THREE.MathUtils.lerp(_tmpCamDesired.z, _tmpScenePos.z + basis.right[2] * shoulderRight, pullIn);
+      _tmpCamDesired.y = camCeilY;
+    }
 
-    const followRate = magLocked ? 13.0 : 9.5;
-    camera.position.lerp(_tmpCamDesired, Math.min(1, dt * followRate));
+    // Enforce minimum safe third-person clearance (>= 5.8m from mech torso/helmet) on desired pose
+    const MIN_SAFE_CAM_DIST = 5.8;
+    const torsoX = _tmpScenePos.x;
+    const torsoY = _tmpScenePos.y + 2.2;
+    const torsoZ = _tmpScenePos.z;
+    const enforceMinCamClearance = (vec) => {
+      const dx = vec.x - torsoX;
+      const dy = vec.y - torsoY;
+      const dz = vec.z - torsoZ;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq < MIN_SAFE_CAM_DIST * MIN_SAFE_CAM_DIST) {
+        if (dSq > 0.04) {
+          const s = MIN_SAFE_CAM_DIST / Math.sqrt(dSq);
+          vec.set(torsoX + dx * s, torsoY + dy * s, torsoZ + dz * s);
+        } else {
+          vec.set(
+            torsoX + horizBackX * MIN_SAFE_CAM_DIST + basis.right[0] * shoulderRight,
+            torsoY + 0.9,
+            torsoZ + horizBackZ * MIN_SAFE_CAM_DIST + basis.right[2] * shoulderRight
+          );
+        }
+      }
+    };
+    enforceMinCamClearance(_tmpCamDesired);
+
+    const followRate = magLocked ? 13.0 : 10.5;
+    if (!gameplayLookSnapped) {
+      // Snap cleanly behind mech when entering gameplay (never chord-lerp through helmet/visor!)
+      camera.position.copy(_tmpCamDesired);
+    } else {
+      camera.position.lerp(_tmpCamDesired, Math.min(1, dt * followRate));
+    }
+    enforceMinCamClearance(camera.position);
+    // Soft post-lerp clamp ensures zero seabed clip or surface breakthrough without sudden jolt
+    if (camera.position.y < camGroundY - 0.35) camera.position.y = camGroundY - 0.35;
+    if (camera.position.y > -0.95) camera.position.y = -0.95;
+    enforceMinCamClearance(camera.position);
 
     cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * (magLocked ? 2.4 : 1.6));
     const magStabilize = magLocked ? 0.45 : 1.0;
@@ -358,18 +427,31 @@ export function createCameraController({
       camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
     }
 
+    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP);
+    const lookDist = 26.0;
     _tmpCamLook.set(
-      _tmpScenePos.x + basis.forward[0] * 18.0,
-      _tmpScenePos.y + 2.2 + basis.forward[1] * 14.0,
-      _tmpScenePos.z + basis.forward[2] * 18.0
+      _tmpScenePos.x + basis.forward[0] * lookDist,
+      lookAnchorY + basis.forward[1] * lookDist,
+      _tmpScenePos.z + basis.forward[2] * lookDist
     );
-    camera.lookAt(_tmpCamLook);
+    if (!gameplayLookSnapped) {
+      smoothedGameplayLookAt.copy(_tmpCamLook);
+      gameplayLookSnapped = true;
+    } else {
+      smoothedGameplayLookAt.lerp(_tmpCamLook, Math.min(1, dt * 20.0));
+    }
+    camera.lookAt(smoothedGameplayLookAt);
 
     updateObstructionDither(dt, _tmpScenePos, occluderMeshes);
   }
 
+  function resetGameplaySnap() {
+    gameplayLookSnapped = false;
+  }
+
   return {
     resetTitleSnap,
+    resetGameplaySnap,
     updateGameplayCamera,
     setFovBase,
     setShakeScale,

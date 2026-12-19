@@ -1,9 +1,28 @@
 {
   "episodes": 100,
-  "survivalRate": 1.0,
+  "survivalRate": 1,
   "stalls": 0,
   "nans": 0,
-  "avgTeamScore": 410,
+  "maxZoneDeathShare": 0.15,
   "distinctClipsPlayed": 7,
-  "consoleErrors": 0
+  "whiffVfxCount": 13604,
+  "hitImpactCount": 5275,
+  "audioEventsCount": 25098,
+  "consoleErrors": 0,
+  "perf": {
+    "fps": 28,
+    "avgFrameMs": 19.29,
+    "avgWorkMs": 19.29,
+    "p95WorkMs": 23.7,
+    "maxWorkMs": 417.4,
+    "p50FrameMs": 16.7,
+    "p95FrameMs": 66.7,
+    "p99FrameMs": 100.1,
+    "maxFrameMs": 417.4,
+    "hitchesOver50ms": 5,
+    "totalFrames": 35,
+    "bootDurationMs": 4572,
+    "drawCalls": 152,
+    "triangles": 550760
+  }
 }
