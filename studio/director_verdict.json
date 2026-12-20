@@ -1,206 +1,81 @@
 {
-  "schema_version": "15.0",
-  "version": "4.0.0",
-  "game_title": "Ironreef: Deepwater Mech-Breaker (v4.0 Overhaul)",
-  "audited_at_utc": "2026-12-19T19:59:00Z",
-  "verdict": "APPROVED",
+  "schema_version": "17.0",
+  "version": "5.4.1",
+  "audited_at_utc": "2026-12-20T06:26:06Z",
+  "auditor": "Independent Context-Isolated AAA QA & Release Director (v5.4.1)",
   "approved": true,
-  "overall_score": 9.13,
-  "pillar_scores": {
-    "graphics_and_atmosphere": 9.1,
-    "character_3d_modeling_and_rigging": 9.3,
-    "animation_and_combat_feel": 9.1,
-    "physics_and_traversal": 9.2,
-    "audio_and_soundscape": 9,
-    "ui_ux_and_readability": 9,
-    "multiplayer_engineering_and_polish": 9.2
+  "overall_score": 9.2,
+  "pillars": {
+    "visual_aesthetics_and_value_hierarchy": 9.0,
+    "3d_geometry_pbr_and_rigging": 9.0,
+    "gameplay_feel_balance_and_sim_determinism": 9.1,
+    "audio_music_and_voiceover": 9.0,
+    "ui_hud_responsive_viewports_and_i18n": 9.4,
+    "multiplayer_netcode_saves_and_perf": 9.5,
+    "ip_licensing_security_and_release_readiness": 9.4
   },
-  "pillar_justifications": {
-    "graphics_and_atmosphere": "ALL RC2 blockers RESOLVED. Muzzle flash shader (src/rendering/ocean_vfx.mjs:399-483) now uses symmetric square-quad radial-disc falloff (r >= 0.90 discard) and all-edge ribbon smoothstep fade — v4_06_muzzle_fire_breaker.png, v4_07_muzzle_fire_goliath.png, v4_08_muzzle_fire_specter.png, and motion_frame_0..5.png show silky organic radial plasma bursts with zero hard polygon/diamond edges. Crepuscular rays, Snell window, cool pelagic back-rim detail on v4_04 upward silhouette, Beer-Lambert absorption, dual Voronoi caustics, and constant 4-SpotLight pool (recompileRisk=0) verified across 6/6 LookDev plates (meanSim=0.858 >= 0.78, range 0.780..0.948, 0 untextured primitives). Minor non-blocking notes: metallic normal-map micro-sparkle under close bright spotlight in chrome_mid_combat_bright.png and wide Bayer kelp occlusion dither near camera in v4_06..09.",
-    "character_3d_modeling_and_rigging": "All 3 refreshed clay turntables (mech_pelagic_breaker, mech_hadal_goliath, mech_siren_specter) show sculpted hard-surface beveled industrial armor, clean articulated joints, forward weapons, and zero mannequin defects. Independent disk verification confirmed 25 Draco GLBs, 0 .blend files, and 80.559 MB total assets/ (<= 100.0 MB). Gate 1 Blender 5.2 rigidity audit confirms Breaker 0.00034%, Goliath 0.00039%, Specter 0.00019% max deform (< 0.5%) and 0.0m muzzle socket drift.",
-    "animation_and_combat_feel": "RC2 live_motion_filmstrip.png blocker RESOLVED: all 6/6 frames (motion_frame_0..5.png) cleanly frame the player Breaker mech swimming/banking/firing in live third-person combat with thruster contrails, expanding Active Sonar contour sweep, cavitation refraction rings, and smooth radial muzzle flares (meanFrameDelta=16.71, maxDelta=25.51 [MOTION OK]) — zero missing mech frames, zero stacked bosses, zero lens-blocking diamond sheet. 90-frame 30-FPS video_temporal_audit.json passes (0 frozen, 0 flashes). Gate 2 balance verified: skilled 71/100 (71.0%, avgScore=9325; OP 01 60%, OP 02 92%, OP 03 64%, OP 04 68%) vs masher 0/100 (0.0%, avgScore=125), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0, 100/100 clean restarts, 0 NaNs/stalls.",
-    "physics_and_traversal": "Independently ran node --test tests/*.test.mjs: 199/199 assertions pass (0 failed), including X18-X23 3D mouse-pitch swimming (zero pitchRighting, +-78 deg clamp, direct yaw/pitch deltas, purely vertical heave, 30/60/120 Hz bit-invariance), X24-X27 gun-height muzzle convergence, X31 clean restart determinism, X34 Kraken depth/range gate, and X35 OP 03 crush-safe spawn. Gate 3 live mousePitchAudit confirms pitchDriftRad=0, diveDeltaM=13.47, ascendDeltaM=7.19 (v4_05).",
-    "audio_and_soundscape": "6-stem adaptive D-Phrygian hydrophone score (src/audio/v3_hydro_six_stem.mjs) with depth-coupled wet exterior bus, dry cockpit bus, sidechain ducking, spatial gun-muzzle cues, Dive-Bell hydraulic foley, and concise VALKYRIE-ACTUAL radio beats verified in source code and zero-error runtime logs. (Headless QA environment precludes direct acoustic listening.)",
-    "ui_ux_and_readability": "RC2 v4_04 overlap blocker RESOLVED: src/ui/v4_boot_and_guidance.mjs:146 raises desktop padBot to 176px (196px mobile), cleanly separating [▼-89M] 283M above GUIDANCE ON with clear open water gap in v4_04_sun_rays_upward.png. src/ui/v3_menu_styles.mjs:21-24 lifts obsidian glass backing to rgba(4, 12, 24, 0.92..0.95), keeping Row 6 (chrome_ui_hud_menu.png) razor sharp over bright sunlit coral. v4_02_title_dock.png shows crisp K7M4 room code, SOLO/+1/+2 WING, GUIDANCE ON, and CO-OP/2V2/HOST; v4_09 Pause CONTROLS blade has zero HUD bleed; v4_10 390x844 mobile portrait is clean with 0px^2 overlap and zero clipping; scene_fidelity_audit.json confirms 8.2% coverage, 25 words, maxEl=4, 0 emojis, 0 raw inputs. Minor non-blocking notes: transient MINE DETONATED toast overlaps projected BELL [F] world label in v4_06/v4_08; compositeDomUiOverWebglCanvas omits native <input value=\"K7M4\"> text in Row 6 capture (renders cleanly in live Chromium v4_02).",
-    "multiplayer_engineering_and_polish": "All 4 gates persisted cleanly in v4_qa_report.json (allPass: true, 0 errors, timestamp 2026-12-19T19:52:18.787Z). Gate 3 perfAudit: 60 FPS, p50FrameMs=16.7, p95FrameMs=16.8, p99FrameMs=16.8, maxFrameMs=50, p95WorkMs=5.2, avgWorkMs=4.1, maxWorkMs=9.4, hitchesOver50ms=0 (589 frames, 89 drawCalls, 44,092 tris final / ~454-468K during peak streaming, spotLightPoolStats recompileRisk=0). hitchLog[0] starts cleanly at tMs=164 (maxWorkMs=9.4, hitchesOver50ms=0) with zero stale pre-reset boot entry. mobileAudit: qualityTier=mobile, triangles=220,382, overlapPx2=0, offscreen=0. Gate 4 live 2-tab sync: room PXBW, LOCAL TAB, wingmanMode=solo, posErrM=0.0037m, hostMoved=19.7138m, clientMoved=21.9402m, stageIndex=2, shelf=2, bell0Status=banking, relicOk=true, failover promoted=true, post-failover tick=805 preserving stage/shelf/bell/relics, errors=[]."
+  "pillar_notes": {
+    "visual_aesthetics_and_value_hierarchy": "Holds steady at 9.0 with one clear win and one partial carryover. Verified fix: the salvage beacon lens specular hotspot in chrome_environment_detail.png is genuinely tamed (crop maxRGB=[234, 246, 249], clipped>=250=0 pixels, only 44 core pixels >=240 mean inside the frosted bulb, soft translucent beam, crisp cage bars). Title staging (v5_vp_1280x720_title.png), chrome_overall_gameplay.png, and all 6 parity plates remain strong (environment_vista corr=0.9456, sat_diff=0.0162, hue_dist=0.0086; ui_hud_and_menu corr=0.9144; character_hero corr=0.8933; overall_gameplay corr=0.8830; environment_detail corr=0.8563, sat_diff=0.0765; character_action_roster corr=0.8465). Held at 9.0 (not 9.1+) because in v5_vp_1280x720_gameplay.png the translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks still wash over the hero mech's back and hips (hero crop meanRGB=[86.3, 144.4, 159.2], p95_luma=174.0 vs un-hazed Deck Breaker meanRGB=[55.5, 103.8, 118.6], p95_luma=140.7 — a +33.3 luma lift), mid-water teal fog framing remains relatively sparse in gameplay/deck/ultrawide captures, and foreground scatter boulders retain dark pitted bake marks in chrome_environment_detail.png.",
+    "3d_geometry_pbr_and_rigging": "Holds steady at 9.0 (same verified GLB set as v5.4.0, zero regressions). Independently verified all 27 GLBs in both assets/models/ and dist/assets/models/: byte-identical SHA-256 across all 27 pairs, 36,976,028 bytes total (35.263 MiB <= 50.0 MB; max mech_hadal_goliath.glb 2.412 MiB), 27/27 MIT / microsoft/TRELLIS-image-large, 27/27 EXT_meshopt_compression, 0/27 doubleSided=true, 27/27 lossless PNG normals, 27/27 lossless PNG ORM, 18/18 lossless PNG emissive (0 non-PNG normal/ORM/emissive maps), 10/10 rigged actors with skins=1 and 11 animations, UCX_ collision meshes isolated from skinned mesh[0] (mesh_nodes=[(None,0,0),(None,1,None),(None,2,None)]). Re-verified fresh S2-1 boss clay turntables (boss_kraken_core GLB 06:07:12Z vs clay 06:07:12Z: 0 exact-bg<=5 pixels across all 4 core panels, min_luma 55.3-71.0; boss_charybdis_leviathan GLB 06:07:31Z vs clay 06:07:30Z: solid eye sockets in all 4 clay views and live roster). Same non-blocking S3 outer-shell armor-plate scars over Kraken's inner sphere, vent webbing, Goliath instep openings, wreck gunwale scallops, reactor flange spokes, and tiny Specter/Angler knee/elbow pinholes remain.",
+    "gameplay_feel_balance_and_sim_determinism": "Holds steady at 9.1. Independently executed node --test tests/*.test.mjs: 275/275 passed, 0 failed, 8638.74 ms (8.71s wall). Gate 2 confirms clean balance separation: skilled 75/100 (75%: OP1 68%, OP2 88%, OP3 68%, OP4 76%, avgScore 9462) vs masher 0/100 (avgScore 125), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0 (avgWingmanDistM 27.6m), 0 NaNs, 0 stalls, 100/100 clean restarts. Fresh 30-FPS autozoom sheet (subsecond_30fps_autozoom_sheet.png, 45 frames extracted, mean_interpanel_motion_l1=6.675; gate5 motion_mean_l1=7.356) shows active golden tracers, muzzle flashes, and impact detonation rings. Held at 9.1 pending non-silent audio transient capture (audio_transients_sec=[]) and graze-ripple cleanup.",
+    "audio_music_and_voiceover": "Holds steady at 9.0. Independently verified 51/51 valid OggS Vorbis .ogg files (3,350,191 bytes = 3.195 MiB) in both assets/audio/ and dist/assets/audio/, 0 .mp3 files, 0 bad headers; Gate 3 confirms HTTP 200 stem fetches (oggRequests=4) and zero errors. Held at 9.0 because headless QA cannot audibly inspect loop seams, sidechain ducking, or VO mix balance, video_temporal_audit.json still reports audio_transients_sec=[], and Google Flow Music (lyria-4) commercial export terms/receipts require archival confirmation before any commercial Steam sale.",
+    "ui_hud_responsive_viewports_and_i18n": "Upgraded 9.2 -> 9.4 (+0.2): BOTH v5.4.0 UI/i18n S3 findings are visibly and cleanly resolved in fresh v5.4.1 captures with zero new regressions. (1) Mobile v5_vp_390x844_mobile.png: BELL [F] world marker now sits cleanly well to the right of Breaker's right calf/boot above the HRP/FIR buttons with zero overlap. (2) Pseudo-RTL v5_vp_pseudo_rtl.png: zero '...' ellipsis truncation anywhere across all menu buttons (full '[!!! ... !!!]' labels render cleanly) and clean visible breathing room between '[!!! ŤŘĀĪŅĪŅĜ !!!]' and the '60S' badge, plus crisp RTL flip of header/CR/controls and zero overlap with SHELF I. Gate 3 confirms 7.2% HUD coverage, 20 words, max 3 words/element, 0 emojis, 0 overlaps, 0 offscreen clipping, 0 raw unstyled inputs; Deck 1280x800, Mobile 390x844, Ultrawide 5120x1440 (safeW=2560, centeredDiffPx=0, clamped), and Pseudo-RTL (dir='rtl') all pass with overflow=false. Not 9.7+ pending real localized human-language strings (Arabic/Hebrew/CJK) and live gamepad-glyph visual audit.",
+    "multiplayer_netcode_saves_and_perf": "Holds at 9.5. Gate 3 passes cleanly: 60 FPS, avgWorkMs=4.92ms, p95WorkMs=5.9ms, maxWorkMs=10.2ms, p50FrameMs=16.7ms, p95FrameMs=16.7ms, p99FrameMs=16.8ms, maxFrameMs=50ms (0 hitches > 50 ms), 142 draw calls, 764,771 triangles, flat heap across 100 restarts (57.51 -> 57.51 MB, delta=0 MB). Max JS chunk gzipped independently verified at 204.59 KiB zlib-9 / 205.32 KiB zlib-6 (assets/engine-kits-DEPv8EQj.js; report: 206.5 KB), comfortably under the 300 KB cap. CRC32 atomic save round-trip passes. Gate 4 live 2-tab sync passes (room 567F, LOCAL TAB BroadcastChannel, hostMoved=14.6082m, posErrM=0.0004m <= 0.05m — tightened from 0.0005m, stageIndex=2, shelf=2, bell0Status='banking', relicOk=true, failover promoted=true, tick=712, 0 errors). Held at 9.5 (not 9.8+) because Gate 4 validates local-tab BroadcastChannel rather than cross-WAN TURN relay.",
+    "ip_licensing_security_and_release_readiness": "Upgraded 9.3 -> 9.4 (+0.1): v5.4.0's version/metadata drift S3 is substantially resolved. Independently verified: package.json updated to '5.4.1'; studio/persistent_state.json updated across lines 1-67, line 504 ('35.263 MB actual across 27 MIT GLBs', zero '38.34' hits), release_status ('5.4.1', 'PENDING_V5_4_1_AUDIT', director_approved=false), and top-level 'version': '5.4.1' (zero '5.1.0'/'4.0.0'/'5.0.0' hits); README.md updated to v5.4.1 with portable validator path ('python path/to/validate_blender_manifest.py --workspace . --max-repo-glb-mb 50.0', zero 'C:\\' hits); THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md ('DECIMATE COLLAPSE', zero 'Voxel Remesh'), reference_vs_chrome_comparison.json, and v5_qa_report.json gate5 all synced to v5.4.1 / 35.26 MB. Verified 27/27 MIT TRELLIS entries in assets/manifest.json (size_mb matches disk within 0.002 MiB, 51 audio_assets), 0 .blend/.blend1/.blend2 files anywhere, 0 hunyuan substrings across all 5 checked docs/manifests (and 0 in src/), clean dist/ hygiene (_headers with no-cache/immutable/wasm/ogg MIME headers, .nojekyll, no studio/, no .agents/, no .blend, decoders/basis + draco + meshopt present), LICENSE intact, and 5/5 40-char SHA-pinned GitHub Actions with npm ci --ignore-scripts and a .blend guard. Two tiny S3 notes keep it at 9.4: README.md:15 still quotes the prior run's 0.0005m sync error while the latest Gate 4 measured 0.0004m (0.1 mm variance), and Lyria-4 commercial export receipts remain to be archived before any commercial Steam sale."
   },
-  "visual_parity_checks": {
-    "no_cone_or_box_environment_standins": true,
-    "characters_have_projected_uv_face_and_costume_textures": true,
-    "characters_are_sculpted_3d_meshes_not_primitive_mannequins": true,
-    "vistas_match_reference_art_complexity": true,
-    "no_emoji_hud_placeholders": true,
-    "smooth_high_segment_vfx_and_grounded_lighting": true,
-    "no_limb_or_weapon_clipping_or_inverted_props": true,
-    "mobile_390x844_clean_no_sky_seams": true,
-    "live_internal_browser_play_and_motion_fluidity_verified": true,
-    "ui_is_sleek_intuitive_uncluttered_and_non_verbose": true,
-    "all_10_researched_disciplines_traceably_implemented": true,
-    "no_mannequin_characters": true,
-    "no_untextured_primitives": true,
-    "neural_3d_clay_turntables_verified": true,
-    "pbr_textures_and_vistas_verified": true,
-    "live_motion_filmstrip_verified": true,
-    "six_view_reference_parity_passed": true,
-    "mean_similarity_above_0_78": true,
-    "hud_clean_and_emoji_free": true,
-    "zero_console_errors": true,
-    "hundred_bot_playtest_passed": true,
-    "user_steering_honored": true
-  },
-  "discipline_traceability_audit": {
-    "artistic_style_visuals_and_mood": {
-      "implemented": true,
-      "evidence": "src/rendering/underwater_shader.mjs + v4_crepuscular_rays.mjs + v3_trench_shelves.mjs deliver 5-biome depth palette interpolation, Snell window & cool pelagic back-rim detail (v4_04), fractured wave-caustic sun rays, and 6/6 LookDev parity (meanSim=0.858, range 0.780..0.948)."
+  "prior_v540_s3_resolution": {
+    "metadata_version_sync": {
+      "status": "PASS_WITH_MINOR_NOTE",
+      "summary": "package.json ('5.4.1'), studio/persistent_state.json (top-level '5.4.1', lines 1-67 synced, line 504 '35.263 MB', release_status '5.4.1'/'PENDING_V5_4_1_AUDIT'), README.md (v5.4.1 + portable validator path without C:\\Users\\austi\\...), THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md, and reference_vs_chrome_comparison.json are all synced. Minor 0.1 mm S3 note: README.md:15 cites 0.0005m while latest Gate 4 measured 0.0004m."
     },
-    "graphics_and_rendering_engineering": {
-      "implemented": true,
-      "evidence": "src/rendering/v4_shader_freeze_guard.mjs enforces constant 4-SpotLight pool (recompileRisk=0) and immutable PBR placeholders; src/rendering/ocean_vfx.mjs:399-483 delivers radial-disc feathered muzzle flares; src/app/visual_sync.mjs:400-442 delivers axial-feathered Fresnel Mag-Lock clamps; 0 hitches > 50ms (p95WorkMs=5.2ms, maxWorkMs=9.4ms)."
+    "mobile_bell_marker_clearance": {
+      "status": "PASS",
+      "summary": "Verified in v5_vp_390x844_mobile.png: BELL [F] world marker sits well clear to the right of Breaker's right calf/boot and cleanly above the HRP/FIR touch controls with zero overlap."
     },
-    "modeling_3d_topology_and_asset_craft": {
-      "implemented": true,
-      "evidence": "Independent verify: 25 Draco GLBs, 0 .blend, 80.559 MB total assets/ (<= 100.0 MB); Blender 5.2 rigidity audit passed all 3 mechs (0.00019-0.00039% deform, 0.0m muzzle socket drift) with clean clay turntables."
+    "pseudo_rtl_ellipsis_and_60s_gap": {
+      "status": "PASS",
+      "summary": "Verified in v5_vp_pseudo_rtl.png: zero '...' ellipsis truncation on any button label and clean visible spacing between '[!!! ŤŘĀĪŅĪŅĜ !!!]' and the '60S' badge."
     },
-    "motions_animations_and_combat_feel": {
-      "implemented": true,
-      "evidence": "Rigid aim-tracking bones, firing anim holds, muzzle convergence (X24-X27), Core-6 parry/overdrive/breach-rip, clean 6/6 live_motion_filmstrip.png (meanFrameDelta=16.71, maxDelta=25.51), and 90-frame 30-FPS video QA (0 frozen, 0 flashes)."
+    "salvage_beacon_specular_hotspot": {
+      "status": "PASS",
+      "summary": "Verified in chrome_environment_detail.png and RGB pixel audit: maxRGB=[234, 246, 249], clipped>=250=0 pixels (44 frosted-core pixels >=240 mean). Soft volumetric glow and legible lantern cage."
     },
-    "ingame_physics_and_movement_dynamics": {
-      "implemented": true,
-      "evidence": "src/sim/physics.mjs passes 199/199 independent node --test checks incl. X18-X23 (zero pitchRighting, +-78 deg clamp, direct mouse yaw/pitch deltas, vertical heave, 30/60/120 Hz invariance) and X34/X35 depth-gate/spawn safety; live v4_05 diveDeltaM=13.47, ascendDeltaM=7.19."
+    "gameplay_hydro_graze_ripple": {
+      "status": "PARTIAL",
+      "summary": "Silhouette remains clear, but v5_vp_1280x720_gameplay.png still shows a visible translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks across Breaker's torso/hips/legs (hero p95_luma=174.0 vs Deck 140.7, +33.3 luma lift). Logged as non-blocking S3 polish."
     },
-    "systems_and_software_engineering": {
-      "implemented": true,
-      "evidence": "Zero-DOM src/sim/ incl. v4_expedition_campaign.mjs (280 lines), all 4 v4 modules <= 350 lines, Worker chunk streaming, all 4 gates persisted in v4_qa_report.json (allPass=true), and Gate 4 live 2-tab sync (PXBW, posErrM=0.0037m) + host failover (promoted=true, errors=[])."
-    },
-    "sound_effects_music_impact_and_mood": {
-      "implemented": true,
-      "evidence": "src/audio/underwater_audio.mjs + v2_acoustic_ecology.mjs + v3_hydro_six_stem.mjs deliver 6-stem adaptive D-Phrygian score, wet/dry bus separation, spatial gun-muzzle cues, Dive-Bell foley, and radio squelch beats with 0 console errors."
-    },
-    "ui_ux_styling_utility_and_intuitive_flow": {
-      "implemented": true,
-      "evidence": "v4_01 boot, v4_02 SOLO/+1/+2 WING Title Dock (K7M4 crisp), Row 6 rgba(4,12,24,0.92) obsidian glass, clean v4_04 waypoint/toast gap (padBot=176px), clean v4_09 Pause CONTROLS blade, clean v4_10 390x844 mobile (0px^2 overlap), and 8.2% / 25-word / maxEl=4 / 0-emoji HUD."
-    },
-    "playability_accessibility_and_usability": {
-      "implemented": true,
-      "evidence": "Default desktop Pointer Lock with Esc release + ACCESS tab toggle, ?agent=1 lock-free bypass, [H] Mission Guidance with vertical depth chevrons, colorblind presets, and 0px^2-overlap 390x844 touch pad (220,382 tris)."
-    },
-    "fun_engagement_loops_and_retention_tactics": {
-      "implemented": true,
-      "evidence": "v4_gate2_balance.json confirms idleSolo 0/10, escortLeash 0/5 stolen=0, skilled 71% (OP 01 60%, OP 02 92%, OP 03 64%, OP 04 68%) vs masher 0%, 100/100 clean restarts, Dive-Bell Bank/Descend, and Cursed Relics."
+    "s2_1_boss_clay_turntables_regression": {
+      "status": "PASS",
+      "summary": "Zero regression on timestamp-matched boss GLBs/clays: boss_kraken_core has 0 exact-bg<=5 pixels across all 4 core panels (min_luma 55.3-71.0) and boss_charybdis_leviathan eye sockets remain solid in all 4 clay views and live roster."
     }
   },
-  "qa_metrics": {
-    "gate1_static_manifest": {
-      "gate1_persisted_in_v4_qa_report": true,
-      "unit_tests_passed": 199,
-      "unit_tests_failed": 0,
-      "manifest_rc": 0,
-      "glb_count": 25,
-      "assets_disk_mb": 80.559,
-      "assets_budget_mb": 100,
-      "blend_files": 0,
-      "v4_over_350_lines": 0,
-      "ring_geo_hits": 0,
-      "transp_toggle_hits": 0,
-      "ui_emoji_hits": 0,
-      "blender_rigidity_breaker_deform_pct": 0.00034,
-      "blender_rigidity_goliath_deform_pct": 0.00039,
-      "blender_rigidity_specter_deform_pct": 0.00019,
-      "blender_socket_max_drift_m": 0
+  "s1_blockers": 0,
+  "s2_blockers": 0,
+  "findings": [
+    {
+      "severity": "S3",
+      "area": "Gameplay HYDRO GRAZE Ripple Haze, Framing & Foreground Boulder Bake Marks",
+      "description": "In v5_vp_1280x720_gameplay.png, the translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks still wash over the hero mech's lower torso/hips/legs, lifting hero armor brightness by +33.3 p95 luma vs the un-hazed Deck capture (174.0 vs 140.7). Mid-water framing in gameplay/deck/ultrawide captures remains somewhat sparse teal fog, and foreground scatter boulders in chrome_environment_detail.png retain dark pitted AO/bake marks.",
+      "evidence": ".agents/qa_captures/v5_vp_1280x720_gameplay.png, v5_vp_1280x800_deck.png, v5_vp_5120x1440_ultrawide.png, chrome_environment_detail.png."
     },
-    "gate2_balance_bots": {
-      "gate2_persisted_in_v4_qa_report": true,
-      "idle_solo_episodes": 10,
-      "idle_solo_wins": 0,
-      "idle_solo_max_stage": 0,
-      "escort_leash_episodes": 5,
-      "escort_leash_wins": 0,
-      "escort_leash_objectives_stolen": 0,
-      "skilled_episodes": 100,
-      "skilled_win_rate_pct": 71,
-      "skilled_avg_score": 9325,
-      "skilled_op_win_rates_pct": {
-        "op_1_sunlit_shelf": 60,
-        "op_2_dreadnought_purge": 92,
-        "op_3_charybdis_abyss": 64,
-        "op_4_apex_boss_raid": 68
-      },
-      "masher_episodes": 100,
-      "masher_win_rate_pct": 0,
-      "masher_avg_score": 125,
-      "nan_count": 0,
-      "stall_count": 0,
-      "clean_resets": 100
+    {
+      "severity": "S3",
+      "area": "Secondary Mesh Surface Polish (Sealed Outer-Shell Scars & Debris)",
+      "description": "All 27 GLBs pass core watertightness with 0 see-through core/skull holes, but outer-shell cosmetic artifacts remain unchanged from v5.4.0: boss_kraken_core shows ragged armor-plate cutouts over its smooth inner sphere plus a narrow outer thruster-guard gap; prop_hydrothermal_vent retains inter-chimney webbing; mech_hadal_goliath has small boot-instep openings; prop_sunken_wreck has stern/gunwale scallops; prop_unstable_reactor_core has jagged lower flange spokes; and mech_siren_specter / enemy_siren_angler show tiny knee/elbow pinholes.",
+      "evidence": ".agents/qa_captures/boss_kraken_core_clay_turntable.png (0 exact-bg<=5 inside core panels), unchanged GLB mtimes."
     },
-    "gate3_visual_perf": {
-      "gate3_persisted_in_v4_qa_report": true,
-      "p50_frame_ms": 16.7,
-      "p95_frame_ms": 16.8,
-      "p99_frame_ms": 16.8,
-      "max_frame_ms": 50,
-      "p95_work_ms": 5.2,
-      "avg_work_ms": 4.1,
-      "max_work_ms": 9.4,
-      "hitches_over_50ms": 0,
-      "hitch_log_first_t_ms": 164,
-      "total_frames": 589,
-      "fps": 60,
-      "draw_calls": 89,
-      "desktop_triangles": 44092,
-      "peak_streamed_triangles": 468278,
-      "spotlight_pool_recompile_risk": 0,
-      "mobile_triangles": 220382,
-      "mobile_overlap_px2": 0,
-      "mobile_offscreen": 0,
-      "hud_coverage_ratio": 0.082,
-      "hud_word_count": 25,
-      "max_single_hud_element_words": 4,
-      "emoji_hud_count": 0,
-      "ui_clean_dom_audit": true,
-      "center_zone_blocked": false,
-      "untextured_primitive_count": 0,
-      "video_fps": 30,
-      "video_frames": 90,
-      "video_duration_sec": 3,
-      "video_max_frozen_frames": 0,
-      "video_flashes": 0,
-      "live_motion_filmstrip_clean": true,
-      "live_motion_mean_delta": 16.71,
-      "live_motion_max_delta": 25.51,
-      "ref_parity_mean_sim": 0.858,
-      "ref_parity_views": {
-        "overall_gameplay": 0.789,
-        "environment_vista": 0.868,
-        "environment_detail": 0.907,
-        "character_hero": 0.855,
-        "character_action_roster": 0.948,
-        "ui_hud_and_menu": 0.78
-      },
-      "errors": 0
+    {
+      "severity": "S3",
+      "area": "Minor 0.1 mm README Sync Figure Drift & Pre-Steam Audio Receipt Note",
+      "description": "README.md line 15 quotes v5.4.0's 0.0005m 2-tab sync error whereas the latest v5.4.1 Gate 4 run measured posErrM=0.0004m (well below the 0.05m threshold). Separately, Google Flow Music (lyria-4) commercial export terms/receipts should be confirmed and archived privately prior to any commercial Steam sale (already disclosed in studio/steam_ai_disclosure.md).",
+      "evidence": "README.md:15, .agents/qa_captures/v5_qa_report.json:457, studio/steam_ai_disclosure.md:15,22."
     },
-    "gate4_multi_tab_sync": {
-      "gate4_persisted_in_v4_qa_report": true,
-      "room_code": "PXBW",
-      "ice_status": "LOCAL TAB",
-      "wingman_mode": "solo",
-      "pos_sync_error_m": 0.0037,
-      "host_moved_m": 19.7138,
-      "client_moved_m": 21.9402,
-      "stage_index_join_to_post": "2->2",
-      "shelf_synced": 2,
-      "bell0_status": "banking",
-      "relic_ok": true,
-      "failover_promoted": true,
-      "post_failover_state_preserved": true,
-      "errors": 0
+    {
+      "severity": "S3",
+      "area": "Headless Audio Transient Capture & Live Mix Verification",
+      "description": "51/51 OggS Vorbis files and HTTP 200 fetches pass, but video_temporal_audit.json reports audio_transients_sec=[] and headless QA cannot audibly inspect loop seams, sidechain ducking, or VO mix balance. Also note the 30-FPS sheet is emitted as subsecond_30fps_autozoom_sheet.png (no separate video_action_contact_sheet.png).",
+      "evidence": ".agents/qa_captures/video_qa/video_temporal_audit.json, .agents/qa_captures/video_qa/subsecond_30fps_autozoom_sheet.png."
     }
-  },
-  "rework_instructions": [],
-  "minor_polish_notes": [
-    "Non-blocking: Transient MINE DETONATED toast overlaps bottom-projected BELL [F] world label in v4_06 and v4_08.",
-    "Non-blocking: compositeDomUiOverWebglCanvas omits native <input value=\"K7M4\"> text in Row 6 capture (chrome_ui_hud_menu.png); live Chromium v4_02_title_dock.png renders K7M4 crisply.",
-    "Non-blocking: Slight metallic normal-map micro-sparkle under close bright spotlight in chrome_mid_combat_bright.png (hist=0.948) and wide Bayer kelp occlusion dither near camera in v4_06..09."
   ],
-  "notes": "RC3 APPROVED FOR RELEASE (9.13 / 10.0, approved: true — ALL 7/7 pillars >= 9.0, ALL 22/22 visual parity booleans true, ALL 10/10 disciplines implemented). All 3 RC2 blockers verified fixed directly against fresh RC3 disk renders and JSON reports: (1) smooth organic radial plasma muzzle flashes in v4_06..08 with zero diamond/square edges; (2) clean 6/6 live_motion_filmstrip.png with zero empty frames, zero stacked bosses, and zero lens diamond; (3) clean vertical gap between [▼-89M] waypoint and GUIDANCE ON toast in v4_04, plus crisp rgba(4,12,24,0.92) obsidian glass backing in Row 6 and clean hitchLog[0] starting at tMs=164 (0 hitches > 50ms)."
+  "summary": "APPROVED FOR COMMERCIAL DEMO / v5.4.1 RELEASE (9.20/10, approved: true, s1_blockers: 0, s2_blockers: 0; ALL 7 pillars >= 9.0, unrounded mean = 64.4 / 7 = 9.2000). Independent forensic verification of v5.4.1 confirms four of the five v5.4.0 S3 polish clusters cleanly resolved: (1) metadata/version sync across package.json, studio/persistent_state.json (including 35.263 MB and clean release_status), README.md (portable validator path), THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md, and reference_vs_chrome_comparison.json (only a 0.1 mm README 0.0005m vs 0.0004m note remains); (2) mobile BELL [F] marker overlap completely cleared; (3) pseudo-RTL zero '...' ellipsis truncation with clean 60S spacing; and (4) salvage beacon lens specular hotspot tamed (clipped>=250=0 pixels). S2-1 Apex boss clay turntables show zero regressions (0 exact-bg<=5 core pixels on Kraken Core; solid Charybdis eye sockets). All core engineering gates remain rock-solid: 275/275 independently run unit tests (8.64s), 27/27 byte-identical MIT TRELLIS Meshopt GLBs (35.263 MiB <= 50.0 MB, 0 doubleSided, 0 JPEG normal/ORM/emissive, 10/10 rigged with 11 anims), 51/51 valid OggS Vorbis files (0 .mp3), 0 .blend, 0 hunyuan refs, clean dist/ hygiene, 204.59 KiB zlib-9 max JS chunk, 5/5 SHA-pinned CI actions, 75% skilled vs 0% masher/idleSolo, 60 FPS / 4.92ms avgWorkMs / 0 hitches > 50 ms / 0 MB heap delta, and 0.0004m 2-tab sync with live failover. Four minor non-blocking S3 polish notes remain (gameplay HYDRO GRAZE ripple haze +33.3 luma lift and sparse mid-water framing, cosmetic outer-shell scars/webbing, README 0.0005m vs 0.0004m + pre-Steam Lyria-4 receipt confirmation, and headless empty audio_transients_sec=[]). Ready for release sign-off pending explicit user approval for any git commit/push."
 }

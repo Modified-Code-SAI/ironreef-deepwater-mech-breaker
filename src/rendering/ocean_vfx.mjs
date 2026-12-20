@@ -89,7 +89,7 @@ export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
           vec3 col = mix(uColor * 1.15, vec3(0.88, 0.98, 1.0), mainRing * 0.44) * caustic;
           col += vec3(0.24, 0.82, 1.0) * innerRing * 0.45;
 
-          float alpha = clamp((mainRing + innerRing) * edgeMask * uOpacity, 0.0, 0.56);
+          float alpha = clamp((mainRing + innerRing) * edgeMask * uOpacity, 0.0, 0.22);
           if (alpha < 0.005) discard;
           gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.0)), alpha);
         }
@@ -124,7 +124,7 @@ export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
       slot.mesh.scale.setScalar(slot.baseScale * 0.48);
       slot.mat.uniforms.uColor.value.set(colorHex);
       slot.mat.uniforms.uProgress.value = 0.0;
-      slot.mat.uniforms.uOpacity.value = 0.44;
+      slot.mat.uniforms.uOpacity.value = 0.18;
       slot.mesh.visible = true;
     },
     update(dt, camScenePos = null) {
@@ -147,7 +147,7 @@ export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
         const ease = 1.0 - Math.pow(1.0 - t, 3.0);
         s.mesh.scale.setScalar(s.baseScale * (0.48 + ease * 1.85));
         s.mat.uniforms.uProgress.value = ease;
-        s.mat.uniforms.uOpacity.value = (1.0 - t * t) * 0.44;
+        s.mat.uniforms.uOpacity.value = (1.0 - t * t) * 0.18;
         if (hasCamPos) {
           s.mesh.lookAt(cx, cy, cz);
         }
@@ -398,14 +398,14 @@ export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
  */
 function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
   const count = Math.max(4, Math.floor(maxFlashes));
-  // Crossed forward-jetting flare ribbons along +Z (aMode=0) + symmetric radial-disc barrel starburst quad (aMode=1)
+  // Crossed forward-jetting flare ribbons along +Z (aMode=0) + tight radial-disc barrel starburst quad (aMode=1)
   const pos = new Float32Array([
     // Horizontal flare ribbon (mode 0)
-    -0.44, 0, -0.06,   0.44, 0, -0.06,   0.14, 0, 2.35,  -0.14, 0, 2.35,
+    -0.36, 0, -0.06,   0.36, 0, -0.06,   0.11, 0, 2.85,  -0.11, 0, 2.85,
     // Vertical flare ribbon (mode 0)
-    0, -0.44, -0.06,   0, 0.44, -0.06,   0, 0.14, 2.35,   0, -0.14, 2.35,
+    0, -0.36, -0.06,   0, 0.36, -0.06,   0, 0.11, 2.85,   0, -0.11, 2.85,
     // Transverse barrel-tip symmetric square quad for soft radial disc + 6-point plasma star (mode 1)
-    -0.78, -0.78, 0.14,   0.78, -0.78, 0.14,   0.78, 0.78, 0.14,   -0.78, 0.78, 0.14,
+    -0.44, -0.44, 0.14,   0.44, -0.44, 0.14,   0.44, 0.44, 0.14,   -0.44, 0.44, 0.14,
   ]);
   const uvs = new Float32Array([
     0, 0,  1, 0,  1, 1,  0, 1,
@@ -429,7 +429,7 @@ function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
 
-  const haloGeo = new THREE.SphereGeometry(0.46, 12, 8);
+  const haloGeo = new THREE.SphereGeometry(0.22, 12, 8);
   const slots = [];
   let cursor = 0;
   for (let i = 0; i < count; i++) {
@@ -510,7 +510,7 @@ function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
           float ndotv = clamp(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001)), 0.0, 1.0);
           float core = pow(max(ndotv, 0.0001), 2.1);
           vec3 col = mix(uColor * 2.0, vec3(1.0, 0.99, 0.94) * 2.4, clamp(core * 0.85, 0.0, 1.0));
-          float a = clamp(core * uAlpha * 0.92, 0.0, 0.94);
+          float a = clamp(core * uAlpha * 0.58, 0.0, 0.62);
           if (a < 0.01) discard;
           gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(6.5)), a);
         }
@@ -650,7 +650,7 @@ export function applyMechWarmRimShader(rootOrMat, {
     warmTintHex,
     rimHex,
     rimPower,
-    rimStrength,
+    rimStrength: Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48),
   });
 }
 
@@ -1061,21 +1061,21 @@ export class OceanVFXSystem {
 
         void main() {
           vec2 uv = gl_PointCoord - 0.5;
-          float r2 = dot(uv, uv);
-          if (r2 > 0.25) discard;
-          float softDot = smoothstep(0.25, 0.02, r2);
+          float r = length(uv);
+          if (r > 0.5) discard;
+          float bokeh = pow(clamp(1.0 - r * 2.0, 0.0, 1.0), 2.4);
 
-          // Shallow coral/kelp plankton (warm sunlit aqua-cream) -> Abyssal bioluminescent cyan & violet
-          vec3 shallowCol = mix(vec3(0.76, 0.95, 0.94), uWaterColor * 1.65 + vec3(0.25), 0.35);
-          vec3 bioCyan = vec3(0.14, 0.92, 1.0) * 1.75;
-          vec3 bioViolet = vec3(0.62, 0.42, 1.0) * 1.65;
-          vec3 deepCol = mix(bioCyan, bioViolet, smoothstep(0.45, 0.85, vHuePick));
+          // Soft depth-tinted bokeh motes (#7dd3fc shallow -> abyssal cyan / warm hydrothermal ash)
+          vec3 shallowCol = mix(vec3(0.49, 0.83, 0.99), uWaterColor * 1.25 + vec3(0.18), 0.42);
+          vec3 bioCyan = vec3(0.16, 0.78, 0.96) * 1.12;
+          vec3 warmAsh = vec3(0.68, 0.54, 0.46) * 0.95;
+          vec3 deepCol = mix(bioCyan, warmAsh, smoothstep(0.55, 0.92, vHuePick));
 
-          float deepFactor = clamp(vBiolumMix * 0.85 + uBiolumIntensity * 0.35, 0.0, 1.0);
+          float deepFactor = clamp(vBiolumMix * 0.85 + uBiolumIntensity * 0.30, 0.0, 1.0);
           vec3 col = mix(shallowCol, deepCol, deepFactor) * vPulse;
-          float a = softDot * vAlpha * mix(0.42, 0.82, deepFactor);
+          float a = clamp(bokeh * vAlpha * mix(0.24, 0.36, deepFactor), 0.0, 0.36);
           if (a < 0.008) discard;
-          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.0)), a);
+          gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.4)), a);
         }
       `,
     });
@@ -2213,9 +2213,9 @@ export class OceanVFXSystem {
   spawnHydroGrazeFlare(scenePos, camera = null) {
     if (!scenePos) return;
     this.spawnShockwaveAndSparks(scenePos, camera, {
-      colorHex: '#67e8f9',
-      scale: 1.45,
-      sparkCount: 16,
+      colorHex: '#38bdf8',
+      scale: 0.68,
+      sparkCount: 7,
     });
   }
 
@@ -2230,8 +2230,8 @@ export class OceanVFXSystem {
     }
     this.vfxPool.spawnBurst(scenePos, {
       hex: '#bae6fd',
-      hdrBoost: 1.75,
-      count: 16,
+      hdrBoost: 1.15,
+      count: 10,
       speed: 5.5,
       spread: 0.95,
       upBias: 1.6,

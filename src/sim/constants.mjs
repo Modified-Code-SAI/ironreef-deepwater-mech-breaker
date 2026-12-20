@@ -17,6 +17,7 @@ import {
 } from './v2_parry_combos.mjs';
 import { V2_ENEMY_SPECS } from './v2_boss_kraken.mjs';
 import { CURSED_RELIC_TIERS } from './v3_cursed_relics.mjs';
+import { V5_EXTRA_FRAME_MODULES, V5_EXTRA_LIVERIES } from './v5_synergies_and_progression.mjs';
 
 export const FIXED_DT = 1 / 60;
 export const WATER_DENSITY = 1025.0; // kg/m^3 seawater
@@ -235,6 +236,7 @@ export const FRAME_MODULES = Object.freeze({
     desc: '1.65x Flank Crits & +32m Lock Range',
     cost: 540,
   },
+  ...V5_EXTRA_FRAME_MODULES,
 });
 
 export const MECH_LIVERIES = Object.freeze({
@@ -270,6 +272,7 @@ export const MECH_LIVERIES = Object.freeze({
     swatchHex: '#e2e8f0',
     cost: 600,
   },
+  ...V5_EXTRA_LIVERIES,
 });
 
 export const PILOT_RANKS = Object.freeze([

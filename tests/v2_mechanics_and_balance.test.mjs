@@ -69,15 +69,15 @@ import {
   stepMatchSimulation,
 } from '../src/sim/sim_step.mjs';
 
-test('V01. 12 Field Augments, Depth-Tier Relics, v2 Enemy Archetypes, 16 Codex entries & op_4_apex_boss_raid export cleanly', () => {
-  assert.equal(FIELD_AUGMENT_IDS.length, 12);
+test('V01. 24 Field Augments, Depth-Tier Relics, v2 Enemy Archetypes, 16 Codex entries & op_4_apex_boss_raid export cleanly', () => {
+  assert.equal(FIELD_AUGMENT_IDS.length, 24);
   const byRarity = { common: 0, abyssal: 0, relic: 0 };
   for (const id of FIELD_AUGMENT_IDS) {
     byRarity[FIELD_AUGMENTS[id].rarity]++;
   }
-  assert.equal(byRarity.common, 5);
-  assert.equal(byRarity.abyssal, 4);
-  assert.equal(byRarity.relic, 3);
+  assert.equal(byRarity.common, 9);
+  assert.equal(byRarity.abyssal, 8);
+  assert.equal(byRarity.relic, 7);
 
   assert.equal(DEPTH_RELIC_TIERS.shallow_core.multiplier, 1.0);
   assert.equal(DEPTH_RELIC_TIERS.twilight_relic.multiplier, 2.5);
@@ -124,7 +124,10 @@ test('V03. computePlayerAugmentModifiers aggregates stacked Field Augments accur
   assert.equal(mods.crushDepthBonus, 120);
   assert.equal(mods.magLockRangeBonus, 2.5);
   assert.equal(mods.parryReflectMult, 1.4);
-  assert.equal(mods.directCoreBonus, 0.35);
+  // v5.0 resonance_conduit synergy (overcharged_parry + hadal_resonance_lance) adds +0.25 Direct-Core bonus
+  assert.equal(mods.directCoreBonus, 0.6);
+  assert.ok(mods.activeSynergies.includes('resonance_conduit'));
+  assert.ok(mods.activeSynergies.includes('thermal_juggernaut'));
 });
 
 test('V04. computeEscalationStage scales monotonically across salvage, depth, and elapsed time', () => {

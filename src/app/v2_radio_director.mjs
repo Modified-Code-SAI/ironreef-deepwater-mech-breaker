@@ -434,6 +434,8 @@ export class V2RadioDirector {
       this._active = next;
       this._historyCount += 1;
       this._emitSquelch('open', next.tone, opts);
+      const studio = opts?.audioStudio || this._defaultAudioStudio;
+      studio?.playVoiceOver?.(next.key, { speaker: next.callsign, text: next.text, tone: next.tone });
     }
 
     if (!this._active || !subtitlesEnabled) return null;

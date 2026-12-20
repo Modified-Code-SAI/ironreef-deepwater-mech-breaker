@@ -21,6 +21,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import struct
@@ -37,7 +38,7 @@ TOOLS_DIR = PROJECT_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-import forge_3d_roster as fr  # noqa: E402
+import v5_blender_rig_lib as fr  # noqa: E402
 
 REQUIRED_CLIPS = [
     "idle",
@@ -185,8 +186,8 @@ def get_evaluated_world_verts(mesh_obj: bpy.types.Object, depsgraph) -> np.ndarr
         eval_obj.to_mesh_clear()
 
 
-def audit_single_mech(asset_id: str) -> tuple[dict, list[str]]:
-    glb_path = MODELS_DIR / f"{asset_id}.glb"
+def audit_single_mech(asset_id: str, glb_override: Path | None = None) -> tuple[dict, list[str]]:
+    glb_path = glb_override.resolve() if glb_override is not None else (MODELS_DIR / f"{asset_id}.glb")
     errors: list[str] = []
     if not glb_path.exists():
         return {"asset_id": asset_id, "passed": False}, [f"Missing {glb_path}"]
@@ -229,7 +230,7 @@ def audit_single_mech(asset_id: str) -> tuple[dict, list[str]]:
         socket_parent_check[sname] = {"parent_bone": actual_parent, "gltf_rest": rest_muzzles_gltf[sname]}
 
     # 2. Import GLB into fresh Blender scene for full depsgraph skinning evaluation across all 9 clips
-    fr.kit.reset_clean_scene()
+    fr.reset_clean_scene()
     bpy.ops.import_scene.gltf(filepath=str(glb_path.resolve()))
 
     arm_obj = next((o for o in bpy.context.scene.objects if o.type == "ARMATURE"), None)
@@ -284,9 +285,18 @@ def audit_single_mech(asset_id: str) -> tuple[dict, list[str]]:
             if diff_m > 0.005:
                 errors.append(f"[{asset_id}] Socket '{sname}' Blender vs glTF rest mismatch: {diff_m:.4f}m")
         # Nearest vertex in the parent bone's rigid zone (or entire mesh)
-        dists = np.linalg.norm(rest_verts - np.array([sp.x, sp.y, sp.z], dtype=np.float32), axis=1)
-        vi = int(np.argmin(dists))
-        socket_nearest_v[sname] = (vi, float(dists[vi]))
+        exp_bone = EXPECTED_SOCKET_PARENTS[asset_id][sname]
+        zone_mask = rigid_locks.get(exp_bone)
+        if zone_mask is not None and np.any(zone_mask):
+            zone_idxs = np.flatnonzero(zone_mask)
+            dists = np.linalg.norm(rest_verts[zone_idxs] - np.array([sp.x, sp.y, sp.z], dtype=np.float32), axis=1)
+            local_i = int(np.argmin(dists))
+            vi = int(zone_idxs[local_i])
+            socket_nearest_v[sname] = (vi, float(dists[local_i]))
+        else:
+            dists = np.linalg.norm(rest_verts - np.array([sp.x, sp.y, sp.z], dtype=np.float32), axis=1)
+            vi = int(np.argmin(dists))
+            socket_nearest_v[sname] = (vi, float(dists[vi]))
 
     # Evaluate ALL 9 clips across keyframes!
     rest_edge_lens = np.linalg.norm(rest_verts[edges_arr[:, 0]] - rest_verts[edges_arr[:, 1]], axis=1)
@@ -428,11 +438,26 @@ def audit_single_mech(asset_id: str) -> tuple[dict, list[str]]:
 
 
 def main() -> int:
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", default="")
+    ap.add_argument("--input-glb", default="")
+    args = ap.parse_args(argv)
+
     all_reports: dict[str, dict] = {}
     all_errors: list[str] = []
 
-    for asset_id in ("mech_pelagic_breaker", "mech_hadal_goliath", "mech_siren_specter"):
-        rep, errs = audit_single_mech(asset_id)
+    if args.only:
+        targets = [x.strip() for x in args.only.split(",") if x.strip()]
+    else:
+        targets = ["mech_pelagic_breaker", "mech_hadal_goliath", "mech_siren_specter"]
+
+    glb_override = Path(args.input_glb) if args.input_glb else None
+    if glb_override is not None and len(targets) != 1:
+        raise ValueError("--input-glb requires a single --only <asset_id>")
+
+    for asset_id in targets:
+        rep, errs = audit_single_mech(asset_id, glb_override=glb_override)
         all_reports[asset_id] = rep
         all_errors.extend(errs)
 
@@ -445,7 +470,7 @@ def main() -> int:
             print(f"  - {e}")
         return 1
 
-    print("\n[PASS] All 3 player mechs passed strict < 0.5% barrel/fin rigidity and bone-parented muzzle socket audit across all 9 clips!")
+    print(f"\n[PASS] Audited {len(targets)} player mech(s): strict < 0.5% barrel/fin rigidity and bone-parented muzzle socket audit passed across all 9 clips!")
     return 0
 
 

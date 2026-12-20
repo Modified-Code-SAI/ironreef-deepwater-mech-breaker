@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "name": "aaa-game-pre-tool-guard",
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/Users/austi/.gemini/config/skills/aaa-game/scripts/pre_tool_guard.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "name": "aaa-game-post-edit-check",
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/Users/austi/.gemini/config/skills/aaa-game/scripts/verify-fast.mjs\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "name": "aaa-game-stop-gate",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/Users/austi/.gemini/config/skills/aaa-game/scripts/stop_hook_gate.mjs\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

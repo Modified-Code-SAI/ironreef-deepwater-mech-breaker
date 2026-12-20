@@ -4,6 +4,7 @@
 
 import { createGiantKelpRibbonGeometry, createKelpFrondFallbackTexture } from './ocean_flora_kit.mjs';
 import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 
 let THREE = null;
 try { THREE = await import('three'); } catch (_) { THREE = null; }
@@ -82,7 +83,7 @@ export function getMenuCameraPose(uiScreen = 'TITLE', elapsedSec = 0, isMobile =
 
   let camX = hx, camY = hy, camZ = hz, lookX = hx, lookY = hy, lookZ = hz;
   let fov = 46, mechYaw = -0.26;
-  const mechYOffset = 0.06;
+  const mechYOffset = 0.0;
 
   if (screen === 'MECH_BAY') {
     const orbit = t * 0.30;
@@ -217,6 +218,74 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   dockHalo.mesh.position.set(0, 0.03, 0);
   group.add(dockHalo.mesh);
 
+  // PBR-Textured Bathysphere Launch Gantry Pad (grounds Title mech flush at y=0, zero untextured primitives)
+  const hullMap = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 2, 2) || null;
+  const hullNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 2, 2) || null;
+  const hullOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 2, 2) || null;
+  const gantryDeckMat = new THREE.MeshStandardMaterial({
+    color: 0x2a333f,
+    map: hullMap,
+    normalMap: hullNorm,
+    roughnessMap: hullOrm,
+    metalnessMap: hullOrm,
+    aoMap: hullOrm,
+    roughness: 0.56,
+    metalness: 0.68,
+  });
+  const gantryCollarMat = new THREE.MeshStandardMaterial({
+    color: 0xd99b26,
+    map: hullMap,
+    normalMap: hullNorm,
+    roughnessMap: hullOrm,
+    metalnessMap: hullOrm,
+    aoMap: hullOrm,
+    roughness: 0.48,
+    metalness: 0.42,
+  });
+  const gantryLampMat = new THREE.MeshStandardMaterial({
+    color: 0xffd28a,
+    emissive: new THREE.Color('#ffaa44'),
+    emissiveIntensity: 2.0,
+    roughness: 0.25,
+    metalness: 0.15,
+  });
+  ensureImmutablePbrPlaceholders(gantryDeckMat, { anisotropy: 4 });
+  ensureImmutablePbrPlaceholders(gantryCollarMat, { anisotropy: 4 });
+  ensureImmutablePbrPlaceholders(gantryLampMat, { anisotropy: 2 });
+
+  const gantryGroup = new THREE.Group();
+  gantryGroup.name = 'Ironreef_V5LaunchGantryPad';
+  const deckGeo = new THREE.CylinderGeometry(2.65, 3.30, 0.76, 8);
+  deckGeo.translate(0, -0.26, 0);
+  const deckMesh = new THREE.Mesh(deckGeo, gantryDeckMat);
+  deckMesh.receiveShadow = true;
+  deckMesh.castShadow = true;
+  gantryGroup.add(deckMesh);
+
+  const collarGeo = new THREE.CylinderGeometry(2.85, 2.95, 0.08, 8, 1, true);
+  collarGeo.translate(0, 0.08, 0);
+  const collarMesh = new THREE.Mesh(collarGeo, gantryCollarMat);
+  collarMesh.receiveShadow = true;
+  gantryGroup.add(collarMesh);
+
+  const stanchionGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.92, 6);
+  stanchionGeo.translate(0, 0.46, 0);
+  const lampCapGeo = new THREE.BoxGeometry(0.22, 0.12, 0.22);
+  for (let i = 0; i < 4; i++) {
+    const ang = Math.PI * 0.25 + (i * Math.PI) / 2;
+    const post = new THREE.Mesh(stanchionGeo, gantryDeckMat);
+    post.position.set(Math.cos(ang) * 2.48, 0.06, Math.sin(ang) * 2.48);
+    post.rotation.y = -ang;
+    post.castShadow = true;
+    post.receiveShadow = true;
+    const lamp = new THREE.Mesh(lampCapGeo, gantryLampMat);
+    lamp.position.set(0, 0.94, 0);
+    lamp.userData.isVFX = true;
+    post.add(lamp);
+    gantryGroup.add(post);
+  }
+  group.add(gantryGroup);
+
   // Attach stage lights directly to scene with visible=true permanently (modulate intensity only!)
   // so TITLE -> PLAYING NEVER mutates NUM_SPOT_LIGHTS / NUM_POINT_LIGHTS or triggers full-scene recompiles!
   const warmRimSpot = new THREE.SpotLight('#ffcb77', 0.0, 38.0, Math.PI * 0.26, 0.78, 1.4);
@@ -235,9 +304,23 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   hydrateAllAvailable();
   const unsubModel = assetLoader?.onModelLoaded?.(() => hydrateAllAvailable()) || null;
   const unsubTex = assetLoader?.onTextureLoaded?.((url, tex) => {
-    if (url?.endsWith('/kelp_giant_frond_albedo.png') && tex) {
+    if (!tex) return;
+    if (url?.endsWith('/kelp_giant_frond_albedo.png')) {
       const cloned = tex.clone(); cloned.colorSpace = THREE.SRGBColorSpace; cloned.needsUpdate = true;
       kelpMat.map = cloned;
+    } else if (url?.endsWith('/rusted_hull_albedo.png')) {
+      const cloned = tex.clone(); cloned.colorSpace = THREE.SRGBColorSpace; cloned.repeat.set(2, 2);
+      cloned.wrapS = THREE.RepeatWrapping; cloned.wrapT = THREE.RepeatWrapping; cloned.needsUpdate = true;
+      gantryDeckMat.map = cloned; gantryCollarMat.map = cloned;
+    } else if (url?.endsWith('/rusted_hull_normal.png')) {
+      const cloned = tex.clone(); cloned.repeat.set(2, 2);
+      cloned.wrapS = THREE.RepeatWrapping; cloned.wrapT = THREE.RepeatWrapping; cloned.needsUpdate = true;
+      gantryDeckMat.normalMap = cloned; gantryCollarMat.normalMap = cloned;
+    } else if (url?.endsWith('/rusted_hull_orm.png')) {
+      const cloned = tex.clone(); cloned.repeat.set(2, 2);
+      cloned.wrapS = THREE.RepeatWrapping; cloned.wrapT = THREE.RepeatWrapping; cloned.needsUpdate = true;
+      gantryDeckMat.roughnessMap = cloned; gantryDeckMat.metalnessMap = cloned; gantryDeckMat.aoMap = cloned;
+      gantryCollarMat.roughnessMap = cloned; gantryCollarMat.metalnessMap = cloned; gantryCollarMat.aoMap = cloned;
     }
   }) || null;
 
@@ -288,6 +371,8 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   function dispose() {
     if (unsubModel) unsubModel(); if (unsubTex) unsubTex();
     kelpGeo.dispose(); kelpMat.dispose(); rayGeo.dispose(); dockHalo.dispose();
+    deckGeo.dispose(); collarGeo.dispose(); stanchionGeo.dispose(); lampCapGeo.dispose();
+    gantryDeckMat.dispose(); gantryCollarMat.dispose(); gantryLampMat.dispose();
     for (let i = 0; i < raySlots.length; i++) raySlots[i].mat.dispose();
     if (warmRimSpot.parent) warmRimSpot.parent.remove(warmRimSpot);
     if (warmRimSpot.target?.parent) warmRimSpot.target.parent.remove(warmRimSpot.target);

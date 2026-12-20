@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 import { MECH_LIVERIES } from '../sim/constants.mjs';
@@ -16,7 +18,8 @@ import {
   ensureImmutablePbrPlaceholders,
 } from '../rendering/v4_shader_freeze_guard.mjs';
 
-export const DRACO_DECODER_URL = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
+export const DRACO_DECODER_URL = './decoders/draco/';
+export const KTX2_TRANSCODER_URL = './decoders/basis/';
 
 export const MODEL_PATHS = Object.freeze({
   breaker: './assets/models/mech_pelagic_breaker.glb',
@@ -44,6 +47,8 @@ export const MODEL_PATHS = Object.freeze({
   prop_scatter_basalt_slab: './assets/models/prop_scatter_basalt_slab.glb',
   prop_scatter_sponge_rubble: './assets/models/prop_scatter_sponge_rubble.glb',
   prop_dive_bell: './assets/models/prop_dive_bell.glb',
+  prop_destructible_coral_pillar: './assets/models/prop_destructible_coral_pillar.glb',
+  prop_unstable_reactor_core: './assets/models/prop_unstable_reactor_core.glb',
 });
 
 // Strict <12 MB critical boot manifest (~9.28 MB total assets with selected hero mech + shallow props + shallow textures)
@@ -112,6 +117,8 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'prop_dive_bell',
       'prop_scatter_coral_cluster',
       'prop_scatter_sponge_rubble',
+      'prop_destructible_coral_pillar',
+      'prop_unstable_reactor_core',
     ],
   },
   2: {
@@ -219,6 +226,20 @@ export function createAssetLoader({
   dracoLoader.setDecoderPath(DRACO_DECODER_URL);
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
+  if (typeof gltfLoader.setMeshoptDecoder === 'function' && MeshoptDecoder) {
+    gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+  }
+  let ktx2Loader = null;
+  if (typeof window !== 'undefined' && renderer) {
+    try {
+      ktx2Loader = new KTX2Loader();
+      ktx2Loader.setTranscoderPath(KTX2_TRANSCODER_URL);
+      ktx2Loader.detectSupport(renderer);
+      gltfLoader.setKTX2Loader(ktx2Loader);
+    } catch (_) {
+      ktx2Loader = null;
+    }
+  }
   const texLoader = new THREE.TextureLoader();
 
   const modelCache = new Map();
@@ -340,7 +361,7 @@ export function createAssetLoader({
     if (isScatter) {
       let sampleMesh = null;
       entry.scene.traverse((o) => {
-        if (!sampleMesh && o.isMesh && o.geometry && o.material && !/^(UCX|UBX|USP|UCP)_/i.test(o.name || '')) {
+        if (!sampleMesh && o.isMesh && o.geometry && o.material && !isColliderOrHiddenHierarchy(o)) {
           sampleMesh = o;
         }
       });
@@ -418,6 +439,21 @@ export function createAssetLoader({
     return t;
   }
 
+  function hasAncestorMatching(obj, re) {
+    let cur = obj;
+    while (cur) {
+      if (re.test(String(cur.name || ''))) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  function isColliderOrHiddenHierarchy(obj) {
+    if (hasAncestorMatching(obj, /^(UCX|UBX|USP|UCP)_/i)) return true;
+    if (hasAncestorMatching(obj, /^team_band$/i)) return true;
+    return Boolean(obj.material && obj.material.name === 'team_tint');
+  }
+
   function sanitizeLoadedModel(
     root,
     {
@@ -433,15 +469,14 @@ export function createAssetLoader({
     let cachedMicroNormal = null;
     root.traverse((obj) => {
       if (!obj.isMesh) return;
-      const name = String(obj.name || '');
-      if (/^(UCX|UBX|USP|UCP)_/i.test(name)) {
+      if (hasAncestorMatching(obj, /^(UCX|UBX|USP|UCP)_/i)) {
         obj.visible = false;
         obj.userData.isCollider = true;
         return;
       }
       obj.castShadow = true;
       obj.receiveShadow = true;
-      if (name === 'team_band' || (obj.material && obj.material.name === 'team_tint')) {
+      if (hasAncestorMatching(obj, /^team_band$/i) || (obj.material && obj.material.name === 'team_tint')) {
         obj.visible = false;
         return;
       }
@@ -449,12 +484,12 @@ export function createAssetLoader({
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
         for (const m of mats) {
           if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
-            if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, isActor ? 0.38 : 0.42);
-            if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, isActor ? 0.48 : 0.46);
-            m.envMapIntensity = isActor ? 1.55 : 1.45;
+            if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, isActor ? 0.65 : 0.48) : Math.min(m.metalness, 0.22);
+            if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);
+            m.envMapIntensity = isActor ? 0.40 : 0.30;
             const hasRealNormal = Boolean(m.normalMap && !m.normalMap.userData?._v4OwnedPlaceholder);
             if (isActor && hasRealNormal) {
-              m.normalScale = new THREE.Vector2(0.85, 0.85);
+              m.normalScale = new THREE.Vector2(0.72, 0.72);
             } else if (isActor && !hasRealNormal) {
               // Lazy-fetch fallback micro-normal ONLY if GLB lacked an embedded normal map (saves 2.05 MB on boot!)
               if (!cachedMicroNormal && baseTextureCache.has('./assets/textures/rusted_hull_normal.png')) {
@@ -462,15 +497,15 @@ export function createAssetLoader({
               }
               if (cachedMicroNormal) {
                 m.normalMap = cachedMicroNormal;
-                m.normalScale = new THREE.Vector2(0.55, 0.55);
+                m.normalScale = new THREE.Vector2(0.50, 0.50);
               }
             } else if (!isActor && hasRealNormal) {
-              m.normalScale = new THREE.Vector2(1.40, 1.40);
+              m.normalScale = new THREE.Vector2(0.90, 0.90);
             } else if (!isActor && propMicroNormalUrl && !hasRealNormal) {
               m.normalMap = loadTex(propMicroNormalUrl, false, 5);
-              m.normalScale = new THREE.Vector2(1.35, 1.35);
+              m.normalScale = new THREE.Vector2(0.85, 0.85);
             }
-            if (isActor && m.color) m.color.multiplyScalar(1.24);
+            // Preserve native calibrated concept-art albedo (no washout tint override)
           }
         }
         obj.material = Array.isArray(obj.material) ? mats : mats[0];
@@ -487,7 +522,7 @@ export function createAssetLoader({
     if (isActor) {
       calibrateMechPBRMicroWear(root, { isEnemy: Boolean(isEnemy), maxAniso: getMaxAniso() });
       applyMechWarmRimShader(root, {
-        wrapAmount: 0.28, warmTintHex: '#f59e0b', rimHex, rimPower: 2.8, rimStrength: 0.44,
+        wrapAmount: 0.08, warmTintHex: '#f59e0b', rimHex, rimPower: 4.2, rimStrength: 0.10,
       });
     }
     if (applyUnderwater) {

@@ -25,14 +25,14 @@ const BEACON_SHAFT_FS = /* glsl */ `
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
   void main() {
     float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-    float edgeSoft = pow(max(ndotv, 0.0001), 1.85);
-    float verticalFade = smoothstep(0.0, 0.06, vUv.y) * (1.0 - smoothstep(0.32, 1.0, vUv.y));
+    float edgeSoft = pow(max(ndotv, 0.0001), 3.25);
+    float verticalFade = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.18, 0.88, vUv.y));
     float sonarWave = 0.62 + 0.38 * sin(vUv.y * 28.0 - uTime * uPulseSpeed);
-    float ringSweep = exp(-pow(fract(vUv.y * 2.2 - uTime * 0.42) - 0.5, 2.0) * 34.0) * 0.55;
-    float alpha = clamp(edgeSoft * verticalFade * (sonarWave + ringSweep) * uOpacity, 0.0, 0.62);
+    float ringSweep = exp(-pow(fract(vUv.y * 2.2 - uTime * 0.42) - 0.5, 2.0) * 34.0) * 0.48;
+    float alpha = clamp(edgeSoft * verticalFade * (sonarWave + ringSweep) * uOpacity, 0.0, 0.26);
     if (alpha < 0.005) discard;
-    vec3 col = mix(uColor * 1.25, vec3(0.95, 0.99, 1.0), ringSweep * 0.55);
-    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.2)), alpha);
+    vec3 col = mix(uColor * 1.15, vec3(0.92, 0.98, 1.0), ringSweep * 0.45);
+    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.2)), alpha);
   }`;
 
 /**
@@ -95,7 +95,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
     const shaftMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uTime, uColor: { value: new THREE.Color('#22d3ee') }, uOpacity: { value: 0.22 }, uPulseSpeed: { value: 3.4 } },
+      uniforms: { uTime, uColor: { value: new THREE.Color('#22d3ee') }, uOpacity: { value: 0.14 }, uPulseSpeed: { value: 3.4 } },
       vertexShader: BEACON_SHAFT_VS, fragmentShader: BEACON_SHAFT_FS,
     });
     const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
@@ -201,7 +201,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
       const pulse = 0.85 + 0.15 * Math.sin(elapsedSec * (isBanking || isDescending ? 7.5 : 2.8) + i * 1.3);
       slot.shaftMat.uniforms.uColor.value.set(colorHex);
-      slot.shaftMat.uniforms.uOpacity.value = isCompleted ? 0.08 : isBanking || isDescending ? 0.34 * pulse : 0.21 * pulse;
+      slot.shaftMat.uniforms.uOpacity.value = isCompleted ? 0.06 : isBanking || isDescending ? 0.22 * pulse : 0.14 * pulse;
       slot.shaftMat.uniforms.uPulseSpeed.value = isBanking || isDescending ? 6.8 : 3.2;
       slot.shaftMesh.scale.set(isBanking ? 1.25 : 1.0, isMobile ? 0.78 : 1.0, isBanking ? 1.25 : 1.0);
 

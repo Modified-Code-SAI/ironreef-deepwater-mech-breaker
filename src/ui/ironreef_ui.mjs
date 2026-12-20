@@ -26,6 +26,34 @@ import {
   createV3HudReticleController,
   injectV3HudStyles,
 } from './v3_hud_reticle.mjs';
+import {
+  exportProfileJson,
+  importProfileJson,
+  loadProfileVerified,
+  saveProfileAtomic,
+} from './panels/v5_save_profile.mjs';
+import {
+  injectV5HudPolishStyles,
+  resolveHudMarkerOverlaps,
+} from './panels/v5_hud_layout_solver.mjs';
+import {
+  HardingFlashGuard,
+  getActionGlyph,
+  renderKeybindControlsPanel,
+  syncHudInputGlyphs,
+} from './panels/v5_accessibility_and_input_glyphs.mjs';
+import {
+  applyDocumentDirection,
+  getLocale,
+  getTextDir,
+  initI18n,
+  t,
+} from '../i18n/index.mjs';
+import {
+  AUDIO_DYNAMIC_RANGE_ORDER,
+  AUDIO_DYNAMIC_RANGE_PRESETS,
+  normalizeDynamicRangePreset,
+} from '../audio/v5_dynamic_range_and_bus.mjs';
 
 const { MATCH_MODES, MECH_FRAMES, SALVAGE_UPGRADES } = SimConstants;
 
@@ -167,6 +195,8 @@ const DEFAULT_PROFILE = Object.freeze({
   volume: 0.85,
   musicVolume: 0.72,
   sfxVolume: 0.90,
+  audioDynamicRange: 'full_cinema',
+  reducedFlash: false,
   mouseSensitivity: 1.0,
   invertPitch: false,
   touchMode: 'auto', // 'auto' | 'on' | 'off'
@@ -178,6 +208,7 @@ const DEFAULT_PROFILE = Object.freeze({
   motionBlur: 0.5, // 0.0 | 0.5 | 1.0
   hudScale: 1.0, // 0.85 | 1.0 | 1.15
   pointerLock: true, // desktop default ON (auto-bypassed in ?agent=1 & mobile; toggleable in Options)
+  pointerLockMigratedV5: true, // one-time migration upgrades legacy saves holding pointerLock: false
   missionGuidance: true, // toggleable via [H], Title Dock, or Options
   wingmanMode: 'solo', // 'solo' | 'escort_1' | 'escort_2'
   onboardingDone: false,
@@ -198,9 +229,9 @@ export function loadIronreefProfile() {
     if (typeof window === 'undefined' || !window.localStorage) {
       return structuredClone(DEFAULT_PROFILE);
     }
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_PROFILE);
-    const parsed = JSON.parse(raw);
+    const verified = loadProfileVerified(window.localStorage, STORAGE_KEY);
+    if (!verified.rawProfile) return structuredClone(DEFAULT_PROFILE);
+    const parsed = verified.rawProfile;
 
     const parsedMods = {};
     if (parsed?.unlockedMods && typeof parsed.unlockedMods === 'object') {
@@ -285,7 +316,12 @@ export function loadIronreefProfile() {
       ? parsed.colorblindMode
       : DEFAULT_PROFILE.colorblindMode;
 
-    return {
+    const alreadyMigratedPlock = parsed?.pointerLockMigratedV5 === true;
+    const resolvedPointerLock = alreadyMigratedPlock
+      ? (typeof parsed?.pointerLock === 'boolean' ? parsed.pointerLock : DEFAULT_PROFILE.pointerLock)
+      : true;
+
+    const normalized = {
       salvageBank: Math.max(0, Number(parsed?.salvageBank ?? DEFAULT_PROFILE.salvageBank) || 0),
       totalSalvageEarned: Math.max(0, Number(parsed?.totalSalvageEarned ?? 0) || 0),
       selectedFrameId: MECH_FRAMES[parsed?.selectedFrameId] ? parsed.selectedFrameId : 'breaker',
@@ -312,6 +348,8 @@ export function loadIronreefProfile() {
       volume: Math.max(0, Math.min(1, Number(parsed?.volume ?? 0.85))),
       musicVolume: Math.max(0, Math.min(1, Number(parsed?.musicVolume ?? 0.72))),
       sfxVolume: Math.max(0, Math.min(1, Number(parsed?.sfxVolume ?? 0.90))),
+      audioDynamicRange: normalizeDynamicRangePreset(parsed?.audioDynamicRange || DEFAULT_PROFILE.audioDynamicRange),
+      reducedFlash: parsed?.reducedFlash === true,
       mouseSensitivity,
       invertPitch: parsed?.invertPitch === true,
       touchMode: ['auto', 'on', 'off'].includes(parsed?.touchMode) ? parsed.touchMode : 'auto',
@@ -322,11 +360,16 @@ export function loadIronreefProfile() {
       colorblindMode,
       motionBlur,
       hudScale,
-      pointerLock: typeof parsed?.pointerLock === 'boolean' ? parsed.pointerLock : DEFAULT_PROFILE.pointerLock,
+      pointerLock: resolvedPointerLock,
+      pointerLockMigratedV5: true,
       missionGuidance: typeof parsed?.missionGuidance === 'boolean' ? parsed.missionGuidance : DEFAULT_PROFILE.missionGuidance,
       wingmanMode: VALID_WINGMAN_MODES.includes(parsed?.wingmanMode) ? parsed.wingmanMode : DEFAULT_PROFILE.wingmanMode,
       onboardingDone: parsed?.onboardingDone === true,
     };
+    if (!alreadyMigratedPlock && parsed?.pointerLock === false) {
+      saveProfileAtomic(window.localStorage, STORAGE_KEY, normalized);
+    }
+    return normalized;
   } catch (_) {
     return structuredClone(DEFAULT_PROFILE);
   }
@@ -341,8 +384,7 @@ export function resetIronreefProfile() {
 export function saveIronreefProfile(profile) {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-    return true;
+    return saveProfileAtomic(window.localStorage, STORAGE_KEY, profile);
   } catch (_) {
     return false;
   }
@@ -440,12 +482,17 @@ export function createIronreefUI({
   onVolumeChange = () => {},
   onMusicVolumeChange = () => {},
   onSfxVolumeChange = () => {},
+  onDynamicRangeChange = () => {},
+  onKeybindChange = null,
+  onResetKeybinds = null,
+  getKeybinds = null,
   onHighVisibilityChange = () => {},
   onSettingsChange = () => {},
   onProfileReset = () => {},
   onFpsToggle = () => {},
   onPauseChange = () => {},
   onResumeFromPause = () => {},
+  onBeforeEnterPlay = () => {},
   onReturnToTitle = () => {},
   onUiSound = () => {},
   audioCallbacks = null,
@@ -466,6 +513,10 @@ export function createIronreefUI({
     }
   };
   const profile = loadIronreefProfile();
+  initI18n();
+  applyDocumentDirection(document);
+  const flashGuard = new HardingFlashGuard({ reducedFlash: profile.reducedFlash === true, maxPerSec: 3 });
+  let activeInputDevice = 'kbm';
   let screen = 'TITLE'; // 'TITLE' | 'MECH_BAY' | 'ONLINE' | 'PLAYING' | 'PAUSED' | 'RESULT'
   let previousScreen = 'TITLE';
   let selectedMode = (getExpeditionOperations()[profile.selectedOperationId]?.mode) || 'coop_pve';
@@ -667,6 +718,18 @@ export function createIronreefUI({
       .ir-btn-sm {
         padding: 8px 12px;
         font-size: 12px;
+        gap: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ir-btn > span:first-child,
+      .ir-dock-cta > span:first-child,
+      .ir-op-brief-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
       }
       .ir-mech-grid {
         display: grid;
@@ -1703,6 +1766,7 @@ export function createIronreefUI({
   }
   injectV3MenuStyles(document);
   injectV3HudStyles(document);
+  injectV5HudPolishStyles(document);
 
   // Root container
   const root = document.createElement('div');
@@ -1806,7 +1870,9 @@ export function createIronreefUI({
       </div>
     </div>
   `;
-  root.appendChild(hudEl);
+  const safezoneHost = typeof document !== 'undefined' ? document.getElementById('hud-safezone') : null;
+  if (safezoneHost) safezoneHost.appendChild(hudEl);
+  else root.appendChild(hudEl);
   const v3HudCtrl = createV3HudReticleController({ hudEl, rootEl: root });
 
   // Build static hydrophone compass ticks once
@@ -1950,7 +2016,11 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-volume"><span>MASTER AUDIO: 85%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-music"><span>MUSIC VOL: 72%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-sfx"><span>SFX VOL: 90%</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-dynrange"><span>AUDIO RANGE: FULL CINEMA</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-fullscreen"><span>FULLSCREEN: OFF</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-export-save"><span>${t('options.exportSave')}</span><span>&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-import-save"><span>${t('options.importSave')}</span><span>&lt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-reset" style="border-left-color:#EF4444;"><span>RESET CAREER SAVE</span><span>!</span></button>
       </div>
       <div id="ir-ptab-controls" class="ir-controls-grid ir-opt-scroll" style="display:none;">
@@ -1966,6 +2036,7 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-subs"><span>SUBTITLES: ON</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-rflash"><span>REDUCED FLASH: OFF</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-hudscale"><span>HUD SCALE: 100%</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-touch"><span>TOUCH PAD: AUTO</span><span>#</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-shake"><span>SHAKE: 100%</span><span>#</span></button>
@@ -2112,7 +2183,11 @@ export function createIronreefUI({
     if (screen !== 'PLAYING' || profile.screenShake <= 0.01) return;
     const vig = hudEl.querySelector('#ir-hit-vignette');
     if (!vig) return;
-    hitVigFlashAlpha = Math.max(hitVigFlashAlpha, Math.min(1, Number(intensity) || 0.55) * profile.screenShake);
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const scaledReq = (Number(intensity) || 0.55) * profile.screenShake;
+    const check = flashGuard.tryFlash(nowMs, scaledReq);
+    if (!check.allowed) return;
+    hitVigFlashAlpha = Math.max(hitVigFlashAlpha, check.alpha);
     vig.style.background = `radial-gradient(ellipse at center, transparent 54%, ${colorRgba} 100%)`;
     vig.style.opacity = hitVigFlashAlpha.toFixed(2);
     if (hitVigTimer) clearTimeout(hitVigTimer);
@@ -2469,7 +2544,29 @@ export function createIronreefUI({
     if (musicBtn) musicBtn.textContent = `MUSIC VOL: ${Math.round((profile.musicVolume ?? 0.72) * 100)}%`;
     const sfxBtn = pauseBlade.querySelector('#ir-opt-sfx span');
     if (sfxBtn) sfxBtn.textContent = `SFX VOL: ${Math.round((profile.sfxVolume ?? 0.90) * 100)}%`;
+    const drPreset = AUDIO_DYNAMIC_RANGE_PRESETS[normalizeDynamicRangePreset(profile.audioDynamicRange)];
+    const drSpan = pauseBlade.querySelector('#ir-opt-dynrange span');
+    if (drSpan) drSpan.textContent = `${t('options.audioRange')}: ${drPreset.label}`;
     pauseBlade.querySelector('#ir-opt-fps span').textContent = `FPS OVERLAY: ${showFps ? 'ON' : 'OFF'}`;
+    const rFlashSpan = pauseBlade.querySelector('#ir-opt-rflash span');
+    if (rFlashSpan) rFlashSpan.textContent = `${t('options.reducedFlash')}: ${profile.reducedFlash ? 'ON' : 'OFF'}`;
+    flashGuard.setReducedFlash(profile.reducedFlash === true);
+    const controlsContainer = pauseBlade.querySelector('#ir-ptab-controls');
+    if (controlsContainer && pauseTab === 'CONTROLS') {
+      renderKeybindControlsPanel(controlsContainer, getKeybinds?.() || null, {
+        deviceFamily: activeInputDevice,
+        onRebind: (act, code) => {
+          onKeybindChange?.(act, code);
+          syncHudInputGlyphs(hudEl, activeInputDevice, getKeybinds?.() || null);
+        },
+        onReset: () => {
+          const next = onResetKeybinds?.() || null;
+          syncHudInputGlyphs(hudEl, activeInputDevice, next);
+          return next;
+        },
+        onUiSound,
+      });
+    }
     const resetBtn = pauseBlade.querySelector('#ir-opt-reset span');
     if (resetBtn) resetBtn.textContent = resetConfirmArmed ? 'CONFIRM RESET SAVE?' : 'RESET CAREER SAVE';
     const cbPreset = COLORBLIND_PRESETS[profile.colorblindMode] || COLORBLIND_PRESETS.default;
@@ -2497,6 +2594,11 @@ export function createIronreefUI({
     const wingSpan = pauseBlade.querySelector('#ir-opt-wingman span');
     if (wingSpan) wingSpan.textContent = `SQUAD WINGMEN: ${WINGMAN_LABELS[profile.wingmanMode] || 'SOLO'}`;
     hudEl.querySelector('#ir-fps-pill').style.display = showFps ? 'block' : 'none';
+    const fsSpan = pauseBlade.querySelector('#ir-opt-fullscreen span');
+    if (fsSpan) {
+      const isFs = typeof document !== 'undefined' && Boolean(document.fullscreenElement);
+      fsSpan.textContent = `FULLSCREEN: ${isFs ? 'ON' : 'OFF'}`;
+    }
   };
 
   const setPauseTab = (tabName) => {
@@ -2507,6 +2609,7 @@ export function createIronreefUI({
     pauseBlade.querySelector('#ir-ptab-system').style.display = tabName === 'SYSTEM' ? 'flex' : 'none';
     pauseBlade.querySelector('#ir-ptab-controls').style.display = tabName === 'CONTROLS' ? 'flex' : 'none';
     pauseBlade.querySelector('#ir-ptab-access').style.display = tabName === 'ACCESS' ? 'flex' : 'none';
+    if (tabName === 'CONTROLS') renderPauseOptions();
   };
 
   const setScreen = (rawNext) => {
@@ -2521,6 +2624,11 @@ export function createIronreefUI({
     onlineBlade.style.display = next === 'ONLINE' ? 'flex' : 'none';
     pauseBlade.style.display = next === 'PAUSED' ? 'flex' : 'none';
     resultBlade.style.display = next === 'RESULT' ? 'flex' : 'none';
+    titleBlade.dataset.modalState = next === 'TITLE' || isComposite ? 'open' : 'closing';
+    mechBlade.dataset.modalState = next === 'MECH_BAY' ? 'open' : 'closing';
+    onlineBlade.dataset.modalState = next === 'ONLINE' ? 'open' : 'closing';
+    pauseBlade.dataset.modalState = next === 'PAUSED' ? 'open' : 'closing';
+    resultBlade.dataset.modalState = next === 'RESULT' ? 'open' : 'closing';
     hudEl.style.display = next === 'PLAYING' ? 'block' : 'none';
     if (next !== 'PLAYING') {
       for (const hid of [
@@ -2613,6 +2721,7 @@ export function createIronreefUI({
   };
 
   const launchDive = (mode = selectedMode, roomCode = activeRoomCode, operationId = profile.selectedOperationId) => {
+    onBeforeEnterPlay();
     playUiAudio('confirm');
     const ops = getExpeditionOperations();
     const resolvedOp = ops[operationId] ? operationId : (mode === 'pvpve_2v2' ? 'pvpve_2v2' : 'op_1_sunlit_shelf');
@@ -2747,6 +2856,7 @@ export function createIronreefUI({
   };
 
   const triggerTrainingDive = () => {
+    onBeforeEnterPlay();
     playUiAudio('confirm');
     selectedMode = 'coop_pve';
     activeRoomCode = '';
@@ -3004,6 +3114,73 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
+  pauseBlade.querySelector('#ir-opt-dynrange')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const cur = normalizeDynamicRangePreset(profile.audioDynamicRange);
+    const idx = (AUDIO_DYNAMIC_RANGE_ORDER.indexOf(cur) + 1) % AUDIO_DYNAMIC_RANGE_ORDER.length;
+    profile.audioDynamicRange = AUDIO_DYNAMIC_RANGE_ORDER[idx];
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    onDynamicRangeChange(profile.audioDynamicRange);
+    emitSettingsChange();
+  });
+
+  pauseBlade.querySelector('#ir-opt-export-save')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const payload = exportProfileJson(getProfileSnapshot());
+    try {
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ironreef_save_v5.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (_) {}
+    flashContextualPrompt(t('options.saveExported'), 1600);
+  });
+
+  pauseBlade.querySelector('#ir-opt-import-save')?.addEventListener('click', () => {
+    onUiSound('tab');
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      file.text().then((raw) => {
+        const parsed = importProfileJson(raw);
+        if (!parsed.ok) {
+          onUiSound('back');
+          flashContextualPrompt(t('options.saveImportFail'), 1800);
+          return;
+        }
+        saveIronreefProfile(parsed.data);
+        Object.assign(profile, loadIronreefProfile());
+        renderTitleOperationPill();
+        renderMechBay();
+        renderPauseOptions();
+        onSettingsChange(getProfileSnapshot());
+        onUiSound('confirm');
+        flashContextualPrompt(t('options.saveImported'), 1800);
+      }).catch(() => flashContextualPrompt(t('options.saveImportFail'), 1800));
+    });
+    input.click();
+  });
+
+  pauseBlade.querySelector('#ir-opt-rflash')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    profile.reducedFlash = !profile.reducedFlash;
+    flashGuard.setReducedFlash(profile.reducedFlash);
+    saveIronreefProfile(profile);
+    renderPauseOptions();
+    emitSettingsChange();
+  });
+
   pauseBlade.querySelector('#ir-opt-reset')?.addEventListener('click', () => {
     if (!resetConfirmArmed) {
       resetConfirmArmed = true;
@@ -3156,9 +3333,24 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
-  pauseBlade.querySelector('#ir-pause-resume').addEventListener('click', () => {
+  pauseBlade.querySelector('#ir-opt-fullscreen')?.addEventListener('click', () => {
     onUiSound('confirm');
+    if (typeof document === 'undefined') return;
+    try {
+      if (document.fullscreenElement) {
+        const p = document.exitFullscreen?.();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } else {
+        const p = document.documentElement?.requestFullscreen?.();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (_) {}
+  });
+
+  pauseBlade.querySelector('#ir-pause-resume').addEventListener('click', () => {
     const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+    if (targetScreen === 'PLAYING') onBeforeEnterPlay();
+    onUiSound('confirm');
     setScreen(targetScreen);
     if (targetScreen === 'PLAYING') onResumeFromPause();
   });
@@ -3198,8 +3390,9 @@ export function createIronreefUI({
         onUiSound('back');
         setScreen('PAUSED');
       } else if (screen === 'PAUSED') {
-        onUiSound('confirm');
         const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+        if (targetScreen === 'PLAYING') onBeforeEnterPlay();
+        onUiSound('confirm');
         setScreen(targetScreen);
         if (targetScreen === 'PLAYING') onResumeFromPause();
       } else if (screen === 'MECH_BAY' || screen === 'ONLINE') {
@@ -3210,6 +3403,10 @@ export function createIronreefUI({
   };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', updateTouchVisibility);
+  const onFullscreenChange = () => renderPauseOptions();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+  }
 
   // -------------------------------------------------------------------------
   // Mobile Dual-Stick Touch Input Handlers (touch-action: none)
@@ -3306,6 +3503,26 @@ export function createIronreefUI({
     setMissionGuidance: setMissionGuidanceInternal,
     getTouchControlState: () => ({ ...touchState }),
     getHudMetrics: () => v3HudCtrl.getHudMetrics(),
+    setInputDevice(deviceFamily = 'kbm') {
+      const next = String(deviceFamily || 'kbm').toLowerCase();
+      if (next === activeInputDevice) return;
+      activeInputDevice = next;
+      syncHudInputGlyphs(hudEl, activeInputDevice, getKeybinds?.() || null);
+    },
+    exportSaveJson: () => exportProfileJson(getProfileSnapshot()),
+    importSaveJson(rawText) {
+      const parsed = importProfileJson(rawText);
+      if (!parsed.ok) return parsed;
+      saveIronreefProfile(parsed.data);
+      Object.assign(profile, loadIronreefProfile());
+      renderTitleOperationPill();
+      renderMechBay();
+      renderPauseOptions();
+      onSettingsChange(getProfileSnapshot());
+      return { ok: true, profile: getProfileSnapshot() };
+    },
+    getI18nState: () => ({ locale: getLocale(), dir: getTextDir() }),
+    getFlashGuardState: () => flashGuard.getState(),
 
     setInviteRoomParams({ roomCode = '', mode = 'coop_pve', operationId = '' } = {}) {
       const ops = getExpeditionOperations();
@@ -3603,19 +3820,46 @@ export function createIronreefUI({
           const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
           const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
           const isMob = vw <= 640;
-          const minX = 36;
-          const maxX = Math.max(minX + 40, vw - 130);
+          const minX = isMob ? 48 : 36;
+          const maxX = Math.max(minX + 40, vw - (isMob ? 56 : 130));
           const minY = isMob ? 90 : 88;
           const maxY = Math.max(minY + 40, vh - (isMob ? 230 : 110));
+          const rawCandidates = [];
+          for (let i = 0; i < 4; i++) {
+            const m = worldMarkers[i];
+            if (m && m.visible !== false && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+              let mx = m.x;
+              let my = m.y;
+              if (isMob && mx >= vw * 0.22 && mx <= vw * 0.80 && my >= vh * 0.32 && my <= vh * 0.84) {
+                mx = Math.round(vw * 0.18);
+                my = Math.round(vh * 0.30) + i * 54;
+              }
+              rawCandidates.push({ id: i, origIndex: i, x: mx, y: my, width: 88, height: 58 });
+            }
+          }
+          const obstacles = [];
+          const ctxPromptEl = hudEl.querySelector('#ir-ctx-prompt');
+          if (ctxPromptEl && Number(ctxPromptEl.style.opacity || 0) > 0.05 && ctxPromptEl.getBoundingClientRect) {
+            const r = ctxPromptEl.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
+          }
+          const bellPromptEl = hudEl.querySelector('#ir-divebell-prompt');
+          if (bellPromptEl && bellPromptEl.style.display !== 'none' && bellPromptEl.getBoundingClientRect) {
+            const r = bellPromptEl.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
+          }
+          const solved = resolveHudMarkerOverlaps(rawCandidates, obstacles, { width: vw, height: vh, minX, maxX, minY, maxY });
+          const solvedByIdx = new Map(solved.map((s) => [s.origIndex, s]));
           for (let i = 0; i < 4; i++) {
             const slot = hudEl.querySelector(`#ir-wmarker-${i}`);
             if (!slot) continue;
             const m = worldMarkers[i];
-            if (m && m.visible !== false && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+            const pos = solvedByIdx.get(i);
+            if (m && pos && m.visible !== false) {
               visibleCount++;
               slot.style.display = 'block';
-              slot.style.left = `${Math.max(minX, Math.min(maxX, Math.round(m.x)))}px`;
-              slot.style.top = `${Math.max(minY, Math.min(maxY, Math.round(m.y)))}px`;
+              slot.style.left = `${Math.round(pos.x)}px`;
+              slot.style.top = `${Math.round(pos.y)}px`;
               const col = m.color || kindColors[m.kind] || '#22D3EE';
               const prog = Math.max(0, Math.min(1, Number(m.progress) || 0));
               const arc = slot.querySelector('.ir-wm-arc');
@@ -3767,6 +4011,9 @@ export function createIronreefUI({
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', updateTouchVisibility);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('fullscreenchange', onFullscreenChange);
+      }
       if (promptTimer) clearTimeout(promptTimer);
       if (trailTimer) clearTimeout(trailTimer);
       if (hitmarkerTimer) clearTimeout(hitmarkerTimer);
@@ -3778,7 +4025,9 @@ export function createIronreefUI({
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.remove('ir-touch-active');
       }
+      hudEl.remove();
       root.remove();
     },
+    getRootEl: () => root,
   };
 }

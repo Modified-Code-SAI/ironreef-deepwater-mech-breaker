@@ -13,6 +13,8 @@ import {
 } from '../rendering/v3_combat_vfx_polish.mjs';
 import { createV3TitleStage, ONLINE_SQUAD_PAD_OFFSETS } from '../world/v3_title_stage.mjs';
 import { createV3TrenchShelfVisuals } from '../world/v3_trench_shelves.mjs';
+import { applyV5BiomechanicalHoverPose } from '../rendering/v5_agx_optics.mjs';
+import { createV5BiomeEventsVFX } from '../rendering/v5_biome_events_vfx.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
 
 const _tmpScenePos = new THREE.Vector3();
@@ -175,6 +177,7 @@ export function createVisualSync({
   netcode,
   assetLoader,
   cameraRig,
+  cameraCtrl = null,
   fixedEngine,
   inputCtrl,
   biolumRig = null,
@@ -219,6 +222,12 @@ export function createVisualSync({
       sharedUniforms,
       floatingOrigin,
     });
+  const v5BiomeEvents = createV5BiomeEventsVFX({
+    scene: stageHostScene,
+    assetLoader,
+    sharedUniforms,
+    floatingOrigin,
+  });
 
   const markVfxObj = (o) => {
     o.userData.isVFX = true;
@@ -537,6 +546,7 @@ export function createVisualSync({
     for (let i = 0; i < cursedOrbitalSlots.length; i++) if (cursedOrbitalSlots[i]?.group) cursedOrbitalSlots[i].group.visible = false;
     for (let i = 0; i < eliteCrestSlots.length; i++) if (eliteCrestSlots[i]?.mesh) eliteCrestSlots[i].mesh.visible = false;
     v3TrenchShelves?.setVisible?.(false);
+    v5BiomeEvents?.setVisible?.(false);
   }
 
   function ensurePlayerVisual(p) {
@@ -876,6 +886,13 @@ export function createVisualSync({
       localPlayer: lp,
     });
 
+    // Sync v5.0 Dynamic Mid-Dive Ocean Events (Coral Pillars, Towable Reactor Cores, Leviathan Pass)
+    v5BiomeEvents?.sync?.(matchState, dt, {
+      inTitleMode: Boolean(inTitleMode || activeLookDevPreset),
+      elapsedSec,
+    });
+    cameraCtrl?.setKineticSlowMo?.((matchState.slowMoTimer || 0) > 0 && !inTitleMode);
+
     const ONLINE_SQUAD_FRAMES = ['breaker', 'goliath', 'specter'];
     const showOnlineSquad = Boolean(inTitleMode && !activeLookDevPreset && uiScreen === 'ONLINE');
     let onlineSlotCursor = 1;
@@ -925,35 +942,32 @@ export function createVisualSync({
       const speedMps = Math.hypot(p.vel[0], p.vel[1], p.vel[2]);
 
       if (inTitleMode && p.id === localPlayerId) {
-        // Grounded solidly on the sunlit coral canyon sand terrace
-        _tmpScenePos.y = groundY + 0.02 - floatingOrigin.originY;
+        // Grounded flush on the PBR Bathysphere Launch Gantry Pad (zero floating gap)
+        _tmpScenePos.y = groundY - floatingOrigin.originY;
         yaw = uiScreen === 'OPTIONS' ? -0.34 : uiScreen === 'MECH_BAY' ? -0.22 : -0.26;
         pitch = 0;
         roll = 0;
-        rec.swimLean += (0 - rec.swimLean) * Math.min(1, dt * 8.0);
       } else if (showOnlineSquad && p.id !== localPlayerId && heroAnchor) {
         const pad = ONLINE_SQUAD_PAD_OFFSETS[Math.min(ONLINE_SQUAD_PAD_OFFSETS.length - 1, onlineSlotCursor++)];
         const wx = heroAnchor.pos[0] + pad[0];
         const wz = heroAnchor.pos[2] + pad[2];
-        // Sample exact seabed beneath each squad mech so boots rest flush on the coral sand with zero clipping
         groundY = sampleSeabedHeight(wx, wz, matchState.seed);
-        _tmpScenePos.set(wx - floatingOrigin.originX, groundY + 0.02 - floatingOrigin.originY, wz - floatingOrigin.originZ);
+        _tmpScenePos.set(wx - floatingOrigin.originX, groundY - floatingOrigin.originY, wz - floatingOrigin.originZ);
         yaw = onlineSlotCursor === 2 ? -0.52 : onlineSlotCursor === 3 ? 0.34 : -0.18;
         pitch = 0;
         roll = 0;
-        rec.swimLean = 0;
-      } else {
-        // Dynamic velocity-coupled underwater forward swim lean (up to ~24 deg dive lean while surging/boosting)
-        const fwdSpeed =
-          p.vel[0] * basis.forward[0] + p.vel[1] * basis.forward[1] + p.vel[2] * basis.forward[2];
-        const boostBonus = p.boostActiveTimer > 0 ? -0.14 : 0;
-        const targetLean = THREE.MathUtils.clamp(-fwdSpeed * 0.017 + boostBonus, -0.42, 0.20);
-        rec.swimLean += (targetLean - rec.swimLean) * Math.min(1, dt * 7.5);
       }
 
       rec.root.position.copy(_tmpScenePos);
-      rec.root.rotation.order = 'YXZ';
-      rec.root.rotation.set(pitch + rec.swimLean, yaw, roll);
+      applyV5BiomechanicalHoverPose(rec, p, elapsedSec, dt, {
+        inTitleMode: Boolean(inTitleMode),
+        yaw,
+        pitch,
+        roll,
+        forward: basis.forward,
+        right: basis.right,
+        altitudeAboveGround: Math.max(0, pos[1] - groundY),
+      });
 
       if (rec.shadow) {
         if (p.alive) {
@@ -1495,6 +1509,8 @@ export function createVisualSync({
         });
         if (ev.ownerId === localPlayerId) {
           ui?.pulseCrosshairRecoil?.();
+          const recoilAmt = ev.type === 'depth_mortar' || ev.type === 'torpedo' ? 0.032 : ev.type === 'plasma_lance' ? 0.024 : 0.014;
+          cameraCtrl?.addRecoilKick?.(recoilAmt, (Math.random() - 0.5) * 0.006);
         }
       } else if (ev.kind === 'campaign_stage_advance') {
         if (ev.pos) sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.25, '#22d3ee');
@@ -1647,7 +1663,7 @@ export function createVisualSync({
         if (added) newlyUnlockedCodex.push(ev.codexId);
       } else if (ev.kind === 'parry_activate' && ev.pos) {
         biolumRig?.triggerParryFlash?.(ev.pos, false);
-        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 0.72, '#38bdf8');
+        sharedUniforms?.triggerBiolumPulse?.(ev.pos, 0.38, '#38bdf8');
       } else if (ev.kind === 'parry_success' && ev.pos) {
         floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
         vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#fbbf24', scale: 2.8, sparkCount: 26 });
@@ -1927,7 +1943,20 @@ export function createVisualSync({
             ? Math.min(1, (bestBell.progressSec || bestBell.progress || 0) / Math.max(1, bestBell.durationSec || 28))
             : 0;
           const lbl = isBank ? `BELL ${Math.round(prog * 100)}%` : 'BELL [F]';
-          projectMarker(bestBell.pos, 6.2, 'lift', lbl, prog);
+          const scBell = projectWorldToScreen(bestBell.pos, 6.2);
+          if (scBell && worldMarkers.length < 4) {
+            let bx = scBell.x;
+            let by = scBell.y;
+            if (typeof window !== 'undefined' && window.innerWidth <= 480) {
+              const xPct = (bx / Math.max(1, window.innerWidth)) * 100;
+              const yPct = (by / Math.max(1, window.innerHeight)) * 100;
+              if (xPct >= 22 && xPct <= 80 && yPct >= 32 && yPct <= 84) {
+                bx = Math.round(window.innerWidth * 0.18);
+                by = Math.round(window.innerHeight * 0.30);
+              }
+            }
+            worldMarkers.push({ visible: true, x: bx, y: by, progress: prog, label: lbl, kind: 'lift' });
+          }
         }
       }
       if (Array.isArray(matchState.extractions)) {

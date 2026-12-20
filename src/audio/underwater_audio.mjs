@@ -20,6 +20,12 @@ import {
   createV3HydroSixStem,
   normalizeShelfTier,
 } from './v3_hydro_six_stem.mjs';
+import {
+  VoicePoolBudget,
+  applyDynamicRangePreset,
+  normalizeDynamicRangePreset,
+} from './v5_dynamic_range_and_bus.mjs';
+import { V5StemAndVOPlayer } from './v5_stem_and_vo_player.mjs';
 
 export {
   computeDeepShelfStemGain,
@@ -74,6 +80,12 @@ export class IronreefAudioStudio {
     this.masterVolume = 0.85;
     this.musicVolume = 0.72;
     this.sfxVolume = 0.90;
+    this.dynamicRangePreset = 'full_cinema';
+    this.voiceBudget = new VoicePoolBudget(32);
+    this.v5Player = new V5StemAndVOPlayer();
+    this._dynCompressor = null;
+    this._dynMakeupGain = null;
+    this._speakerHpf = null;
     this._visibilityHandler = null;
     this.depthM = 20;
     this.combatIntensity = 0.12;
@@ -143,11 +155,25 @@ export class IronreefAudioStudio {
     const ctx = this.base.ctx;
     this.ctx = ctx;
 
-    // Master volume trim feeding base dynamics compressor
+    // Master volume trim -> v5 dynamic range compressor + makeup + speaker-protection HPF -> base master bus
     const masterGain = ctx.createGain();
     masterGain.gain.value = this.masterVolume;
-    masterGain.connect(this.base.buses.master);
+    const dynComp = ctx.createDynamicsCompressor();
+    const dynMakeup = ctx.createGain();
+    dynMakeup.gain.value = 1.0;
+    const speakerHpf = ctx.createBiquadFilter();
+    speakerHpf.type = 'highpass';
+    speakerHpf.frequency.value = 20;
+    speakerHpf.Q.value = 0.707;
+    masterGain.connect(dynComp);
+    dynComp.connect(dynMakeup);
+    dynMakeup.connect(speakerHpf);
+    speakerHpf.connect(this.base.buses.master);
     this._masterGain = masterGain;
+    this._dynCompressor = dynComp;
+    this._dynMakeupGain = dynMakeup;
+    this._speakerHpf = speakerHpf;
+    applyDynamicRangePreset(ctx, { compressor: dynComp, makeupGain: dynMakeup, speakerHpf }, this.dynamicRangePreset);
 
     // Sidechain ducking wrappers for ambience & music (-6 dB = 0.5012 linear)
     const duckAmb = ctx.createGain();
@@ -254,6 +280,14 @@ export class IronreefAudioStudio {
     };
 
     this.ecology.attach(ctx, this.submix, this.base._noiseBuf);
+    this.v5Player.attach(ctx, {
+      scoreBus: this.submix.score,
+      dryBus: this.submix.dryCockpit,
+      musicDuckNode: this._duckGainMusic,
+    });
+    if (this.v5Player.stemUrls.size > 0) {
+      this.v5Player.loadDeclaredStems().catch(() => {});
+    }
     this.v3Hydro = createV3HydroSixStem(ctx, {
       ...this.submix,
       noiseBuf: this.base._noiseBuf,
@@ -406,6 +440,36 @@ export class IronreefAudioStudio {
       this.submix.priorityImpact.gain.setTargetAtTime(0.96 * this.sfxVolume, t, 0.04);
       this.submix.ambience.gain.setTargetAtTime(0.48 * this.sfxVolume, t, 0.04);
     }
+  }
+
+  setDynamicRangePreset(presetId = 'full_cinema') {
+    this.dynamicRangePreset = normalizeDynamicRangePreset(presetId);
+    return applyDynamicRangePreset(
+      this.ctx,
+      {
+        compressor: this._dynCompressor,
+        makeupGain: this._dynMakeupGain,
+        speakerHpf: this._speakerHpf,
+      },
+      this.dynamicRangePreset
+    );
+  }
+
+  getDynamicRangePreset() {
+    return this.dynamicRangePreset;
+  }
+
+  loadAudioManifest(audioManifest = null) {
+    const res = this.v5Player.configureManifest(audioManifest);
+    if (this.ctx && res.stemsDeclared > 0) {
+      this.v5Player.loadDeclaredStems().catch(() => {});
+    }
+    return res;
+  }
+
+  playVoiceOver(clipId, opts = {}) {
+    if (!this.unlocked || !this.ctx) return Promise.resolve(false);
+    return this.v5Player.playVoiceOver(clipId, opts);
   }
 
   /**
@@ -659,6 +723,12 @@ export class IronreefAudioStudio {
     };
     if (params.biomeId) this.biomeId = params.biomeId;
     this.ecology.updateBiomeEcology(merged);
+    this.v5Player.setMixState({
+      combatIntensity: merged.combatIntensity,
+      bossProximity: merged.bossPhase > 0 ? Math.min(1, 0.45 + merged.bossPhase * 0.25) : this.bossProximity,
+      depthM: merged.depthM,
+      extractionActive: merged.extractionActive,
+    });
     return {
       weights: this.ecology.weights,
       extractionStemGain: this.ecology.extractionStemGain,
@@ -1953,6 +2023,7 @@ export class IronreefAudioStudio {
 
     this._scoreTimer = setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running' || !this.submix) return;
+      if (this.v5Player?.usingStems) return;
       const ctx = this.ctx;
       const now = ctx.currentTime;
       const step = this._scoreStep++ % 16;
@@ -2217,6 +2288,8 @@ export class IronreefAudioStudio {
     for (const id of this._activeEchoTimeouts) clearTimeout(id);
     this._activeEchoTimeouts.clear();
     this.ecology.dispose();
+    this.v5Player.dispose();
+    this.voiceBudget.clear();
     if (this.v3Hydro) {
       this.v3Hydro.dispose();
       this.v3Hydro = null;

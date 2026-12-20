@@ -22,7 +22,7 @@ const _tmpMenuPose = {
   lookAt: new THREE.Vector3(),
   fov: 46,
   mechYaw: -0.26,
-  mechYOffset: 0.06,
+  mechYOffset: 0.0,
 };
 
 export function createOceanDome(scene, sharedUniforms) {
@@ -133,6 +133,11 @@ export function createCameraController({
   let motionBlurScale = 0.35;
   let obstructionDitherEnabled = Boolean(enableCameraObstructionDither);
   let smoothedFovDelta = 0;
+  let targetShoulderSign = 1.0; // +1 right shoulder, -1 left shoulder
+  let smoothedShoulderSign = 1.0;
+  let recoilPitchKick = 0;
+  let recoilYawKick = 0;
+  let kineticSlowMoActive = false;
 
   // Zero-allocation raycaster & uniform-only shader dither tracker (NEVER mutates mat.transparent!)
   const raycaster = new THREE.Raycaster();
@@ -322,17 +327,24 @@ export function createCameraController({
     if (lp.inSlipstream || lp.inThermocline) rawSurge = Math.max(rawSurge, 6.4);
     if ((lp.boostActiveTimer || 0) > 0) rawSurge = 8.0;
     const comfortFovMult = effectiveShake <= 0.05 ? 0.35 : 0.72 + motionBlurScale * 0.28;
-    const targetFovDelta = magLocked ? -3.0 : Math.min(8.0, rawSurge * comfortFovMult);
+    const slowMoFov = kineticSlowMoActive ? -3.5 : 0;
+    const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov;
     smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * Math.min(1, dt * 6.8);
 
     const targetFov = THREE.MathUtils.clamp(effectiveFovBase + smoothedFovDelta, 46, 100);
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7.5);
     camera.updateProjectionMatrix();
 
-    // Mag-Lock tightens shoulder framing; portrait mobile smoothly centers hero (shoulderRight -> 0) so mech never clips x=0
+    // Smooth over-the-shoulder offset (clears center reticle cleanly; [Tab] swaps left/right)
+    smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * Math.min(1, dt * 11.0);
+    recoilPitchKick *= Math.max(0, 1 - dt * 14.0);
+    recoilYawKick *= Math.max(0, 1 - dt * 14.0);
+
+    // Portrait mobile centers hero (shoulderOffset -> 0) so mech never clips x=0
     const portraitShoulderScale = camera.aspect < 0.75 ? THREE.MathUtils.clamp((camera.aspect - 0.44) / 0.31, 0.0, 1.0) : 1.0;
-    const trailDist = (magLocked ? 8.15 : 9.2) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
-    const shoulderRight = (magLocked ? 1.55 : 1.4) * portraitShoulderScale;
+    const trailDist = (magLocked ? 7.8 : 8.7) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
+    const shoulderOffset = (magLocked ? 1.75 : 1.55) * portraitShoulderScale * smoothedShoulderSign;
+    const shoulderRight = shoulderOffset;
     const heightOff = (magLocked ? 2.85 : 3.2) * (0.42 + 0.58 * cosP);
     // Keep minimum horizontal aft distance even at ±78 deg so camera.lookAt never hits vertical pole
     const horizDist = Math.max(3.15, cosP * trailDist);
@@ -429,10 +441,11 @@ export function createCameraController({
 
     const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP);
     const lookDist = 26.0;
+    const lookShoulder = shoulderOffset * 0.72;
     _tmpCamLook.set(
-      _tmpScenePos.x + basis.forward[0] * lookDist,
-      lookAnchorY + basis.forward[1] * lookDist,
-      _tmpScenePos.z + basis.forward[2] * lookDist
+      _tmpScenePos.x + basis.forward[0] * lookDist + basis.right[0] * (lookShoulder + recoilYawKick * 12.0),
+      lookAnchorY + (basis.forward[1] + recoilPitchKick) * lookDist,
+      _tmpScenePos.z + basis.forward[2] * lookDist + basis.right[2] * (lookShoulder + recoilYawKick * 12.0)
     );
     if (!gameplayLookSnapped) {
       smoothedGameplayLookAt.copy(_tmpCamLook);
@@ -457,10 +470,23 @@ export function createCameraController({
     setShakeScale,
     setMotionBlurScale,
     setObstructionDitherEnabled,
+    toggleShoulderSide: () => {
+      targetShoulderSign = targetShoulderSign > 0 ? -1.0 : 1.0;
+      return targetShoulderSign > 0 ? 'right' : 'left';
+    },
+    getShoulderSide: () => (targetShoulderSign > 0 ? 'right' : 'left'),
+    addRecoilKick: (pitchRad = 0.018, yawRad = 0) => {
+      recoilPitchKick = THREE.MathUtils.clamp(recoilPitchKick + pitchRad, -0.14, 0.14);
+      recoilYawKick = THREE.MathUtils.clamp(recoilYawKick + yawRad, -0.10, 0.10);
+    },
+    setKineticSlowMo: (active) => {
+      kineticSlowMoActive = Boolean(active);
+    },
     getCameraState: () => ({
       fov: camera?.fov ?? fovBase,
       fovBase,
       fovSurgeDelta: +smoothedFovDelta.toFixed(2),
+      shoulderSide: targetShoulderSign > 0 ? 'right' : 'left',
       shakeScale,
       motionBlurScale,
       obstructionDitherEnabled,

@@ -139,14 +139,14 @@ const RING_FS = `
   uniform vec3 uColor; uniform float uProgress; uniform float uOpacity; varying vec2 vUv;
   void main(){
     vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
-    float ringR = mix(0.20, 0.90, uProgress);
-    float band = exp(-pow((r - ringR) / mix(0.11, 0.04, uProgress), 2.0));
-    float inner = exp(-pow((r - ringR*0.72) / 0.045, 2.0)) * 0.45;
+    float ringR = mix(0.54, 0.94, uProgress);
+    float band = exp(-pow((r - ringR) / mix(0.032, 0.016, uProgress), 2.0));
+    float inner = 0.0;
     float hex = 0.78 + 0.22 * cos(atan(p.y, p.x)*6.0 + uProgress*8.0);
-    vec3 col = mix(uColor*1.55, vec3(1.0,0.99,0.92), band*0.48) * hex;
-    float a = clamp((band + inner) * (1.0 - smoothstep(0.86, 1.0, r)) * uOpacity, 0.0, 0.92);
+    vec3 col = mix(uColor*0.92, vec3(0.95,0.98,1.0), band*0.18) * hex;
+    float a = clamp((band + inner) * (1.0 - smoothstep(0.86, 1.0, r)) * uOpacity, 0.0, 0.19);
     if (a < 0.008) discard;
-    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.5)), a);
+    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(1.6)), a);
   }`;
 
 const THERMO_VS = `
@@ -251,9 +251,9 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
     slot.active = true; slot.age = 0; slot.dur = success ? 0.56 : 0.28; slot.maxScale = success ? 9.5 : 4.2;
     toSceneVec(pos, slot.mesh.position); slot.mesh.position.y += 1.6;
     slot.mat.uniforms.uColor.value.set(success ? '#fbbf24' : '#38bdf8');
-    slot.mat.uniforms.uProgress.value = 0; slot.mat.uniforms.uOpacity.value = success ? 0.95 : 0.52;
+    slot.mat.uniforms.uProgress.value = 0; slot.mat.uniforms.uOpacity.value = success ? 0.48 : 0.22;
     slot.mesh.visible = true;
-    pulseBiolum(pos, success ? 1.45 : 0.65, success ? '#fbbf24' : '#22d3ee');
+    pulseBiolum(pos, success ? 0.75 : 0.28, success ? '#fbbf24' : '#22d3ee');
   }
 
   function triggerOverdriveBurst(pos, frameId = 'breaker') {

@@ -31,18 +31,18 @@ import {
 } from '../src/ui/ironreef_ui.mjs';
 import { IronreefAudioStudio } from '../src/audio/underwater_audio.mjs';
 
-test('F01. All 6 Operations, 6 Signature Modules, 4 Liveries, 10 Pilot Ranks & 16 Codex Logs exist cleanly', () => {
+test('F01. All 6 Operations, 9 Signature Modules, 6 Liveries, 10 Pilot Ranks & 16 Codex Logs exist cleanly', () => {
   assert.equal(OPERATION_ORDER.length, 6);
   for (const opId of OPERATION_ORDER) {
     assert.ok(EXPEDITION_OPERATIONS[opId], `Missing operation ${opId}`);
     assert.ok(EXPEDITION_OPERATIONS[opId].code && EXPEDITION_OPERATIONS[opId].label);
   }
-  assert.equal(Object.keys(FRAME_MODULES).length, 6);
+  assert.equal(Object.keys(FRAME_MODULES).length, 9);
   for (const fId of ['breaker', 'goliath', 'specter']) {
     const count = Object.values(FRAME_MODULES).filter((m) => m.frameId === fId).length;
-    assert.equal(count, 2, `Frame ${fId} should have 2 signature modules`);
+    assert.equal(count, 3, `Frame ${fId} should have 3 signature modules`);
   }
-  assert.equal(Object.keys(MECH_LIVERIES).length, 4);
+  assert.equal(Object.keys(MECH_LIVERIES).length, 6);
   assert.equal(PILOT_RANKS.length, 10);
   assert.equal(Object.keys(BLACK_BOX_CODEX).length, 16);
 });

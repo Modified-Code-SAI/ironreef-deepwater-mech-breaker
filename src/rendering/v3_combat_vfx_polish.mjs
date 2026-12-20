@@ -48,7 +48,7 @@ const ARC_SPARK_FS = /* glsl */ `
     float boltY = 0.5 + 0.24 * sin(vUv.x * 26.0 - uTime * 22.0 + uPhase) * cos(vUv.x * 11.0 + uTime * 13.0);
     float core = exp(-pow((vUv.y - boltY) / 0.13, 2.0));
     float crackle = smoothstep(0.32, 0.92, 0.5 + 0.5 * sin(vUv.x * 19.0 + uTime * 18.0 + uPhase));
-    float alpha = clamp(core * endFade * (0.45 + 0.55 * crackle) * 0.78 * uIntensity, 0.0, 0.85);
+    float alpha = clamp(core * endFade * (0.45 + 0.55 * crackle) * 0.45 * uIntensity, 0.0, 0.45);
     if (alpha < 0.008) discard;
     vec3 col = mix(uOuterColor, uInnerColor, core * 0.78) * (1.15 + crackle * 0.95) * uIntensity;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.5)), alpha);
@@ -203,7 +203,7 @@ export function createDiegeticStaggerSparks(radius = 2.0, height = 4.6, sharedUn
     },
     update(dt = 0.016, elapsedSec = 0) {
       curIntensity += ((targetActive ? 1.0 : 0.0) - curIntensity) * Math.min(1.0, (dt || 0.016) * 9.0);
-      baseProjection.setOpacity(curIntensity * 0.42);
+      baseProjection.setOpacity(curIntensity * 0.22);
       for (let i = 0; i < arcMats.length; i++) {
         arcMats[i].uniforms.uIntensity.value = curIntensity;
         arcMeshes[i].rotation.y = arcConfigs[i].rotY + elapsedSec * (i % 2 === 0 ? 1.85 : -1.55);

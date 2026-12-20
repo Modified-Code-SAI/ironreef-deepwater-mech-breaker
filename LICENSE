@@ -1,0 +1,35 @@
+IRONREEF: DEEPWATER MECH-BREAKER — ALL RIGHTS RESERVED (PLAY-ONLY PUBLIC DEMO)
+
+Copyright (c) 2026 Modified-Code-SAI. All rights reserved.
+
+This repository is temporarily made publicly visible solely so invited players
+and friends may access and play the official GitHub Pages build and inspect the
+project during development.
+
+PERMITTED USES:
+1. Playing the official Ironreef: Deepwater Mech-Breaker web build hosted on
+   GitHub Pages (or a build executed strictly for personal non-commercial play
+   test with the author's permission).
+2. Viewing this repository on GitHub for personal reference or code review.
+
+RESTRICTED USES (ALL RIGHTS RESERVED):
+Except where third-party components are separately licensed (see
+THIRD_PARTY_NOTICES.md), you may NOT, without prior written permission from the
+copyright holder:
+- Copy, redistribute, republish, mirror, sublicense, sell, rent, or commercialize
+  the original source code, game design, shaders, 3D models, textures, sprites,
+  portraits, audio stems, music, voiceover, lore, trademarks, or branding.
+- Create derivative works, ports, asset packs, or competing products derived
+  from Ironreef: Deepwater Mech-Breaker original assets or code.
+- Scrape, ingest, or use any original Ironreef assets, text, or audio for
+  training machine-learning or generative AI models.
+
+THIRD-PARTY COMPONENTS:
+Open-source libraries, fonts, and WASM decoders included or bundled in this
+project retain their respective permissive licenses (MIT, Apache-2.0, BSD,
+CC0, or SIL OFL-1.1), documented in THIRD_PARTY_NOTICES.md.
+
+NO WARRANTY:
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.

@@ -25,6 +25,9 @@ raw_*.obj
 __pycache__/
 *.pyc
 node_modules/
+dist/
+.agents/gpu.lock
 .env.*
 .agents/qa_captures/*.webm
 .agents/qa_captures/motion_frame_*.png
+.agents/turnaround_splits/

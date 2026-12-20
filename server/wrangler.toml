@@ -1,0 +1,12 @@
+name = "ironreef-room-relay-v5"
+main = "ironreef-room-worker.mjs"
+compatibility_date = "2026-12-01"
+
+[durable_objects]
+bindings = [
+  { name = "IRONREEF_ROOMS", class_name = "IronreefRoomDurableObject" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["IronreefRoomDurableObject"]

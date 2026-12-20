@@ -1,8 +1,8 @@
 {
   "ok": true,
   "uiClean": true,
-  "texturedMeshCount": 224,
-  "vistaLayerCount": 35,
+  "texturedMeshCount": 391,
+  "vistaLayerCount": 33,
   "untexturedPrimitiveCount": 0,
   "untexturedPrimitives": [],
   "untexturedCharacterCount": 0,
@@ -10,12 +10,17 @@
   "emojiHudCount": 0,
   "emojiHudFound": [],
   "minRibbonSegments": 64,
-  "hudScreenCoverageRatio": 0.082,
+  "hudScreenCoverageRatio": 0.072,
   "centerZoneBlocked": false,
-  "hudWordCount": 25,
-  "maxSingleHudElementWords": 4,
+  "hudWordCount": 20,
+  "maxSingleHudElementWords": 3,
   "verboseElements": [],
   "overlappingHudPairs": 0,
   "offscreenClippedElements": 0,
-  "rawUnstyledInputs": 0
+  "rawUnstyledInputs": 0,
+  "primitive_mannequins_detected": false,
+  "visible_ucx_proxies_detected": false,
+  "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "draw_calls": 176,
+  "triangles": 985745
 }

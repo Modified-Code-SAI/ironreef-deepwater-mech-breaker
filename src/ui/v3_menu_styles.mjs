@@ -79,7 +79,7 @@ export const V3_MENU_CSS = `
 
 /* Primary Hero CTA (-4deg Chamfered Double-Stroke Blade) */
 .ir-dock-cta {
-  pointer-events: auto; cursor: pointer; position: relative; display: flex; align-items: center; justify-content: space-between;
+  pointer-events: auto; cursor: pointer; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 13px 18px; color: #FFFFFF; font-family: 'Orbitron', sans-serif; font-size: 16px; font-weight: 900;
   letter-spacing: 0.14em; text-transform: uppercase; transform: skewX(-4deg);
   background-color: rgba(10, 38, 60, 0.92);
@@ -172,8 +172,10 @@ export const V3_MENU_CSS = `
   padding: 10px 15px; font-size: 13px; background: rgba(6, 16, 30, 0.91);
   border-color: rgba(148, 163, 184, 0.34); border-left: 3px solid rgba(34, 211, 238, 0.62);
 }
-.ir-dock-nav-sec .ir-btn { padding: 8px 10px; font-size: 10.5px; letter-spacing: 0.08em; }
+.ir-dock-nav-sec .ir-btn { padding: 8px 10px; font-size: 10.5px; letter-spacing: 0.08em; gap: 8px; }
 .ir-dock-nav .ir-btn:hover, .ir-dock-nav .ir-btn:focus-visible { border-color: #22D3EE; box-shadow: 0 0 14px rgba(34, 211, 238, 0.25); }
+[dir="rtl"] .ir-dock-cta { font-size: 14px; letter-spacing: 0.08em; padding: 12px 14px; gap: 10px; }
+[dir="rtl"] .ir-dock-nav-sec .ir-btn { font-size: 9px; letter-spacing: 0.03em; padding: 8px 8px; gap: 8px; }
 
 /* Integrated Bottom Quick-Room Strip (06_ui_hud_and_menu_design.png) */
 .ir-quick-room {

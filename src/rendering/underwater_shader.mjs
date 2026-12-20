@@ -97,11 +97,11 @@ const DEPTH_STOPS = Object.freeze([
   {
     depth: 450,
     biomeId: 'hydrothermal_trench',
-    water: new THREE.Color(BIOMES.hydrothermal_trench.waterColorHex), // #030712
-    fog: new THREE.Color(BIOMES.hydrothermal_trench.fogColorHex),     // #02050D
-    fogDensity: 0.0112,
+    water: new THREE.Color('#061528'),
+    fog: new THREE.Color('#040d1b'),
+    fogDensity: 0.0096,
     caustic: 0.0,
-    ambient: 0.14,
+    ambient: 0.24,
     sunFactor: 0.03,
     biolum: 1.0,
   },
@@ -210,6 +210,20 @@ const GLSL_UW_COMMON_HELPERS = /* glsl */ `
 `;
 
 const GLSL_UW_TRIPLANAR_HELPERS = /* glsl */ `
+  mat2 uwRot37() {
+    return mat2(0.7986, -0.6018, 0.6018, 0.7986);
+  }
+
+  vec3 uwSampleRotatedOctave2D(sampler2D tex, vec2 p, float baseScale, float worldNoise) {
+    vec2 uvA = p * baseScale;
+    vec2 uvB = (uwRot37() * p) * (baseScale * 0.37);
+    vec3 colA = texture2D(tex, uvA).rgb;
+    vec3 colB = texture2D(tex, uvB).rgb;
+    float mixW = clamp(0.32 + 0.34 * smoothstep(0.22, 0.78, worldNoise), 0.18, 0.68);
+    float crevice = mix(0.84, 1.06, smoothstep(0.18, 0.72, worldNoise));
+    return clamp((mix(colA, colB, mixW) + (colA - colB) * 0.24) * crevice, vec3(0.02), vec3(1.5));
+  }
+
   vec3 uwTriplanarBlend(vec3 n) {
     vec3 w = max(abs(n) - 0.15, vec3(0.0001));
     w = pow(w, vec3(4.0));
@@ -223,6 +237,19 @@ const GLSL_UW_TRIPLANAR_HELPERS = /* glsl */ `
     return cx * triW.x + cy * triW.y + cz * triW.z;
   }
 
+  vec3 uwSampleTriplanarStochastic(sampler2D tex, vec3 wp, vec3 triW, float scale, float worldNoise) {
+    mat2 rot = uwRot37();
+    vec3 primary = uwSampleTriplanar(tex, wp, triW, scale);
+    float s2 = scale * 0.37;
+    vec3 cx2 = texture2D(tex, (rot * wp.zy) * s2).rgb;
+    vec3 cy2 = texture2D(tex, (rot * wp.xz) * s2).rgb;
+    vec3 cz2 = texture2D(tex, (rot * wp.xy) * s2).rgb;
+    vec3 octave = cx2 * triW.x + cy2 * triW.y + cz2 * triW.z;
+    float mixW = clamp(0.30 + 0.34 * smoothstep(0.24, 0.78, worldNoise), 0.18, 0.66);
+    float crevice = mix(0.84, 1.05, smoothstep(0.20, 0.76, worldNoise));
+    return clamp((mix(primary, octave, mixW) + (primary - octave) * 0.22) * crevice, vec3(0.02), vec3(1.5));
+  }
+
   vec3 uwSampleTriplanarNormalDelta(sampler2D tex, vec3 wp, vec3 triW, float scale) {
     vec2 tnx = texture2D(tex, wp.zy * scale).xy * 2.0 - 1.0;
     vec2 tny = texture2D(tex, wp.xz * scale).xy * 2.0 - 1.0;
@@ -234,29 +261,10 @@ const GLSL_UW_TRIPLANAR_HELPERS = /* glsl */ `
   }
 `;
 
-const GLSL_UW_BAYER_HELPER = /* glsl */ `
-  float uwBayer4x4(vec2 pos) {
-    int bx = int(mod(floor(pos.x), 4.0));
-    int by = int(mod(floor(pos.y), 4.0));
-    int idx = by * 4 + bx;
-    float m = 0.0;
-    if (idx == 0) m = 0.0;
-    else if (idx == 1) m = 8.0;
-    else if (idx == 2) m = 2.0;
-    else if (idx == 3) m = 10.0;
-    else if (idx == 4) m = 12.0;
-    else if (idx == 5) m = 4.0;
-    else if (idx == 6) m = 14.0;
-    else if (idx == 7) m = 6.0;
-    else if (idx == 8) m = 3.0;
-    else if (idx == 9) m = 11.0;
-    else if (idx == 10) m = 1.0;
-    else if (idx == 11) m = 9.0;
-    else if (idx == 12) m = 15.0;
-    else if (idx == 13) m = 7.0;
-    else if (idx == 14) m = 13.0;
-    else m = 5.0;
-    return (m + 0.5) / 16.0;
+// Jorge Jimenez Interleaved Gradient Noise (replaces coarse 4x4 Bayer checkerboard on foliage sightline fades)
+const GLSL_UW_IGN_HELPER = /* glsl */ `
+  float uwInterleavedGradientNoise(vec2 pos) {
+    return fract(52.9829189 * fract(dot(pos, vec2(0.06711056, 0.00583715))));
   }
 `;
 
@@ -681,18 +689,14 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float uwMicroN = uwValueNoise2(vUwWorldPos.xz * 0.11);
              float biomeJitter = (uwMacroN - 0.5) * 18.0 + (uwMicroN - 0.5) * 6.0;
 
-             // 1. Coral sand crisp fine+mid dual sampling preserves shell/pebble micro-grain without tiling!
+             // 1. Coral sand stochastic rotated dual-octave sampling (kills periodic Moire tiling on hills!)
              #ifdef USE_MAP
-               vec2 sandFineUv = uwWrap.xz * 0.375;       // 2.67m crisp pebble/shell grain (96/256 exact wrap)
-               vec2 sandMidUv = uwWrap.zx * 0.125;        // 8m orthogonal mid tile (32/256 exact wrap)
-               vec3 sandFine = texture2D(map, sandFineUv).rgb;
-               vec3 sandMid = texture2D(map, sandMidUv).rgb;
-               vec3 sandDual = clamp(mix(sandFine, sandMid, 0.22) + (sandFine - sandMid) * 0.55, vec3(0.02), vec3(1.6));
+               vec3 sandDual = uwSampleRotatedOctave2D(map, uwWrap.xz, 0.375, uwMacroN * 0.72 + uwMicroN * 0.28);
                vec3 vColTint = vec3(1.0);
                #if defined( USE_COLOR_ALPHA ) || defined( USE_COLOR )
                  vColTint = vColor.rgb;
                #endif
-               diffuseColor.rgb = sandDual * diffuse * vColTint * (0.92 + 0.18 * uwMacroN);
+               diffuseColor.rgb = sandDual * diffuse * vColTint * (0.90 + 0.20 * uwMacroN);
              #endif
 
              // 2. Geological biome splat weights (depth + steep slope triplanar cliffs)
@@ -706,28 +710,22 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float obsidianWeight = smoothstep(310.0, 375.0, uwDepth + biomeJitter);
              float macroShade = 0.86 + 0.26 * uwMacroN;
 
-             // Blend kelp_rock across mid-depths (28..165m) when slot is ready
+             // Blend kelp_rock across mid-depths (28..165m) with rotated 37-deg 0.37x octave
              if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.001) {
-               vec3 kelpFine = texture2D(tKelpRockMap, uwWrap.xz * 0.25).rgb;
-               vec3 kelpMid = texture2D(tKelpRockMap, uwWrap.zx * 0.0625).rgb;
-               vec3 kelpCol = clamp(mix(kelpFine, kelpMid, 0.26) + (kelpFine - kelpMid) * 0.40, vec3(0.02), vec3(1.5)) * macroShade;
+               vec3 kelpCol = uwSampleRotatedOctave2D(tKelpRockMap, uwWrap.xz, 0.25, uwMacroN * 0.68 + uwMicroN * 0.32) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, kelpCol, clamp(kelpWeight * 0.88, 0.0, 1.0));
              }
 
-             // Project basalt_cliff via WORLD-SPACE 3-AXIS TRIPLANAR MAPPING on steep slopes & 155..380m
+             // Project basalt_cliff via rotated stochastic 3-axis triplanar mapping on steep slopes & 155..380m
              vec3 triW = uwTriplanarBlend(uwN);
              if (uBiomeTexReady.y > 0.5 && basaltWeight > 0.001) {
-               vec3 basaltFine = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.1875);   // 48/256 crisp crag grain
-               vec3 basaltCoarse = uwSampleTriplanar(tBasaltMap, uwWrap, triW, 0.0625); // 16/256
-               vec3 basaltCol = clamp(mix(basaltFine, basaltCoarse, 0.28) + (basaltFine - basaltCoarse) * 0.35, vec3(0.02), vec3(1.5)) * macroShade;
+               vec3 basaltCol = uwSampleTriplanarStochastic(tBasaltMap, uwWrap, triW, 0.1875, uwMacroN) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, basaltCol, clamp(basaltWeight * 0.94, 0.0, 1.0));
              }
 
-             // Blend vent_obsidian in >310m trenches (triplanar-safe for steep trench walls)
+             // Blend vent_obsidian in >310m trenches via rotated stochastic triplanar
              if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.001) {
-               vec3 obsFine = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.1875);
-               vec3 obsCoarse = uwSampleTriplanar(tObsidianMap, uwWrap, triW, 0.0625);
-               vec3 obsCol = clamp(mix(obsFine, obsCoarse, 0.28) + (obsFine - obsCoarse) * 0.35, vec3(0.02), vec3(1.5)) * macroShade;
+               vec3 obsCol = uwSampleTriplanarStochastic(tObsidianMap, uwWrap, triW, 0.1875, uwMacroN) * macroShade;
                diffuseColor.rgb = mix(diffuseColor.rgb, obsCol, clamp(obsidianWeight * 0.95, 0.0, 1.0));
              }
            }`
@@ -838,8 +836,8 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           }
         }
 
-        // 3. Warm glowing 1800K hydrothermal mineral micro-fissures below 380m in deep obsidian trenches
-        float trenchMask = smoothstep(380.0, 495.0, uwDepth);
+        // 3. Warm glowing 1900K hydrothermal mineral micro-fissures starting at 275m in deep obsidian trenches
+        float trenchMask = smoothstep(275.0, 420.0, uwDepth);
         if (trenchMask > 0.005) {
           vec2 warpF = vec2(
             uwValueNoise2(vUwWorldPos.xz * 0.09 + vec2(3.1, 1.7)),
@@ -849,8 +847,8 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           float veinB = uwValueNoise2(vUwWorldPos.xz * 0.42 + warpF * 0.65);
           float microFissure = (1.0 - smoothstep(0.0, 0.14, veinA)) * smoothstep(0.46, 0.84, veinB);
           float emberPulse = 0.78 + 0.22 * sin(uTime * 1.9 + vUwWorldPos.x * 0.17 - vUwWorldPos.z * 0.13);
-          // 1800K magma orange-red mineral glow
-          outgoingLight += vec3(1.0, 0.31, 0.04) * microFissure * trenchMask * emberPulse * 0.42;
+          // 1900K magma orange-red mineral glow anchoring deep Hadal trench silhouettes
+          outgoingLight += vec3(1.0, 0.34, 0.05) * microFissure * trenchMask * emberPulse * 0.68;
         }
 
         // 4. Camera-distance water scattering + directional Mie forward sun-scattering
@@ -873,21 +871,22 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
             * (1.0 - smoothstep(14.0, 28.0, uwCamDist));
           if (upViewMask > 0.002) {
             float faceCam = clamp(dot(uwN, -camToFragDir), 0.0, 1.0);
-            float bevelRim = pow(clamp(1.0 - faceCam, 0.0001, 1.0), 2.0) * 0.44 + faceCam * 0.16;
+            float bevelRim = pow(clamp(1.0 - faceCam, 0.0001, 1.0), 2.0) * 0.18 + faceCam * 0.06;
             vec3 pelagicBounce = mix(uWaterColor * 1.15, vec3(0.46, 0.90, 0.98), 0.50);
             outgoingLight += pelagicBounce * bevelRim * upViewMask * (0.38 + 0.62 * diffuseColor.rgb) * clamp(uCausticStrength, 0.25, 1.2);
           }
         }
 
         // 4b. v2.0 Reactive Bioluminescence Sweep (sonar, parry, hydro-boost emissive response)
+        //     Excluded within 6.5m of origin so reactive pulses illuminate reefs without coating the player mech!
         if (uBiolumPulse > 0.005) {
           float bioDist = length(vUwWorldPos - uBiolumOrigin);
-          float bioRange = 1.0 - smoothstep(6.0, 58.0, bioDist);
+          float bioRange = smoothstep(6.5, 14.0, bioDist) * (1.0 - smoothstep(18.0, 58.0, bioDist));
           float bioWave = 0.55 + 0.45 * sin(bioDist * 0.36 - uTime * 7.5);
           float bioCrevice = 0.35 + 0.65 * (1.0 - abs(uwN.y));
           float bioVein = smoothstep(0.42, 0.86, uwValueNoise2(vUwWorldPos.xz * 0.28 + vec2(uTime * 0.12)));
           float bioAmount = uBiolumPulse * bioRange * bioWave * (0.25 + 0.75 * bioVein * bioCrevice);
-          outgoingLight += uBiolumPulseColor * clamp(bioAmount * 0.55, 0.0, 0.95);
+          outgoingLight += uBiolumPulseColor * clamp(bioAmount * 0.34, 0.0, 0.32);
         }
 
         // 5. Radial 3D SDF Active Sonar Scan Ring + Bathymetric Contour Gridlines
@@ -952,7 +951,7 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
     subsurfaceStrength = 0.58,
     bendRadius = 5.4,
     bendStrength = 1.45,
-    sightlineFadeRadius = 2.6,
+    sightlineFadeRadius = 1.45,
     causticIntensity = 0.65,
     sonarBoost = 0.65,
   } = options;
@@ -967,9 +966,12 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
   material.userData = material.userData || {};
   material.userData.hasIronreefFoliageShader = true;
   material.userData.hasIronreefUnderwaterShader = true;
+  if (material.alphaTest > 0 && typeof material.alphaToCoverage === 'boolean') {
+    material.alphaToCoverage = true;
+  }
 
   const prevCompile = material.onBeforeCompile;
-  const cacheSuffix = 'ironreef_uw_foliage_v1';
+  const cacheSuffix = 'ironreef_uw_foliage_v2_ign';
   const prevCacheKey = material.customProgramCacheKey;
   material.customProgramCacheKey = function customProgramCacheKey() {
     let base = '';
@@ -1001,7 +1003,7 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
     shader.uniforms.uFoliageBendRadius = { value: Math.max(0.25, Number.isFinite(bendRadius) ? bendRadius : 5.4) };
     shader.uniforms.uFoliageBendStrength = { value: Number.isFinite(bendStrength) ? bendStrength : 1.45 };
     shader.uniforms.uFoliageSightlineRadius = {
-      value: Math.max(0.0, Number.isFinite(sightlineFadeRadius) ? sightlineFadeRadius : 2.6),
+      value: Math.max(0.0, Number.isFinite(sightlineFadeRadius) ? sightlineFadeRadius : 1.45),
     };
     shader.uniforms.uUwCausticScale = { value: 0.085 };
     shader.uniforms.uUwCausticIntensity = { value: Number.isFinite(causticIntensity) ? causticIntensity : 0.65 };
@@ -1120,12 +1122,12 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
          varying vec3 vUwWorldNormal;
          varying float vFoliageHeight01;
          ${GLSL_UW_COMMON_HELPERS}
-         ${GLSL_UW_BAYER_HELPER}`
+         ${GLSL_UW_IGN_HELPER}`
       )
       .replace(
         '#include <alphatest_fragment>',
         `#include <alphatest_fragment>
-         // 4. Third-Person Sightline Capsule Fade (4x4 Bayer screen-door dither)
+         // 4. Third-Person Sightline Capsule Fade (Interleaved Gradient Noise — zero 4x4 checkerboard)
          if (uEnableSightlineFade > 0.5 && uFoliageSightlineRadius > 0.001) {
            vec3 segAB = uFocusMechWorldPos - uCameraWorldPos;
            float segLenSq = dot(segAB, segAB);
@@ -1137,8 +1139,8 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
                float capsuleDist = length(vUwWorldPos - closestPt);
                if (capsuleDist < uFoliageSightlineRadius) {
                  float fadeT = smoothstep(uFoliageSightlineRadius * 0.28, uFoliageSightlineRadius, capsuleDist);
-                 float bayer = uwBayer4x4(gl_FragCoord.xy);
-                 if (fadeT < bayer) discard;
+                 float ign = uwInterleavedGradientNoise(gl_FragCoord.xy);
+                 if (fadeT < ign) discard;
                }
              }
            }

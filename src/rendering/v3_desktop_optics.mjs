@@ -19,7 +19,7 @@ export const DESKTOP_OPTICS_PROFILE = Object.freeze({
   maxDpr: 1.5,
   godRayBoost: 1.24,
   floodDustBoost: 1.22,
-  bloomThreshold: 1.14,
+  bloomThreshold: 1.08,
   bloomStrength: 0.28,
   bloomRadius: 0.44,
   exposure: 1.04,
@@ -56,12 +56,12 @@ function clampNum(v, lo, hi) {
  */
 export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 } = {}) {
   if (!root || typeof root.traverse !== 'function') return { calibratedMaterials: 0 };
-  const maxNormalScale = isEnemy ? 0.50 : 0.40;
-  const minRough = isEnemy ? 0.44 : 0.46;
-  const maxRough = isEnemy ? 0.76 : 0.70;
-  const minMetal = 0.10;
-  const maxMetal = isEnemy ? 0.42 : 0.38;
-  const envTarget = isEnemy ? 1.18 : 1.28;
+  const maxNormalScale = 0.76;
+  const minRough = 0.92;
+  const maxRough = 1.0;
+  const minMetal = 0.08;
+  const maxMetal = isEnemy ? 0.48 : 0.52;
+  const envTarget = isEnemy ? 0.36 : 0.40;
 
   let calibratedMaterials = 0;
 

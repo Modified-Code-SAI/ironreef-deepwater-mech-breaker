@@ -149,6 +149,7 @@ export function createV2TacticalOverlays({
     getDraftState: () => ({ active: !!activeDraftCards, cards: activeDraftCards, selectedIdx: draftSelectedIdx, timeoutRem: draftTimeoutRem }),
     setColorblindMode: (m) => { colorblindMode = COLORBLIND_PRESETS[m] ? m : 'default'; },
     setHudScale: (s) => { hudScale = applyHudScale(null, s); },
+    setPointerLocked: () => {},
     destroy: () => {},
   };
   if (typeof document === 'undefined' || !hudEl) return headlessApi;
@@ -288,6 +289,11 @@ export function createV2TacticalOverlays({
     getDraftState: () => ({ active: !!activeDraftCards, cards: activeDraftCards, selectedIdx: draftSelectedIdx, timeoutRem: draftTimeoutRem }),
     setColorblindMode: (m) => { colorblindMode = COLORBLIND_PRESETS[m] ? m : 'default'; applyColorblindPreset(rootEl || hudEl, colorblindMode); },
     setHudScale: (s) => { hudScale = applyHudScale(hudEl, s); },
+    setPointerLocked: (locked) => {
+      const pe = locked ? 'none' : 'auto';
+      augBarEl.style.pointerEvents = pe;
+      pingWheelEl.style.pointerEvents = pe;
+    },
     destroy: () => { reticleEl.remove(); augBarEl.remove(); pingWheelEl.remove(); radioEl.remove(); },
   };
 }

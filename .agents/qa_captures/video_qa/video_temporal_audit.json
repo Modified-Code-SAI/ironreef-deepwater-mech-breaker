@@ -1,11 +1,9 @@
 {
   "ok": true,
-  "sampled_fps": 30,
-  "frames_analyzed": 89,
-  "duration_sec": 2.967,
-  "peak_transient_frame": 1,
-  "peak_transient_time_sec": 0.033,
-  "max_consecutive_frozen_frames": 0,
-  "subsecond_flash_or_jump_events": [],
-  "autozoom_contact_sheet": ".agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
+  "video": "v5_live_combat_30fps.webm",
+  "extracted_frames_30fps": 45,
+  "audio_transients_sec": [],
+  "mean_interpanel_motion_l1": 7.391,
+  "recommended_critic_model": "none",
+  "sheet": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\aaa_game_upgrade_plan\\.agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
 }

@@ -3,6 +3,13 @@
 // assets, 512m Floating Origin + Web Worker quadtree terrain, WebRTC/BroadcastChannel multiplayer,
 // depth-LPF + 3D HRTF audio, full-campaign Tactical UI, and LookDev/QA verification bridges.
 
+import '@fontsource/orbitron/600.css';
+import '@fontsource/orbitron/700.css';
+import '@fontsource/orbitron/800.css';
+import '@fontsource/orbitron/900.css';
+import '@fontsource/chakra-petch/500.css';
+import '@fontsource/chakra-petch/600.css';
+import '@fontsource/chakra-petch/700.css';
 import * as THREE from 'three';
 
 import { EXPEDITION_OPERATIONS, MECH_FRAMES } from './sim/constants.mjs';
@@ -25,10 +32,12 @@ import { OceanChunkManager } from './world/ocean_chunk_manager.mjs';
 
 import { RoomNetcodeManager } from './net/room_netcode.mjs';
 import { IronreefAudioStudio } from './audio/underwater_audio.mjs';
+import { V5_AUDIO_MANIFEST } from './audio/v5_audio_manifest.mjs';
 import { createIronreefUI } from './ui/ironreef_ui.mjs';
 import { createV2TacticalOverlays } from './ui/v2_tactical_overlays.mjs';
 import { createV2OnboardingTour } from './ui/v2_onboarding_tour.mjs';
 import { createV4BootOverlay, createV4MissionGuidanceHud } from './ui/v4_boot_and_guidance.mjs';
+import { createV5PointerLockShield, deriveLockShieldState } from './ui/v5_pointer_lock_shield.mjs';
 
 import { createAssetLoader } from './app/asset_loader.mjs';
 import { createInputController } from './app/input_controller.mjs';
@@ -39,6 +48,7 @@ import { installQABridge } from './app/qa_bridge.mjs';
 import { createV2RadioDirector } from './app/v2_radio_director.mjs';
 import { createV3Integration } from './app/v3_integration.mjs';
 import { applyV3DesktopOpticsTier } from './rendering/v3_desktop_optics.mjs';
+import { applyV5AgXOptics, probeWebGPUCapability } from './rendering/v5_agx_optics.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. URL Parameters, Instant Boot Overlay & Core Pipeline Initialization
@@ -55,6 +65,7 @@ const needsFullLookDevPreload = Boolean(
 );
 
 const bootOverlay = !needsFullLookDevPreload ? createV4BootOverlay() : null;
+document.getElementById('ir-initial-splash')?.remove();
 bootOverlay?.setProgress(0.06, 'CALIBRATING HYDRO-OPTICS');
 const hitchTracker = createUnfilteredHitchTracker({ windowSize: 180 });
 
@@ -65,6 +76,11 @@ const pipeline = createAAARenderPipeline({
   enableSAO: false,
 });
 const { renderer, scene, camera, sunLight, hemiLight, bounceLight, bloomPass } = pipeline;
+const agxOpticsState = applyV5AgXOptics(pipeline, { exposure: 1.04 });
+window.__ironreefOptics = { agx: agxOpticsState, webgpu: null };
+probeWebGPUCapability().then((info) => {
+  window.__ironreefOptics.webgpu = info;
+}).catch(() => {});
 
 const isMobileViewport = () =>
   window.innerWidth <= 640 ||
@@ -93,9 +109,9 @@ camera.near = 0.25;
 camera.far = 1200;
 camera.updateProjectionMatrix();
 if (bloomPass) {
-  bloomPass.threshold = 1.12;
-  bloomPass.strength = 0.30;
-  bloomPass.radius = 0.42;
+  bloomPass.threshold = 1.08;
+  bloomPass.strength = 0.28;
+  bloomPass.radius = 0.44;
 }
 
 // Strip generic daylight sky sphere so underwater water-column dome owns the full background
@@ -129,6 +145,7 @@ const floatingOrigin = new FloatingOriginManager({ threshold: 512 });
 const vfx = new OceanVFXSystem(scene, sharedUniforms);
 const chunkManager = new OceanChunkManager(scene, renderer, sharedUniforms, floatingOrigin, { seed: 1337 });
 const audioStudio = new IronreefAudioStudio();
+audioStudio.loadAudioManifest(V5_AUDIO_MANIFEST);
 const fixedEngine = new FixedTimestepEngine({ fixedHz: 60, maxFrameDelta: 0.05 });
 const cameraRig = new CameraTraumaRig(camera, {
   baseFov: 62,
@@ -165,6 +182,9 @@ let highVisibilityMode = false;
 let userFov = 62;
 let userScreenShake = 1.0;
 let userPointerLock = true;
+let lockShieldBypassed = false;
+let lockShieldMode = 'default';
+let pointerLockShield = null;
 let userMissionGuidance = true;
 let userWingmanMode = 'solo';
 let userRadioComms = true;
@@ -421,13 +441,38 @@ const inputCtrl = createInputController({
     audioStudio.playGuidanceToggle?.(nextOn);
     ui?.flashContextualPrompt?.(nextOn ? 'GUIDANCE ON' : 'GUIDANCE OFF', 1400);
   },
-  onPointerLockReleased: () => {
-    if (!inTitleMode && !isPaused && !isAgentMode) {
+  onToggleShoulder: () => {
+    const side = cameraCtrl?.toggleShoulderSide?.() || 'right';
+    ui?.flashContextualPrompt?.(side === 'left' ? 'CAM LEFT' : 'CAM RIGHT', 900);
+  },
+  onControllerDisconnected: () => {
+    if (!inTitleMode && !isPaused) {
       ui?.setScreen?.('PAUSED');
+      ui?.flashContextualPrompt?.('GAMEPAD LOST', 2400);
+    }
+  },
+  onPointerLockReleased: ({ reason = 'escape' } = {}) => {
+    if (inTitleMode || isPaused || isAgentMode) return;
+    if (reason === 'escape') {
+      ui?.setScreen?.('PAUSED');
+    } else {
+      lockShieldMode = 'blur';
+      syncPointerLockShield();
     }
   },
   onPointerLockChange: (locked) => {
+    if (locked) {
+      lockShieldBypassed = false;
+      lockShieldMode = 'default';
+    }
     missionGuidanceHud?.showPointerStatus?.(locked, isPaused, isAgentMode);
+    v2Overlays?.setPointerLocked?.(locked);
+    syncPointerLockShield();
+  },
+  onPointerLockError: ({ isCooldown = false, isUnsupported = false } = {}) => {
+    if (inTitleMode || isPaused || isAgentMode) return;
+    lockShieldMode = isCooldown ? 'cooldown' : (isUnsupported ? 'unsupported' : 'default');
+    syncPointerLockShield();
   },
   getAimWorldPoint: () => (!inTitleMode && !isPaused ? computeCrosshairAimWorldPoint() : null),
   getMuzzleWorldHint: () => (!inTitleMode && !isPaused ? visualSync?.getLocalMuzzleWorldPositions?.() || null : null),
@@ -476,6 +521,7 @@ const visualSync = createVisualSync({
   netcode,
   assetLoader,
   cameraRig,
+  cameraCtrl,
   fixedEngine,
   inputCtrl,
   getContext: getRuntimeContext,
@@ -605,11 +651,64 @@ const lookdevStage = createLookDevStage({
 // ---------------------------------------------------------------------------
 // 4. Tactical UI & Online Room-Code Callbacks
 // ---------------------------------------------------------------------------
+const isOnlineSession = () => Boolean(netcode.roomCode && netcode.roomCode !== 'SOLO');
+
+const syncPointerLockShield = () => {
+  const st = deriveLockShieldState({
+    inTitleMode,
+    isPaused,
+    isLookDev: Boolean(lookdevStage.getActivePreset()),
+    isAgentMode,
+    isMobile: isMobileViewport(),
+    userPointerLock,
+    isPointerLocked: inputCtrl.isPointerLocked(),
+    isOnlineSession: isOnlineSession(),
+    bypassed: lockShieldBypassed,
+  });
+  pointerLockShield?.sync({ active: st.active, onlineLive: st.onlineLive, mode: lockShieldMode });
+  return st;
+};
+
+const createNeutralControlInput = () => ({
+  surge: 0,
+  strafe: 0,
+  heave: 0,
+  yawDelta: 0,
+  pitchDelta: 0,
+  yawDirectDelta: 0,
+  pitchDirectDelta: 0,
+  aimWorldPoint: null,
+  muzzleWorldHint: null,
+  boost: false,
+  firePrimary: false,
+  fireHarpoon: false,
+  reelIn: false,
+  releaseTether: false,
+  fireTorpedo: false,
+  fireSonar: false,
+  interactBeacon: false,
+  toggleFloodlight: false,
+  parry: false,
+  magLock: false,
+  contextualMagLock: false,
+  overdrive: false,
+  chooseAugment: null,
+  ping: null,
+  diveBellAction: null,
+});
+
 const ui = createIronreefUI({
+  onBeforeEnterPlay: () => {
+    lockShieldBypassed = false;
+    lockShieldMode = 'default';
+    inputCtrl.requestGameplayPointerLock();
+  },
   onStartDive: ({ mode, operationId, frameId, liveryId, contractId, wingmanMode, missionGuidance, equippedMods }) => {
     audioStudio.unlock();
     inTitleMode = false;
     isPaused = false;
+    lockShieldBypassed = false;
+    lockShieldMode = 'default';
     if (wingmanMode) userWingmanMode = wingmanMode;
     if (typeof missionGuidance === 'boolean') {
       userMissionGuidance = missionGuidance;
@@ -640,7 +739,7 @@ const ui = createIronreefUI({
       netcode.broadcastWorldSnapshot(matchState, performance.now(), true);
     }
     ui.setScreen('PLAYING');
-    inputCtrl.requestGameplayPointerLock();
+    syncPointerLockShield();
     if (onboardingTour?.shouldAutoRun?.()) {
       onboardingTour.start({ force: false, simState: matchState, localPlayerId });
     }
@@ -651,6 +750,8 @@ const ui = createIronreefUI({
     audioStudio.unlock();
     inTitleMode = false;
     isPaused = false;
+    lockShieldBypassed = false;
+    lockShieldMode = 'default';
     if (wingmanMode) userWingmanMode = wingmanMode;
     if (typeof missionGuidance === 'boolean') {
       userMissionGuidance = missionGuidance;
@@ -669,7 +770,7 @@ const ui = createIronreefUI({
       equippedMods,
     });
     ui.setScreen('PLAYING');
-    inputCtrl.requestGameplayPointerLock();
+    syncPointerLockShield();
     onboardingTour?.start?.({ force: true, simState: matchState, localPlayerId });
     ui.flashContextualPrompt('60S REEF TRAINING', 2200);
   },
@@ -788,6 +889,10 @@ const ui = createIronreefUI({
   onVolumeChange: (v) => audioStudio.setMasterVolume(v),
   onMusicVolumeChange: (v) => audioStudio.setMusicVolume?.(v),
   onSfxVolumeChange: (v) => audioStudio.setSfxVolume?.(v),
+  onDynamicRangeChange: (preset) => audioStudio.setDynamicRangePreset?.(preset),
+  onKeybindChange: (act, code) => inputCtrl.setKeybind?.(act, code),
+  onResetKeybinds: () => inputCtrl.resetKeybinds?.(),
+  getKeybinds: () => inputCtrl.getKeybinds?.(),
   onHighVisibilityChange: (on) => {
     highVisibilityMode = !!on;
     biolumHazardsRig?.setFogRelief?.(highVisibilityMode);
@@ -796,7 +901,12 @@ const ui = createIronreefUI({
     if (!prof) return;
     userFov = Number(prof.fov) || 62;
     userScreenShake = Number.isFinite(prof.screenShake) ? prof.screenShake : 1.0;
+    const prevPointerLock = userPointerLock;
     userPointerLock = prof.pointerLock !== false;
+    if (userPointerLock && !prevPointerLock) {
+      lockShieldBypassed = false;
+      lockShieldMode = 'default';
+    }
     userMissionGuidance = prof.missionGuidance !== false;
     userWingmanMode = prof.wingmanMode || 'solo';
     userRadioComms = prof.radioComms !== false;
@@ -808,6 +918,7 @@ const ui = createIronreefUI({
     userInvertPitch = !!prof.invertPitch;
     userLiveryId = prof.selectedLiveryId || userLiveryId;
     highVisibilityMode = !!prof.highVisibility;
+    audioStudio.setDynamicRangePreset?.(prof.audioDynamicRange || 'full_cinema');
     cameraCtrl.setFovBase?.(userFov);
     cameraCtrl.setShakeScale?.(userScreenShake);
     cameraCtrl.setMotionBlurScale?.(userMotionBlur);
@@ -819,6 +930,7 @@ const ui = createIronreefUI({
     if (!userPointerLock && document.pointerLockElement === renderer.domElement) {
       document.exitPointerLock?.();
     }
+    syncPointerLockShield();
   },
   onProfileReset: (freshProf) => {
     userLiveryId = freshProf.selectedLiveryId || 'pelagic_standard';
@@ -848,19 +960,23 @@ const ui = createIronreefUI({
         dt: 0,
       });
     }
+    syncPointerLockShield();
   },
   onResumeFromPause: () => {
     if (!inTitleMode && !isPaused) {
-      inputCtrl.requestGameplayPointerLock();
+      syncPointerLockShield();
     }
   },
   onReturnToTitle: () => {
     inTitleMode = true;
     cameraCtrl.resetTitleSnap();
     isPaused = false;
+    lockShieldBypassed = false;
+    lockShieldMode = 'default';
     inputCtrl.exitGameplayPointerLock?.();
     lookdevStage.clearActivePreset();
     ui.setScreen('TITLE');
+    syncPointerLockShield();
   },
   onUiSound: (kind) => v3Integration.playUiSound(kind),
   onCopyInvite: (info) => v3Integration.handleCopyInvite(info),
@@ -888,6 +1004,7 @@ const ui = createIronreefUI({
   audioStudio.setMasterVolume(initProf.volume ?? 0.85);
   audioStudio.setMusicVolume?.(initProf.musicVolume ?? 0.72);
   audioStudio.setSfxVolume?.(initProf.sfxVolume ?? 0.90);
+  audioStudio.setDynamicRangePreset?.(initProf.audioDynamicRange || 'full_cinema');
   const rawQ = initProf.quality || 'auto';
   activeQualityTier = rawQ === 'auto' && isMobileViewport() ? 'mobile' : rawQ;
   pipeline.setQualityTier(activeQualityTier);
@@ -937,6 +1054,21 @@ const ui = createIronreefUI({
     onToggle: (on) => {
       userMissionGuidance = Boolean(on);
       ui.setMissionGuidance?.(userMissionGuidance, { emit: false });
+    },
+  });
+
+  pointerLockShield = createV5PointerLockShield({
+    rootEl: ui.getRootElement?.() || ui.getRootEl?.() || document.body,
+    onRequestLock: () => {
+      lockShieldMode = 'default';
+      inputCtrl.requestGameplayPointerLock();
+    },
+    onOpenPause: () => {
+      ui.setScreen('PAUSED');
+    },
+    onBypassLock: () => {
+      lockShieldBypassed = true;
+      syncPointerLockShield();
     },
   });
 }
@@ -1003,13 +1135,16 @@ function animate(nowMs) {
   if (demoAction.timer > 0) demoAction.timer = Math.max(0, demoAction.timer - rawDt);
 
   const activePreset = lookdevStage.getActivePreset();
+  const lockSt = syncPointerLockShield();
 
-  if (matchState && !isPaused && !activePreset) {
+  if (matchState && !isPaused && !lockSt.freezeSim && !activePreset) {
     const lp = getLocalPlayer();
 
     const frameEvents = [];
     if (!inTitleMode) {
-      const localCtrl = inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
+      const localCtrl = lockSt.active
+        ? createNeutralControlInput()
+        : inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
       if (netcode.roomCode && !netcode.isHost) {
         netcode.sendClientInput(localCtrl, ++inputSeq, nowMs);
         v3Integration.routeLocalControl(localCtrl);
@@ -1128,6 +1263,7 @@ function animate(nowMs) {
 
     vfx.syncHydrothermalVentPlumes(chunkManager.getActiveHydrothermalVents(), floatingOrigin, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
+    ui.setInputDevice?.(inputCtrl.getActiveInputDevice?.() || 'kbm');
     visualSync.updateHudAndAudio(rawDt, qaBridge.getPerfMetrics());
     v3Integration.update(rawDt, { matchState, lp, inTitleMode, frameEvents });
 

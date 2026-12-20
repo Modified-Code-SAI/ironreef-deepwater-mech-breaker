@@ -579,13 +579,7 @@ export function createAAANeoDarkHUD({
   onRestart = () => {},
 } = {}) {
   const isAgentMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('agent') === '1';
-  if (typeof document !== 'undefined' && !document.getElementById('aaa-v12-hud-fonts')) {
-    const link = document.createElement('link');
-    link.id = 'aaa-v12-hud-fonts';
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Russo+One&display=swap';
-    document.head.appendChild(link);
-  }
+  // Self-hosted OFL-1.1 fonts are bundled via @fontsource (zero external Google Fonts CDN request).
 
   const SVG_MAP = {
     strike: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14.5 4.5L19.5 9.5L9 20H4V15L14.5 4.5Z"/></svg>',

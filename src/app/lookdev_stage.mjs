@@ -712,13 +712,13 @@ export function createLookDevStage({
       ctx.ui?.setScreen('PLAYING');
       oceanDomeMesh.visible = true;
 
-      scene.environmentIntensity = 1.60;
-      if (hemiLight) hemiLight.intensity = 1.30;
-      if (bounceLight) bounceLight.intensity = 0.62;
-      heroFrontFill.intensity = 1.25;
-      heroWarmRim.intensity = 1.35;
+      scene.environmentIntensity = 0.80;
+      if (hemiLight) hemiLight.intensity = 0.66;
+      if (bounceLight) bounceLight.intensity = 0.32;
+      heroFrontFill.intensity = 0.42;
+      heroWarmRim.intensity = 0.62;
       if (sunLight) {
-        sunLight.intensity = 3.8;
+        sunLight.intensity = 2.35;
         sunLight.position.set(-34, 46, -12);
       }
 
@@ -746,7 +746,7 @@ export function createLookDevStage({
           ];
         },
       });
-      floor.material.color.set('#7fa4ae');
+      floor.material.color.set('#3a5c6a');
       floor.position.set(0, -23.5, -40);
       lookdevStageGroup.add(floor);
 
@@ -783,12 +783,10 @@ export function createLookDevStage({
         { pos: [-7.0, -21.8, -15.6], yaw: 2.4, scale: 1.12 },
         { pos: [-13.6, -21.0, -14.8], yaw: 1.1, scale: 1.20 },
       ]);
-      addStageFloraCluster('deep_flora', [
-        { pos: [10.6, -23.2, -16.8], yaw: 0.4, scale: 1.48 },
-        { pos: [16.2, -22.8, -17.2], yaw: 2.2, scale: 1.54 },
-        { pos: [12.4, -23.2, -15.6], yaw: 3.6, scale: 1.34 },
-        { pos: [17.8, -22.6, -19.8], yaw: 1.5, scale: 1.44 },
-      ]);
+      addStageProp('prop_scatter_coral_cluster', [10.6, -23.4, -16.8], 0.4, 1.08);
+      addStageProp('prop_scatter_sponge_rubble', [16.2, -23.1, -17.2], 2.2, 1.12);
+      addStageProp('prop_scatter_coral_cluster', [12.4, -23.5, -15.6], 3.6, 0.96);
+      addStageProp('prop_scatter_sponge_rubble', [17.8, -22.9, -19.8], 1.5, 1.04);
       addStageFishSchool([
         { pos: [-12.5, -11.2, -16.5], yaw: 1.35, scale: 0.65 },
         { pos: [-11.0, -10.5, -17.8], yaw: 1.28, scale: 0.58 },
@@ -799,9 +797,12 @@ export function createLookDevStage({
         { pos: [-8.6, -12.0, -18.5], yaw: 1.32, scale: 0.52 },
       ]);
 
-      const wreckInst = addStageProp('prop_sunken_wreck', [3.2, -16.8, -36.0], Math.PI * 0.68, 0.88);
-      if (wreckInst?.root) wreckInst.root.rotation.z = -0.10;
-      addStageProp('prop_basalt_arch', [10.8, -24.8, -34.5], 0.55, 1.22);
+      const wreckInst = addStageProp('prop_sunken_wreck', [-5.4, -25.4, -31.2], Math.PI * 0.72, 0.95);
+      if (wreckInst?.root) {
+        wreckInst.root.rotation.z = -0.04;
+        wreckInst.root.rotation.x = 0.03;
+      }
+      addStageProp('prop_basalt_arch', [12.0, -24.8, -34.5], 0.55, 1.22);
       addStageProp('prop_hydrothermal_vent', [13.5, -23.0, -18.8], 0.25, 1.22);
 
       const bossInst = addStageProp('charybdis_leviathan', [22, -7.8, -54], Math.PI * 0.65, 1.05, { isActor: true, rimHex: '#38bdf8' });
@@ -823,7 +824,7 @@ export function createLookDevStage({
       const vistaSunbeams = makeCurvedFeatheredVistaArc({
         radius: 46, height: 76, arcDeg: 118,
         url: './assets/vistas/vista_surface_caustics_albedo.png',
-        repeatX: 3, repeatY: 2, opacity: 0.72, additive: true, featherEdges: [0.20, 0.34, 0.36, 0.38],
+        repeatX: 3, repeatY: 2, opacity: 0.34, additive: true, featherEdges: [0.20, 0.34, 0.36, 0.38],
       });
       vistaSunbeams.position.set(-10, 12, 4);
       lookdevStageGroup.add(vistaSunbeams);
@@ -850,7 +851,7 @@ export function createLookDevStage({
       camera.updateProjectionMatrix();
       camera.position.set(-3.2, -10.5, 4.2);
       camera.lookAt(3.5, -16.4, -27.0);
-      syncLookDevWaterUniforms({ waterHex: '#189cb4', fogHex: '#072a47', fogDensity: 0.0056, causticStrength: 0.86 });
+      syncLookDevWaterUniforms({ waterHex: '#0b4e68', fogHex: '#041c30', fogDensity: 0.0085, causticStrength: 0.54 });
 
       lookdevActiveVents = [{ id: 'lookdev_vent_main', x: 13.5, y: -23.0, z: -18.8, scale: 1.22 }];
       for (let step = 0; step < 30; step++) {
@@ -887,7 +888,7 @@ export function createLookDevStage({
       addStageProp('prop_coral_outcrop', [-7.0, -14.4, -18.5], 2.2, 0.96);
       addStageProp('prop_basalt_arch', [-8.4, -15.0, -23.5], 0.25, 0.95);
       addStageProp('prop_basalt_arch', [-2.2, -15.4, -27.5], 1.1, 1.0);
-      addStageProp('prop_sunken_wreck', [6.2, -14.8, -12.6], Math.PI * 0.62, 0.96);
+      addStageProp('prop_sunken_wreck', [9.0, -15.0, -19.2], Math.PI * 0.62, 0.96);
       const vaultInst = addStageProp('prop_salvage_beacon', [1.15, -13.8, -8.5], Math.PI * 0.26, 1.12);
       if (vaultInst?.root) {
         vaultInst.root.traverse((o) => {
@@ -915,19 +916,10 @@ export function createLookDevStage({
         { pos: [-5.0, -14.2, -13.2], yaw: 2.1, height: 10.0, scaleXZ: 0.85 },
         { pos: [7.2, -14.4, -17.0], yaw: 1.4, height: 9.5, scaleXZ: 0.82 },
       ]);
-      addStageFloraCluster('seagrass', [
-        { pos: [-3.8, -13.9, -8.8], yaw: 0.4, scale: 0.88 },
-        { pos: [-3.0, -14.0, -12.4], yaw: 1.8, scale: 0.84 },
-        { pos: [-1.4, -14.0, -6.6], yaw: 1.1, scale: 0.72 },
-        { pos: [0.1, -13.9, -12.8], yaw: 2.9, scale: 0.78 },
-        { pos: [3.2, -13.9, -8.4], yaw: 0.9, scale: 0.74 },
-        { pos: [3.6, -13.9, -5.6], yaw: 2.2, scale: 0.78 },
-      ]);
-      addStageFloraCluster('seafan', [
-        { pos: [-5.2, -13.8, -8.8], yaw: 1.1, scale: 0.88 },
-        { pos: [4.6, -13.8, -5.6], yaw: 2.6, scale: 0.78 },
-        { pos: [-2.8, -13.9, -6.2], yaw: 0.5, scale: 0.70 },
-      ]);
+      addStageProp('prop_scatter_coral_cluster', [-3.4, -14.0, -10.8], 0.8, 0.72);
+      addStageProp('prop_scatter_sponge_rubble', [3.2, -14.0, -9.8], 2.1, 0.64);
+      addStageProp('prop_scatter_reef_boulder', [-5.0, -14.0, -8.8], 1.1, 0.42);
+      addStageProp('prop_scatter_coral_cluster', [4.5, -14.0, -6.2], 2.6, 0.52);
 
       const vistaDetailFar = makeCurvedFeatheredVistaArc({
         radius: 44, height: 52, arcDeg: 112, repeatX: 2, normalScale: 1.45,
@@ -938,8 +930,8 @@ export function createLookDevStage({
       vistaDetailFar.position.set(0, -4, 4);
       lookdevStageGroup.add(vistaDetailFar);
 
-      const beaconGlow = new THREE.PointLight('#38bdf8', 18.0, 14);
-      beaconGlow.position.set(0.85, -12.2, -7.2);
+      const beaconGlow = new THREE.PointLight('#38bdf8', 7.5, 14);
+      beaconGlow.position.set(0.15, -11.35, -7.85);
       lookdevStageGroup.add(beaconGlow);
 
       // Soft rising bioluminescent beacon glow column matching the Stage-2 environment_detail plate
@@ -1082,36 +1074,39 @@ export function createLookDevStage({
 
     if (presetId === 'character_action_roster') {
       oceanDomeMesh.visible = false;
-      scene.background = new THREE.Color('#1b4564');
-      scene.fog = new THREE.FogExp2('#1b4564', 0.0085);
+      scene.environmentIntensity = 0.65;
+      if (hemiLight) hemiLight.intensity = 0.52;
+      if (bounceLight) bounceLight.intensity = 0.28;
+      scene.background = new THREE.Color('#091e30');
+      scene.fog = new THREE.FogExp2('#091e30', 0.0065);
 
       heroFrontFill.color.set('#ccefff');
-      heroFrontFill.intensity = 1.05;
+      heroFrontFill.intensity = 0.42;
 
       const hangarFloor = makeTexturedSeabedDeck(54, 36, 'rusted_hull', 16, false);
-      hangarFloor.material.color.set('#3f7ea8');
-      hangarFloor.material.emissive = new THREE.Color('#0c283d');
-      hangarFloor.material.emissiveIntensity = 0.46;
+      hangarFloor.material.color.set('#18364c');
+      hangarFloor.material.emissive = new THREE.Color('#05121d');
+      hangarFloor.material.emissiveIntensity = 0.24;
       hangarFloor.material.normalScale.set(3.2, 3.2);
       hangarFloor.material.roughness = 0.48;
       hangarFloor.position.set(0, -0.1, -4);
       lookdevStageGroup.add(hangarFloor);
 
       const hangarBack = makeBackdropPanel(64, 34, './assets/textures/rusted_hull_albedo.png', './assets/textures/rusted_hull_normal.png', 14, 7);
-      hangarBack.material.color.set('#2d648c');
-      hangarBack.material.emissive = new THREE.Color('#0d2c44');
-      hangarBack.material.emissiveIntensity = 0.52;
+      hangarBack.material.color.set('#112a3e');
+      hangarBack.material.emissive = new THREE.Color('#061420');
+      hangarBack.material.emissiveIntensity = 0.28;
       hangarBack.material.normalScale = new THREE.Vector2(3.2, 3.2);
       hangarBack.position.set(0, 10.5, -13.5);
       lookdevStageGroup.add(hangarBack);
 
-      const keyL = new THREE.DirectionalLight('#fff5e4', 2.75);
+      const keyL = new THREE.DirectionalLight('#fff5e4', 1.95);
       keyL.position.set(-13, 14, 5);
       lookdevStageGroup.add(keyL);
-      const rimL = new THREE.DirectionalLight('#38bdf8', 2.15);
+      const rimL = new THREE.DirectionalLight('#38bdf8', 1.55);
       rimL.position.set(13, 9, 4);
       lookdevStageGroup.add(rimL);
-      const amberGlow = new THREE.PointLight('#ff9436', 20, 22);
+      const amberGlow = new THREE.PointLight('#ff9436', 28, 22);
       amberGlow.position.set(1.8, 2.4, 2.8);
       lookdevStageGroup.add(amberGlow);
 
@@ -1130,10 +1125,11 @@ export function createLookDevStage({
           if (!o.isMesh || !o.material) return;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats) {
-            if (idx === 5 && m.color) m.color.multiplyScalar(0.76);
-            if (m.normalMap) m.normalScale = new THREE.Vector2(3.4, 3.4);
-            if (typeof m.roughness === 'number') m.roughness = 0.36;
-            if (typeof m.metalness === 'number') m.metalness = 0.48;
+            if (idx === 5 && m.color) m.color.multiplyScalar(0.86);
+            if (m.normalMap && m.normalScale) {
+              const ns = Math.min(1.15, Math.max(0.65, Number(m.normalScale.x) || 0.95));
+              m.normalScale = new THREE.Vector2(ns, ns);
+            }
             if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
               const prevCompile = m.onBeforeCompile;
               const prevKey = typeof m.customProgramCacheKey === 'function' ? m.customProgramCacheKey.bind(m) : () => '';

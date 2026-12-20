@@ -1,261 +1,12 @@
 {
-  "max_total_mb": 100.0,
+  "max_total_mb": 50.0,
   "allow_dark_mood": true,
   "glb_assets": [
-    {
-      "id": "prop_basalt_arch",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_basalt_arch.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 28000,
-      "dimensions_m": {
-        "width": 18.0,
-        "height": 13.5,
-        "depth": 8.2
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_coral_outcrop",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_coral_outcrop.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 28000,
-      "dimensions_m": {
-        "width": 8.6,
-        "height": 5.2,
-        "depth": 7.6
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_sunken_wreck",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_sunken_wreck.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 28000,
-      "dimensions_m": {
-        "width": 11.0,
-        "height": 10.5,
-        "depth": 24.0
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_hydrothermal_vent",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_hydrothermal_vent.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 28000,
-      "dimensions_m": {
-        "width": 8.2,
-        "height": 11.0,
-        "depth": 7.8
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_salvage_beacon",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_salvage_beacon.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 28000,
-      "dimensions_m": {
-        "width": 2.6,
-        "height": 2.5,
-        "depth": 2.6
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_scatter_reef_boulder",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_scatter_reef_boulder.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 10000,
-      "dimensions_m": {
-        "width": 3.2,
-        "height": 2.1,
-        "depth": 2.8
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_scatter_coral_cluster",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_scatter_coral_cluster.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 10000,
-      "dimensions_m": {
-        "width": 2.6,
-        "height": 1.9,
-        "depth": 2.4
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_scatter_basalt_slab",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_scatter_basalt_slab.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 10000,
-      "dimensions_m": {
-        "width": 3.8,
-        "height": 2.4,
-        "depth": 3.0
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "prop_scatter_sponge_rubble",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_scatter_sponge_rubble.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "max_triangles": 10000,
-      "dimensions_m": {
-        "width": 2.2,
-        "height": 1.8,
-        "depth": 2.1
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "mech_pelagic_breaker",
-      "category": "character",
-      "path": "assets/models/mech_pelagic_breaker.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 3.673,
-        "height": 4.8015,
-        "depth": 2.4238
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "mech_hadal_goliath",
-      "category": "character",
-      "path": "assets/models/mech_hadal_goliath.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 4.6713,
-        "height": 5.2002,
-        "depth": 3.195
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "mech_siren_specter",
-      "category": "character",
-      "path": "assets/models/mech_siren_specter.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 3.2335,
-        "height": 4.4997,
-        "depth": 3.3577
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "enemy_manta_drone",
-      "category": "character",
-      "path": "assets/models/enemy_manta_drone.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 5.7988,
-        "height": 2.2015,
-        "depth": 3.9441
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "enemy_dredge_walker",
-      "category": "character",
-      "path": "assets/models/enemy_dredge_walker.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 5.3076,
-        "height": 3.5988,
-        "depth": 3.734
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "enemy_siren_angler",
-      "category": "character",
-      "path": "assets/models/enemy_siren_angler.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 2.2648,
-        "height": 3.1997,
-        "depth": 1.711
-      },
-      "tolerance_pct": 12.0
-    },
     {
       "id": "boss_charybdis_leviathan",
       "category": "character",
       "path": "assets/models/boss_charybdis_leviathan.glb",
-      "draco": true,
+      "draco": false,
       "require_embedded_textures": true,
       "require_skin": true,
       "min_animations": 8,
@@ -264,55 +15,23 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 7.3226,
-        "height": 10.3101,
-        "depth": 21.9992
+        "width": 7.931,
+        "height": 4.6557,
+        "depth": 22.0002
       },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "enemy_leech_swarmer",
-      "category": "character",
-      "path": "assets/models/enemy_leech_swarmer.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 1.1819,
-        "height": 1.1416,
-        "depth": 3.5995
-      },
-      "tolerance_pct": 12.0
-    },
-    {
-      "id": "enemy_shield_tender",
-      "category": "character",
-      "path": "assets/models/enemy_shield_tender.glb",
-      "draco": true,
-      "require_embedded_textures": true,
-      "require_skin": true,
-      "min_animations": 8,
-      "require_clay_turntable": true,
-      "min_triangles": 6500,
-      "max_triangles": 36000,
-      "min_depth_to_width_ratio": 0.6,
-      "dimensions_m": {
-        "width": 3.4396,
-        "height": 3.3958,
-        "depth": 3.042
-      },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.176,
+      "triangles": 24620,
+      "double_sided": false
     },
     {
       "id": "boss_kraken_core",
       "category": "character",
       "path": "assets/models/boss_kraken_core.glb",
-      "draco": true,
+      "draco": false,
       "require_embedded_textures": true,
       "require_skin": true,
       "min_animations": 8,
@@ -321,138 +40,741 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 14.0036,
-        "height": 13.5028,
-        "depth": 13.4095
+        "width": 11.2953,
+        "height": 13.7214,
+        "depth": 11.2742
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.519,
+      "triangles": 24598,
+      "double_sided": false
     },
     {
-      "id": "prop_harpoon_torpedo",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_harpoon_torpedo.glb",
-      "draco": true,
+      "id": "enemy_dredge_walker",
+      "category": "character",
+      "path": "assets/models/enemy_dredge_walker.glb",
+      "draco": false,
       "require_embedded_textures": true,
-      "max_triangles": 28000,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 0.6026,
-        "height": 0.7373,
-        "depth": 2.3998
+        "width": 4.2943,
+        "height": 3.6608,
+        "depth": 4.9071
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.289,
+      "triangles": 16911,
+      "double_sided": false
     },
     {
-      "id": "prop_lift_bag_rig",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_lift_bag_rig.glb",
-      "draco": true,
+      "id": "enemy_leech_swarmer",
+      "category": "character",
+      "path": "assets/models/enemy_leech_swarmer.glb",
+      "draco": false,
       "require_embedded_textures": true,
-      "max_triangles": 12000,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 2.2,
-        "height": 3.6,
-        "depth": 2.2
+        "width": 2.5976,
+        "height": 1.1023,
+        "depth": 3.3517
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.21,
+      "triangles": 11413,
+      "double_sided": false
     },
     {
-      "id": "prop_magnetic_sea_mine",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_magnetic_sea_mine.glb",
-      "draco": true,
+      "id": "enemy_manta_drone",
+      "category": "character",
+      "path": "assets/models/enemy_manta_drone.glb",
+      "draco": false,
       "require_embedded_textures": true,
-      "max_triangles": 12000,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 2.4,
-        "height": 2.6,
-        "depth": 2.4
+        "width": 5.803,
+        "height": 1.7059,
+        "depth": 6.7835
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 0.996,
+      "triangles": 15846,
+      "double_sided": false
     },
     {
-      "id": "prop_salvage_canister",
-      "category": "prop",
-      "static_prop": true,
-      "path": "assets/models/prop_salvage_canister.glb",
-      "draco": true,
+      "id": "enemy_shield_tender",
+      "category": "character",
+      "path": "assets/models/enemy_shield_tender.glb",
+      "draco": false,
       "require_embedded_textures": true,
-      "max_triangles": 10000,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 1.25,
-        "height": 1.85,
-        "depth": 1.25
+        "width": 1.9548,
+        "height": 3.406,
+        "depth": 1.9843
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.374,
+      "triangles": 13625,
+      "double_sided": false
+    },
+    {
+      "id": "enemy_siren_angler",
+      "category": "character",
+      "path": "assets/models/enemy_siren_angler.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 1.9199,
+        "height": 3.2058,
+        "depth": 1.7743
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.429,
+      "triangles": 16829,
+      "double_sided": false
+    },
+    {
+      "id": "mech_hadal_goliath",
+      "category": "character",
+      "path": "assets/models/mech_hadal_goliath.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 4.3449,
+        "height": 5.3691,
+        "depth": 2.8731
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 2.412,
+      "triangles": 20136,
+      "double_sided": false
+    },
+    {
+      "id": "mech_pelagic_breaker",
+      "category": "character",
+      "path": "assets/models/mech_pelagic_breaker.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 3.7355,
+        "height": 4.953,
+        "depth": 2.6571
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 2.305,
+      "triangles": 20216,
+      "double_sided": false
+    },
+    {
+      "id": "mech_siren_specter",
+      "category": "character",
+      "path": "assets/models/mech_siren_specter.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "require_skin": true,
+      "min_animations": 8,
+      "require_clay_turntable": true,
+      "min_triangles": 6500,
+      "max_triangles": 36000,
+      "min_depth_to_width_ratio": 0.6,
+      "dimensions_m": {
+        "width": 2.3855,
+        "height": 4.5716,
+        "depth": 3.0008
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 2.285,
+      "triangles": 20148,
+      "double_sided": false
     },
     {
       "id": "prop_acoustic_decoy",
       "category": "prop",
       "static_prop": true,
       "path": "assets/models/prop_acoustic_decoy.glb",
-      "draco": true,
+      "draco": false,
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 1.35,
-        "height": 2.35,
-        "depth": 1.35
+        "width": 1.3482,
+        "height": 2.3447,
+        "depth": 1.3512
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.164,
+      "triangles": 7710,
+      "double_sided": false
+    },
+    {
+      "id": "prop_basalt_arch",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_basalt_arch.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 18.0,
+        "height": 14.0732,
+        "depth": 8.4259
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.211,
+      "triangles": 17625,
+      "double_sided": false
+    },
+    {
+      "id": "prop_coral_outcrop",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_coral_outcrop.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 8.5798,
+        "height": 5.5381,
+        "depth": 7.6062
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.139,
+      "triangles": 15392,
+      "double_sided": false
+    },
+    {
+      "id": "prop_destructible_coral_pillar",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_destructible_coral_pillar.glb",
+      "require_embedded_textures": true,
+      "require_clay_turntable": true,
+      "max_triangles": 16000,
+      "tolerance_pct": 12.0,
+      "draco": false,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "dimensions_m": {
+        "width": 3.219,
+        "height": 9.6447,
+        "depth": 3.2037
+      },
+      "size_mb": 1.186,
+      "triangles": 11018,
+      "double_sided": false
     },
     {
       "id": "prop_dive_bell",
       "category": "prop",
       "static_prop": true,
       "path": "assets/models/prop_dive_bell.glb",
-      "draco": true,
+      "draco": false,
       "require_embedded_textures": true,
       "require_clay_turntable": true,
       "min_triangles": 6500,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 6.5,
-        "height": 8.2,
-        "depth": 6.5
+        "width": 6.5169,
+        "height": 8.5908,
+        "depth": 6.6438
       },
-      "tolerance_pct": 12.0
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.224,
+      "triangles": 17639,
+      "double_sided": false
+    },
+    {
+      "id": "prop_harpoon_torpedo",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_harpoon_torpedo.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 0.5992,
+        "height": 0.74,
+        "depth": 2.4044
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.072,
+      "triangles": 8826,
+      "double_sided": false
+    },
+    {
+      "id": "prop_hydrothermal_vent",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_hydrothermal_vent.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 8.3717,
+        "height": 11.6617,
+        "depth": 7.8051
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.261,
+      "triangles": 17577,
+      "double_sided": false
+    },
+    {
+      "id": "prop_lift_bag_rig",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_lift_bag_rig.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 12000,
+      "dimensions_m": {
+        "width": 2.2358,
+        "height": 3.7346,
+        "depth": 2.2216
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.205,
+      "triangles": 9895,
+      "double_sided": false
+    },
+    {
+      "id": "prop_magnetic_sea_mine",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_magnetic_sea_mine.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 12000,
+      "dimensions_m": {
+        "width": 2.4929,
+        "height": 2.6784,
+        "depth": 2.5074
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.233,
+      "triangles": 15857,
+      "double_sided": false
+    },
+    {
+      "id": "prop_salvage_beacon",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_salvage_beacon.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 2.6208,
+        "height": 2.5349,
+        "depth": 2.5984
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.24,
+      "triangles": 11024,
+      "double_sided": false
+    },
+    {
+      "id": "prop_salvage_canister",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_salvage_canister.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 1.3052,
+        "height": 1.9111,
+        "depth": 1.3243
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.153,
+      "triangles": 7889,
+      "double_sided": false
+    },
+    {
+      "id": "prop_scatter_basalt_slab",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_basalt_slab.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 3.8939,
+        "height": 2.4902,
+        "depth": 3.0173
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 0.83,
+      "triangles": 7438,
+      "double_sided": false
+    },
+    {
+      "id": "prop_scatter_coral_cluster",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_coral_cluster.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 2.6082,
+        "height": 2.1446,
+        "depth": 2.4829
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.02,
+      "triangles": 11924,
+      "double_sided": false
+    },
+    {
+      "id": "prop_scatter_reef_boulder",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_reef_boulder.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 3.3186,
+        "height": 2.5085,
+        "depth": 2.8178
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 0.938,
+      "triangles": 10138,
+      "double_sided": false
+    },
+    {
+      "id": "prop_scatter_sponge_rubble",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_scatter_sponge_rubble.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 10000,
+      "dimensions_m": {
+        "width": 2.2003,
+        "height": 1.97,
+        "depth": 2.095
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 0.948,
+      "triangles": 11890,
+      "double_sided": false
+    },
+    {
+      "id": "prop_sunken_wreck",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_sunken_wreck.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 28000,
+      "dimensions_m": {
+        "width": 11.0097,
+        "height": 10.5494,
+        "depth": 24.0143
+      },
+      "tolerance_pct": 12.0,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "size_mb": 1.162,
+      "triangles": 21970,
+      "double_sided": false
+    },
+    {
+      "id": "prop_unstable_reactor_core",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_unstable_reactor_core.glb",
+      "require_embedded_textures": true,
+      "require_clay_turntable": true,
+      "max_triangles": 16000,
+      "tolerance_pct": 12.0,
+      "draco": false,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "microsoft/TRELLIS-image-large",
+      "dimensions_m": {
+        "width": 2.2108,
+        "height": 2.656,
+        "depth": 2.4892
+      },
+      "size_mb": 1.282,
+      "triangles": 10768,
+      "double_sided": false
     }
   ],
   "image_assets": [
-    { "id": "tex_coral_sand_albedo", "category": "texture", "path": "assets/textures/coral_sand_albedo.png" },
-    { "id": "tex_coral_sand_normal", "category": "texture", "path": "assets/textures/coral_sand_normal.png" },
-    { "id": "tex_coral_sand_orm", "category": "texture", "path": "assets/textures/coral_sand_orm.png" },
-    { "id": "tex_kelp_rock_albedo", "category": "texture", "path": "assets/textures/kelp_rock_albedo.png" },
-    { "id": "tex_kelp_rock_normal", "category": "texture", "path": "assets/textures/kelp_rock_normal.png" },
-    { "id": "tex_kelp_rock_orm", "category": "texture", "path": "assets/textures/kelp_rock_orm.png" },
-    { "id": "tex_rusted_hull_albedo", "category": "texture", "path": "assets/textures/rusted_hull_albedo.png" },
-    { "id": "tex_rusted_hull_normal", "category": "texture", "path": "assets/textures/rusted_hull_normal.png" },
-    { "id": "tex_rusted_hull_orm", "category": "texture", "path": "assets/textures/rusted_hull_orm.png" },
-    { "id": "tex_basalt_cliff_albedo", "category": "texture", "path": "assets/textures/basalt_cliff_albedo.png" },
-    { "id": "tex_basalt_cliff_normal", "category": "texture", "path": "assets/textures/basalt_cliff_normal.png" },
-    { "id": "tex_basalt_cliff_orm", "category": "texture", "path": "assets/textures/basalt_cliff_orm.png" },
-    { "id": "tex_vent_obsidian_albedo", "category": "texture", "path": "assets/textures/vent_obsidian_albedo.png" },
-    { "id": "tex_vent_obsidian_normal", "category": "texture", "path": "assets/textures/vent_obsidian_normal.png" },
-    { "id": "tex_vent_obsidian_orm", "category": "texture", "path": "assets/textures/vent_obsidian_orm.png" },
-    { "id": "vista_far_trench", "category": "vista", "path": "assets/vistas/vista_far_trench_albedo.png" },
-    { "id": "vista_mid_kelp_ridges", "category": "vista", "path": "assets/vistas/vista_mid_kelp_ridges_albedo.png" },
-    { "id": "vista_surface_caustics", "category": "vista", "path": "assets/vistas/vista_surface_caustics_albedo.png" },
-    { "id": "portrait_mech_breaker", "category": "portrait", "path": "assets/portraits/mech_breaker.png" },
-    { "id": "portrait_mech_goliath", "category": "portrait", "path": "assets/portraits/mech_goliath.png" },
-    { "id": "portrait_mech_specter", "category": "portrait", "path": "assets/portraits/mech_specter.png" },
-    { "id": "portrait_boss_charybdis", "category": "portrait", "path": "assets/portraits/boss_charybdis.png" },
-    { "id": "sprite_kelp_giant_frond_albedo", "category": "sprite", "path": "assets/sprites/kelp_giant_frond_albedo.png" },
-    { "id": "sprite_kelp_giant_frond_normal", "category": "sprite", "path": "assets/sprites/kelp_giant_frond_normal.png" },
-    { "id": "sprite_seagrass_eelgrass_albedo", "category": "sprite", "path": "assets/sprites/seagrass_eelgrass_albedo.png" },
-    { "id": "sprite_seagrass_eelgrass_normal", "category": "sprite", "path": "assets/sprites/seagrass_eelgrass_normal.png" },
-    { "id": "sprite_gorgonian_seafan_albedo", "category": "sprite", "path": "assets/sprites/gorgonian_seafan_albedo.png" },
-    { "id": "sprite_gorgonian_seafan_normal", "category": "sprite", "path": "assets/sprites/gorgonian_seafan_normal.png" },
-    { "id": "sprite_deep_whip_tubeworm_albedo", "category": "sprite", "path": "assets/sprites/deep_whip_tubeworm_albedo.png" },
-    { "id": "sprite_deep_whip_tubeworm_normal", "category": "sprite", "path": "assets/sprites/deep_whip_tubeworm_normal.png" },
-    { "id": "sprite_reef_fish_atlas_albedo", "category": "sprite", "path": "assets/sprites/reef_fish_atlas_albedo.png" },
-    { "id": "sprite_abyssal_jellyfish_albedo", "category": "sprite", "path": "assets/sprites/abyssal_jellyfish_albedo.png" }
+    {
+      "id": "tex_coral_sand_albedo",
+      "category": "texture",
+      "path": "assets/textures/coral_sand_albedo.png"
+    },
+    {
+      "id": "tex_coral_sand_normal",
+      "category": "texture",
+      "path": "assets/textures/coral_sand_normal.png"
+    },
+    {
+      "id": "tex_coral_sand_orm",
+      "category": "texture",
+      "path": "assets/textures/coral_sand_orm.png"
+    },
+    {
+      "id": "tex_kelp_rock_albedo",
+      "category": "texture",
+      "path": "assets/textures/kelp_rock_albedo.png"
+    },
+    {
+      "id": "tex_kelp_rock_normal",
+      "category": "texture",
+      "path": "assets/textures/kelp_rock_normal.png"
+    },
+    {
+      "id": "tex_kelp_rock_orm",
+      "category": "texture",
+      "path": "assets/textures/kelp_rock_orm.png"
+    },
+    {
+      "id": "tex_rusted_hull_albedo",
+      "category": "texture",
+      "path": "assets/textures/rusted_hull_albedo.png"
+    },
+    {
+      "id": "tex_rusted_hull_normal",
+      "category": "texture",
+      "path": "assets/textures/rusted_hull_normal.png"
+    },
+    {
+      "id": "tex_rusted_hull_orm",
+      "category": "texture",
+      "path": "assets/textures/rusted_hull_orm.png"
+    },
+    {
+      "id": "tex_basalt_cliff_albedo",
+      "category": "texture",
+      "path": "assets/textures/basalt_cliff_albedo.png"
+    },
+    {
+      "id": "tex_basalt_cliff_normal",
+      "category": "texture",
+      "path": "assets/textures/basalt_cliff_normal.png"
+    },
+    {
+      "id": "tex_basalt_cliff_orm",
+      "category": "texture",
+      "path": "assets/textures/basalt_cliff_orm.png"
+    },
+    {
+      "id": "tex_vent_obsidian_albedo",
+      "category": "texture",
+      "path": "assets/textures/vent_obsidian_albedo.png"
+    },
+    {
+      "id": "tex_vent_obsidian_normal",
+      "category": "texture",
+      "path": "assets/textures/vent_obsidian_normal.png"
+    },
+    {
+      "id": "tex_vent_obsidian_orm",
+      "category": "texture",
+      "path": "assets/textures/vent_obsidian_orm.png"
+    },
+    {
+      "id": "vista_far_trench",
+      "category": "vista",
+      "path": "assets/vistas/vista_far_trench_albedo.png"
+    },
+    {
+      "id": "vista_mid_kelp_ridges",
+      "category": "vista",
+      "path": "assets/vistas/vista_mid_kelp_ridges_albedo.png"
+    },
+    {
+      "id": "vista_surface_caustics",
+      "category": "vista",
+      "path": "assets/vistas/vista_surface_caustics_albedo.png"
+    },
+    {
+      "id": "portrait_mech_breaker",
+      "category": "portrait",
+      "path": "assets/portraits/mech_breaker.png"
+    },
+    {
+      "id": "portrait_mech_goliath",
+      "category": "portrait",
+      "path": "assets/portraits/mech_goliath.png"
+    },
+    {
+      "id": "portrait_mech_specter",
+      "category": "portrait",
+      "path": "assets/portraits/mech_specter.png"
+    },
+    {
+      "id": "portrait_boss_charybdis",
+      "category": "portrait",
+      "path": "assets/portraits/boss_charybdis.png"
+    },
+    {
+      "id": "sprite_kelp_giant_frond_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/kelp_giant_frond_albedo.png"
+    },
+    {
+      "id": "sprite_kelp_giant_frond_normal",
+      "category": "sprite",
+      "path": "assets/sprites/kelp_giant_frond_normal.png"
+    },
+    {
+      "id": "sprite_seagrass_eelgrass_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/seagrass_eelgrass_albedo.png"
+    },
+    {
+      "id": "sprite_seagrass_eelgrass_normal",
+      "category": "sprite",
+      "path": "assets/sprites/seagrass_eelgrass_normal.png"
+    },
+    {
+      "id": "sprite_gorgonian_seafan_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/gorgonian_seafan_albedo.png"
+    },
+    {
+      "id": "sprite_gorgonian_seafan_normal",
+      "category": "sprite",
+      "path": "assets/sprites/gorgonian_seafan_normal.png"
+    },
+    {
+      "id": "sprite_deep_whip_tubeworm_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/deep_whip_tubeworm_albedo.png"
+    },
+    {
+      "id": "sprite_deep_whip_tubeworm_normal",
+      "category": "sprite",
+      "path": "assets/sprites/deep_whip_tubeworm_normal.png"
+    },
+    {
+      "id": "sprite_reef_fish_atlas_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/reef_fish_atlas_albedo.png"
+    },
+    {
+      "id": "sprite_abyssal_jellyfish_albedo",
+      "category": "sprite",
+      "path": "assets/sprites/abyssal_jellyfish_albedo.png"
+    }
   ],
   "visual_references": [
     {
@@ -552,5 +874,572 @@
       0.28315,
       0.28315
     ]
-  }
+  },
+  "audio_assets": [
+    {
+      "id": "music_explore",
+      "category": "music_stem",
+      "path": "assets/audio/music_01_explore.ogg",
+      "bpm": 116,
+      "key": "D minor",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 2,
+      "generator": "google-flow-lyria-4",
+      "size_bytes": 505291
+    },
+    {
+      "id": "music_tension",
+      "category": "music_stem",
+      "path": "assets/audio/music_02_tension.ogg",
+      "bpm": 116,
+      "key": "D minor",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 2,
+      "generator": "google-flow-lyria-4",
+      "size_bytes": 547328
+    },
+    {
+      "id": "music_combat",
+      "category": "music_stem",
+      "path": "assets/audio/music_03_combat.ogg",
+      "bpm": 116,
+      "key": "D minor",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 2,
+      "generator": "google-flow-lyria-4",
+      "size_bytes": 589790
+    },
+    {
+      "id": "music_boss",
+      "category": "music_stem",
+      "path": "assets/audio/music_04_boss.ogg",
+      "bpm": 116,
+      "key": "D minor",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 2,
+      "generator": "google-flow-lyria-4",
+      "size_bytes": 589735
+    },
+    {
+      "id": "vo_augment_ready_intro",
+      "category": "voiceover",
+      "path": "assets/audio/vo/augment_ready_intro.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 19108
+    },
+    {
+      "id": "vo_campaign_stage_op_1_sunlit_shelf_0",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_1_sunlit_shelf_0.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 16753
+    },
+    {
+      "id": "vo_campaign_stage_op_1_sunlit_shelf_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_1_sunlit_shelf_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22911
+    },
+    {
+      "id": "vo_campaign_stage_op_1_sunlit_shelf_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_1_sunlit_shelf_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22432
+    },
+    {
+      "id": "vo_campaign_stage_op_1_sunlit_shelf_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_1_sunlit_shelf_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22792
+    },
+    {
+      "id": "vo_campaign_stage_op_2_dreadnought_purge_0",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_2_dreadnought_purge_0.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22987
+    },
+    {
+      "id": "vo_campaign_stage_op_2_dreadnought_purge_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_2_dreadnought_purge_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23667
+    },
+    {
+      "id": "vo_campaign_stage_op_2_dreadnought_purge_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_2_dreadnought_purge_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 25547
+    },
+    {
+      "id": "vo_campaign_stage_op_2_dreadnought_purge_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_2_dreadnought_purge_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22295
+    },
+    {
+      "id": "vo_campaign_stage_op_3_charybdis_abyss_0",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_3_charybdis_abyss_0.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 29675
+    },
+    {
+      "id": "vo_campaign_stage_op_3_charybdis_abyss_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_3_charybdis_abyss_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 24920
+    },
+    {
+      "id": "vo_campaign_stage_op_3_charybdis_abyss_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_3_charybdis_abyss_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22446
+    },
+    {
+      "id": "vo_campaign_stage_op_3_charybdis_abyss_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_3_charybdis_abyss_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 25046
+    },
+    {
+      "id": "vo_campaign_stage_op_4_apex_boss_raid_0",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_4_apex_boss_raid_0.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22693
+    },
+    {
+      "id": "vo_campaign_stage_op_4_apex_boss_raid_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_4_apex_boss_raid_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 24474
+    },
+    {
+      "id": "vo_campaign_stage_op_4_apex_boss_raid_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_4_apex_boss_raid_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 18722
+    },
+    {
+      "id": "vo_campaign_stage_op_4_apex_boss_raid_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/campaign_stage_op_4_apex_boss_raid_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23471
+    },
+    {
+      "id": "vo_cartel_escalation",
+      "category": "voiceover",
+      "path": "assets/audio/vo/cartel_escalation.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23313
+    },
+    {
+      "id": "vo_charybdis_contact",
+      "category": "voiceover",
+      "path": "assets/audio/vo/charybdis_contact.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22872
+    },
+    {
+      "id": "vo_charybdis_node",
+      "category": "voiceover",
+      "path": "assets/audio/vo/charybdis_node.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 17630
+    },
+    {
+      "id": "vo_charybdis_phase_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/charybdis_phase_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23039
+    },
+    {
+      "id": "vo_charybdis_vortex",
+      "category": "voiceover",
+      "path": "assets/audio/vo/charybdis_vortex.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23193
+    },
+    {
+      "id": "vo_extraction_done",
+      "category": "voiceover",
+      "path": "assets/audio/vo/extraction_done.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23864
+    },
+    {
+      "id": "vo_extraction_panic_hadal",
+      "category": "voiceover",
+      "path": "assets/audio/vo/extraction_panic_hadal.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 25772
+    },
+    {
+      "id": "vo_extraction_panic_vane",
+      "category": "voiceover",
+      "path": "assets/audio/vo/extraction_panic_vane.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 24455
+    },
+    {
+      "id": "vo_kraken_phase_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/kraken_phase_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23966
+    },
+    {
+      "id": "vo_kraken_phase_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/kraken_phase_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 23972
+    },
+    {
+      "id": "vo_kraken_phase_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/kraken_phase_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 20273
+    },
+    {
+      "id": "vo_landmark_caldera_ring",
+      "category": "voiceover",
+      "path": "assets/audio/vo/landmark_caldera_ring.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22103
+    },
+    {
+      "id": "vo_landmark_dreadnought_reactor",
+      "category": "voiceover",
+      "path": "assets/audio/vo/landmark_dreadnought_reactor.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 20510
+    },
+    {
+      "id": "vo_landmark_kelp_cathedral",
+      "category": "voiceover",
+      "path": "assets/audio/vo/landmark_kelp_cathedral.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 19794
+    },
+    {
+      "id": "vo_overdrive_surge",
+      "category": "voiceover",
+      "path": "assets/audio/vo/overdrive_surge.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22596
+    },
+    {
+      "id": "vo_parry_first",
+      "category": "voiceover",
+      "path": "assets/audio/vo/parry_first.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 18806
+    },
+    {
+      "id": "vo_parry_streak_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/parry_streak_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 17915
+    },
+    {
+      "id": "vo_parry_streak_high",
+      "category": "voiceover",
+      "path": "assets/audio/vo/parry_streak_high.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 20133
+    },
+    {
+      "id": "vo_relic_hadal_5x",
+      "category": "voiceover",
+      "path": "assets/audio/vo/relic_hadal_5x.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 22294
+    },
+    {
+      "id": "vo_relic_twilight_25x",
+      "category": "voiceover",
+      "path": "assets/audio/vo/relic_twilight_25x.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 26951
+    },
+    {
+      "id": "vo_sos_beacon_1",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_1.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 28841
+    },
+    {
+      "id": "vo_sos_beacon_2",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_2.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 30376
+    },
+    {
+      "id": "vo_sos_beacon_3",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_3.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 29007
+    },
+    {
+      "id": "vo_sos_beacon_4",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_4.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 28899
+    },
+    {
+      "id": "vo_sos_beacon_5",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_5.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 33764
+    },
+    {
+      "id": "vo_sos_beacon_6",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_6.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 29285
+    },
+    {
+      "id": "vo_sos_beacon_7",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_7.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 31137
+    },
+    {
+      "id": "vo_sos_beacon_8",
+      "category": "voiceover",
+      "path": "assets/audio/vo/sos_beacon_8.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 31148
+    },
+    {
+      "id": "vo_warn_brine",
+      "category": "voiceover",
+      "path": "assets/audio/vo/warn_brine.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 20429
+    },
+    {
+      "id": "vo_warn_thermocline",
+      "category": "voiceover",
+      "path": "assets/audio/vo/warn_thermocline.ogg",
+      "codec": "vorbis",
+      "sample_rate": 48000,
+      "channels": 1,
+      "generator": "kokoro-82m",
+      "license": "Apache-2.0",
+      "size_bytes": 21771
+    }
+  ]
 }

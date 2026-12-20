@@ -3,6 +3,8 @@
 // amber DEPLOY DIVE CTA, inline 6-Operation Briefing Card, nav rail, integrated Bottom Quick-Room Strip,
 // tactile dry-cockpit hover/confirm audio callbacks, and keyboard/gamepad focus navigation.
 
+import { t } from '../i18n/index.mjs';
+
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const stripEmoji = (s) => String(s || '').replace(EMOJI_RE, '').trim();
 
@@ -48,12 +50,13 @@ export function buildOperationBriefingData(op, profile = {}) {
   const targetText = safeOp.endless
     ? `BEST ${profile?.careerStats?.endlessBestSalvage || 0}`
     : isCampaign
-      ? (safeOp.bossRequired ? '4 STAGES · BOSS' : '4 STAGES · EXPEDITION')
+      ? (safeOp.bossRequired ? t('title.opTargetBoss') : t('title.opTargetStages'))
       : `TARGET ${safeOp.targetSalvage || 2500}`;
+  const isDefaultOp1 = id === 'op_1_sunlit_shelf';
   return {
     id,
-    code: stripEmoji(safeOp.code || 'OP 01'),
-    title: stripEmoji(safeOp.label || safeOp.title || 'REEF RECLAMATION'),
+    code: isDefaultOp1 ? '' : stripEmoji(safeOp.code || 'OP 01'),
+    title: isDefaultOp1 ? t('title.op1Subtitle') : stripEmoji(safeOp.label || safeOp.title || 'REEF RECLAMATION'),
     shelfBadge,
     shelfTier,
     targetText,
@@ -111,7 +114,7 @@ export function createV3TitleDock({
           </div>
         </div>
         <button class="ir-dock-cta" id="ir-btn-quick" data-primary="true" type="button">
-          <span>DEPLOY DIVE</span><span class="ir-cta-chev">${CHEVRON_SVG}</span>
+          <span>${t('title.deploy')}</span><span class="ir-cta-chev">${CHEVRON_SVG}</span>
         </button>
         <div class="ir-op-briefing" id="ir-op-briefing">
           <button class="ir-op-arrow" id="ir-title-op-prev" type="button" aria-label="Previous Operation">&lt;</button>
@@ -136,11 +139,11 @@ export function createV3TitleDock({
           <button class="ir-v4-pill ir-v4-guide-pill" id="ir-title-guidance-btn" data-active="true" type="button">GUIDANCE ON</button>
         </div>
         <div class="ir-dock-nav">
-          <button class="ir-btn" id="ir-btn-mechbay" type="button"><span>MECH BAY</span><span>&gt;</span></button>
-          <button class="ir-btn" id="ir-btn-online" type="button"><span>ONLINE ROOM</span><span>&gt;</span></button>
+          <button class="ir-btn" id="ir-btn-mechbay" type="button"><span>${t('title.mechBay')}</span><span>&gt;</span></button>
+          <button class="ir-btn" id="ir-btn-online" type="button"><span>${t('title.online')}</span><span>&gt;</span></button>
           <div class="ir-dock-nav-sec">
-            <button class="ir-btn ir-btn-sm" id="ir-btn-options" type="button"><span>OPTIONS</span><span>&gt;</span></button>
-            <button class="ir-btn ir-btn-sm" id="ir-btn-training" type="button"><span>${stripEmoji(trainingLabel)}</span><span style="color:#F59E0B;">60S</span></button>
+            <button class="ir-btn ir-btn-sm" id="ir-btn-options" type="button"><span>${t('title.options')}</span><span>&gt;</span></button>
+            <button class="ir-btn ir-btn-sm" id="ir-btn-training" type="button"><span>${stripEmoji(t('title.training') || trainingLabel)}</span><span style="color:#F59E0B;">60S</span></button>
           </div>
         </div>
         <div class="ir-quick-room" id="ir-title-quick-room">
@@ -190,7 +193,7 @@ export function createV3TitleDock({
     const gradeEl = titleBlade.querySelector('#ir-title-op-grade');
     const shelfEl = titleBlade.querySelector('#ir-title-op-shelf');
     const targetEl = titleBlade.querySelector('#ir-title-op-target');
-    if (lblEl) lblEl.textContent = `${b.code} · ${b.title}`;
+    if (lblEl) lblEl.textContent = b.code ? `${b.code} · ${b.title}` : b.title;
     if (gradeEl) { gradeEl.textContent = b.bestGrade || '--'; gradeEl.dataset.grade = b.bestGrade || ''; }
     if (shelfEl) { shelfEl.textContent = b.shelfBadge; shelfEl.dataset.tier = String(b.shelfTier); }
     if (targetEl) targetEl.innerHTML = `${b.targetIconSvg}<span>${b.targetText}</span>`;

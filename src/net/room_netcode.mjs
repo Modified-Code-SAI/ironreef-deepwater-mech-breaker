@@ -31,6 +31,19 @@ import {
   packV3TierSnapshot,
   packV4CampaignSnapshot,
 } from './v3_divebell_sync.mjs';
+import {
+  decodeBinaryInput,
+  decodeBinarySnapshot,
+  encodeBinaryInput,
+  encodeBinarySnapshot,
+} from './binary_codec.mjs';
+import {
+  ClientPredictionRingBuffer,
+  InputTickCreditBucket,
+  LobbyStateController,
+  clampHitboxRewindMs,
+} from './lobby_controller.mjs';
+import { TransportAdapter, resolveTransportConfig } from './transport_adapter.mjs';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no O/0/I/1
 export const PEER_ID_PREFIX = 'ironreef-dwmb-v1-';
@@ -51,6 +64,16 @@ export {
   packV4CampaignSnapshot,
   saveTurnConfig,
   serializeMidDiveCatchup,
+  encodeBinarySnapshot,
+  decodeBinarySnapshot,
+  encodeBinaryInput,
+  decodeBinaryInput,
+  ClientPredictionRingBuffer,
+  InputTickCreditBucket,
+  LobbyStateController,
+  clampHitboxRewindMs,
+  TransportAdapter,
+  resolveTransportConfig,
 };
 
 const SNAPSHOT_INTERVAL_MS = 50; // 20 Hz host state snapshots
@@ -273,6 +296,10 @@ export class RoomNetcodeManager {
     this._pendingV3Snap = null;
     this.lastMigrationReason = null;
     this.lagCompBuffer = new LagCompHistoryBuffer(10);
+    this.creditBucket = new InputTickCreditBucket();
+    this.predictionRing = new ClientPredictionRingBuffer(128);
+    this.lobby = new LobbyStateController('p1');
+    this.transportAdapter = new TransportAdapter();
 
     // Connected peers map: peerClientId -> { clientId, playerId, slotIndex, team, name, frameId, transport, reliableConn, unreliableConn, lastSeenMs, pingMs, latestControl, lastSeq }
     this.peers = new Map();

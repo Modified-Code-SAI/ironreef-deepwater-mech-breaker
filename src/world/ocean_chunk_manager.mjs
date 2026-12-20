@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { getSectorCoords, getSectorFeatures, sampleOceanWorld, sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { enableWindFoliage } from '../engine/aaa_render_kernel.mjs';
 import * as UwShader from '../rendering/underwater_shader.mjs';
@@ -191,7 +192,7 @@ export class OceanChunkManager {
     enableFishSchools = true,
     enableAbyssalJellyfish = true,
     qualityTier = 'auto',
-    dracoDecoderPath = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
+    dracoDecoderPath = './decoders/draco/',
   } = {}) {
     this.scene = scene;
     this.renderer = renderer;
@@ -1091,8 +1092,11 @@ export class OceanChunkManager {
     if (this._gltfLoader || typeof window === 'undefined') return this._gltfLoader;
     this._gltfLoader = new GLTFLoader();
     this._dracoLoader = new DRACOLoader();
-    this._dracoLoader.setDecoderPath(this._dracoDecoderPath || 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    this._dracoLoader.setDecoderPath(this._dracoDecoderPath || './decoders/draco/');
     this._gltfLoader.setDRACOLoader(this._dracoLoader);
+    if (typeof this._gltfLoader.setMeshoptDecoder === 'function' && MeshoptDecoder) {
+      this._gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    }
     return this._gltfLoader;
   }
 
@@ -1100,9 +1104,17 @@ export class OceanChunkManager {
     if (!templateRoot || this._propTemplates.has(propType)) return;
     const template = templateRoot;
     template.name = `Template_${propType}`;
+    const isUcxNode = (o) => {
+      let cur = o;
+      while (cur) {
+        if (/^(UCX|UBX|USP|UCP)_/i.test(String(cur.name || ''))) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
     template.traverse((obj) => {
       if (!obj.isMesh) return;
-      if (/^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) {
+      if (isUcxNode(obj)) {
         obj.visible = false;
         obj.userData.isCollider = true;
         return;
@@ -1156,12 +1168,33 @@ export class OceanChunkManager {
     let extractedMesh = null;
     root.traverse((obj) => {
       if (extractedMesh || !obj.isMesh || !obj.geometry || !obj.material) return;
-      if (!obj.visible || /^(UCX|UBX|USP|UCP)_/i.test(obj.name || '')) return;
+      let cur = obj;
+      let isUcx = false;
+      while (cur) {
+        if (/^(UCX|UBX|USP|UCP)_/i.test(String(cur.name || ''))) { isUcx = true; break; }
+        cur = cur.parent;
+      }
+      if (!obj.visible || isUcx) return;
       extractedMesh = obj;
     });
     if (!extractedMesh) return;
 
     const geometry = extractedMesh.geometry.clone();
+    for (const attrName of ['position', 'normal', 'tangent']) {
+      const attr = geometry.getAttribute(attrName);
+      if (!attr) continue;
+      if (attr.isInterleavedBufferAttribute || !(attr.array instanceof Float32Array)) {
+        const itemSize = attr.itemSize;
+        const arr = new Float32Array(attr.count * itemSize);
+        for (let i = 0; i < attr.count; i++) {
+          arr[i * itemSize] = attr.getX(i);
+          if (itemSize > 1) arr[i * itemSize + 1] = attr.getY(i);
+          if (itemSize > 2) arr[i * itemSize + 2] = attr.getZ(i);
+          if (itemSize > 3) arr[i * itemSize + 3] = attr.getW(i);
+        }
+        geometry.setAttribute(attrName, new THREE.BufferAttribute(arr, itemSize));
+      }
+    }
     if (extractedMesh.matrixWorld) geometry.applyMatrix4(extractedMesh.matrixWorld);
     geometry.computeBoundingSphere();
 

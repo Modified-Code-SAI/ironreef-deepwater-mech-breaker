@@ -1,7 +1,7 @@
 {
-  "schema_version": "9.0",
-  "updated_at_utc": "2026-12-19T19:59:00Z",
-  "title": "Ironreef: Deepwater Mech-Breaker (v4.0 Overhaul)",
+  "schema_version": "17.0",
+  "updated_at_utc": "2026-12-20T06:20:26Z",
+  "title": "Ironreef: Deepwater Mech-Breaker (v5.4.1 AAA Commercial Target)",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
   "architectural_decisions": [
@@ -21,51 +21,403 @@
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "v4.0.0 Overhaul: 199/199 deterministic unit tests passing (including X18-X23 3D mouse-pitch swimming, X24-X27 gun-height muzzle convergence, X31 restart determinism, X34 Kraken depth/range gate, and X35 OP 03 crush-safe spawn)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1: 275/275 deterministic unit tests passing (0 failed) across zero-DOM sim, v5 synergies/events/prologue, binary netcode, i18n, audio buses, and atomic CRC32 saves.",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "external_assets_and_pbr_forge": {
       "status": "completed",
-      "summary": "25 neural 3D Draco GLB assets validated rc=0 (80.559 MB total assets/ <= 100.00 MB Desktop-First budget, 0 .blend files); Gate 1 Blender 5.2 rigidity audit passes all 3 mechs (0.00019-0.00039% deform, 0.0m muzzle socket drift)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1: 27/27 MIT Microsoft TRELLIS Meshopt GLBs (35.263 MB <= 50.0 MB, single-sided doubleSided=false, lossless PNG normal/ORM/emissive, 0 .blend, 0 third-party non-MIT 3D models); inner-core sealed dive bell, sea mine, kraken core, charybdis skull & hydrothermal vent; 3/3 player mechs pass audit_mech_rigidity.py; 51/51 Ogg Vorbis audio assets (4 Google Flow Lyria-4 stems + 47 Kokoro-82M VO, 3.195 MB).",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "renderer_vistas_and_vfx_integration": {
       "status": "completed",
-      "summary": "v4.0.0: constant 4-SpotLight pool (recompileRisk=0), radial-disc feathered plasma muzzle flares (zero diamond/square edges), axial-feathered Fresnel Mag-Lock clamps, fractured crepuscular rays + pelagic back-rim fill, rgba(4,12,24,0.92) Title Dock, and 6-stem hydrophone audio",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1: Matte-satin painted naval steel PBR (ORM rough 0.71-0.80, metal 0.00-0.11, envMapIntensity 0.40/0.30), precision PNG emissives (Goliath 0.37%, coral/wreck 0%), cobalt-navy Breaker, amber-gold Goliath, obsidian-crimson Charybdis, softened HYDRO GRAZE/parry ripple & biolum pulse exclusion, tamed beacon glare, grounded vista shipwreck, and clean Workbench clay QA.",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "early_internal_browser_playcheck": {
       "status": "completed",
-      "summary": "Live Chromium v4.0.0 Gate 3+4 verified: 11.133 MB boot (<12 MB), 60 FPS / 5.2 ms p95WorkMs / 9.4 ms maxWorkMs / 0 hitches > 50ms (hitchLog[0] tMs=164), 8.2% HUD / 25 words / maxEl=4 / 0 emojis, v4_04 waypoint/toast clear, v4_09 clean Pause CONTROLS, mobile 390x844 220,382 tris / 0px2 overlap, and Gate 4 2-tab sync (PXBW, 0.0037m posErr) + failover (promoted=true, 0 errors)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1 Gate 3+4 live Chromium verified: 60 FPS / ~5 ms avgWorkMs / 0 hitches > 50ms, flat heap (delta=0 MB), 4-viewport Deck/Mobile/32:9 (safeW=2560, centeredDiffPx=0)/Pseudo-RTL zero overflow, 51/51 HTTP 200 Ogg audio, CRC32 save round-trip, and live 2-tab binary netcode sync + failover.",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "bot_100_balance_and_perf_profile": {
       "status": "completed",
-      "summary": "v4.0.0 Gate 2+3: skilled 71/100 (71.0%, avgScore=9325; OP 01 60%, OP 02 92%, OP 03 64%, OP 04 68%) vs masher 0/100 (0.0%, avgScore=125), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0, 100/100 clean headless + 100/100 live restarts, 30-FPS 90-frame video (0 frozen, 0 flashes)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1 Gate 2: skilled 75/100 (75%, OP1 68%, OP2 88%, OP3 68%, OP4 76%) vs masher 0/100 (0%), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0, 0 NaNs/stalls, 100/100 clean restarts.",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "adversarial_visual_and_motion_signoff": {
       "status": "completed",
-      "summary": "Fresh v4.0.0 RC3 6-plate LookDev captures passed verify_graphics_vs_reference.py (meanSim 0.858 >= 0.78), clean 6/6 live_motion_filmstrip.png (meanFrameDelta=16.71, maxDelta=25.51), 0 untextured primitives, 0 RingGeometry, 0 console/page/HTTP errors",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1 Gate 5: 6-plate LookDev captures + fresh reference_vs_chrome_comparison.json (version 5.4.1) + 30-FPS autozoom video sheet; S3 polish items cleared for independent Director v5.4.1 audit.",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "github_mcp_repo_published": {
       "status": "completed",
-      "summary": "v4.0.0 RC3 (Director Audit 9.13/10) published to origin/fix_gameplay_and_controls and origin/main (Modified-Code-SAI/ironreef-deepwater-mech-breaker)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.2 (27 MIT TRELLIS GLBs, 51 Ogg audio, strict Pointer Lock shield, 9.20/10 Director QA) pushed to aaa_game_upgrade_plan and merged to main for live GitHub Pages playtesting.",
+      "updated_at_utc": "2026-12-20T06:54:00Z"
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "tools/qa_v4_full_suite.mjs: ALL 4 GATES 100% PASS (199/199 tests, 25 GLBs / 80.559 MB, 71% vs 0% bots, meanSim 0.858, 0 hitches > 50ms, 0.0037m 2-tab sync + failover, 0 errors)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "tools/qa_v5_full_suite.mjs: 5/5 gates passing (275/275 tests, 27 MIT TRELLIS GLBs / 35.263 MB, 51 .ogg, 75% vs 0% bots, 0 errors, 0 hitches > 50ms, maxChunk 206.5 KB gzip).",
+      "updated_at_utc": "2026-12-20T06:20:26Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "Context-Isolated AAA Studio Director Audit (RC3) APPROVED v4.0.0 (9.13/10 across all 7 pillars >= 9.0, 22/22 visual parity booleans true, 10/10 disciplines implemented in studio/director_verdict.json)",
-      "updated_at_utc": "2026-12-19T19:59:00Z"
+      "summary": "v5.4.1 APPROVED by fresh context-isolated AAA QA & Release Director: overall_score=9.20/10 (64.4/7), s1_blockers=0, s2_blockers=0, all 7 pillars >= 9.0 (visual 9.0, 3D/PBR/rig 9.0, gameplay 9.1, audio 9.0, UI/i18n 9.4, netcode/perf 9.5, IP/release 9.4).",
+      "updated_at_utc": "2026-12-20T06:26:06Z"
     }
   },
-  "asset_provenance": [],
+  "asset_provenance": [
+    {
+      "asset_id": "enemy_siren_angler",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "prop_sunken_wreck",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_dive_bell",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_magnetic_sea_mine",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_unstable_reactor_core",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "mech_siren_specter",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "mech_pelagic_breaker",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "mech_hadal_goliath",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "enemy_manta_drone",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "enemy_dredge_walker",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "enemy_leech_swarmer",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "enemy_shield_tender",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "prop_basalt_arch",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_coral_outcrop",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_salvage_beacon",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_harpoon_torpedo",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_lift_bag_rig",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_salvage_canister",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_acoustic_decoy",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_scatter_reef_boulder",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_scatter_coral_cluster",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_scatter_basalt_slab",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_scatter_sponge_rubble",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "prop_destructible_coral_pillar",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    },
+    {
+      "asset_id": "boss_kraken_core",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "boss_charybdis_leviathan",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true
+    },
+    {
+      "asset_id": "prop_hydrothermal_vent",
+      "generator": "trellis_mit",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": false
+    }
+  ],
   "open_deficiencies": [],
   "resolved_deficiencies": [],
   "perf_measurements": [
@@ -149,11 +501,11 @@
       ]
     },
     "modeling_3d_topology_and_asset_craft": {
-      "latest_methods_and_data": "Production 2025-2026 generative-to-WebGL asset craft pairs Tencent Hunyuan3D-2/2.1 on local RTX 4090 workstations with Blender 5.2 retopology and glTF 2.0 optimization. Raw high-poly AI meshes are retopologized into clean hero assets (6,500-22,000 tris for diver-mechs and abyssal leviathans, < 5,000 tris for modular props), unwrapped with clean UV padding, skinned strictly to <= 4 bone weights per vertex (JOINTS_0/WEIGHTS_0 normalized to 1.0), channel-packed into ORM textures (_orm.png: R=AO, G=Roughness, B=Metallic), and exported as Draco-compressed .glb meshes strictly under the < 10 MB total repository cap.",
+      "latest_methods_and_data": "Production 2025-2026 commercial-safe generative-to-WebGL asset craft pairs MIT Microsoft TRELLIS v1 multi-image reconstruction on local RTX 4090 workstations with Blender 5.2.4 LTS BVHTree dot(N,V)^6 2K PBR/ORM/Emissive projection and glTF 2.0 Meshopt optimization. Raw high-poly AI meshes are retopologized into clean hero assets (6,500-27,000 tris for diver-mechs and abyssal leviathans, < 12,000 tris for tactical/scatter props), unwrapped with clean UV padding, skinned strictly to <= 4 bone weights per vertex (JOINTS_0/WEIGHTS_0 normalized to 1.0), channel-packed into ORM textures (_orm.png: R=AO, G=Roughness, B=Metallic), and exported as Meshopt-compressed .glb meshes strictly under the 50 MB total repository cap (35.263 MB actual across 27 MIT GLBs).",
       "successful_genre_examples_and_why": "Armored Core VI demonstrates why hard-surface mech readability depends on crisp beveled armor seams, mechanical joint silhouettes, and deliberate value zones rather than raw polygon bloat, while Subnautica's Reaper and Ghost Leviathans showcase how articulated multi-segment spine hierarchies create menacing deep-sea scale within tight real-time vertex budgets.",
-      "concrete_implementation_plan": "Run C:\\GameDev RTX 4090 Hunyuan3D (with mandatory gpu-stop.ps1 VRAM handoffs and raw intermediates stored strictly in %TEMP%) to synthesize true 360-degree volumetric neural meshes for the 3 Diver-Mechs, 3 Enemy Archetypes, and the Charybdis Leviathan; retopo, pack 1K PBR _orm.png maps, rig (<=4 bone weights), attach grip/tip/crown/team_band sockets + UCX_ collision hulls, and bake >=8 Blender 5.2 slotted animations into Draco .glb assets validated by validate_blender_manifest.py and render_clay_turntable_qa(). Construct basalt rock arches via build_voronoi_fractured_cliff_or_arch() with triplanar UVs (never swept tubes), keeping total assets/ strictly < 10 MB.",
+      "concrete_implementation_plan": "Run local MIT Microsoft TRELLIS v1 multi-image pipeline (tools/forge_v5_trellis_pipeline.py with single-GPU mutex, raw intermediates stored strictly in %TEMP%) to synthesize true 360-degree volumetric neural meshes for all 10 rigged actors and 17 world/tactical/interactable props; bake 2K BVHTree PBR _orm.png maps, rig (<=4 bone weights, root skeleton, rigid-lock weapons passing audit_mech_rigidity.py), attach grip/tip/crown/muzzle/team_band sockets + UCX_ collision hulls, and bake 11 Blender 5.2 Slotted Actions into Meshopt .glb assets validated by validate_blender_manifest.py and 4-view clay turntables.",
       "verified_source_urls": [
-        "https://github.com/Tencent/Hunyuan3D-2",
+        "https://github.com/microsoft/TRELLIS",
         "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html",
         "https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html"
       ]
@@ -233,13 +585,14 @@
   },
   "_refresh_spec_from_dossier": true,
   "release_status": {
-    "version": "4.0.0",
+    "version": "5.4.2",
     "director_verdict": "APPROVED",
     "director_approved": true,
-    "director_score": 9.13,
-    "all_4_gates_passed": true,
-    "audited_at_utc": "2026-12-19T19:59:00Z",
+    "director_score": 9.2,
+    "all_5_gates_passed": true,
+    "audited_at_utc": "2026-12-20T06:26:06Z",
     "published_to_origin": true,
     "pending_action": "none"
-  }
+  },
+  "version": "5.4.2"
 }

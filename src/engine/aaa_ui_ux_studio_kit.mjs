@@ -149,14 +149,8 @@ export function createAAAStudioUISystem({
   let showTelemetry = false;
   let state = 'TITLE'; // TITLE | SELECT | ONLINE | PLAYING | PAUSED
 
-  // 1. Inject Google Display Fonts & Clean Chamfered Game Stylesheet
-  if (!document.getElementById('aaa-studio-ui-fonts')) {
-    const link = document.createElement('link');
-    link.id = 'aaa-studio-ui-fonts';
-    link.rel = 'stylesheet';
-    link.href = cfg.googleFontUrl;
-    document.head.appendChild(link);
-  }
+  // 1. Self-hosted OFL-1.1 fonts (@fontsource/orbitron + @fontsource/chakra-petch) are bundled locally.
+  // Skip external Google Fonts CDN injection to keep builds offline-capable and privacy-clean.
 
   const style = document.createElement('style');
   style.textContent = `

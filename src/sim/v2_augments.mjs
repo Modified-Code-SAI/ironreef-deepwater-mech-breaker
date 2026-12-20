@@ -2,6 +2,7 @@
 // and 4P Apex Boss Raid operation specification. Zero DOM / Zero Three.js dependencies.
 
 import { clamp } from './prng.mjs';
+import { V5_EXTRA_AUGMENTS, applySynergyModifiers } from './v5_synergies_and_progression.mjs';
 
 export const AUGMENT_RARITY_TIERS = Object.freeze({
   common: { id: 'common', label: 'COMMON', weightBase: 0.62, colorHex: '#38bdf8' },
@@ -94,6 +95,7 @@ export const FIELD_AUGMENTS = Object.freeze({
     summary: '+22% damage, +20% shield pierce & +0.35x Direct-Core crit.',
     effects: { primaryDamageMult: 0.22, shieldPierceBonus: 0.20, directCoreBonus: 0.35 },
   },
+  ...V5_EXTRA_AUGMENTS,
 });
 
 export const FIELD_AUGMENT_IDS = Object.freeze(Object.keys(FIELD_AUGMENTS));
@@ -235,7 +237,7 @@ export function computePlayerAugmentModifiers(player) {
     if (fx.directCoreBonus) mods.directCoreBonus += fx.directCoreBonus;
   }
 
-  return mods;
+  return applySynergyModifiers(mods, list, player?.curseStacks || 0);
 }
 
 /**

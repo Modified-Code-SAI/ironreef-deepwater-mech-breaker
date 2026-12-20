@@ -171,8 +171,10 @@ const CinematicFinishShader = {
       float vig = clamp(1.0 - dot(d, d) * uVignette * 2.2, 0.0, 1.0);
       col *= vig;
 
-      // De-banding film micro-grain
-      float grain = (hash12(vUv * uResolution + fract(uTime) * 100.0) - 0.5) * uGrain;
+      // Triangular-PDF de-banding dither (eliminates 8-bit deepwater gradient banding)
+      float r1 = hash12(vUv * uResolution + fract(uTime) * 100.0);
+      float r2 = hash12(vUv * uResolution + fract(uTime) * 173.3 + vec2(17.13, 41.7));
+      float grain = (r1 + r2 - 1.0) * (1.25 / 255.0);
       col = max(col + grain, vec3(0.0));
 
       gl_FragColor = vec4(col, center.a);
@@ -197,7 +199,7 @@ export function createAAARenderPipeline({
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = typeof THREE.AgXToneMapping === 'number' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = preset.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1181,16 +1183,24 @@ export function auditSceneVisualFidelity(scene, {
       return;
     }
     if (!obj.isMesh) return;
-    const objName = String(obj.name || '');
+    let hasUcxAnc = false;
+    let hasTeamBandAnc = false;
+    let curAnc = obj;
+    while (curAnc) {
+      const an = String(curAnc.name || '');
+      if (/^(UCX|UBX|USP|UCP)_/i.test(an)) hasUcxAnc = true;
+      if (an === 'team_band') hasTeamBandAnc = true;
+      curAnc = curAnc.parent;
+    }
     const isCollisionProxy =
-      /^(UCX|UBX|USP|UCP)_/i.test(objName) ||
+      hasUcxAnc ||
       Boolean(obj.userData && (obj.userData.isCollider || obj.userData.is_collision_proxy));
     if (isCollisionProxy) {
       // Ensure simplified convex collision hulls never render visibly in gameplay frames
       obj.visible = false;
       return;
     }
-    if (objName === 'team_band' || (obj.material && obj.material.name === 'team_tint')) return;
+    if (hasTeamBandAnc || (obj.material && obj.material.name === 'team_tint')) return;
     if (obj.userData && (obj.userData.isVFX || obj.userData.isShadowCatcher)) return;
 
     const geo = obj.geometry;
@@ -1401,17 +1411,18 @@ export function applyCharacterWarmRimShader(rootOrMat, {
 
     const uWarm = new THREE.Color(warmTintHex);
     const uRim = new THREE.Color(rimHex);
+    const safeRimStr = Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48);
 
     const prevCompile = mat.onBeforeCompile;
     const prevKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : () => '';
-    mat.customProgramCacheKey = () => `${prevKey()}_aaa_warm_rim_v1`;
+    mat.customProgramCacheKey = () => `${prevKey()}_aaa_warm_rim_v2`;
     mat.onBeforeCompile = (shader, renderer) => {
       if (typeof prevCompile === 'function') prevCompile(shader, renderer);
       shader.uniforms.uWrapAmt = { value: wrapAmount };
       shader.uniforms.uWarmTint = { value: uWarm };
       shader.uniforms.uRimCol = { value: uRim };
       shader.uniforms.uRimPow = { value: rimPower };
-      shader.uniforms.uRimStr = { value: rimStrength };
+      shader.uniforms.uRimStr = { value: safeRimStr };
 
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -1425,11 +1436,12 @@ export function applyCharacterWarmRimShader(rootOrMat, {
         )
         .replace(
           '#include <opaque_fragment>',
-          `// Warm terminator subsurface fill + grazing view-space Fresnel rim light
-           vec3 viewDirWR = normalize(vViewPosition);
-           float fresnelRim = pow(1.0 - clamp(dot(normal, viewDirWR), 0.0, 1.0), uRimPow);
+          `// Warm terminator subsurface fill + NaN-safe capped grazing Fresnel rim light
+           vec3 viewDirWR = vViewPosition / max(length(vViewPosition), 0.0001);
+           float ndvWR = clamp(dot(normal, viewDirWR), 0.0, 1.0);
+           float fresnelRim = pow(max(1.0 - ndvWR, 0.0001), max(uRimPow, 0.5));
            outgoingLight += diffuseColor.rgb * uWarmTint * (uWrapAmt * 0.32);
-           outgoingLight += uRimCol * fresnelRim * uRimStr;
+           outgoingLight += uRimCol * fresnelRim * min(uRimStr, 0.48);
            #include <opaque_fragment>`
         );
     };
@@ -1619,16 +1631,21 @@ export function installInternalBrowserPlayBridge({
   const isAgentMode = params.get('agent') === '1' || params.has('lookdev') || params.has('capture_all');
 
   // Guard against unhandled requestPointerLock rejections in Antigravity built-in browser v2.31.0+
+  // while preserving real rejection propagation for desktop input_controller error/cooldown handling.
   if (renderer?.domElement && renderer.domElement.requestPointerLock) {
     const origPL = renderer.domElement.requestPointerLock.bind(renderer.domElement);
     renderer.domElement.requestPointerLock = (...args) => {
       if (isAgentMode) return Promise.resolve();
       try {
-        const res = origPL(...args);
-        if (res && typeof res.catch === 'function') res.catch(() => {});
-        return res;
-      } catch (_) {
-        return Promise.resolve();
+        return origPL(...args);
+      } catch (err) {
+        if (args.length > 0) {
+          const name = String(err?.name || '');
+          if (name === 'NotSupportedError' || name === 'TypeError') {
+            return origPL();
+          }
+        }
+        return Promise.reject(err);
       }
     };
   }
@@ -1878,7 +1895,7 @@ export function installInternalBrowserPlayBridge({
 
     // Auto-execute URL triggers for zero-click / zero-evaluate_script automation when requested
     setTimeout(async () => {
-      onStartGame();
+      if (!params.has('title')) onStartGame();
       if (params.has('scene') && typeof onLoadBookmarkScene === 'function') {
         onLoadBookmarkScene(params.get('scene'));
       }
