@@ -14,7 +14,7 @@ const _sunQuat = new THREE.Quaternion();
 const _yawQuat = new THREE.Quaternion();
 const _finalQuat = new THREE.Quaternion();
 
-const TIER_SHEET_RATIOS = Object.freeze({ ultra: 1.0, high: 0.88, auto: 0.88, balanced: 0.58, mobile: 0.38 });
+const TIER_SHEET_RATIOS = Object.freeze({ ultra: 1.0, high: 0.88, auto: 0.88, balanced: 0.62 });
 
 const wrapCentered = (d, span) => ((((d + span * 0.5) % span) + span) % span) - span * 0.5;
 
@@ -114,40 +114,42 @@ const CREPUSCULAR_FS = /* glsl */ `
     vec2 q = p + w1;
     vec2 w2 = vec2(sin(q.x * 0.34 - q.y * 0.27 + t * 1.08), cos(q.y * 0.31 + q.x * 0.25 - t * 0.94)) * 0.62;
     vec2 s = q + w2;
-    float r1 = 1.0 - abs(sin(s.x * 0.36 + s.y * 0.18 + t * 0.42));
-    float r2 = 1.0 - abs(cos(s.x * 0.78 - s.y * 0.44 - t * 0.68));
-    float r3 = 1.0 - abs(sin((s.x + s.y) * 1.32 + sheetU * 14.0 + t * 0.95));
-    return clamp(pow(clamp(r1, 0.0001, 1.0), 2.4) * 0.52 + pow(clamp(r2, 0.0001, 1.0), 3.2) * 0.42
-               + pow(clamp(r3, 0.0001, 1.0), 4.0) * 0.34, 0.0, 1.35);
+    float r1 = 0.5 + 0.5 * sin(s.x * 0.24 + s.y * 0.14 + t * 0.36);
+    float r2 = 0.5 + 0.5 * cos(s.x * 0.42 - s.y * 0.28 - t * 0.54);
+    float r3 = 0.5 + 0.5 * sin((s.x + s.y) * 0.58 + sheetU * 4.5 + t * 0.65);
+    return clamp(pow(clamp(r1, 0.0001, 1.0), 1.35) * 0.52 + pow(clamp(r2, 0.0001, 1.0), 1.65) * 0.34
+               + pow(clamp(r3, 0.0001, 1.0), 2.0) * 0.18, 0.0, 1.05);
   }
 
   void main() {
     if (uEnableGodRays < 0.5 || uOpacity < 0.002) discard;
     float ndotv = abs(dot(vViewNrm / max(length(vViewNrm), 0.0001), vViewDir / max(length(vViewDir), 0.0001)));
     float fresnelFade = pow(clamp(ndotv, 0.0001, 1.0), 1.95);
-    float edgeX = smoothstep(0.0, 0.22, vUv.x) * (1.0 - smoothstep(0.78, 1.0, vUv.x));
-    float axialFade = smoothstep(0.0, 0.085, vUv.y) * (1.0 - smoothstep(0.46, 1.0, vUv.y));
-    float nearFade = smoothstep(4.6, 17.5, vCamDist);
-    float farWrapFade = 1.0 - smoothstep(56.0, 92.0, length(vWorldPos.xz - uCameraWorldPos.xz));
-    // Feather overhead zenith rays gently when pitched straight up so mech silhouette stays crisp
+    float edgeX = smoothstep(0.0, 0.28, vUv.x) * (1.0 - smoothstep(0.72, 1.0, vUv.x));
+    float axialFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.42, 0.96, vUv.y));
+    // Broad player-exclusion fade so shafts never paint milky glare or ruler lines over the mech
+    float nearFade = smoothstep(12.0, 28.0, vCamDist);
+    float farWrapFade = 1.0 - smoothstep(56.0, 96.0, length(vWorldPos.xz - uCameraWorldPos.xz));
     vec3 fragDirW = (vWorldPos - uCameraWorldPos) / max(length(vWorldPos - uCameraWorldPos), 0.0001);
-    float zenithSoften = 1.0 - 0.34 * smoothstep(0.58, 0.94, fragDirW.y);
+    float zenithSoften = 1.0 - 0.38 * smoothstep(0.55, 0.92, fragDirW.y);
 
     vec3 sunD = uSunDir / max(length(uSunDir), 0.0001);
     float fragDepth = max(-vWorldPos.y, 0.0);
-    vec2 surfXZ = vWorldPos.xz - sunD.xz * (vWorldPos.y / max(abs(sunD.y), 0.30)) * 0.82;
-    float streaks = sampleWaveCausticStreaks(surfXZ, uTime, vUv.x);
-    float curtain = 0.55 + 0.45 * sin(vUv.x * 25.1327 + surfXZ.x * 0.22 - uTime * 0.62);
-    float beamPattern = streaks * (0.64 + 0.36 * curtain);
+    vec2 surfXZ = vWorldPos.xz - sunD.xz * (vWorldPos.y / max(abs(sunD.y), 0.30)) * 0.88;
+    float streaks = sampleWaveCausticStreaks(surfXZ * 0.62, uTime * 0.85, vUv.x);
+    // Broad organic FBM caustic envelope (ZERO vertical sin(vUv.x*25.13) ruler stripes!)
+    float fbmBroad = 0.52 + 0.28 * sin(surfXZ.x * 0.085 + surfXZ.y * 0.045 - uTime * 0.26)
+                   + 0.20 * cos(surfXZ.x * 0.042 - surfXZ.y * 0.095 + uTime * 0.19);
+    float beamPattern = streaks * clamp(fbmBroad, 0.22, 1.15);
 
-    float depthFade = 1.0 - smoothstep(38.0, 125.0, fragDepth);
+    float depthFade = 1.0 - smoothstep(38.0, 128.0, fragDepth);
     vec3 bl = exp(-clamp(fragDepth, 0.0, 140.0) * vec3(0.036, 0.013, 0.0065));
     vec3 shallowCol = mix(uSunColor, vec3(0.56, 0.94, 0.98), 0.42);
     vec3 deepCol = mix(uWaterColor * 1.45, vec3(0.22, 0.78, 0.94), 0.52);
     vec3 col = mix(deepCol, shallowCol, clamp(bl.r * 0.6 + bl.g * 0.4, 0.0, 1.0));
-    col *= (0.76 + 0.48 * beamPattern) * mix(vec3(0.45, 0.78, 0.92), vec3(1.08), bl.g);
+    col *= (0.72 + 0.44 * beamPattern) * mix(vec3(0.45, 0.78, 0.92), vec3(1.06), bl.g);
 
-    float alpha = clamp(fresnelFade * edgeX * axialFade * nearFade * farWrapFade * depthFade * zenithSoften * beamPattern * uOpacity * uIntensityMult, 0.0, 0.38);
+    float alpha = clamp(fresnelFade * edgeX * axialFade * nearFade * farWrapFade * depthFade * zenithSoften * beamPattern * uOpacity * uIntensityMult, 0.0, 0.20);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.8)), alpha);
   }
@@ -241,7 +243,8 @@ export function createCrepuscularSunRays(sharedUniforms, { sheetCount = 16 } = {
     else _sunDir.set(0.32, 0.91, 0.26);
     if (_sunDir.lengthSq() < 1e-6) _sunDir.set(0.32, 0.91, 0.26);
     _sunDir.normalize();
-    _rayDown.set(-_sunDir.x * 0.78, -Math.max(0.32, Math.abs(_sunDir.y)), -_sunDir.z * 0.78).normalize();
+    // Slant shafts dramatically across 30-42 deg diagonal for cinematic depth separation
+    _rayDown.set(-_sunDir.x * 1.18 - 0.32, -Math.max(0.52, Math.abs(_sunDir.y)), -_sunDir.z * 1.12 - 0.14).normalize();
     _sunQuat.setFromUnitVectors(_downAxis, _rayDown);
 
     const leadDist = Math.min(worldDepthM, 72.0) * 0.62;

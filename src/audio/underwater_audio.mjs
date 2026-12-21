@@ -26,6 +26,7 @@ import {
   normalizeDynamicRangePreset,
 } from './v5_dynamic_range_and_bus.mjs';
 import { V5StemAndVOPlayer } from './v5_stem_and_vo_player.mjs';
+import { createV7SfxBank } from './v7_sfx_bank.mjs';
 
 export {
   computeDeepShelfStemGain,
@@ -83,6 +84,7 @@ export class IronreefAudioStudio {
     this.dynamicRangePreset = 'full_cinema';
     this.voiceBudget = new VoicePoolBudget(32);
     this.v5Player = new V5StemAndVOPlayer();
+    this.v7Sfx = null;
     this._dynCompressor = null;
     this._dynMakeupGain = null;
     this._speakerHpf = null;
@@ -236,6 +238,10 @@ export class IronreefAudioStudio {
     const dryCockpit = ctx.createGain();
     dryCockpit.gain.value = 0.72 * this.sfxVolume;
     dryCockpit.connect(masterGain);
+
+    // v7.0 Mastered 48 kHz Ogg Vorbis SFX Foley Bank (no-repeat-last-3, ±35c/±1.5dB, Convolver IR)
+    this.v7Sfx = createV7SfxBank(ctx, wetExterior, dryCockpit);
+    this.v7Sfx.preloadAll().catch(() => {});
 
     // 3. Priority Impact Bus (heavy explosions, Breach Rips, active sonar ping -> bypasses extreme mud, sends subtle reverb)
     const priorityImpact = ctx.createGain();
@@ -2135,6 +2141,7 @@ export class IronreefAudioStudio {
 
       switch (evt.kind || evt.type) {
         case 'sonar_echoes': {
+          this.v7Sfx?.play?.('sonar_ping', { gain: 0.56, dry: true });
           const enriched = (evt.echoes || []).map((ec) => {
             const en = enemyMap.get(ec.targetId);
             return en ? { ...ec, archetype: en.archetype } : ec;
@@ -2143,33 +2150,43 @@ export class IronreefAudioStudio {
           break;
         }
         case 'breach_rip':
+          this.v7Sfx?.play?.('breach_rip', { gain: 0.85, worldPos: evt.pos });
           this.playUnderwaterImpact('breach_rip', evt.pos, 1.35);
           break;
         case 'impact': {
-          const arch = evt.staggeredNow
-            ? 'stagger_break'
-            : evt.type === 'torpedo' || evt.type === 'emp_torpedo' || evt.type === 'depth_mortar' || evt.type === 'enemy_mortar'
-              ? 'torpedo'
-              : 'metallic_hit';
+          const isHeavy = evt.type === 'torpedo' || evt.type === 'emp_torpedo' || evt.type === 'depth_mortar' || evt.type === 'enemy_mortar';
+          if (evt.staggeredNow) this.v7Sfx?.play?.('stagger_break', { gain: 0.88, worldPos: evt.pos });
+          else if (evt.killed) this.v7Sfx?.play?.('enemy_shatter', { gain: 0.78, worldPos: evt.pos });
+          else if (evt.directCore) this.v7Sfx?.play?.('hit_crit', { gain: 0.74, worldPos: evt.pos });
+          else this.v7Sfx?.play?.('hit_armor', { gain: isHeavy ? 0.68 : 0.48, worldPos: evt.pos });
+          const arch = evt.staggeredNow ? 'stagger_break' : isHeavy ? 'torpedo' : 'metallic_hit';
           this.playUnderwaterImpact(arch, evt.pos, evt.directCore || evt.killed ? 1.25 : 0.85);
           break;
         }
         case 'projectile_fire':
+          if (evt.type === 'torpedo' || evt.type === 'emp_torpedo') this.v7Sfx?.play?.('torpedo', { gain: 0.68, worldPos: evt.muzzlePos || evt.pos });
+          else if (evt.type === 'harpoon') this.v7Sfx?.play?.('harpoon_fire', { gain: 0.72, worldPos: evt.muzzlePos || evt.pos });
+          else this.v7Sfx?.play?.('autocannon', { gain: 0.56, worldPos: evt.muzzlePos || evt.pos });
           this.playWeaponFire(evt.type, evt.muzzlePos || evt.pos);
           break;
         case 'harpoon_latch':
+          this.v7Sfx?.play?.('harpoon_latch', { gain: 0.72, worldPos: evt.pos });
           this.playHarpoonLatch(evt.pos);
           break;
         case 'boost_dash':
+          this.v7Sfx?.play?.('thruster', { gain: 0.64, worldPos: evt.pos });
           this.playBoostDash(evt.pos);
           break;
         case 'salvage_claimed':
+          this.v7Sfx?.play?.('salvage', { gain: 0.62, dry: true });
           this.playSalvageClaimed(evt.pos);
           break;
         case 'hydro_graze':
+          this.v7Sfx?.play?.('hydro_graze', { gain: 0.68, dry: true });
           this.playHydroGraze();
           break;
         case 'mine_detonate':
+          this.v7Sfx?.play?.('mine_detonate', { gain: 0.90, worldPos: evt.pos });
           this.playMineDetonate(evt.pos, evt.intensity ?? 1.25);
           break;
         case 'extraction_winch':
@@ -2196,12 +2213,14 @@ export class IronreefAudioStudio {
           this.playLeviathanNodeBreak(evt.pos);
           break;
         case 'leviathan_phase_3':
+          this.v7Sfx?.play?.('charybdis_roar', { gain: 0.92, worldPos: evt.pos || evt.origin });
           this.playLeviathanPhase3(evt.pos || evt.origin);
           break;
         case 'radio_dispatch':
           this.playRadioDispatch(evt.urgency || 'info');
           break;
         case 'parry_success':
+          this.v7Sfx?.play?.('parry', { gain: 0.86, dry: true });
           this.playCounterParry(evt.pos, true);
           break;
         case 'parry_activate':

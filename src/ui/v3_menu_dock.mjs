@@ -142,8 +142,8 @@ export function createV3TitleDock({
           <button class="ir-btn" id="ir-btn-mechbay" type="button"><span>${t('title.mechBay')}</span><span>&gt;</span></button>
           <button class="ir-btn" id="ir-btn-online" type="button"><span>${t('title.online')}</span><span>&gt;</span></button>
           <div class="ir-dock-nav-sec">
-            <button class="ir-btn ir-btn-sm" id="ir-btn-options" type="button"><span>${t('title.options')}</span><span>&gt;</span></button>
-            <button class="ir-btn ir-btn-sm" id="ir-btn-training" type="button"><span>${stripEmoji(t('title.training') || trainingLabel)}</span><span style="color:#F59E0B;">60S</span></button>
+            <button class="ir-btn ir-btn-sm" id="ir-btn-options" type="button" style="min-width:0;overflow:hidden;"><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t('title.options')}</span><span style="flex-shrink:0;">&gt;</span></button>
+            <button class="ir-btn ir-btn-sm" id="ir-btn-training" type="button" style="min-width:0;overflow:hidden;"><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${stripEmoji(t('title.training') || trainingLabel)}</span><span style="color:#F59E0B;flex-shrink:0;">60S</span></button>
           </div>
         </div>
         <div class="ir-quick-room" id="ir-title-quick-room">

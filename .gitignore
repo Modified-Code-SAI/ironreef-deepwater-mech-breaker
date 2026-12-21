@@ -32,3 +32,4 @@ dist/
 .agents/qa_captures/motion_frame_*.png
 .agents/turnaround_splits/
 .agents/turnaround_splits_v6/
+.agents/turnaround_splits_v7/

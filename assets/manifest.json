@@ -1,5 +1,5 @@
 {
-  "max_total_mb": 50.0,
+  "max_total_mb": 85.0,
   "allow_dark_mood": true,
   "glb_assets": [
     {
@@ -15,17 +15,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 7.931,
-        "height": 4.6557,
-        "depth": 22.0002
+        "width": 6.7336,
+        "height": 5.3754,
+        "depth": 21.8363
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.176,
-      "triangles": 24620,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 3.28,
+      "triangles": 25704,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "boss_kraken_core",
@@ -40,17 +42,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 11.2953,
-        "height": 13.7214,
-        "depth": 11.2742
+        "width": 13.7638,
+        "height": 13.4823,
+        "depth": 13.1639
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.519,
-      "triangles": 24598,
-      "double_sided": false
+      "generator": "blender52_cad_precision_v7",
+      "size_mb": 1.547,
+      "triangles": 19595,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "enemy_dredge_walker",
@@ -65,17 +69,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 4.2943,
-        "height": 3.6608,
-        "depth": 4.9071
+        "width": 5.1716,
+        "height": 4.8399,
+        "depth": 4.3503
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.289,
-      "triangles": 16911,
-      "double_sided": false
+      "generator": "blender52_cad_precision_v7",
+      "size_mb": 1.28,
+      "triangles": 9454,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gt_meshopt_1knrm_2kalb"
     },
     {
       "id": "enemy_leech_swarmer",
@@ -90,17 +96,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 2.5976,
-        "height": 1.1023,
-        "depth": 3.3517
+        "width": 2.2702,
+        "height": 0.8318,
+        "depth": 3.3799
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.21,
-      "triangles": 11413,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.49,
+      "triangles": 13374,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "enemy_manta_drone",
@@ -115,17 +123,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 5.803,
-        "height": 1.7059,
-        "depth": 6.7835
+        "width": 5.8129,
+        "height": 1.721,
+        "depth": 6.7355
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 0.996,
-      "triangles": 15846,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.39,
+      "triangles": 14573,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "enemy_shield_tender",
@@ -140,17 +150,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 1.9548,
-        "height": 3.406,
-        "depth": 1.9843
+        "width": 1.981,
+        "height": 3.4482,
+        "depth": 2.1315
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.374,
-      "triangles": 13625,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.607,
+      "triangles": 21585,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "enemy_siren_angler",
@@ -165,17 +177,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 1.9199,
-        "height": 3.2058,
-        "depth": 1.7743
+        "width": 2.0415,
+        "height": 3.2024,
+        "depth": 1.588
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.429,
-      "triangles": 16829,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.638,
+      "triangles": 20205,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "mech_hadal_goliath",
@@ -267,17 +281,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 1.3482,
-        "height": 2.3447,
-        "depth": 1.3512
+        "width": 1.2151,
+        "height": 2.3578,
+        "depth": 1.1805
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.164,
-      "triangles": 7710,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.327,
+      "triangles": 9122,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_basalt_arch",
@@ -288,17 +304,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 18.0,
-        "height": 14.0732,
-        "depth": 8.4259
+        "width": 4.6109,
+        "height": 7.5486,
+        "depth": 8.4525
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.211,
-      "triangles": 17625,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.356,
+      "triangles": 19279,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_coral_outcrop",
@@ -309,17 +327,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 8.5798,
-        "height": 5.5381,
-        "depth": 7.6062
+        "width": 5.0298,
+        "height": 5.2065,
+        "depth": 6.3202
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.139,
-      "triangles": 15392,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.384,
+      "triangles": 16678,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_destructible_coral_pillar",
@@ -333,15 +353,17 @@
       "draco": false,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
       "dimensions_m": {
-        "width": 3.219,
-        "height": 9.6447,
-        "depth": 3.2037
+        "width": 3.7458,
+        "height": 9.8741,
+        "depth": 3.8989
       },
-      "size_mb": 1.186,
-      "triangles": 11018,
-      "double_sided": false
+      "size_mb": 2.356,
+      "triangles": 11902,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_dive_bell",
@@ -354,17 +376,19 @@
       "min_triangles": 6500,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 6.5169,
-        "height": 8.5908,
-        "depth": 6.6438
+        "width": 5.5059,
+        "height": 8.641,
+        "depth": 4.6979
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
+      "generator": "blender52_cad_precision_v7",
       "size_mb": 1.224,
-      "triangles": 17639,
-      "double_sided": false
+      "triangles": 15507,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_harpoon_torpedo",
@@ -375,17 +399,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 0.5992,
-        "height": 0.74,
-        "depth": 2.4044
+        "width": 0.9709,
+        "height": 0.9094,
+        "depth": 2.4207
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.072,
-      "triangles": 8826,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.243,
+      "triangles": 7590,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_hydrothermal_vent",
@@ -396,17 +422,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 8.3717,
-        "height": 11.6617,
-        "depth": 7.8051
+        "width": 7.1378,
+        "height": 11.5507,
+        "depth": 7.08
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.261,
-      "triangles": 17577,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.377,
+      "triangles": 20804,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_lift_bag_rig",
@@ -417,17 +445,19 @@
       "require_embedded_textures": true,
       "max_triangles": 12000,
       "dimensions_m": {
-        "width": 2.2358,
-        "height": 3.7346,
-        "depth": 2.2216
+        "width": 1.8553,
+        "height": 3.8736,
+        "depth": 1.874
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.205,
-      "triangles": 9895,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.296,
+      "triangles": 11111,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_magnetic_sea_mine",
@@ -438,17 +468,19 @@
       "require_embedded_textures": true,
       "max_triangles": 12000,
       "dimensions_m": {
-        "width": 2.4929,
-        "height": 2.6784,
-        "depth": 2.5074
+        "width": 2.3768,
+        "height": 2.7062,
+        "depth": 2.3577
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.233,
-      "triangles": 15857,
-      "double_sided": false
+      "generator": "blender52_cad_precision_v7",
+      "size_mb": 1.18,
+      "triangles": 9081,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_salvage_beacon",
@@ -459,17 +491,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 2.6208,
-        "height": 2.5349,
-        "depth": 2.5984
+        "width": 1.7711,
+        "height": 2.61,
+        "depth": 2.0381
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.24,
-      "triangles": 11024,
-      "double_sided": false
+      "generator": "blender52_cad_precision_v7",
+      "size_mb": 1.14,
+      "triangles": 9089,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_salvage_canister",
@@ -480,17 +514,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 1.3052,
-        "height": 1.9111,
-        "depth": 1.3243
+        "width": 1.0603,
+        "height": 1.95,
+        "depth": 1.0382
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.153,
-      "triangles": 7889,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 2.227,
+      "triangles": 9137,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_scatter_basalt_slab",
@@ -501,17 +537,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 3.8939,
-        "height": 2.4902,
-        "depth": 3.0173
+        "width": 3.0071,
+        "height": 1.5115,
+        "depth": 2.9882
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 0.83,
-      "triangles": 7438,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 0.667,
+      "triangles": 7550,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_scatter_coral_cluster",
@@ -522,17 +560,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 2.6082,
-        "height": 2.1446,
-        "depth": 2.4829
+        "width": 2.3369,
+        "height": 2.0994,
+        "depth": 2.4311
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.02,
-      "triangles": 11924,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 0.736,
+      "triangles": 7441,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_scatter_reef_boulder",
@@ -543,17 +583,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 3.3186,
-        "height": 2.5085,
-        "depth": 2.8178
+        "width": 3.2221,
+        "height": 2.5858,
+        "depth": 2.7744
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 0.938,
-      "triangles": 10138,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 0.68,
+      "triangles": 7218,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_scatter_sponge_rubble",
@@ -564,17 +606,19 @@
       "require_embedded_textures": true,
       "max_triangles": 10000,
       "dimensions_m": {
-        "width": 2.2003,
-        "height": 1.97,
-        "depth": 2.095
+        "width": 2.2468,
+        "height": 1.7634,
+        "depth": 2.0982
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 0.948,
-      "triangles": 11890,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+      "size_mb": 0.73,
+      "triangles": 7153,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_sunken_wreck",
@@ -585,17 +629,19 @@
       "require_embedded_textures": true,
       "max_triangles": 28000,
       "dimensions_m": {
-        "width": 11.0097,
-        "height": 10.5494,
-        "depth": 24.0143
+        "width": 13.0823,
+        "height": 16.4993,
+        "depth": 39.8157
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 1.162,
-      "triangles": 21970,
-      "double_sided": false
+      "generator": "blender52_cad_precision_v7",
+      "size_mb": 2.324,
+      "triangles": 21255,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_unstable_reactor_core",
@@ -609,15 +655,17 @@
       "draco": false,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
+      "generator": "blender52_cad_precision_v7",
       "dimensions_m": {
-        "width": 2.2108,
-        "height": 2.656,
-        "depth": 2.4892
+        "width": 1.6053,
+        "height": 2.7599,
+        "depth": 1.6752
       },
-      "size_mb": 1.282,
-      "triangles": 10768,
-      "double_sided": false
+      "size_mb": 1.119,
+      "triangles": 6979,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     }
   ],
   "image_assets": [
@@ -730,6 +778,11 @@
       "id": "portrait_boss_charybdis",
       "category": "portrait",
       "path": "assets/portraits/boss_charybdis.png"
+    },
+    {
+      "id": "portrait_boss_kraken",
+      "category": "portrait",
+      "path": "assets/portraits/boss_kraken.png"
     },
     {
       "id": "sprite_kelp_giant_frond_albedo",

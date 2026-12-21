@@ -1,0 +1,187 @@
+{
+  "audio_transients_sec": [
+    15.765,
+    15.98,
+    15.981,
+    15.981,
+    16.015,
+    16.047,
+    16.104,
+    16.146,
+    16.331,
+    16.364,
+    16.497,
+    16.613,
+    16.663,
+    16.829,
+    16.997,
+    17.164,
+    17.23,
+    17.33,
+    17.448,
+    17.497,
+    17.663,
+    17.831,
+    17.996,
+    18.08,
+    18.163,
+    18.329,
+    18.497,
+    18.664,
+    18.831,
+    18.913,
+    18.997,
+    19.13,
+    19.33,
+    19.414,
+    19.513,
+    19.63
+  ],
+  "count": 36,
+  "events": [
+    {
+      "key": "autocannon",
+      "t": 15.765
+    },
+    {
+      "key": "thruster",
+      "t": 15.98
+    },
+    {
+      "key": "autocannon",
+      "t": 15.981
+    },
+    {
+      "key": "hydro_graze",
+      "t": 15.981
+    },
+    {
+      "key": "sonar_ping",
+      "t": 16.015
+    },
+    {
+      "key": "hydro_graze",
+      "t": 16.047
+    },
+    {
+      "key": "hit_armor",
+      "t": 16.104
+    },
+    {
+      "key": "autocannon",
+      "t": 16.146
+    },
+    {
+      "key": "autocannon",
+      "t": 16.331
+    },
+    {
+      "key": "torpedo",
+      "t": 16.364
+    },
+    {
+      "key": "autocannon",
+      "t": 16.497
+    },
+    {
+      "key": "autocannon",
+      "t": 16.613
+    },
+    {
+      "key": "autocannon",
+      "t": 16.663
+    },
+    {
+      "key": "autocannon",
+      "t": 16.829
+    },
+    {
+      "key": "autocannon",
+      "t": 16.997
+    },
+    {
+      "key": "autocannon",
+      "t": 17.164
+    },
+    {
+      "key": "autocannon",
+      "t": 17.23
+    },
+    {
+      "key": "autocannon",
+      "t": 17.33
+    },
+    {
+      "key": "autocannon",
+      "t": 17.448
+    },
+    {
+      "key": "autocannon",
+      "t": 17.497
+    },
+    {
+      "key": "autocannon",
+      "t": 17.663
+    },
+    {
+      "key": "autocannon",
+      "t": 17.831
+    },
+    {
+      "key": "autocannon",
+      "t": 17.996
+    },
+    {
+      "key": "autocannon",
+      "t": 18.08
+    },
+    {
+      "key": "autocannon",
+      "t": 18.163
+    },
+    {
+      "key": "autocannon",
+      "t": 18.329
+    },
+    {
+      "key": "autocannon",
+      "t": 18.497
+    },
+    {
+      "key": "autocannon",
+      "t": 18.664
+    },
+    {
+      "key": "autocannon",
+      "t": 18.831
+    },
+    {
+      "key": "autocannon",
+      "t": 18.913
+    },
+    {
+      "key": "autocannon",
+      "t": 18.997
+    },
+    {
+      "key": "autocannon",
+      "t": 19.13
+    },
+    {
+      "key": "autocannon",
+      "t": 19.33
+    },
+    {
+      "key": "hit_armor",
+      "t": 19.414
+    },
+    {
+      "key": "enemy_shatter",
+      "t": 19.513
+    },
+    {
+      "key": "autocannon",
+      "t": 19.63
+    }
+  ]
+}

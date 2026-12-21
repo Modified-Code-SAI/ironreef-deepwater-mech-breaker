@@ -95,7 +95,7 @@ function withMockDom({ hasFocus = true, hidden = false, width = 1280, requestPoi
   }
 }
 
-test('PL-01: deriveLockShieldState covers solo freeze, online live, locked, agent, mobile, opt-out & bypass', () => {
+test('PL-01: deriveLockShieldState covers solo freeze, online live, locked, agent, opt-out & bypass (desktop-only)', () => {
   // Solo unlocked -> shield active & simulation frozen
   assert.deepEqual(
     deriveLockShieldState({ isOnlineSession: false, isPointerLocked: false }),
@@ -111,10 +111,9 @@ test('PL-01: deriveLockShieldState covers solo freeze, online live, locked, agen
     deriveLockShieldState({ isPointerLocked: true }),
     { active: false, freezeSim: false, onlineLive: false }
   );
-  // Agent mode / mobile / opt-out / bypassed / title / paused / lookdev -> hidden
+  // Agent mode / opt-out / bypassed / title / paused / lookdev -> hidden
   for (const overrides of [
     { isAgentMode: true },
-    { isMobile: true },
     { userPointerLock: false },
     { bypassed: true },
     { inTitleMode: true },

@@ -1,0 +1,656 @@
+{
+  "timestamp": "2026-12-21T14:46:28.243Z",
+  "version": "7.0.0",
+  "gates": {
+    "gate1": {
+      "pass": true,
+      "checks": {
+        "manifest27Ktx2MeshoptOk": true,
+        "frozen6Sha256Locked": true,
+        "zeroBlendFiles": true,
+        "zeroHunyuanReferences": true,
+        "audio85OggsInSrcAndDist": true,
+        "distBundleHygiene": true,
+        "allJsChunksLt300KbGzip": true,
+        "unitTestsPass305Plus": true
+      },
+      "glbCount": 27,
+      "totalGlbMb": 57.295,
+      "audioOggCount": 85,
+      "maxChunkGzipKb": 206.8,
+      "chunkGzipKb": {
+        "audio-studio-D6wbreWu.js": 44.52,
+        "engine-kits-lBjACAQt.js": 206.8,
+        "index-C5K00t95.js": 145.38,
+        "ocean_chunk_worker-B5qHaUH4.js": 15.32,
+        "rolldown-runtime-P3Pd_6ND.js": 0.19,
+        "SAOPass-D_iuOwUP.js": 0.07,
+        "three.module-BfZSUqq0.js": 2.94,
+        "ui-shell-CWYagrbl.js": 108.44,
+        "v2_biolum_hazards-DEjUhrbi.js": 4.8,
+        "vendor-three-4H5zdTCj.js": 49.36
+      },
+      "distHygiene": {
+        "hasNojekyll": true,
+        "hasHeaders": true,
+        "noStudio": true,
+        "noAgents": true,
+        "noBlend": true
+      },
+      "testsPassed": 306,
+      "testsFailed": 0
+    },
+    "gate2": {
+      "pass": true,
+      "elapsedSec": 66.22,
+      "checks": {
+        "idleSoloZeroWinsStage0": true,
+        "escortLeashZeroAutonomy": true,
+        "skilledWinGe60": true,
+        "masherWinLe20": true,
+        "zeroNaN": true,
+        "zeroStalls": true,
+        "restarts100Clean": true
+      },
+      "idleSolo": {
+        "episodes": 10,
+        "simulatedSec": 90,
+        "winCount": 0,
+        "anyExtractionUnlocked": false,
+        "maxStageIndex": 0,
+        "nanCount": 0,
+        "details": [
+          {
+            "ep": 7,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 4,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 1,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 0,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 8,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 9,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 6,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 2,
+            "playersCount": 1,
+            "status": "active",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 5,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          },
+          {
+            "ep": 3,
+            "playersCount": 1,
+            "status": "defeat",
+            "won": false,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "vaults": 0,
+            "sos": 0,
+            "relics": 0,
+            "nan": false
+          }
+        ],
+        "pass": true
+      },
+      "escortLeash": {
+        "episodes": 5,
+        "simulatedSec": 60,
+        "winCount": 0,
+        "objectivesStolen": 0,
+        "avgWingmanDistM": 27.3,
+        "maxWingmanDistM": 63.5,
+        "endMaxWingmanDistM": 31.9,
+        "nanCount": 0,
+        "details": [
+          {
+            "ep": 1,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 25.9,
+            "epMaxDistM": 59.8,
+            "endDistM": 31.9,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 4,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 28.5,
+            "epMaxDistM": 63.5,
+            "endDistM": 24.1,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 0,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 31.2,
+            "epMaxDistM": 62,
+            "endDistM": 24.7,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 3,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 26.1,
+            "epMaxDistM": 55,
+            "endDistM": 23.5,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 2,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 24.8,
+            "epMaxDistM": 60.8,
+            "endDistM": 21.2,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          }
+        ],
+        "pass": true
+      },
+      "skilled": {
+        "strategy": "skilled",
+        "episodes": 100,
+        "wins": 72,
+        "winRatePct": 72,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 9595,
+        "byOp": {
+          "op_1_sunlit_shelf": {
+            "episodes": 25,
+            "wins": 16,
+            "winRatePct": 64,
+            "avgStage": 2.64
+          },
+          "op_2_dreadnought_purge": {
+            "episodes": 25,
+            "wins": 23,
+            "winRatePct": 92,
+            "avgStage": 2.92
+          },
+          "op_3_charybdis_abyss": {
+            "episodes": 25,
+            "wins": 18,
+            "winRatePct": 72,
+            "avgStage": 2.32
+          },
+          "op_4_apex_boss_raid": {
+            "episodes": 25,
+            "wins": 15,
+            "winRatePct": 60,
+            "avgStage": 2.72
+          }
+        }
+      },
+      "masher": {
+        "strategy": "masher",
+        "episodes": 100,
+        "wins": 0,
+        "winRatePct": 0,
+        "nanCount": 0,
+        "stallCount": 0,
+        "avgScore": 126,
+        "byOp": {
+          "op_1_sunlit_shelf": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          },
+          "op_2_dreadnought_purge": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          },
+          "op_3_charybdis_abyss": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0.04
+          },
+          "op_4_apex_boss_raid": {
+            "episodes": 25,
+            "wins": 0,
+            "winRatePct": 0,
+            "avgStage": 0
+          }
+        }
+      },
+      "deathBuckets": {
+        "gridCellM": 4,
+        "totalDeaths": 2704,
+        "uniqueBuckets": 1917,
+        "maxBucketCount": 19,
+        "maxZoneDeathShare": 0.007
+      },
+      "restarts": {
+        "clean": 100,
+        "total": 100,
+        "pass": true
+      }
+    },
+    "gate3": {
+      "pass": true,
+      "checks": {
+        "zeroConsolePageHttpErrors": true,
+        "bootLt4s": true,
+        "criticalBootGlbLt11_5Mb": true,
+        "trisWithinBudget": true,
+        "audioStemsHttp200": true,
+        "audioTransientsRecorded": true,
+        "sceneZeroPrimitives": true,
+        "restart100FlatHeap": true,
+        "liverySwatchesRendered": true,
+        "desktopOptionsClean": true,
+        "vp1080Clean": true,
+        "vp1440Clean": true,
+        "ultrawideClampedCentered": true,
+        "pseudoRtlActiveClean": true,
+        "videoEncoded30fps": true,
+        "netcodePosSyncLe0_01m": true,
+        "netcodeFailoverOk": true
+      },
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "bootInfo": {
+        "bootDurationMs": 2916.5,
+        "criticalBootGlbMb": 7.96,
+        "timing": {
+          "preloadMs": 685.8,
+          "prewarmMs": 4590,
+          "totalMs": 9088.5
+        }
+      },
+      "perf": {
+        "fps": 60,
+        "avgFrameMs": 4.71,
+        "avgWorkMs": 4.71,
+        "p95WorkMs": 6.6,
+        "maxWorkMs": 18.9,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "p99FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "hitchesOver50ms": 0,
+        "totalFrames": 223,
+        "bootDurationMs": 2916.5,
+        "drawCalls": 175,
+        "triangles": 348232
+      },
+      "fidelity": {
+        "ok": true,
+        "uiClean": true,
+        "texturedMeshCount": 790,
+        "vistaLayerCount": 29,
+        "untexturedPrimitiveCount": 0,
+        "untexturedPrimitives": [],
+        "untexturedCharacterCount": 0,
+        "untexturedCharacters": [],
+        "emojiHudCount": 0,
+        "emojiHudFound": [],
+        "minRibbonSegments": 64,
+        "hudScreenCoverageRatio": 0.074,
+        "centerZoneBlocked": false,
+        "hudWordCount": 21,
+        "maxSingleHudElementWords": 3,
+        "verboseElements": [],
+        "overlappingHudPairs": 0,
+        "offscreenClippedElements": 0,
+        "rawUnstyledInputs": 0,
+        "primitive_mannequins_detected": false,
+        "visible_ucx_proxies_detected": false,
+        "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "draw_calls": 142,
+        "triangles": 304841
+      },
+      "heapCheck": {
+        "beforeMb": 189.78,
+        "afterMb": 189.78,
+        "deltaMb": 0
+      },
+      "saveRoundTrip": {
+        "hasStorage": true,
+        "hasCrc": true
+      },
+      "liveryCheck": {
+        "swatchCount": 6
+      },
+      "optionsAudit": {
+        "qText": "QUALITY: HIGH",
+        "drText": "AUDIO RANGE: FULL CINEMA",
+        "hasQuality": true,
+        "hasDynRange": true
+      },
+      "audioTransients": [
+        {
+          "key": "autocannon",
+          "t": 15.765
+        },
+        {
+          "key": "thruster",
+          "t": 15.98
+        },
+        {
+          "key": "autocannon",
+          "t": 15.981
+        },
+        {
+          "key": "hydro_graze",
+          "t": 15.981
+        },
+        {
+          "key": "sonar_ping",
+          "t": 16.015
+        },
+        {
+          "key": "hydro_graze",
+          "t": 16.047
+        },
+        {
+          "key": "hit_armor",
+          "t": 16.104
+        },
+        {
+          "key": "autocannon",
+          "t": 16.146
+        },
+        {
+          "key": "autocannon",
+          "t": 16.331
+        },
+        {
+          "key": "torpedo",
+          "t": 16.364
+        },
+        {
+          "key": "autocannon",
+          "t": 16.497
+        },
+        {
+          "key": "autocannon",
+          "t": 16.613
+        },
+        {
+          "key": "autocannon",
+          "t": 16.663
+        },
+        {
+          "key": "autocannon",
+          "t": 16.829
+        },
+        {
+          "key": "autocannon",
+          "t": 16.997
+        },
+        {
+          "key": "autocannon",
+          "t": 17.164
+        },
+        {
+          "key": "autocannon",
+          "t": 17.23
+        },
+        {
+          "key": "autocannon",
+          "t": 17.33
+        },
+        {
+          "key": "autocannon",
+          "t": 17.448
+        },
+        {
+          "key": "autocannon",
+          "t": 17.497
+        },
+        {
+          "key": "autocannon",
+          "t": 17.663
+        },
+        {
+          "key": "autocannon",
+          "t": 17.831
+        },
+        {
+          "key": "autocannon",
+          "t": 17.996
+        },
+        {
+          "key": "autocannon",
+          "t": 18.08
+        },
+        {
+          "key": "autocannon",
+          "t": 18.163
+        },
+        {
+          "key": "autocannon",
+          "t": 18.329
+        },
+        {
+          "key": "autocannon",
+          "t": 18.497
+        },
+        {
+          "key": "autocannon",
+          "t": 18.664
+        },
+        {
+          "key": "autocannon",
+          "t": 18.831
+        },
+        {
+          "key": "autocannon",
+          "t": 18.913
+        },
+        {
+          "key": "autocannon",
+          "t": 18.997
+        },
+        {
+          "key": "autocannon",
+          "t": 19.13
+        },
+        {
+          "key": "autocannon",
+          "t": 19.33
+        },
+        {
+          "key": "hit_armor",
+          "t": 19.414
+        },
+        {
+          "key": "enemy_shatter",
+          "t": 19.513
+        },
+        {
+          "key": "autocannon",
+          "t": 19.63
+        }
+      ],
+      "oggRequests": 76,
+      "vp1080Audit": {
+        "overflow": false
+      },
+      "vp1440Audit": {
+        "overflow": false
+      },
+      "uwAudit": {
+        "safeW": 2560,
+        "centeredDiffPx": 0,
+        "clamped": true
+      },
+      "rtlAudit": {
+        "dir": "rtl",
+        "overflow": false
+      },
+      "netcode": {
+        "hostInfo": {
+          "code": "8S7W",
+          "opId": "op_1_sunlit_shelf"
+        },
+        "hostMoved": 7.3996,
+        "posErrM": 0.0003,
+        "promoted": true,
+        "post": {
+          "ice": "LOCAL TAB",
+          "role": "host",
+          "tick": 722,
+          "salvage": 236,
+          "stageIndex": 0
+        }
+      },
+      "videoPath": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v7_live_combat_30fps.webm",
+      "videoQaExit": 0,
+      "errors": []
+    },
+    "gate4": {
+      "pass": true,
+      "consoleErrors": 0,
+      "ok": true,
+      "version": "7.0.0",
+      "plates": {
+        "overall_gameplay": {
+          "correlation": 0.8641,
+          "grayscale_p95_p05_span": 0.4226
+        },
+        "environment_vista": {
+          "correlation": 0.8905,
+          "grayscale_p95_p05_span": 0.2789
+        },
+        "environment_detail": {
+          "correlation": 0.9089,
+          "grayscale_p95_p05_span": 0.363
+        },
+        "character_hero": {
+          "correlation": 0.928,
+          "grayscale_p95_p05_span": 0.3323
+        },
+        "character_action_roster": {
+          "correlation": 0.8751,
+          "grayscale_p95_p05_span": 0.4482
+        },
+        "ui_hud_and_menu": {
+          "correlation": 0.8622,
+          "grayscale_p95_p05_span": 0.5285
+        }
+      },
+      "motion_mean_l1": 9.199,
+      "errors": []
+    }
+  },
+  "allPass": true
+}

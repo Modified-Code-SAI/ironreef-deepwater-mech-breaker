@@ -253,7 +253,6 @@ export class V2OnboardingTour {
           font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700;
         }
         .ir-v2-tour-skip:hover, .ir-v2-tour-skip:focus-visible { border-color: #22D3EE; color: #FFFFFF; outline: 1px solid #F59E0B; }
-        @media (max-width: 640px) { .ir-v2-tour-pill { top: 84px; right: 10px; max-width: 216px; } }
       `;
       document.head.appendChild(st);
     }

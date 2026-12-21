@@ -47,9 +47,9 @@ const STAGE_PROP_LAYOUT = Object.freeze([
   { key: 'prop_scatter_coral_cluster', pos: [3.35, -0.20, -1.65], rotY: -0.65, scale: [1.02, 0.96, 1.02], mobile: true },
   { key: 'prop_scatter_coral_cluster', pos: [-9.2, -0.32, 8.8], rotY: 1.8, scale: [1.36, 1.28, 1.36], mobile: false },
   { key: 'prop_scatter_coral_cluster', pos: [8.8, -0.32, 7.8], rotY: -2.1, scale: [1.30, 1.22, 1.30], mobile: false },
-  // Natural un-squashed canyon-edge reef boulders framing the sandy staging terrace (zero clipping under boots)
-  { key: 'prop_scatter_reef_boulder', pos: [-7.6, -0.35, -0.9], rotY: 1.35, scale: [1.35, 1.05, 1.35], mobile: true },
-  { key: 'prop_scatter_reef_boulder', pos: [7.4, -0.35, -0.6], rotY: -0.95, scale: [1.32, 1.02, 1.32], mobile: true },
+  // Natural un-squashed canyon-edge reef boulders framing the sandy staging terrace (pushed wide for clean Mech Bay close-up framing!)
+  { key: 'prop_scatter_reef_boulder', pos: [-9.4, -0.35, -0.9], rotY: 1.35, scale: [1.35, 1.05, 1.35], mobile: true },
+  { key: 'prop_scatter_reef_boulder', pos: [9.4, -0.35, -0.6], rotY: -0.95, scale: [1.32, 1.02, 1.32], mobile: true },
   { key: 'prop_scatter_reef_boulder', pos: [-10.4, -0.42, 9.6], rotY: 2.4, scale: [1.48, 1.12, 1.48], mobile: false },
   { key: 'prop_basalt_arch', fallbackKey: 'prop_coral_outcrop', pos: [1.4, -1.1, 16.2], rotY: 0.14, scale: [1.52, 1.38, 1.52], mobile: false },
 ]);
@@ -62,19 +62,16 @@ const KELP_PLACEMENTS = Object.freeze([
 ]);
 
 const RAY_CONFIGS = Object.freeze([
-  { x: -3.2, y: 18.8, z: 5.2, rotZ: -0.24, rotX: 0.14, phase: 0.0 },
-  { x: 4.4, y: 19.5, z: 5.8, rotZ: -0.22, rotX: 0.12, phase: 1.4 },
-  { x: -6.8, y: 18.0, z: 8.2, rotZ: -0.26, rotX: 0.16, phase: 2.7 },
-  { x: 7.6, y: 19.0, z: 8.4, rotZ: -0.20, rotX: 0.10, phase: 4.1 },
-  { x: 0.8, y: 20.0, z: 11.4, rotZ: -0.23, rotX: 0.14, phase: 5.3 },
+  // High-altitude rear-only shafts far behind the dry-dock alcove (ZERO milky lower-leg haze on hero!)
+  { x: -7.8, y: 21.0, z: 12.6, rotZ: -0.58, rotX: 0.18, phase: 0.4 },
+  { x: 6.4, y: 21.5, z: 14.2, rotZ: -0.52, rotX: 0.14, phase: 2.3 },
 ]);
 
 /**
- * Smooth 3D menu camera dollies for TITLE, MECH_BAY, ONLINE, and OPTIONS.
- * Desktop TITLE frames hero on the right 65% (leaving left 35% clean for the Bathysphere Glass-Blade Dock);
- * Mobile portrait (390x844) frames hero in the upper 48% viewport so bottom-docked UI never covers the mech.
+ * Smooth 3D desktop menu camera dollies for TITLE, MECH_BAY, ONLINE, and OPTIONS.
+ * Frames the hero mech cleanly on the right 65% leaving the left 35% clear for the desktop command dock.
  */
-export function getMenuCameraPose(uiScreen = 'TITLE', elapsedSec = 0, isMobile = false, heroScenePos = null, out = null) {
+export function getMenuCameraPose(uiScreen = 'TITLE', elapsedSec = 0, _ignoredMobile = false, heroScenePos = null, out = null) {
   const hx = heroScenePos?.x ?? (Array.isArray(heroScenePos) ? heroScenePos[0] : 0);
   const hy = heroScenePos?.y ?? (Array.isArray(heroScenePos) ? heroScenePos[1] : -26.5);
   const hz = heroScenePos?.z ?? (Array.isArray(heroScenePos) ? heroScenePos[2] : 0);
@@ -82,45 +79,25 @@ export function getMenuCameraPose(uiScreen = 'TITLE', elapsedSec = 0, isMobile =
   const screen = String(uiScreen || 'TITLE').toUpperCase();
 
   let camX = hx, camY = hy, camZ = hz, lookX = hx, lookY = hy, lookZ = hz;
-  let fov = 46, mechYaw = -0.26;
+  let fov = 45, mechYaw = -0.26;
   const mechYOffset = 0.0;
 
   if (screen === 'MECH_BAY') {
-    const orbit = t * 0.30;
-    if (isMobile) {
-      camX = hx + Math.sin(orbit) * 4.4; camY = hy + 2.75 + Math.sin(t * 0.65) * 0.12; camZ = hz - 9.8 + Math.cos(orbit) * 1.1;
-      lookX = hx; lookY = hy - 0.35; lookZ = hz; fov = 48; mechYaw = -0.18;
-    } else {
-      camX = hx + 2.2 + Math.sin(orbit) * 2.55; camY = hy + 2.55 + Math.sin(t * 0.55) * 0.14; camZ = hz - 7.35 + Math.cos(orbit) * 1.25;
-      lookX = hx + 1.25; lookY = hy + 2.15; lookZ = hz + 0.25; fov = 43; mechYaw = -0.22;
-    }
+    const orbit = t * 0.28;
+    camX = hx + 2.55 + Math.sin(orbit) * 2.40; camY = hy + 2.95 + Math.sin(t * 0.55) * 0.10; camZ = hz - 9.45 + Math.cos(orbit) * 1.05;
+    lookX = hx + 1.35; lookY = hy + 2.40; lookZ = hz + 0.25; fov = 45; mechYaw = -0.22;
   } else if (screen === 'ONLINE') {
-    const sway = Math.sin(t * 0.22) * 0.95;
-    if (isMobile) {
-      camX = hx + 0.9 + sway * 0.45; camY = hy + 3.85; camZ = hz - 15.2;
-      lookX = hx - 0.6; lookY = hy - 0.55; lookZ = hz + 1.4; fov = 54; mechYaw = -0.16;
-    } else {
-      camX = hx + 1.9 + sway; camY = hy + 3.55 + Math.sin(t * 0.4) * 0.14; camZ = hz - 13.2 + Math.cos(t * 0.22) * 0.55;
-      lookX = hx + 1.55; lookY = hy + 2.05; lookZ = hz + 1.2; fov = 50; mechYaw = -0.18;
-    }
+    const sway = Math.sin(t * 0.22) * 0.85;
+    camX = hx + 2.0 + sway; camY = hy + 3.65 + Math.sin(t * 0.4) * 0.12; camZ = hz - 13.4 + Math.cos(t * 0.22) * 0.5;
+    lookX = hx + 1.45; lookY = hy + 2.10; lookZ = hz + 1.2; fov = 49; mechYaw = -0.18;
   } else if (screen === 'OPTIONS') {
-    const sway = Math.sin(t * 0.16) * 0.7;
-    if (isMobile) {
-      camX = hx + 2.1 + sway * 0.4; camY = hy + 3.6; camZ = hz - 13.8;
-      lookX = hx; lookY = hy - 0.45; lookZ = hz + 0.9; fov = 52; mechYaw = -0.32;
-    } else {
-      camX = hx + 4.2 + sway; camY = hy + 4.05 + Math.sin(t * 0.35) * 0.14; camZ = hz - 12.6 + Math.cos(t * 0.16) * 0.5;
-      lookX = hx + 2.65; lookY = hy + 2.30; lookZ = hz + 1.8; fov = 50; mechYaw = -0.34;
-    }
+    const sway = Math.sin(t * 0.16) * 0.65;
+    camX = hx + 4.3 + sway; camY = hy + 4.10 + Math.sin(t * 0.35) * 0.12; camZ = hz - 12.8 + Math.cos(t * 0.16) * 0.45;
+    lookX = hx + 2.55; lookY = hy + 2.35; lookZ = hz + 1.8; fov = 49; mechYaw = -0.34;
   } else {
-    const sway = Math.sin(t * 0.20) * 0.85;
-    if (isMobile) {
-      camX = hx + 1.45 + sway * 0.42; camY = hy + 2.75 + Math.sin(t * 0.48) * 0.10; camZ = hz - 12.2 + Math.cos(t * 0.20) * 0.38;
-      lookX = hx; lookY = hy - 0.62; lookZ = hz; fov = 52; mechYaw = -0.22;
-    } else {
-      camX = hx + 2.55 + sway; camY = hy + 2.60 + Math.sin(t * 0.45) * 0.12; camZ = hz - 9.45 + Math.cos(t * 0.20) * 0.48;
-      lookX = hx + 1.92; lookY = hy + 2.22; lookZ = hz + 0.45; fov = 46; mechYaw = -0.26;
-    }
+    const sway = Math.sin(t * 0.18) * 0.80;
+    camX = hx + 2.65 + sway; camY = hy + 2.68 + Math.sin(t * 0.42) * 0.10; camZ = hz - 9.85 + Math.cos(t * 0.18) * 0.42;
+    lookX = hx + 1.85; lookY = hy + 2.28; lookZ = hz + 0.45; fov = 45; mechYaw = -0.26;
   }
 
   if (out) {
@@ -212,41 +189,42 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     return { cfg, mesh, mat };
   });
 
-  const dockHalo = createSoftFresnelFieldMesh(2.05, '#38bdf8', sharedUniforms, {
-    opacity: 0.18, pulseSpeed: 1.9, dashFreq: 12.0, ringRadius: 0.84, ringWidth: 0.055,
+  // Subtle recessed perimeter ring around flush dry-dock pad (ZERO milky leg wash!)
+  const dockHalo = createSoftFresnelFieldMesh(3.45, '#22d3ee', sharedUniforms, {
+    opacity: 0.08, pulseSpeed: 1.4, dashFreq: 16.0, ringRadius: 0.94, ringWidth: 0.025,
   });
-  dockHalo.mesh.position.set(0, 0.03, 0);
+  dockHalo.mesh.position.set(0, 0.475, 0);
   group.add(dockHalo.mesh);
 
-  // PBR-Textured Bathysphere Launch Gantry Pad (grounds Title mech flush at y=0, zero untextured primitives)
-  const hullMap = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 2, 2) || null;
-  const hullNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 2, 2) || null;
-  const hullOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 2, 2) || null;
+  // Submerged Abyssal Dry-Dock Alcove: flush circular brushed-steel deck (r=3.65m, zero boot-clipping bollards!)
+  const hullMap = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 3, 3) || null;
+  const hullNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 3, 3) || null;
+  const hullOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 3, 3) || null;
   const gantryDeckMat = new THREE.MeshStandardMaterial({
-    color: 0x2a333f,
+    color: 0x26313d,
     map: hullMap,
     normalMap: hullNorm,
     roughnessMap: hullOrm,
     metalnessMap: hullOrm,
     aoMap: hullOrm,
-    roughness: 0.56,
-    metalness: 0.68,
+    roughness: 0.58,
+    metalness: 0.72,
   });
   const gantryCollarMat = new THREE.MeshStandardMaterial({
-    color: 0xd99b26,
+    color: 0x1e293b,
     map: hullMap,
     normalMap: hullNorm,
     roughnessMap: hullOrm,
     metalnessMap: hullOrm,
     aoMap: hullOrm,
-    roughness: 0.48,
-    metalness: 0.42,
+    roughness: 0.46,
+    metalness: 0.80,
   });
   const gantryLampMat = new THREE.MeshStandardMaterial({
     color: 0xffd28a,
-    emissive: new THREE.Color('#ffaa44'),
-    emissiveIntensity: 2.0,
-    roughness: 0.25,
+    emissive: new THREE.Color('#f59e0b'),
+    emissiveIntensity: 1.65,
+    roughness: 0.22,
     metalness: 0.15,
   });
   ensureImmutablePbrPlaceholders(gantryDeckMat, { anisotropy: 4 });
@@ -254,49 +232,51 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   ensureImmutablePbrPlaceholders(gantryLampMat, { anisotropy: 2 });
 
   const gantryGroup = new THREE.Group();
-  gantryGroup.name = 'Ironreef_V5LaunchGantryPad';
-  const deckGeo = new THREE.CylinderGeometry(2.65, 3.30, 0.76, 8);
-  deckGeo.translate(0, -0.26, 0);
+  gantryGroup.name = 'Ironreef_V7DryDockAlcove';
+  // Raised 40-segment chamfered steel turntable deck (top flush at y = +0.46, deep skirt to -1.04 clears all sand ripples!)
+  const deckGeo = new THREE.CylinderGeometry(3.65, 4.55, 1.50, 40);
+  deckGeo.translate(0, -0.29, 0);
   const deckMesh = new THREE.Mesh(deckGeo, gantryDeckMat);
   deckMesh.receiveShadow = true;
   deckMesh.castShadow = true;
   gantryGroup.add(deckMesh);
 
-  const collarGeo = new THREE.CylinderGeometry(2.85, 2.95, 0.08, 8, 1, true);
-  collarGeo.translate(0, 0.08, 0);
+  // Outer recessed steel coaming bezel
+  const collarGeo = new THREE.TorusGeometry(3.62, 0.12, 10, 48);
+  collarGeo.rotateX(Math.PI * 0.5);
+  collarGeo.translate(0, 0.42, 0);
   const collarMesh = new THREE.Mesh(collarGeo, gantryCollarMat);
   collarMesh.receiveShadow = true;
   gantryGroup.add(collarMesh);
 
-  const stanchionGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.92, 6);
-  stanchionGeo.translate(0, 0.46, 0);
-  const lampCapGeo = new THREE.BoxGeometry(0.22, 0.12, 0.22);
+  // 4 Flush embedded deck-strip amber/cyan beacons recessed at r=3.30m (ZERO vertical posts near legs!)
+  const stanchionGeo = new THREE.BoxGeometry(0.92, 0.03, 0.08);
+  const lampCapGeo = new THREE.BoxGeometry(0.76, 0.036, 0.055);
   for (let i = 0; i < 4; i++) {
     const ang = Math.PI * 0.25 + (i * Math.PI) / 2;
-    const post = new THREE.Mesh(stanchionGeo, gantryDeckMat);
-    post.position.set(Math.cos(ang) * 2.48, 0.06, Math.sin(ang) * 2.48);
-    post.rotation.y = -ang;
-    post.castShadow = true;
+    const post = new THREE.Mesh(stanchionGeo, gantryCollarMat);
+    post.position.set(Math.cos(ang) * 3.30, 0.468, Math.sin(ang) * 3.30);
+    post.rotation.y = -ang + Math.PI * 0.5;
     post.receiveShadow = true;
     const lamp = new THREE.Mesh(lampCapGeo, gantryLampMat);
-    lamp.position.set(0, 0.94, 0);
+    lamp.position.set(0, 0.012, 0);
     lamp.userData.isVFX = true;
     post.add(lamp);
     gantryGroup.add(post);
   }
   group.add(gantryGroup);
 
-  // Attach stage lights directly to scene with visible=true permanently (modulate intensity only!)
-  // so TITLE -> PLAYING NEVER mutates NUM_SPOT_LIGHTS / NUM_POINT_LIGHTS or triggers full-scene recompiles!
-  const warmRimSpot = new THREE.SpotLight('#ffcb77', 0.0, 38.0, Math.PI * 0.26, 0.78, 1.4);
+  // Constant-pool studio lights (visible=true always; modulate intensity only -> zero recompiles!):
+  // Warm 3200K key carves chest armor & metallic bevels; cool 14000K rim separates silhouette from coral canyon.
+  const warmRimSpot = new THREE.SpotLight('#ffd49b', 0.0, 40.0, Math.PI * 0.28, 0.72, 1.35);
   warmRimSpot.name = 'Ironreef_V3TitleWarmRimSpot';
-  warmRimSpot.position.set(-7.5, -17.6, 6.8);
-  warmRimSpot.target.position.set(0.0, -24.6, 0.0);
+  warmRimSpot.position.set(-7.2, -16.8, -5.8);
+  warmRimSpot.target.position.set(0.0, -24.4, 0.0);
   warmRimSpot.castShadow = false;
   warmRimSpot.visible = true;
-  const canyonCrownLight = new THREE.PointLight('#67e8f9', 0.0, 28.0, 1.6);
+  const canyonCrownLight = new THREE.PointLight('#7dd3fc', 0.0, 32.0, 1.45);
   canyonCrownLight.name = 'Ironreef_V3TitleCanyonCrownLight';
-  canyonCrownLight.position.set(2.8, -16.3, 4.2);
+  canyonCrownLight.position.set(4.6, -18.2, 6.2);
   canyonCrownLight.visible = true;
   if (scene) scene.add(warmRimSpot, warmRimSpot.target, canyonCrownLight);
   else group.add(warmRimSpot, warmRimSpot.target, canyonCrownLight);
@@ -333,7 +313,7 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     }
   }
 
-  function update({ inTitleMode = false, uiScreen = 'TITLE', elapsedSec = 0, isMobile = false, heroWorldPos = null, seabedY = -26.8 } = {}) {
+  function update({ inTitleMode = false, uiScreen = 'TITLE', elapsedSec = 0, heroWorldPos = null, seabedY = -26.8 } = {}) {
     if (!inTitleMode) { if (group.visible || warmRimSpot.intensity > 0 || canyonCrownLight.intensity > 0) setVisible(false); return; }
     if (!group.visible) setVisible(true);
     hydrateAllAvailable();
@@ -343,29 +323,27 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     const hz = Array.isArray(heroWorldPos) ? heroWorldPos[2] : (heroWorldPos?.z ?? 0);
     const gx = hx - ox, gy = seabedY - oy, gz = hz - oz;
     group.position.set(gx, gy, gz);
-    warmRimSpot.position.set(gx - 7.5, gy + 9.2, gz + 6.8);
-    warmRimSpot.target.position.set(gx, gy + 2.2, gz);
+    warmRimSpot.position.set(gx - 7.2, gy + 10.0, gz - 5.8);
+    warmRimSpot.target.position.set(gx, gy + 2.4, gz);
     warmRimSpot.target.updateMatrixWorld();
-    warmRimSpot.intensity = 20.0;
-    canyonCrownLight.position.set(gx + 2.8, gy + 10.5, gz + 4.2);
-    canyonCrownLight.intensity = 3.2;
+    warmRimSpot.intensity = 28.0;
+    canyonCrownLight.position.set(gx + 4.6, gy + 8.6, gz + 6.2);
+    canyonCrownLight.intensity = 6.5;
 
     const screen = String(uiScreen || 'TITLE').toUpperCase();
-    kelpMesh.count = isMobile ? 8 : KELP_PLACEMENTS.length;
-    for (let i = 0; i < slots.length; i++) if (slots[i].root) slots[i].root.visible = !isMobile || slots[i].spec.mobile;
+    kelpMesh.count = KELP_PLACEMENTS.length;
+    for (let i = 0; i < slots.length; i++) if (slots[i].root) slots[i].root.visible = true;
 
-    const rayCount = isMobile ? 3 : raySlots.length;
     for (let i = 0; i < raySlots.length; i++) {
       const rs = raySlots[i];
-      rs.mesh.visible = i < rayCount;
-      if (!rs.mesh.visible) continue;
-      rs.mesh.position.x = rs.cfg.x + Math.sin(elapsedSec * 0.28 + rs.cfg.phase) * 0.95;
-      rs.mat.uniforms.uOpacity.value = screen === 'MECH_BAY' ? 0.10 : 0.14;
+      rs.mesh.visible = true;
+      rs.mesh.position.x = rs.cfg.x + Math.sin(elapsedSec * 0.22 + rs.cfg.phase) * 0.85;
+      rs.mat.uniforms.uOpacity.value = screen === 'MECH_BAY' ? 0.06 : 0.09;
     }
 
-    dockHalo.setColor(screen === 'MECH_BAY' ? '#f59e0b' : screen === 'ONLINE' ? '#34d399' : '#38bdf8');
-    dockHalo.setOpacity(screen === 'MECH_BAY' ? 0.36 : screen === 'ONLINE' ? 0.26 : 0.18);
-    dockHalo.setRadius(screen === 'ONLINE' ? 4.4 : 2.05);
+    dockHalo.setColor(screen === 'MECH_BAY' ? '#f59e0b' : screen === 'ONLINE' ? '#34d399' : '#22d3ee');
+    dockHalo.setOpacity(screen === 'MECH_BAY' ? 0.14 : screen === 'ONLINE' ? 0.12 : 0.07);
+    dockHalo.setRadius(screen === 'ONLINE' ? 5.2 : 3.45);
   }
 
   function dispose() {

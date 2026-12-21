@@ -138,6 +138,9 @@ export function createCameraController({
   let recoilPitchKick = 0;
   let recoilYawKick = 0;
   let kineticSlowMoActive = false;
+  let divePodTimer = 0;
+  const DIVE_POD_INTRO_SEC = 1.6;
+  const _tmpLockPos = new THREE.Vector3();
 
   // Zero-allocation raycaster & uniform-only shader dither tracker (NEVER mutates mat.transparent!)
   const raycaster = new THREE.Raycaster();
@@ -282,12 +285,8 @@ export function createCameraController({
       gameplayLookSnapped = false;
       if (fadedMaterials.size > 0) clearAllObstructionFades();
       const reefFloorY = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed) - floatingOrigin.originY;
-      const isMobile =
-        typeof window !== 'undefined' &&
-        (window.innerWidth <= 640 || (window.innerHeight > window.innerWidth && window.innerWidth <= 768));
-
       _tmpHeroBase.set(_tmpScenePos.x, reefFloorY, _tmpScenePos.z);
-      getMenuCameraPose(uiScreen || 'TITLE', elapsedSec, isMobile, _tmpHeroBase, _tmpMenuPose);
+      getMenuCameraPose(uiScreen || 'TITLE', elapsedSec, false, _tmpHeroBase, _tmpMenuPose);
 
       camera.fov += (_tmpMenuPose.fov - camera.fov) * Math.min(1, dt * 5.0);
       camera.updateProjectionMatrix();
@@ -340,10 +339,8 @@ export function createCameraController({
     recoilPitchKick *= Math.max(0, 1 - dt * 14.0);
     recoilYawKick *= Math.max(0, 1 - dt * 14.0);
 
-    // Portrait mobile centers hero (shoulderOffset -> 0) so mech never clips x=0
-    const portraitShoulderScale = camera.aspect < 0.75 ? THREE.MathUtils.clamp((camera.aspect - 0.44) / 0.31, 0.0, 1.0) : 1.0;
     const trailDist = (magLocked ? 7.8 : 8.7) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
-    const shoulderOffset = (magLocked ? 1.75 : 1.55) * portraitShoulderScale * smoothedShoulderSign;
+    const shoulderOffset = (magLocked ? 1.75 : 1.55) * smoothedShoulderSign;
     const shoulderRight = shoulderOffset;
     const heightOff = (magLocked ? 2.85 : 3.2) * (0.42 + 0.58 * cosP);
     // Keep minimum horizontal aft distance even at ±78 deg so camera.lookAt never hits vertical pole
@@ -418,6 +415,15 @@ export function createCameraController({
     };
     enforceMinCamClearance(_tmpCamDesired);
 
+    if (divePodTimer > 0) {
+      divePodTimer = Math.max(0, divePodTimer - dt);
+      const u = divePodTimer / DIVE_POD_INTRO_SEC; // 1 -> 0
+      const ease = u * u * u;
+      _tmpCamDesired.y += ease * 13.5;
+      _tmpCamDesired.x += horizBackX * ease * 9.0;
+      _tmpCamDesired.z += horizBackZ * ease * 9.0;
+    }
+
     const followRate = magLocked ? 13.0 : 10.5;
     if (!gameplayLookSnapped) {
       // Snap cleanly behind mech when entering gameplay (never chord-lerp through helmet/visor!)
@@ -447,6 +453,15 @@ export function createCameraController({
       lookAnchorY + (basis.forward[1] + recoilPitchKick) * lookDist,
       _tmpScenePos.z + basis.forward[2] * lookDist + basis.right[2] * (lookShoulder + recoilYawKick * 12.0)
     );
+    // Gentle lock-on soft-orbit bias (18% pull toward locked hostile, never fights mouse yaw)
+    if (lp.lockTargetId && Array.isArray(matchState.enemies)) {
+      const target = matchState.enemies.find((e) => e.id === lp.lockTargetId && e.alive);
+      if (target && Array.isArray(target.pos)) {
+        floatingOrigin.worldToSceneVec(target.pos, _tmpLockPos);
+        _tmpLockPos.y += (target.hitRadius || 2.0) * 0.45;
+        _tmpCamLook.lerp(_tmpLockPos, 0.18);
+      }
+    }
     if (!gameplayLookSnapped) {
       smoothedGameplayLookAt.copy(_tmpCamLook);
       gameplayLookSnapped = true;
@@ -468,6 +483,9 @@ export function createCameraController({
     updateGameplayCamera,
     setFovBase,
     setShakeScale,
+    triggerDivePodIntro() { divePodTimer = DIVE_POD_INTRO_SEC; },
+    skipDivePodIntro() { divePodTimer = 0; },
+    isDivePodIntroActive: () => divePodTimer > 0,
     setMotionBlurScale,
     setObstructionDitherEnabled,
     toggleShoulderSide: () => {

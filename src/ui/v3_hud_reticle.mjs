@@ -1,8 +1,7 @@
-// IRONREEF v3.0: Abyssal Descent — Hybrid Tactical-Diegetic Corner HUD & Center Reticle
-// Enforces <= 15% HUD coverage, <= 28 HUD words, <= 6 words/element, 0 emojis, centerZoneBlocked === false.
+// IRONREEF v7.0: Abyssal Descent — Desktop Hybrid Tactical-Diegetic Corner HUD & Center Reticle
+// Enforces <= 14% HUD coverage, <= 28 HUD words, <= 6 words/element, 0 emojis, centerZoneBlocked === false.
 // Core-6 SVG Ability Dock (LMB, RMB, Q, E, X, V + contextual MAG/RIP badges), Shelf I/II/III & Cursed Relic
-// 1.0x..6.0x Pill + Dive-Bell [F] BANK/DESCEND prompt, center SVG reticle (data-hud-reticle="true"),
-// trimmed zero-overlap 390x844 mobile touch controls (>= 48px above 60px safe area), and getHudMetrics().
+// 1.0x..6.0x Pill + Dive-Bell [F] BANK/DESCEND prompt, center SVG reticle, and getHudMetrics().
 
 export const V3_HUD_STYLE_ID = 'ironreef-v3-hud-styles';
 const EMOJI_TEST_RE = /\p{Extended_Pictographic}/u;
@@ -37,19 +36,8 @@ export const V3_HUD_CSS = `
 .ir-relic-pill[data-cursed="abyss"] { border-color: #F43F5E; color: #FDA4AF; background: rgba(52, 8, 22, 0.86); box-shadow: 0 0 12px rgba(244, 63, 94, 0.42); }
 .ir-divebell-prompt { display: none; position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%) skewX(-4deg); padding: 4px 12px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; border-left: 3px solid #F59E0B; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; pointer-events: none; white-space: nowrap; }
 .ir-hud[data-divebell-visible="true"] .ir-ctx-prompt { opacity: 0 !important; }
-.ir-hud[data-touch-active="true"] .ir-skills, body.ir-touch-active .ir-skills { display: none !important; }
 .ir-aim-reticle { width: 56px; height: 56px; }
 .ir-lock-reticle { width: 84px; height: 84px; }
-.ir-stick-zone { left: 12px; bottom: 84px; width: 96px; height: 96px; background: rgba(6, 14, 26, 0.44); }
-.ir-touch-actions { right: 10px; bottom: 84px; grid-template-columns: repeat(5, 46px); gap: 5px; }
-.ir-tbtn { width: 46px; height: 46px; min-width: 46px; min-height: 46px; background: rgba(6, 14, 26, 0.56); }
-@media (max-width: 640px) {
-  .ir-vitals-cluster { bottom: 10px; left: 10px; width: 172px; }
-  .ir-skills { display: none !important; }
-  .ir-depth-rail { right: 8px; top: 340px; width: 54px; }
-  .ir-depth-track { height: 84px; }
-  .ir-divebell-prompt { bottom: 205px; top: auto; font-size: 10px; }
-}
 `;
 
 export function injectV3HudStyles(doc = typeof document !== 'undefined' ? document : null) {
@@ -114,15 +102,7 @@ export function buildV3LockReticleHtml() {
 }
 
 export function buildV3TouchControlsHtml() {
-  return (
-    '<button class="ir-tbtn" data-act="up">UP</button><button class="ir-tbtn" data-act="dn">DN</button>' +
-    '<button class="ir-tbtn" data-act="sonar">Q</button><button class="ir-tbtn" data-act="torp">E</button>' +
-    '<button class="ir-tbtn" data-act="overdrive" data-accent="amber">OVR</button>' +
-    '<button class="ir-tbtn" data-act="boost">BST</button><button class="ir-tbtn" data-act="interact" data-accent="amber">ACT</button>' +
-    '<button class="ir-tbtn" data-act="parry" data-accent="amber">PRY</button>' +
-    '<button class="ir-tbtn" data-act="harp" data-accent="amber">HRP</button>' +
-    '<button class="ir-tbtn" data-act="fire" data-accent="amber">FIR</button>'
-  );
+  return '';
 }
 
 export function deriveShelfAndRelicHudState(player, state) {

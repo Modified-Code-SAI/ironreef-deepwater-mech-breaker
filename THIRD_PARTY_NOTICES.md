@@ -1,6 +1,6 @@
 # Third-Party Notices & License Inventory
 
-This file documents all third-party libraries, fonts, decoders, and authoring tools used by **Ironreef: Deepwater Mech-Breaker (v5.4.1)**. All bundled runtime components use permissive open-source licenses compatible with both public repositories and global commercial distribution.
+This file documents all third-party libraries, fonts, decoders, and authoring tools used by **Ironreef: Deepwater Mech-Breaker (v7.0.0 — Desktop Web Browser Edition)**. All bundled runtime components use permissive open-source licenses compatible with both public repositories and global commercial distribution.
 
 ## Bundled Runtime Dependencies
 
@@ -8,7 +8,7 @@ This file documents all third-party libraries, fonts, decoders, and authoring to
 - **Source:** https://github.com/mrdoob/three.js
 - **Copyright:** (c) 2010–2026 Three.js authors
 - **License:** MIT License (https://opensource.org/licenses/MIT)
-- **Usage:** WebGPU/WebGL2 rendering, TSL shaders, glTF/Draco/Meshopt/KTX2 loaders, math & scene graph.
+- **Usage:** WebGL2 rendering (`AgXToneMapping`), single-import `'three'` scene graph, glTF/Meshopt/KTX2/Draco loaders, and post-processing.
 
 ### Orbitron Font (`@fontsource/orbitron@5.3.1`) — SIL Open Font License 1.1
 - **Source:** https://github.com/fontsource/fontsource / Google Fonts Orbitron
@@ -23,17 +23,18 @@ This file documents all third-party libraries, fonts, decoders, and authoring to
 ### Google Draco glTF Decoder (`public/decoders/draco/`) — Apache License 2.0
 - **Source:** https://github.com/google/draco (vendored from `three@0.187.0`)
 - **License:** Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
-- **Notice:** Bundled unmodified for client-side glTF geometry decompression.
+- **Notice:** Bundled unmodified for fallback client-side glTF geometry decompression compatibility.
 
 ### meshoptimizer Decoder (`public/decoders/meshopt_decoder.module.js`) — MIT License
 - **Source:** https://github.com/zeux/meshoptimizer (vendored from `three@0.187.0`)
 - **Copyright:** (c) 2016–2026 Arseny Kapoulkine
 - **License:** MIT License (https://opensource.org/licenses/MIT)
+- **Usage:** Primary client-side glTF Meshopt geometry decompression across all 27 `.glb` assets.
 
 ### Khronos Basis Universal / KTX2 Transcoder (`public/decoders/basis/`) — Apache License 2.0
 - **Source:** https://github.com/BinomialLLC/basis_universal (vendored from `three@0.187.0`)
 - **License:** Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
-- **Notice:** Bundled unmodified for client-side GPU texture transcoding (ETC1S / UASTC).
+- **Notice:** Bundled unmodified for client-side GPU texture transcoding (UASTC normal/ORM + ETC1S/UASTC albedo/emissive).
 
 ## Build & Tooling Dependencies (Dev Only)
 
@@ -41,20 +42,27 @@ This file documents all third-party libraries, fonts, decoders, and authoring to
 - **Source:** https://github.com/vitejs/vite
 - **License:** MIT License (https://opensource.org/licenses/MIT)
 
-## Asset Generation & Authoring Pipeline (v5.4.1 Commercial Target)
+## Asset Generation & Authoring Pipeline (v7.0.0 Commercial Public Target)
+
+All runtime provenance and per-asset disclosures are maintained in [studio/ai_provenance_ledger.json](studio/ai_provenance_ledger.json) and [studio/sbom.spdx.json](studio/sbom.spdx.json). Zero runtime generative API calls execute in the shipped web app.
 
 ### Microsoft TRELLIS (`trellis_mit`) — MIT License
 - **Source:** https://github.com/microsoft/TRELLIS
 - **License:** MIT License (unrestricted global commercial & public repository safe)
-- **Usage:** Complete 27-GLB base geometry synthesis from multi-view concept sheets (`35.26 MB` Meshopt-compressed `.glb` assets with lossless PNG normal, ORM, and emissive maps; single-sided `doubleSided: false`; 0 legacy third-party non-MIT 3D models).
+- **Usage:** Complete 27-GLB geometry synthesis from multi-view concept sheets and precision Blender 5.2 CAD builders (`57.30 MB` total, 100% KTX2+Meshopt Profile B `.glb` assets, `doubleSided: false`, 0 unweighted vertices, 0 non-MIT/banned 3D models).
 
 ### Kokoro-82M (`hexgrad/Kokoro-82M`) — Apache License 2.0
 - **Source:** https://huggingface.co/hexgrad/Kokoro-82M
 - **License:** Apache-2.0 (unrestricted global commercial & public repository safe)
-- **Usage:** Offline neural synthesis for 47 radio transmission voiceover clips under `assets/audio/vo/*.ogg` (`-24 LKFS / -2.0 dBTP`, 48 kHz mono Ogg Vorbis).
+- **Usage:** Offline neural synthesis for 47 radio transmission voiceover clips under `assets/audio/vo/*.ogg` (`-24 LUFS`, 48 kHz mono Ogg Vorbis).
 
 ### Google Flow Music (Lyria 4) — Adaptive 4-Stem Soundtrack
-- **Usage:** Offline generation of 4 instrumental `116 BPM` D minor deep-sea adaptive stems (`assets/audio/music_01_explore.ogg` .. `music_04_boss.ogg`), trimmed/crossfaded to bar-aligned seamless 48 kHz stereo Ogg Vorbis loops (`-24 LKFS / -2.0 dBTP`). See `studio/steam_ai_disclosure.md`.
+- **Usage:** Offline generation of 4 instrumental `116 BPM` D minor deep-sea adaptive stems (`assets/audio/music_01_explore.ogg` .. `music_04_boss.ogg`), trimmed/crossfaded to bar-aligned seamless 48 kHz stereo Ogg Vorbis loops (`-22.4` to `-23.7 LUFS`).
+- **Release Scope:** Cleared for free desktop web release; archive generation receipts privately prior to any future paid storefront monetization.
+
+### Original Procedural Foley & Combat SFX Bank (`assets/audio/sfx/*.ogg`)
+- **License:** All Rights Reserved — Ironreef Original IP (offline Python/NumPy/DSP synthesis via `tools/forge_v7_sfx_bank.py`).
+- **Usage:** 34 mastered 48 kHz Ogg Vorbis combat, mechanical, underwater acoustics, UI, and dive-intro SFX (`0.215 MB` total). Together with 4 stems + 47 VO clips, the shipped audio bank comprises **85 `.ogg` assets**.
 
 ### Blender 5.2 LTS — GPL-3.0 Authoring Application
 - **Source:** https://www.blender.org

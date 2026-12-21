@@ -191,7 +191,11 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
   const prevPhase = boss.phase || 1;
   const nextPhase = hpRatio <= 0.30 ? 3 : hpRatio <= 0.65 ? Math.max(prevPhase, 2) : prevPhase;
   boss.phase = nextPhase;
+  const prevExposed = Boolean(boss.coreExposed);
   boss.coreExposed = boss.phase >= 3 || (Array.isArray(boss.coolingPylons) && boss.coolingPylons.every((p) => !p.alive));
+  if (boss.coreExposed && !prevExposed && boss.phase < 3 && extraCtx.onBossEvent) {
+    extraCtx.onBossEvent({ kind: 'pylon_shattered', enemy: boss });
+  }
   if (nextPhase !== prevPhase && extraCtx.onBossEvent) {
     extraCtx.onBossEvent({ kind: 'kraken_phase', enemy: boss, phase: nextPhase, prevPhase });
   }
@@ -242,13 +246,20 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
       boss.laserAngle = (boss.laserAngle || 0) + dt * (boss.phase >= 3 ? 0.85 : 0.62);
       boss.telegraphType = 'unblockable';
       boss.animState = 'laser_grid';
+    } else if (boss.laserWindupTimer > 0) {
+      boss.laserWindupTimer = Math.max(0, boss.laserWindupTimer - dt);
+      boss.telegraphType = 'unblockable';
+      boss.animState = 'laser_windup';
+      if (boss.laserWindupTimer <= 0) {
+        boss.laserActiveTimer = 4.2;
+        boss.laserCooldown = boss.phase >= 3 ? 8.5 : 10.5;
+      }
     } else {
       boss.laserCooldown = Math.max(0, (boss.laserCooldown ?? 6.5) - dt);
       if (boss.laserCooldown <= 0) {
-        boss.laserActiveTimer = 4.2;
-        boss.laserCooldown = boss.phase >= 3 ? 8.5 : 10.5;
+        boss.laserWindupTimer = 0.55;
         boss.telegraphType = 'unblockable';
-        boss.animState = 'laser_grid';
+        boss.animState = 'laser_windup';
       }
     }
     boss.mineVolleyCooldown = Math.max(0, (boss.mineVolleyCooldown ?? 8.5) - dt);

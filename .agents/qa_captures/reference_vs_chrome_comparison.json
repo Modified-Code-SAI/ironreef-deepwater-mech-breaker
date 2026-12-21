@@ -1,56 +1,32 @@
 {
   "ok": true,
-  "version": "5.4.1",
+  "version": "7.0.0",
   "plates": {
     "overall_gameplay": {
-      "correlation": 0.863,
-      "grayscale_p95_p05_span": 0.4282,
-      "sat_diff": 0.1656,
-      "hue_dist": 0.0136,
-      "live_mean_sat": 0.3966,
-      "ref_mean_sat": 0.5622
+      "correlation": 0.8641,
+      "grayscale_p95_p05_span": 0.4226
     },
     "environment_vista": {
-      "correlation": 0.9415,
-      "grayscale_p95_p05_span": 0.2422,
-      "sat_diff": 0.0192,
-      "hue_dist": 0.0076,
-      "live_mean_sat": 0.5948,
-      "ref_mean_sat": 0.6139
+      "correlation": 0.8905,
+      "grayscale_p95_p05_span": 0.2789
     },
     "environment_detail": {
-      "correlation": 0.8524,
-      "grayscale_p95_p05_span": 0.5066,
-      "sat_diff": 0.0779,
-      "hue_dist": 0.0084,
-      "live_mean_sat": 0.3425,
-      "ref_mean_sat": 0.4204
+      "correlation": 0.9089,
+      "grayscale_p95_p05_span": 0.363
     },
     "character_hero": {
-      "correlation": 0.9243,
-      "grayscale_p95_p05_span": 0.3315,
-      "sat_diff": 0.0482,
-      "hue_dist": 0.1332,
-      "live_mean_sat": 0.0908,
-      "ref_mean_sat": 0.0425
+      "correlation": 0.928,
+      "grayscale_p95_p05_span": 0.3323
     },
     "character_action_roster": {
-      "correlation": 0.9013,
-      "grayscale_p95_p05_span": 0.4131,
-      "sat_diff": 0.1945,
-      "hue_dist": 0.1316,
-      "live_mean_sat": 0.2612,
-      "ref_mean_sat": 0.4558
+      "correlation": 0.8751,
+      "grayscale_p95_p05_span": 0.4482
     },
     "ui_hud_and_menu": {
-      "correlation": 0.9032,
-      "grayscale_p95_p05_span": 0.4965,
-      "sat_diff": 0.2291,
-      "hue_dist": 0.0185,
-      "live_mean_sat": 0.4365,
-      "ref_mean_sat": 0.6656
+      "correlation": 0.8622,
+      "grayscale_p95_p05_span": 0.5285
     }
   },
-  "motion_mean_l1": 8.055,
+  "motion_mean_l1": 9.199,
   "errors": []
 }

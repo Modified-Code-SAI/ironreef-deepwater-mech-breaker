@@ -25,11 +25,11 @@ const BEACON_SHAFT_FS = /* glsl */ `
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
   void main() {
     float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-    float edgeSoft = pow(max(ndotv, 0.0001), 3.25);
-    float verticalFade = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.18, 0.88, vUv.y));
-    float sonarWave = 0.62 + 0.38 * sin(vUv.y * 28.0 - uTime * uPulseSpeed);
-    float ringSweep = exp(-pow(fract(vUv.y * 2.2 - uTime * 0.42) - 0.5, 2.0) * 34.0) * 0.48;
-    float alpha = clamp(edgeSoft * verticalFade * (sonarWave + ringSweep) * uOpacity, 0.0, 0.26);
+    float edgeSoft = pow(max(ndotv, 0.0001), 3.8);
+    float verticalFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.18, 0.88, vUv.y));
+    float sonarWave = 0.62 + 0.38 * sin(vUv.y * 24.0 - uTime * uPulseSpeed);
+    float ringSweep = exp(-pow(fract(vUv.y * 2.2 - uTime * 0.42) - 0.5, 2.0) * 34.0) * 0.38;
+    float alpha = clamp(edgeSoft * verticalFade * (sonarWave + ringSweep) * uOpacity, 0.0, 0.16);
     if (alpha < 0.005) discard;
     vec3 col = mix(uColor * 1.15, vec3(0.92, 0.98, 1.0), ringSweep * 0.45);
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.2)), alpha);
@@ -78,8 +78,8 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
   if (scene) scene.add(group);
 
   const uTime = sharedUniforms?.uTime || { value: 0.0 };
-  const shaftGeo = new THREE.CylinderGeometry(0.55, 2.35, 128.0, 16, 1, true);
-  shaftGeo.translate(0, 64.0, 0);
+  const shaftGeo = new THREE.CylinderGeometry(1.15, 2.45, 56.0, 16, 1, true);
+  shaftGeo.translate(0, 28.0, 0);
 
   const POOL_SIZE = 4;
   const pendingModelKeys = new Set();
@@ -95,7 +95,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
     const shaftMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      uniforms: { uTime, uColor: { value: new THREE.Color('#22d3ee') }, uOpacity: { value: 0.14 }, uPulseSpeed: { value: 3.4 } },
+      uniforms: { uTime, uColor: { value: new THREE.Color('#22d3ee') }, uOpacity: { value: 0.09 }, uPulseSpeed: { value: 3.4 } },
       vertexShader: BEACON_SHAFT_VS, fragmentShader: BEACON_SHAFT_FS,
     });
     const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
@@ -168,7 +168,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     if (!group.visible) anchorLight.intensity = 0.0;
   }
 
-  function sync(matchState, dt = 0.016, { inTitleMode = false, elapsedSec = 0, isMobile = false, localPlayer = null } = {}) {
+  function sync(matchState, dt = 0.016, { inTitleMode = false, elapsedSec = 0, localPlayer = null } = {}) {
     void dt;
     if (!matchState || inTitleMode) { if (group.visible) setVisible(false); return; }
     const rawBells = matchState.v3Tier?.diveBells || matchState.diveBells || [];
@@ -201,9 +201,9 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
       const pulse = 0.85 + 0.15 * Math.sin(elapsedSec * (isBanking || isDescending ? 7.5 : 2.8) + i * 1.3);
       slot.shaftMat.uniforms.uColor.value.set(colorHex);
-      slot.shaftMat.uniforms.uOpacity.value = isCompleted ? 0.06 : isBanking || isDescending ? 0.22 * pulse : 0.14 * pulse;
+      slot.shaftMat.uniforms.uOpacity.value = isCompleted ? 0.04 : isBanking || isDescending ? 0.14 * pulse : 0.09 * pulse;
       slot.shaftMat.uniforms.uPulseSpeed.value = isBanking || isDescending ? 6.8 : 3.2;
-      slot.shaftMesh.scale.set(isBanking ? 1.25 : 1.0, isMobile ? 0.78 : 1.0, isBanking ? 1.25 : 1.0);
+      slot.shaftMesh.scale.set(isBanking ? 1.25 : 1.0, 1.0, isBanking ? 1.25 : 1.0);
 
       slot.fieldHalo.setColor(colorHex);
       slot.fieldHalo.setRadius(Math.max(5.5, Number(bell.radiusM) || 8.5));
@@ -221,7 +221,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     if (nearestDistSq < 180 * 180) {
       anchorLight.position.set(nx, ny, nz);
       anchorLight.color.set(nCol);
-      anchorLight.intensity = isMobile ? nInt * 0.72 : nInt;
+      anchorLight.intensity = nInt;
     } else {
       anchorLight.intensity = 0.0;
     }

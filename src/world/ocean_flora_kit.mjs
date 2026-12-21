@@ -12,24 +12,20 @@ try {
 
 export const QUALITY_SCATTER_TIERS = Object.freeze({
   ultra: Object.freeze({
-    floraMult: 1.15, rockMult: 0.62, fishCount: 220, jellyCount: 34, lod1Scatter: true,
-    rockCullDistM: 132, floraCullDistM: 205, landmarkCullDistM: 310, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+    floraMult: 0.88, rockMult: 0.24, fishCount: 220, jellyCount: 34, lod1Scatter: true,
+    rockCullDistM: 105, floraCullDistM: 185, landmarkCullDistM: 245, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
   }),
   high: Object.freeze({
-    floraMult: 0.85, rockMult: 0.38, fishCount: 160, jellyCount: 24, lod1Scatter: true,
-    rockCullDistM: 102, floraCullDistM: 165, landmarkCullDistM: 255, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+    floraMult: 0.62, rockMult: 0.16, fishCount: 150, jellyCount: 24, lod1Scatter: true,
+    rockCullDistM: 66, floraCullDistM: 136, landmarkCullDistM: 118, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
   }),
   auto: Object.freeze({
-    floraMult: 0.85, rockMult: 0.38, fishCount: 160, jellyCount: 24, lod1Scatter: true,
-    rockCullDistM: 102, floraCullDistM: 165, landmarkCullDistM: 255, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+    floraMult: 0.62, rockMult: 0.16, fishCount: 150, jellyCount: 24, lod1Scatter: true,
+    rockCullDistM: 66, floraCullDistM: 136, landmarkCullDistM: 118, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
   }),
   balanced: Object.freeze({
-    floraMult: 0.50, rockMult: 0.26, fishCount: 96, jellyCount: 14, lod1Scatter: false,
-    rockCullDistM: 88, floraCullDistM: 132, landmarkCullDistM: 215, sectorRadius: 1, shadowLandmarks: false, terrainLodProfile: 'balanced',
-  }),
-  mobile: Object.freeze({
-    floraMult: 0.36, rockMult: 0.16, fishCount: 56, jellyCount: 10, lod1Scatter: false,
-    rockCullDistM: 70, floraCullDistM: 106, landmarkCullDistM: 175, sectorRadius: 1, shadowLandmarks: false, terrainLodProfile: 'mobile',
+    floraMult: 0.44, rockMult: 0.09, fishCount: 104, jellyCount: 16, lod1Scatter: false,
+    rockCullDistM: 50, floraCullDistM: 104, landmarkCullDistM: 92, sectorRadius: 1, shadowLandmarks: false, terrainLodProfile: 'balanced',
   }),
 });
 
@@ -178,18 +174,18 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
   const uvs = [];
   const indices = [];
 
-  // Helper: evaluate gentle curving helical spine of the Macrocystis stipe at ty in [0..1]
+  // Helper: smooth 16-seg spline curve for Macrocystis stipe (zero sharp zigzag kinks!)
   const sampleSpine = (ty) => {
-    const canopyArch = smoothstep(0.70, 1.0, ty);
+    const canopyArch = smoothstep(0.68, 1.0, ty);
     const canopyArch2 = canopyArch * canopyArch;
-    const x = Math.sin(ty * 3.8 + 0.4) * 0.24 * ty + canopyArch2 * 1.25;
-    const z = Math.cos(ty * 3.2 - 0.3) * 0.22 * ty + canopyArch2 * 0.65;
-    const y = ty <= 0.0 ? 0.0 : clamp(ty - canopyArch2 * 0.055, 0.0, 1.0);
+    const x = Math.sin(ty * 2.15 + 0.35) * 0.28 * ty + canopyArch2 * 1.15;
+    const z = Math.cos(ty * 1.75 - 0.25) * 0.24 * ty + canopyArch2 * 0.55;
+    const y = ty <= 0.0 ? 0.0 : clamp(ty - canopyArch2 * 0.05, 0.0, 1.0);
     return { x, y, z, canopyArch };
   };
 
-  // A. Slender crossed central stipe from seabed holdfast (y=0, r<=0.18, uv.y=0) to canopy crown
-  const stipeSegY = 8;
+  // A. Slender 16-segment crossed central stipe rooted at y=0 with smooth spherical proxy normals
+  const stipeSegY = 16;
   const stipeAngles = [0.2, 0.2 + Math.PI * 0.5];
   for (let sa = 0; sa < stipeAngles.length; sa++) {
     const baseAng = stipeAngles[sa];
@@ -234,8 +230,8 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
     { y0: 0.76, y1: 1.00, halfW: 1.58, reach: 2.25, az: 3.45, isCrown: true },
   ];
 
-  const cardSegX = 1;
-  const cardSegY = 3;
+  const cardSegX = 2;
+  const cardSegY = 6;
   for (let t = 0; t < frondTiers.length; t++) {
     const tier = frondTiers[t];
     const dirX = Math.cos(tier.az);
@@ -271,14 +267,14 @@ export function createGiantKelpRibbonGeometry(threeLib = _THREE) {
         const px = cx + sideX * (s * halfW) + dirX * cup;
         const pz = cz + sideZ * (s * halfW) + dirZ * cup;
 
-        // Soft upward-biased normals so both front and back faces stay sunlit golden-olive
-        const nx = dirX * (0.28 + 0.14 * ly) + sideX * (-s * 0.18);
-        const ny = 0.88 + 0.12 * ly;
-        const nz = dirZ * (0.28 + 0.14 * ly) + sideZ * (-s * 0.18);
-        const nLen = Math.hypot(nx, ny, nz) || 1.0;
+        // Spherical proxy normals radiating outward + upward so backlit translucency glows seamlessly
+        const snx = cx * 0.36 + sideX * (s * 0.28) + dirX * (0.20 + 0.14 * ly);
+        const sny = 0.72 + 0.24 * ly;
+        const snz = cz * 0.36 + sideZ * (s * 0.28) + dirZ * (0.20 + 0.14 * ly);
+        const nLen = Math.hypot(snx, sny, snz) || 1.0;
 
         positions.push(px, y, pz);
-        normals.push(nx / nLen, ny / nLen, nz / nLen);
+        normals.push(snx / nLen, sny / nLen, snz / nLen);
         uvs.push(u, vCoord);
       }
     }

@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "video": "v5_live_combat_30fps.webm",
+  "video": "v7_live_combat_30fps.webm",
   "extracted_frames_30fps": 45,
   "audio_transients_sec": [],
-  "mean_interpanel_motion_l1": 6.686,
+  "mean_interpanel_motion_l1": 11.92,
   "recommended_critic_model": "none",
   "sheet": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
 }

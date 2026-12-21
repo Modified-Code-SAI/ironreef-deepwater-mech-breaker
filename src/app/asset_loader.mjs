@@ -184,14 +184,9 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
   const spec = MECH_LIVERIES[liveryId] || MECH_LIVERIES.pelagic_standard;
   if (!spec) return;
   const isDefault = liveryId === 'pelagic_standard';
-  if (isDefault) {
-    _liveryTintTmp.setHex(0xffffff);
-  } else {
-    _liveryTintTmp.set(spec.tintHex || '#ffffff').lerp(_whiteTmp, 0.24);
-    const boost = liveryId === 'abyssal_stealth' ? 0.92 : liveryId === 'hadal_hazard' ? 1.28 : liveryId === 'coral_vanguard' ? 1.24 : 1.0;
-    _liveryTintTmp.multiplyScalar(boost);
-  }
+  _liveryTintTmp.set(isDefault ? '#ffffff' : (spec.tintHex || '#ffffff'));
   _liveryAccentTmp.set(spec.rimHex || '#67e8f9');
+  const remapStrength = isDefault ? 0.0 : liveryId === 'coral_vanguard' ? 0.88 : liveryId === 'pelagic_gold_ace' ? 0.90 : 0.82;
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material || obj.userData?.isVFX || obj.userData?.isCollider) return;
@@ -206,24 +201,62 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
       const mName = String(m.name || '');
       const isOpticGlass = /OpticGlass/i.test(mName);
       const isHardware = /_Hardware_PBR/i.test(mName);
+      const isChassis = /_Chassis_PBR/i.test(mName) || (!isOpticGlass && !isHardware);
+
+      // Luminance-preserving chroma-remap strictly on _Chassis_PBR (keeps pelagic_standard untouched 1.0!)
+      if (m.userData._liveryRemapStrength) {
+        m.userData._liveryRemapStrength.value = isChassis ? remapStrength : 0.0;
+      }
+      if (m.userData._liveryRemapColor) {
+        m.userData._liveryRemapColor.value.copy(_liveryTintTmp);
+      }
+      if (isChassis && !m.userData._hasLiveryRemapHook && !m.userData.hasIronreefUnderwaterShader) {
+        m.userData._hasLiveryRemapHook = true;
+        const uStr = { value: remapStrength };
+        const uCol = { value: _liveryTintTmp.clone() };
+        m.userData._liveryRemapStrength = uStr;
+        m.userData._liveryRemapColor = uCol;
+        const prevC = m.onBeforeCompile;
+        const prevK = m.customProgramCacheKey;
+        m.customProgramCacheKey = function () {
+          return `${typeof prevK === 'function' ? prevK.call(this) || '' : ''}_v7_livery_remap`;
+        };
+        m.onBeforeCompile = function (shader, renderer) {
+          if (typeof prevC === 'function') prevC.call(this, shader, renderer);
+          shader.uniforms.uLiveryStr = uStr;
+          shader.uniforms.uLiveryCol = uCol;
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uLiveryStr;\nuniform vec3 uLiveryCol;')
+            .replace('#include <color_fragment>', `#include <color_fragment>
+              if (uLiveryStr > 0.01) {
+                float livLum = max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.03);
+                float paintMask = smoothstep(0.025, 0.12, livLum);
+                vec3 remapped = uLiveryCol * clamp(livLum * 3.1 + 0.10, 0.16, 1.55);
+                diffuseColor.rgb = mix(diffuseColor.rgb, remapped, uLiveryStr * paintMask);
+              }`);
+        };
+        m.needsUpdate = true;
+      }
+
       if (m.color) {
-        if (isDefault || isOpticGlass) {
+        // Keep base color neutral 1.0 on pelagic_standard & OpticGlass/Hardware so frozen v6 albedo is intact!
+        if (isDefault || isOpticGlass || isHardware) {
           m.color.setHex(m.userData._baseColorHex);
-        } else if (isHardware) {
-          // Softly blend alternate livery on machined hardware so bare titanium barrels stay crisp dark metal!
-          const hwTint = _liveryTintTmp.clone().lerp(_whiteTmp, 0.65);
-          m.color.setHex(m.userData._baseColorHex).multiply(hwTint);
+        } else if (m.userData._hasLiveryRemapHook) {
+          m.color.setHex(m.userData._baseColorHex);
         } else {
-          m.color.setHex(m.userData._baseColorHex).multiply(_liveryTintTmp);
+          // Graceful fallback tint when chassis material already compiled before remap switch
+          const fallback = _liveryTintTmp.clone().lerp(_whiteTmp, 0.18).multiplyScalar(1.32);
+          m.color.setHex(m.userData._baseColorHex).multiply(fallback);
         }
       }
       if (m.emissive) {
         if (m.userData._baseEmissiveInt > 0.05) {
-          m.emissive.setHex(m.userData._baseEmissiveHex).lerp(_liveryAccentTmp, isDefault ? 0.0 : isOpticGlass ? 0.25 : 0.55);
+          m.emissive.setHex(m.userData._baseEmissiveHex).lerp(_liveryAccentTmp, isDefault ? 0.0 : isOpticGlass ? 0.25 : 0.62);
           m.emissiveIntensity = m.userData._baseEmissiveInt;
         } else if (!isDefault && !isOpticGlass && !isHardware) {
           m.emissive.copy(_liveryAccentTmp);
-          m.emissiveIntensity = liveryId === 'hadal_hazard' ? 0.14 : 0.10;
+          m.emissiveIntensity = liveryId === 'hadal_hazard' ? 0.12 : 0.08;
         } else {
           m.emissive.setHex(m.userData._baseEmissiveHex);
           m.emissiveIntensity = m.userData._baseEmissiveInt;
@@ -482,6 +515,7 @@ export function createAssetLoader({
       sandSkirtHeight = 0.0,
       propMicroNormalUrl = null,
       liveryId = null,
+      castShadow = true,
     } = {}
   ) {
     let cachedMicroNormal = null;
@@ -492,7 +526,7 @@ export function createAssetLoader({
         obj.userData.isCollider = true;
         return;
       }
-      obj.castShadow = true;
+      obj.castShadow = Boolean(castShadow);
       obj.receiveShadow = true;
       if (hasAncestorMatching(obj, /^team_band$/i) || (obj.material && obj.material.name === 'team_tint')) {
         obj.visible = false;
@@ -563,7 +597,7 @@ export function createAssetLoader({
     const entry = modelCache.get(key);
     if (!entry) return null;
     const clone = SkeletonUtils.clone(entry.scene);
-    sanitizeLoadedModel(clone, opts);
+    sanitizeLoadedModel(clone, { ...opts, castShadow: opts.castShadow ?? (!opts.isEnemy || /^boss_/i.test(String(key || ''))) });
     const animCtrl = entry.animations.length > 0 ? new AAAAnimationController(THREE, clone, entry.animations) : null;
     if (animCtrl) animCtrl.play('idle', { fadeSec: 0.05 });
     return { root: clone, animCtrl, clips: entry.animations };

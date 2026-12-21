@@ -9,7 +9,6 @@ export function deriveLockShieldState({
   isPaused = false,
   isLookDev = false,
   isAgentMode = false,
-  isMobile = false,
   userPointerLock = true,
   isPointerLocked = false,
   isOnlineSession = false,
@@ -20,7 +19,6 @@ export function deriveLockShieldState({
     !isPaused &&
     !isLookDev &&
     !isAgentMode &&
-    !isMobile &&
     userPointerLock &&
     !isPointerLocked &&
     !bypassed

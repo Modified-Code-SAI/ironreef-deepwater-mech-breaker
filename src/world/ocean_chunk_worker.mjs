@@ -12,7 +12,7 @@ export const OCEAN_LOD_SPECS = Object.freeze([
   { lod: 3, size: 512, segments: 12, splitDist: 720 },
 ]);
 
-// v2.0 Optimized Terrain LOD Profiles (tightens Ring 2/3 & mobile subdivisions with zero crack seams via 4m skirts)
+// v7.0 Desktop Terrain LOD Profiles (zero crack seams via 4m skirts)
 export const TERRAIN_LOD_PROFILES = Object.freeze({
   desktop: Object.freeze([
     { lod: 0, size: 64, segments: 28, splitDist: 0 },
@@ -26,17 +26,10 @@ export const TERRAIN_LOD_PROFILES = Object.freeze({
     { lod: 2, size: 256, segments: 8, splitDist: 280 },
     { lod: 3, size: 512, segments: 6, splitDist: 580 },
   ]),
-  mobile: Object.freeze([
-    { lod: 0, size: 64, segments: 18, splitDist: 0 },
-    { lod: 1, size: 128, segments: 12, splitDist: 115 },
-    { lod: 2, size: 256, segments: 8, splitDist: 250 },
-    { lod: 3, size: 512, segments: 4, splitDist: 540 },
-  ]),
 });
 
 export function getLodSpecsForQualityTier(tier = 'desktop') {
   const k = String(tier || 'desktop').toLowerCase();
-  if (k === 'mobile') return TERRAIN_LOD_PROFILES.mobile;
   if (k === 'balanced') return TERRAIN_LOD_PROFILES.balanced;
   return TERRAIN_LOD_PROFILES.desktop;
 }
@@ -290,10 +283,10 @@ export function buildChunkGeometryData({
         const giz = cz * 64 + rz;
 
         // A. Giant Kelp (stride 5: [lx, y - 0.35, lz, heightM, yaw], clear of immediate spawn/chassis radius)
-        const spawnDist = Math.hypot(wx, wz);
+        const spawnDist = Math.min(Math.hypot(wx, wz), Math.hypot(wx - 15.0, wz));
         const spawnFrameBoost = (spawnDist > 16.0 && spawnDist < 78.0 && wz < 12.0) ? 1.45 : 1.0;
         if (
-          spawnDist > 11.5 &&
+          spawnDist > 12.5 &&
           sample.depthM >= 20.0 &&
           sample.depthM <= 150.0 &&
           (sample.kelpDensity > 0.16 || (spawnFrameBoost > 1.0 && sample.depthM >= 21.0)) &&
@@ -362,7 +355,7 @@ export function buildChunkGeometryData({
 
         // D. 3D Rock / Coral / Basalt / Sponge Scatter (stride 7: [lx, y - 0.24, lz, scale, yaw, tiltX, variantIdx])
         //    up to 48 per LOD0 chunk / 24 per LOD1 chunk
-        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 11.5) {
+        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 14.5) {
           const hr = hash2i(gix, giz, seed + 15217);
           const rockThresh = sample.rockDensity * (lod === 0 ? 0.056 : 0.036) * (spawnDist < 76.0 ? 1.24 : 1.0);
           if (hr < rockThresh) {

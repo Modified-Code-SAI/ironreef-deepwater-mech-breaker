@@ -1,5 +1,5 @@
 // Physical event.code Keybinding Registry & Active Input Device / Glyph Family Detector (v5.0).
-// Supports Steam Deck, Xbox, DualSense, KBM & Touch glyph auto-swap + persisted custom rebinds.
+// Supports desktop KBM, Xbox & DualSense glyph auto-swap + persisted custom rebinds.
 
 export const DEFAULT_KEYBINDS = Object.freeze({
   forward: 'KeyW',

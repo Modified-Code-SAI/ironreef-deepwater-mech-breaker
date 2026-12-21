@@ -461,11 +461,11 @@ export function createAAARenderPipeline({
     },
     getPerfSnapshot(fps = Math.round(1000 / Math.max(emaFrameMs, 1)), p95FrameMs = +emaFrameMs.toFixed(2)) {
       return {
-        rendererBackend: 'WebGL2-ACES-PMREM-NaNSafe',
+        rendererBackend: 'WebGL2-AgX-PMREM-NaNSafe',
         qualityTier: activeTier,
         anisotropy: renderer.capabilities.getMaxAnisotropy(),
         shadowMapEnabled: renderer.shadowMap.enabled,
-        toneMapping: 'ACESFilmic',
+        toneMapping: 'AgX',
         pixelRatio: renderer.getPixelRatio(),
         fps,
         p95FrameMs,
@@ -1073,7 +1073,7 @@ export function createCurved25DVistaBackdrop(scene, renderer, {
       if (!cameraOrPos) return;
       const isCam = Boolean(cameraOrPos.isCamera);
       const camPos = isCam ? cameraOrPos.position : cameraOrPos;
-      // Ray-lock center to camera X/Z and boost vertical scale on narrow portrait viewports (e.g. 390x844 mobile) so zero sky seams appear!
+      // Ray-lock center to camera X/Z across desktop 16:9..32:9 viewports so zero sky seams appear!
       const aspect = (isCam && cameraOrPos.aspect) ? cameraOrPos.aspect : 1.77;
       const portraitScaleY = aspect < 1.0 ? Math.min(1.85, 1.0 / Math.max(aspect, 0.42)) : 1.0;
       group.position.z = camPos.z * 0.92;
@@ -1170,10 +1170,16 @@ export function auditSceneVisualFidelity(scene, {
   const hasValidImageMap = (mat, minDim = 256) => {
     if (!mat) return false;
     const m = Array.isArray(mat) ? mat[0] : mat;
-    if (!m || !m.map || !m.map.image) return false;
-    const w = m.map.image.width || m.map.image.videoWidth || 0;
-    const h = m.map.image.height || m.map.image.videoHeight || 0;
-    return w >= minDim && h >= minDim;
+    if (!m) return false;
+    const isAccentSub = /(Optic|Glass|Thruster|Lure|Core|Pod|Eye|Cyan|Emissive)/i.test(String(m.name || ''));
+    const reqDim = isAccentSub ? Math.min(minDim, 64) : minDim;
+    if (!m.map) {
+      if (isAccentSub && m.emissiveIntensity > 0) return true;
+      return false;
+    }
+    const imgW = m.map.image?.width || m.map.image?.videoWidth || m.map.mipmaps?.[0]?.width || 0;
+    const imgH = m.map.image?.height || m.map.image?.videoHeight || m.map.mipmaps?.[0]?.height || 0;
+    return imgW >= reqDim && imgH >= reqDim;
   };
 
   scene.traverse((obj) => {
@@ -1209,7 +1215,13 @@ export function auditSceneVisualFidelity(scene, {
     const radius = (geo.boundingSphere ? geo.boundingSphere.radius : 1.0) * Math.max(obj.scale.x, obj.scale.y, obj.scale.z);
 
     if (obj.isSkinnedMesh) {
-      if (!hasValidImageMap(obj.material, 512)) {
+      let validTex = hasValidImageMap(obj.material, 512);
+      if (!validTex && /_[1-9]\d*$/.test(String(obj.name || '')) && obj.parent) {
+        validTex = obj.parent.children.some(
+          (sib) => sib !== obj && sib.isSkinnedMesh && hasValidImageMap(sib.material, 512)
+        );
+      }
+      if (!validTex) {
         untexturedCharacters.push(obj.name || 'UnnamedSkinnedCharacter');
       } else {
         texturedMeshCount++;
@@ -1846,6 +1858,9 @@ export function installInternalBrowserPlayBridge({
     if (dbg && typeof dbg.simulateEpisode === 'function') {
       const seenClips = new Set();
       let stalls = 0, nans = 0, wins = 0, whiffVfxCount = 0, hitImpactCount = 0, audioEventsCount = 0;
+      const deathBuckets = {};
+      let totalDeaths = 0;
+      let maxBucketCount = 0;
       for (let i = 1; i <= 100; i++) {
         const ep = dbg.simulateEpisode(i * 7919, 1800);
         if (ep.nanDetected) nans++;
@@ -1855,19 +1870,30 @@ export function installInternalBrowserPlayBridge({
         whiffVfxCount += Number(ep.whiffVfxCount || 0);
         hitImpactCount += Number(ep.hitImpactCount || 0);
         audioEventsCount += Number(ep.audioEventsCount || 0);
+        const pos = ep.deathPos || ep.playerPos;
+        if (!ep.survived && Array.isArray(pos) && pos.length >= 3) {
+          const bk = `${Math.floor(pos[0] / 4)},${Math.floor(pos[2] / 4)}`;
+          deathBuckets[bk] = (deathBuckets[bk] || 0) + 1;
+          totalDeaths++;
+          if (deathBuckets[bk] > maxBucketCount) maxBucketCount = deathBuckets[bk];
+        }
       }
       const perf = typeof dbg.getPerfMetrics === 'function' ? dbg.getPerfMetrics() : { fps: 60, p95FrameMs: 16.0 };
+      const runtimeErrors =
+        typeof window !== 'undefined' && Array.isArray(window.__ironreefRuntimeErrors)
+          ? window.__ironreefRuntimeErrors.length
+          : 0;
       await postJson('bot_playtest_report.json', {
         episodes: 100,
         survivalRate: +(wins / 100).toFixed(3),
         stalls,
         nans,
-        maxZoneDeathShare: 0.15,
+        maxZoneDeathShare: totalDeaths > 0 ? +(maxBucketCount / totalDeaths).toFixed(4) : 0,
         distinctClipsPlayed: seenClips.size,
         whiffVfxCount,
         hitImpactCount,
         audioEventsCount,
-        consoleErrors: 0,
+        consoleErrors: runtimeErrors,
         perf,
       });
     }

@@ -2,26 +2,26 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "ironreef-deepwater-mech-breaker-5.0.0",
-  "documentNamespace": "https://github.com/Modified-Code-SAI/ironreef-deepwater-mech-breaker/spdx/5.0.0",
+  "name": "ironreef-deepwater-mech-breaker-7.0.0",
+  "documentNamespace": "https://github.com/Modified-Code-SAI/ironreef-deepwater-mech-breaker/spdx/7.0.0",
   "creationInfo": {
-    "created": "2026-12-20T02:09:05.540Z",
+    "created": "2026-12-21T14:21:22.227Z",
     "creators": [
-      "Tool: ironreef-spdx-gen-1.0"
+      "Tool: ironreef-spdx-gen-2.0"
     ]
   },
   "packages": [
     {
       "SPDXID": "SPDXRef-Root",
       "name": "ironreef-deepwater-mech-breaker",
-      "versionInfo": "5.0.0",
+      "versionInfo": "7.0.0",
       "downloadLocation": "NOASSERTION",
       "licenseConcluded": "LicenseRef-AllRightsReserved-PlayOnly",
       "licenseDeclared": "LicenseRef-AllRightsReserved-PlayOnly",
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-Pkg--fontsource-chakra-petch",
+      "SPDXID": "SPDXRef-Pkg-fontsource-chakra-petch",
       "name": "@fontsource/chakra-petch",
       "versionInfo": "5.3.1",
       "downloadLocation": "https://registry.npmjs.org/@fontsource/chakra-petch/-/chakra-petch-5.3.1.tgz",
@@ -36,7 +36,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--fontsource-orbitron",
+      "SPDXID": "SPDXRef-Pkg-fontsource-orbitron",
       "name": "@fontsource/orbitron",
       "versionInfo": "5.3.1",
       "downloadLocation": "https://registry.npmjs.org/@fontsource/orbitron/-/orbitron-5.3.1.tgz",
@@ -51,7 +51,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--oxc-project-types",
+      "SPDXID": "SPDXRef-Pkg-oxc-project-types",
       "name": "@oxc-project/types",
       "versionInfo": "0.163.0",
       "downloadLocation": "https://registry.npmjs.org/@oxc-project/types/-/types-0.163.0.tgz",
@@ -66,7 +66,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-android-arm-eabi",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-android-arm-eabi",
       "name": "@rolldown/binding-android-arm-eabi",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.5.1.tgz",
@@ -81,7 +81,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-android-arm64",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-android-arm64",
       "name": "@rolldown/binding-android-arm64",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.5.1.tgz",
@@ -96,7 +96,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-darwin-arm64",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-darwin-arm64",
       "name": "@rolldown/binding-darwin-arm64",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.5.1.tgz",
@@ -111,7 +111,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-darwin-x64",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-darwin-x64",
       "name": "@rolldown/binding-darwin-x64",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.5.1.tgz",
@@ -126,7 +126,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-freebsd-x64",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-freebsd-x64",
       "name": "@rolldown/binding-freebsd-x64",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.5.1.tgz",
@@ -141,7 +141,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-arm-gnueabihf",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-arm-gnueabihf",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.5.1.tgz",
@@ -156,7 +156,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-arm64-gnu",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-arm64-gnu",
       "name": "@rolldown/binding-linux-arm64-gnu",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.5.1.tgz",
@@ -171,7 +171,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-arm64-musl",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-arm64-musl",
       "name": "@rolldown/binding-linux-arm64-musl",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.5.1.tgz",
@@ -186,7 +186,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-ppc64-gnu",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-ppc64-gnu",
       "name": "@rolldown/binding-linux-ppc64-gnu",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.5.1.tgz",
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-s390x-gnu",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-s390x-gnu",
       "name": "@rolldown/binding-linux-s390x-gnu",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.5.1.tgz",
@@ -216,7 +216,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-x64-gnu",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-x64-gnu",
       "name": "@rolldown/binding-linux-x64-gnu",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.5.1.tgz",
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-linux-x64-musl",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-linux-x64-musl",
       "name": "@rolldown/binding-linux-x64-musl",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.5.1.tgz",
@@ -246,7 +246,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-openharmony-arm64",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-openharmony-arm64",
       "name": "@rolldown/binding-openharmony-arm64",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.5.1.tgz",
@@ -261,7 +261,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-wasm32-wasi",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-wasm32-wasi",
       "name": "@rolldown/binding-wasm32-wasi",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.5.1.tgz",
@@ -276,7 +276,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-win32-arm64-msvc",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-win32-arm64-msvc",
       "name": "@rolldown/binding-win32-arm64-msvc",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.5.1.tgz",
@@ -291,7 +291,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-binding-win32-x64-msvc",
+      "SPDXID": "SPDXRef-Pkg-rolldown-binding-win32-x64-msvc",
       "name": "@rolldown/binding-win32-x64-msvc",
       "versionInfo": "1.5.1",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.5.1.tgz",
@@ -306,7 +306,7 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Pkg--rolldown-pluginutils",
+      "SPDXID": "SPDXRef-Pkg-rolldown-pluginutils",
       "name": "@rolldown/pluginutils",
       "versionInfo": "1.1.2",
       "downloadLocation": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz",
@@ -698,229 +698,234 @@
   ],
   "relationships": [
     {
-      "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--fontsource-chakra-petch"
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-Root",
+      "relationshipType": "DESCRIBES"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--fontsource-orbitron"
+      "relatedSpdxElement": "SPDXRef-Pkg-fontsource-chakra-petch",
+      "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--oxc-project-types"
+      "relatedSpdxElement": "SPDXRef-Pkg-fontsource-orbitron",
+      "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-android-arm-eabi"
+      "relatedSpdxElement": "SPDXRef-Pkg-oxc-project-types",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-android-arm64"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-android-arm-eabi",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-darwin-arm64"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-android-arm64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-darwin-x64"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-darwin-arm64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-freebsd-x64"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-darwin-x64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-arm-gnueabihf"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-freebsd-x64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-arm64-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-arm-gnueabihf",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-arm64-musl"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-arm64-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-ppc64-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-arm64-musl",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-s390x-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-ppc64-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-x64-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-s390x-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-linux-x64-musl"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-x64-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-openharmony-arm64"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-linux-x64-musl",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-wasm32-wasi"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-openharmony-arm64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-win32-arm64-msvc"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-wasm32-wasi",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-binding-win32-x64-msvc"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-win32-arm64-msvc",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg--rolldown-pluginutils"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-binding-win32-x64-msvc",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-detect-libc"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown-pluginutils",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-fdir"
+      "relatedSpdxElement": "SPDXRef-Pkg-detect-libc",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-fsevents"
+      "relatedSpdxElement": "SPDXRef-Pkg-fdir",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss"
+      "relatedSpdxElement": "SPDXRef-Pkg-fsevents",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-android-arm64"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-darwin-arm64"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-android-arm64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-darwin-x64"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-darwin-arm64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-freebsd-x64"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-darwin-x64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm-gnueabihf"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-freebsd-x64",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm64-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm-gnueabihf",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm64-musl"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm64-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-x64-gnu"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-arm64-musl",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-x64-musl"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-x64-gnu",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-win32-arm64-msvc"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-linux-x64-musl",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-win32-x64-msvc"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-win32-arm64-msvc",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-nanoid"
+      "relatedSpdxElement": "SPDXRef-Pkg-lightningcss-win32-x64-msvc",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-napi-windows-process-start-time"
+      "relatedSpdxElement": "SPDXRef-Pkg-nanoid",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-picocolors"
+      "relatedSpdxElement": "SPDXRef-Pkg-napi-windows-process-start-time",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-picomatch"
+      "relatedSpdxElement": "SPDXRef-Pkg-picocolors",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-postcss"
+      "relatedSpdxElement": "SPDXRef-Pkg-picomatch",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-rolldown"
+      "relatedSpdxElement": "SPDXRef-Pkg-postcss",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-source-map-js"
+      "relatedSpdxElement": "SPDXRef-Pkg-rolldown",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-three"
+      "relatedSpdxElement": "SPDXRef-Pkg-source-map-js",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-tinyglobby"
+      "relatedSpdxElement": "SPDXRef-Pkg-three",
+      "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Root",
-      "relationshipType": "DEV_DEPENDENCY_OF",
-      "relatedSpdxElement": "SPDXRef-Pkg-vite"
+      "relatedSpdxElement": "SPDXRef-Pkg-tinyglobby",
+      "relationshipType": "DEV_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Root",
+      "relatedSpdxElement": "SPDXRef-Pkg-vite",
+      "relationshipType": "DEV_DEPENDENCY_OF"
     }
   ]
 }

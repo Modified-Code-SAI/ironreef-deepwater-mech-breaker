@@ -1,5 +1,5 @@
 // Ironreef v5.0: 32:9 Safe-Zone Clamp, #0D0A12 Polish, 150ms Ghost Bar,
-// 210ms/140ms Interruptible Modal Transitions, 1280x800 Deck >=12px Floor,
+// 210ms/140ms Interruptible Modal Transitions, Desktop >=12px Floor,
 // RTL Mirroring, and Deterministic Screen-Space Marker Anti-Overlap Solver.
 
 export const V5_HUD_POLISH_STYLE_ID = 'ironreef-v5-hud-polish-styles';

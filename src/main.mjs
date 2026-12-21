@@ -54,6 +54,17 @@ import { applyV5AgXOptics, probeWebGPUCapability } from './rendering/v5_agx_opti
 // 1. URL Parameters, Instant Boot Overlay & Core Pipeline Initialization
 // ---------------------------------------------------------------------------
 const bootStartMs = performance.now();
+if (typeof window !== 'undefined') {
+  window.__ironreefRuntimeErrors = Array.isArray(window.__ironreefRuntimeErrors) ? window.__ironreefRuntimeErrors : [];
+  window.addEventListener('error', (ev) => {
+    window.__ironreefRuntimeErrors.push({ type: 'error', message: String(ev?.message || ev), file: ev?.filename || '', line: ev?.lineno || 0, t: Math.round(performance.now()) });
+    if (window.__ironreefRuntimeErrors.length > 50) window.__ironreefRuntimeErrors.shift();
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    window.__ironreefRuntimeErrors.push({ type: 'unhandledrejection', message: String(ev?.reason?.message || ev?.reason || 'rejection'), t: Math.round(performance.now()) });
+    if (window.__ironreefRuntimeErrors.length > 50) window.__ironreefRuntimeErrors.shift();
+  });
+}
 const urlParams = new URLSearchParams(window.location.search);
 const isAgentMode =
   urlParams.get('agent') === '1' ||
@@ -82,12 +93,8 @@ probeWebGPUCapability().then((info) => {
   window.__ironreefOptics.webgpu = info;
 }).catch(() => {});
 
-const isMobileViewport = () =>
-  window.innerWidth <= 640 ||
-  (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
-
 const maxDprForViewport = () =>
-  Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.25 : 1.5);
+  Math.min(window.devicePixelRatio || 1, activeQualityTier === 'ultra' ? 2.0 : activeQualityTier === 'balanced' ? 1.5 : 1.75);
 
 let currentDpr = maxDprForViewport();
 const targetDpr = currentDpr;
@@ -195,7 +202,7 @@ let userHudScale = 1.0;
 let userMouseSensitivity = 1.0;
 let userInvertPitch = false;
 let userLiveryId = 'pelagic_standard';
-let activeQualityTier = isMobileViewport() ? 'mobile' : 'auto';
+let activeQualityTier = 'high';
 let isPaused = false;
 let inTitleMode = true;
 let demoAction = { timer: 0, type: null };
@@ -297,16 +304,10 @@ function getLocalPlayer() {
   return matchState.players.find((p) => p.id === localPlayerId) || matchState.players[0];
 }
 
-// v3 Desktop-First optics (respects explicit low/medium user quality picks)
+// v7 Desktop-Only optics (Balanced / High / Ultra)
 function applyV3Optics() {
-  if (activeQualityTier === 'low' || activeQualityTier === 'medium') return null;
-  const res = applyV3DesktopOpticsTier({ renderer, pipeline, chunkManager, vfx, biolumHazardsRig, sharedUniforms, isMobile: isMobileViewport() });
+  const res = applyV3DesktopOpticsTier({ renderer, pipeline, chunkManager, vfx, biolumHazardsRig, sharedUniforms, qualityTier: activeQualityTier });
   currentDpr = renderer.getPixelRatio();
-  if (activeQualityTier !== 'auto' && activeQualityTier !== 'high' && activeQualityTier !== 'mobile') {
-    pipeline.setQualityTier(activeQualityTier);
-    chunkManager.setQualityTier(activeQualityTier);
-    vfx.setQualityTier(activeQualityTier);
-  }
   return res;
 }
 
@@ -659,7 +660,6 @@ const syncPointerLockShield = () => {
     isPaused,
     isLookDev: Boolean(lookdevStage.getActivePreset()),
     isAgentMode,
-    isMobile: isMobileViewport(),
     userPointerLock,
     isPointerLocked: inputCtrl.isPointerLocked(),
     isOnlineSession: isOnlineSession(),
@@ -739,6 +739,10 @@ const ui = createIronreefUI({
       netcode.broadcastWorldSnapshot(matchState, performance.now(), true);
     }
     ui.setScreen('PLAYING');
+    if (!isAgentMode && !netcode.isClient) {
+      cameraCtrl.triggerDivePodIntro?.();
+      audioStudio?.v7SfxBank?.play?.('dive_intro', { gain: 0.72, dry: true });
+    }
     syncPointerLockShield();
     if (onboardingTour?.shouldAutoRun?.()) {
       onboardingTour.start({ force: false, simState: matchState, localPlayerId });
@@ -770,6 +774,10 @@ const ui = createIronreefUI({
       equippedMods,
     });
     ui.setScreen('PLAYING');
+    if (!isAgentMode && !netcode.isClient) {
+      cameraCtrl.triggerDivePodIntro?.();
+      audioStudio?.v7SfxBank?.play?.('dive_intro', { gain: 0.72, dry: true });
+    }
     syncPointerLockShield();
     onboardingTour?.start?.({ force: true, simState: matchState, localPlayerId });
     ui.flashContextualPrompt('60S REEF TRAINING', 2200);
@@ -880,10 +888,8 @@ const ui = createIronreefUI({
     }
   },
   onQualityChange: (q) => {
-    activeQualityTier = q === 'auto' && isMobileViewport() ? 'mobile' : q;
-    pipeline.setQualityTier(activeQualityTier);
-    chunkManager.setQualityTier(activeQualityTier);
-    vfx.setQualityTier(activeQualityTier);
+    const norm = String(q || 'high').toLowerCase();
+    activeQualityTier = norm === 'balanced' || norm === 'ultra' ? norm : 'high';
     applyV3Optics();
   },
   onVolumeChange: (v) => audioStudio.setMasterVolume(v),
@@ -1005,8 +1011,8 @@ const ui = createIronreefUI({
   audioStudio.setMusicVolume?.(initProf.musicVolume ?? 0.72);
   audioStudio.setSfxVolume?.(initProf.sfxVolume ?? 0.90);
   audioStudio.setDynamicRangePreset?.(initProf.audioDynamicRange || 'full_cinema');
-  const rawQ = initProf.quality || 'auto';
-  activeQualityTier = rawQ === 'auto' && isMobileViewport() ? 'mobile' : rawQ;
+  const rawQ = String(initProf.quality || 'high').toLowerCase();
+  activeQualityTier = rawQ === 'balanced' || rawQ === 'ultra' ? rawQ : 'high';
   pipeline.setQualityTier(activeQualityTier);
   chunkManager.setQualityTier(activeQualityTier);
   vfx.setQualityTier(activeQualityTier);
@@ -1352,12 +1358,12 @@ function animate(nowMs) {
     if (frameTimesMs.length > 90) frameTimesMs.shift();
   }
 
-  // Adaptive DPR controller: mobile max 1.25; desktop 0.85..1.5 targeting <= 16.5ms frame time
+  // Adaptive desktop DPR controller (0.85..2.0 targeting <= 16.0ms frame time)
   if (!activePreset && !isPaused && !inTitleMode && ++dprFrameCounter >= 45 && frameTimesMs.length >= 30) {
     dprFrameCounter = 0;
     const recent = frameTimesMs.slice(-30);
     const avgMs = recent.reduce((a, b) => a + b, 0) / recent.length;
-    const minDpr = isMobileViewport() ? 0.75 : 0.85;
+    const minDpr = 0.85;
     const maxDpr = maxDprForViewport();
     if (avgMs > 16.5 && currentDpr > minDpr) {
       dprFastWindows = 0;
@@ -1397,6 +1403,7 @@ async function boot() {
       bootOverlay?.setProgress(0.16 + p * 0.38, label || 'LOADING BATHYS-FRAME');
     });
   }
+  const preloadDoneMs = performance.now() - bootStartMs;
   bootOverlay?.setProgress(0.56, 'STREAMING CORAL BASIN');
 
   // Graceful <3s host handoff on tab close / reload
@@ -1405,6 +1412,11 @@ async function boot() {
   };
   window.addEventListener('pagehide', handleTabUnload);
   window.addEventListener('beforeunload', handleTabUnload);
+  const skipIntroOnInput = () => {
+    if (cameraCtrl.isDivePodIntroActive?.()) cameraCtrl.skipDivePodIntro?.();
+  };
+  window.addEventListener('keydown', skipIntroOnInput, { passive: true });
+  window.addEventListener('pointerdown', skipIntroOnInput, { passive: true });
   let opticsResizeTimer = null;
   window.addEventListener('resize', () => {
     clearTimeout(opticsResizeTimer);
@@ -1448,73 +1460,94 @@ async function boot() {
   bootOverlay?.setProgress(0.92, 'CALIBRATING HYDRO-OPTICS');
   await biolumHazardsReady;
 
-  // Pre-warm ALL canonical shader permutations (instanced/skinned/dither/underwater/shadow) + hidden VFX/hazard pools
-  // once during boot so mid-dive play has ZERO ANGLE/D3D11 FXC shader compilation stalls!
-  visualSync.syncAllVisuals(0.016);
-  const cleanupWarmProj = visualSync.prewarmProjectiles?.() || (() => {});
-  const savedNodeState = [];
-  const savedPos = [];
-  const lpWarm = getLocalPlayer();
-  const warmAnchor = lpWarm ? floatingOrigin.worldToSceneVec(lpWarm.pos, new THREE.Vector3(0, -18, 0)) : new THREE.Vector3(0, -18, 0);
-  const forceVisibleForWarm = (rootObj) => {
-    if (!rootObj || typeof rootObj.traverse !== 'function') return;
-    rootObj.traverse((o) => {
-      if (o.userData?.isCollider) return;
-      const isInst = Boolean(o.isInstancedMesh);
-      const prevCount = isInst ? o.count : -1;
-      savedNodeState.push([o, o.visible, o.frustumCulled, prevCount]);
-      o.visible = true;
-      if (o.isMesh || o.isSkinnedMesh || isInst) o.frustumCulled = false;
-      if (isInst && o.count === 0) o.count = 1;
-    });
-  };
-  for (const grp of [actorsGroup, projectilesGroup, vaultsGroup]) {
-    for (const child of grp.children) {
-      savedPos.push([child, child.position.x, child.position.y, child.position.z, child.visible]);
-      child.position.set(warmAnchor.x, warmAnchor.y, warmAnchor.z - 12);
-      forceVisibleForWarm(child);
+  const runGameplayShaderPrewarm = async () => {
+    const prewarmStartMs = performance.now();
+    const cleanupWarmProj = visualSync.prewarmProjectiles?.() || (() => {});
+    const savedNodeState = [];
+    const savedPos = [];
+    const lpWarm = getLocalPlayer();
+    const warmAnchor = lpWarm ? floatingOrigin.worldToSceneVec(lpWarm.pos, new THREE.Vector3(0, -18, 0)) : new THREE.Vector3(0, -18, 0);
+    const forceVisibleForWarm = (rootObj) => {
+      if (!rootObj || typeof rootObj.traverse !== 'function') return;
+      rootObj.traverse((o) => {
+        if (o.userData?.isCollider) return;
+        const isInst = Boolean(o.isInstancedMesh);
+        const prevCount = isInst ? o.count : -1;
+        savedNodeState.push([o, o.visible, o.frustumCulled, prevCount]);
+        o.visible = true;
+        if (o.isMesh || o.isSkinnedMesh || isInst) o.frustumCulled = false;
+        if (isInst && o.count === 0) o.count = 1;
+      });
+    };
+    for (const grp of [actorsGroup, projectilesGroup, vaultsGroup]) {
+      for (const child of grp.children) {
+        savedPos.push([child, child.position.x, child.position.y, child.position.z, child.visible]);
+        child.position.set(warmAnchor.x, warmAnchor.y, warmAnchor.z - 12);
+        forceVisibleForWarm(child);
+      }
     }
-  }
-  const hiddenPoolNames = new Set([
-    'Ironreef_V2BiolumHazards',
-    'Ironreef_V2VisualSyncOverlays',
-    'Ironreef_V3TrenchShelves',
-    'Ironreef_AbyssalJellyfish',
-    'Ironreef_BasaltSlipstreams',
-  ]);
-  scene.traverse((obj) => {
-    if (hiddenPoolNames.has(obj.name)) forceVisibleForWarm(obj);
-  });
-
-  try {
-    await prewarmShaderPermutations(renderer, scene, camera, {
-      sharedUniforms,
-      onProgress: (p, label) => bootOverlay?.setProgress(0.92 + p * 0.06, label || 'CALIBRATING HYDRO-OPTICS'),
+    const hiddenPoolNames = new Set([
+      'Ironreef_V2BiolumHazards',
+      'Ironreef_V2VisualSyncOverlays',
+      'Ironreef_V3TrenchShelves',
+      'Ironreef_AbyssalJellyfish',
+      'Ironreef_BasaltSlipstreams',
+    ]);
+    scene.traverse((obj) => {
+      if (hiddenPoolNames.has(obj.name)) forceVisibleForWarm(obj);
     });
-  } catch (_) {}
-  vfx.prewarmShaders(renderer, camera);
-  if (typeof renderer.compileAsync === 'function') {
+
     try {
-      await renderer.compileAsync(scene, camera);
+      await prewarmShaderPermutations(renderer, scene, camera, {
+        sharedUniforms,
+        onProgress: inTitleMode ? undefined : (p, label) => bootOverlay?.setProgress(0.92 + p * 0.06, label || 'CALIBRATING HYDRO-OPTICS'),
+      });
     } catch (_) {}
-  }
-  // Run 1 shadow-map + main camera + post-process pre-warm pass so all USE_SKINNING / USE_INSTANCING depth & fog shaders compile now
-  try {
-    pipeline.renderFrame(0.0, 0.016);
-  } catch (_) {}
-  for (let i = savedNodeState.length - 1; i >= 0; i--) {
-    const [obj, vis, fc, prevCount] = savedNodeState[i];
-    obj.visible = vis;
-    obj.frustumCulled = fc;
-    if (prevCount >= 0 && obj.isInstancedMesh) obj.count = prevCount;
-  }
-  for (let i = savedPos.length - 1; i >= 0; i--) {
-    const [obj, px, py, pz, vis] = savedPos[i];
-    obj.position.set(px, py, pz);
-    obj.visible = vis;
-  }
-  cleanupWarmProj();
+    vfx.prewarmShaders(renderer, camera);
+    try {
+      pipeline.renderFrame(0.0, 0.016);
+    } catch (_) {}
+    for (let i = savedNodeState.length - 1; i >= 0; i--) {
+      const [obj, vis, fc, prevCount] = savedNodeState[i];
+      obj.visible = vis;
+      obj.frustumCulled = fc;
+      if (prevCount >= 0 && obj.isInstancedMesh) obj.count = prevCount;
+    }
+    for (let i = savedPos.length - 1; i >= 0; i--) {
+      const [obj, px, py, pz, vis] = savedPos[i];
+      obj.position.set(px, py, pz);
+      obj.visible = vis;
+    }
+    cleanupWarmProj();
+    visualSync.syncAllVisuals(0.016);
+    const prewarmDoneMs = performance.now() - prewarmStartMs;
+    window.__ironreefBootTiming = {
+      preloadMs: +preloadDoneMs.toFixed(1),
+      prewarmMs: +prewarmDoneMs.toFixed(1),
+      totalMs: +(performance.now() - bootStartMs).toFixed(1),
+    };
+  };
+
   visualSync.syncAllVisuals(0.016);
+  const deferHeavyPrewarm = inTitleMode && !needsFullLookDevPreload && !urlRoom;
+  if (deferHeavyPrewarm) {
+    // Render 1 crisp Title frame immediately so cold interactive boot stays < 4.0s,
+    // then warm hidden gameplay shader pools asynchronously during Title idle.
+    try {
+      pipeline.renderFrame(0.0, 0.016);
+    } catch (_) {}
+    window.__ironreefBootTiming = {
+      preloadMs: +preloadDoneMs.toFixed(1),
+      prewarmMs: 0,
+      deferred: true,
+      totalMs: +(performance.now() - bootStartMs).toFixed(1),
+    };
+    setTimeout(() => {
+      if (inTitleMode) runGameplayShaderPrewarm().catch(() => {});
+    }, 120);
+  } else {
+    await runGameplayShaderPrewarm();
+  }
 
   assetLoader.setBootComplete(true);
 

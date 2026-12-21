@@ -158,12 +158,14 @@ test('OPT-06: ocean_vfx.mjs tightens muzzle flash halo/quad/cone, softens marine
   assert.ok(src.includes('Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48)'), 'applyMechWarmRimShader must cap rimStrength <= 0.48');
 });
 
-test('OPT-07: v3_trench_shelves.mjs softens Dive-Bell shafts (edgeSoft 3.25, max alpha <= 0.30)', () => {
+test('OPT-07: v3_trench_shelves.mjs softens Dive-Bell shafts (edgeSoft >= 3.25, max alpha <= 0.20)', () => {
   const src = readText('src/world/v3_trench_shelves.mjs');
-  assert.ok(src.includes('pow(max(ndotv, 0.0001), 3.25)'), 'beacon shaft edgeSoft power must be 3.25');
+  const powMatch = src.match(/pow\(max\(ndotv,\s*0\.0001\),\s*([\d.]+)\)/);
+  assert.ok(powMatch && Number(powMatch[1]) >= 3.25, `beacon shaft edgeSoft power must be >= 3.25, got ${powMatch?.[1]}`);
   const capMatch = src.match(/uOpacity,\s*0\.0,\s*([\d.]+)\)/);
-  assert.ok(capMatch && Number(capMatch[1]) <= 0.30, `beacon shaft max alpha must be <= 0.30, got ${capMatch?.[1]}`);
-  assert.ok(src.includes('0.22 * pulse : 0.14 * pulse'), 'beacon shaft opacities should be 0.14 idle / 0.22 banking');
+  assert.ok(capMatch && Number(capMatch[1]) <= 0.20, `beacon shaft max alpha must be <= 0.20, got ${capMatch?.[1]}`);
+  const opMatch = src.match(/isBanking \|\| isDescending \?\s*([\d.]+) \* pulse :\s*([\d.]+) \* pulse/);
+  assert.ok(opMatch && Number(opMatch[1]) <= 0.22 && Number(opMatch[2]) <= 0.14, `beacon shaft opacities must be <= 0.14 idle / <= 0.22 banking, got ${opMatch?.[0]}`);
 });
 
 test('OPT-08: v3_title_stage.mjs grounds hero at mechYOffset === 0.0 with PBR Launch Gantry Pad', () => {
@@ -172,7 +174,7 @@ test('OPT-08: v3_title_stage.mjs grounds hero at mechYOffset === 0.0 with PBR La
     assert.equal(pose.mechYOffset, 0.0, `${screen} mechYOffset must be 0.0`);
   }
   const src = readText('src/world/v3_title_stage.mjs');
-  assert.ok(src.includes('Ironreef_V5LaunchGantryPad'), 'missing Launch Gantry Pad');
+  assert.ok(src.includes('Ironreef_V7DryDockAlcove'), 'missing Submerged Dry-Dock Alcove');
   assert.ok(src.includes('rusted_hull_albedo.png') && src.includes('rusted_hull_normal.png') && src.includes('rusted_hull_orm.png'), 'gantry must bind real rusted_hull PBR maps');
   assert.ok(src.includes('ensureImmutablePbrPlaceholders(gantryDeckMat'), 'gantry must bind immutable PBR placeholders');
 });
@@ -248,9 +250,13 @@ test('OPT-12: applyMechLivery keeps pelagic_standard neutral (1.0) and protects 
 
   applyMechLivery(root, 'pelagic_standard');
   assert.equal(chassisMat.color.getHex(), 0x8090a0, 'default livery must apply pure 1.0 neutral multiplier');
+  assert.equal(chassisMat.userData._liveryRemapStrength?.value, 0.0, 'default livery must keep chroma-remap strength at 0.0');
   assert.equal(glassMat.color.getHex(), 0x206080, 'default livery must preserve OpticGlass base color');
 
   applyMechLivery(root, 'hadal_hazard');
-  assert.notEqual(chassisMat.color.getHex(), 0x8090a0, 'alternate livery must tint chassis armor');
+  assert.equal(chassisMat.color.getHex(), 0x8090a0, 'alternate livery must keep base material color neutral so chroma-remap handles tinting cleanly');
+  assert.ok(chassisMat.userData._liveryRemapStrength?.value > 0.7, 'alternate livery must enable GPU chroma-remap strength on chassis armor');
+  assert.equal(chassisMat.userData._liveryRemapColor?.value.getHex(), 0xf59e0b, 'hadal_hazard chroma-remap must target hazard amber #f59e0b');
   assert.equal(glassMat.color.getHex(), 0x206080, 'alternate livery must NOT wash out OpticGlass albedo');
+  assert.equal(glassMat.userData._liveryRemapStrength, undefined, 'OpticGlass must never receive chroma-remap hook');
 });

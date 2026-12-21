@@ -1,0 +1,36 @@
+{
+  "schema_version": "18.0.0",
+  "asset_id": "enemy_manta_drone",
+  "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
+  "license": "MIT",
+  "winning_seed": null,
+  "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+  "metrics": {
+    "file": "enemy_manta_drone.glb",
+    "size_bytes": 2506152,
+    "triangles": 14573,
+    "skins": 1,
+    "animations": 11,
+    "unweighted_vertices": 0,
+    "max_influences": 4,
+    "dimensions_m": {
+      "width_x": 5.8129,
+      "height_y": 1.721,
+      "depth_z": 6.7355
+    },
+    "min_y": -0.0095,
+    "meshopt": true,
+    "draco": false,
+    "ktx2": true,
+    "jpeg_normals_detected": false,
+    "unexpected_doublesided_materials": [],
+    "texture_health": {
+      "albedo_mean_rgb": null,
+      "albedo_mean_sat": null,
+      "normal_max_p95_dev": null,
+      "has_emissive": true
+    },
+    "size_mb": 2.39
+  },
+  "created_at_epoch": 1797858764
+}

@@ -4,7 +4,7 @@
 //   - -4deg chamfered obsidian plates (#070B12 @ 84%), #22D3EE cyan & #F59E0B amber accents
 //   - ZERO emojis, ZERO prose paragraphs, ZERO center-zone opaque HUD boxes, ZERO pointer-lock traps
 //   - Strict <= 18% HUD screen coverage, <= 28 HUD words, <= 6 words per HUD element
-//   - Responsive 390x844 mobile portrait dual-stick touch overlay (>= 48px buttons above 60px bottom safe area)
+//   - Desktop-only tactical HUD (<= 14% coverage, <= 28 words, 0 emojis, 32:9 safe-zone clamp)
 
 import { createAAAStudioUISystem } from '../engine/aaa_ui_ux_studio_kit.mjs';
 import * as SimConstants from '../sim/constants.mjs';
@@ -22,7 +22,6 @@ import {
   buildShelfRelicRailHtml,
   buildV3AimReticleHtml,
   buildV3LockReticleHtml,
-  buildV3TouchControlsHtml,
   createV3HudReticleController,
   injectV3HudStyles,
 } from './v3_hud_reticle.mjs';
@@ -32,6 +31,11 @@ import {
   loadProfileVerified,
   saveProfileAtomic,
 } from './panels/v5_save_profile.mjs';
+import {
+  buildLiverySwatchCardsHtml,
+  formatDesktopQualityLabel,
+  normalizeDesktopQuality,
+} from './panels/v7_desktop_options_and_livery.mjs';
 import {
   injectV5HudPolishStyles,
   resolveHudMarkerOverlaps,
@@ -191,7 +195,7 @@ const DEFAULT_PROFILE = Object.freeze({
   },
   highVisibility: false,
   fpsOverlay: false,
-  quality: 'auto',
+  quality: 'high',
   volume: 0.85,
   musicVolume: 0.72,
   sfxVolume: 0.90,
@@ -199,7 +203,6 @@ const DEFAULT_PROFILE = Object.freeze({
   reducedFlash: false,
   mouseSensitivity: 1.0,
   invertPitch: false,
-  touchMode: 'auto', // 'auto' | 'on' | 'off'
   screenShake: 1.0, // 1.0 | 0.5 | 0.0
   fov: 62, // 62 | 70 | 76
   radioComms: true,
@@ -207,7 +210,7 @@ const DEFAULT_PROFILE = Object.freeze({
   colorblindMode: 'default', // 'default' | 'deuteranopia' | 'protanopia' | 'tritanopia'
   motionBlur: 0.5, // 0.0 | 0.5 | 1.0
   hudScale: 1.0, // 0.85 | 1.0 | 1.15
-  pointerLock: true, // desktop default ON (auto-bypassed in ?agent=1 & mobile; toggleable in Options)
+  pointerLock: true, // desktop default ON (auto-bypassed in ?agent=1; toggleable in Options)
   pointerLockMigratedV5: true, // one-time migration upgrades legacy saves holding pointerLock: false
   missionGuidance: true, // toggleable via [H], Title Dock, or Options
   wingmanMode: 'solo', // 'solo' | 'escort_1' | 'escort_2'
@@ -344,7 +347,7 @@ export function loadIronreefProfile() {
       careerStats,
       highVisibility: !!parsed?.highVisibility,
       fpsOverlay: !!parsed?.fpsOverlay,
-      quality: ['auto', 'ultra', 'high', 'balanced'].includes(parsed?.quality) ? parsed.quality : 'auto',
+      quality: normalizeDesktopQuality(parsed?.quality, 'high'),
       volume: Math.max(0, Math.min(1, Number(parsed?.volume ?? 0.85))),
       musicVolume: Math.max(0, Math.min(1, Number(parsed?.musicVolume ?? 0.72))),
       sfxVolume: Math.max(0, Math.min(1, Number(parsed?.sfxVolume ?? 0.90))),
@@ -352,7 +355,6 @@ export function loadIronreefProfile() {
       reducedFlash: parsed?.reducedFlash === true,
       mouseSensitivity,
       invertPitch: parsed?.invertPitch === true,
-      touchMode: ['auto', 'on', 'off'].includes(parsed?.touchMode) ? parsed.touchMode : 'auto',
       screenShake,
       fov,
       radioComms: parsed?.radioComms !== false,
@@ -461,7 +463,7 @@ const CONTROLS_TABLE = [
 /**
  * Create the complete Ironreef tactical-sci-fi Left-Blade UI, <=18% Corner HUD,
  * persistent Mech Bay upgrades, Online Room drawer, Esc Pause/Accessibility blade,
- * and responsive 390x844 mobile dual-stick touch controls.
+ * and desktop-only 16:9..32:9 ultra-wide safe-zone clamping.
  */
 export function createIronreefUI({
   onStartDive = () => {},
@@ -536,25 +538,6 @@ export function createIronreefUI({
   let lastHpPct = 100;
   let trailTimer = null;
   const completedOnboarding = new Set(profile.onboardingDone ? ['sonar', 'vault', 'extract'] : []);
-
-  // Mobile dual-stick touch state polled by main loop
-  const touchState = {
-    surge: 0,
-    strafe: 0,
-    heave: 0,
-    yawDelta: 0,
-    pitchDelta: 0,
-    boost: false,
-    firePrimary: false,
-    fireHarpoon: false,
-    fireTorpedo: false,
-    fireSonar: false,
-    interact: false,
-    parry: false,
-    overdrive: false,
-    magLock: false,
-    ping: false,
-  };
 
   // Bootstrap fonts & base kit tokens via createAAAStudioUISystem('tactical_scifi'),
   // then replace its generic DOM layer cleanly with Ironreef's specialized HUD & blades
@@ -1141,6 +1124,10 @@ export function createIronreefUI({
         display: flex;
         align-items: baseline;
         justify-content: space-between;
+        padding: 2px 8px;
+        background: rgba(4, 12, 24, 0.78);
+        border: 1px solid rgba(34, 211, 238, 0.28);
+        border-radius: 2px;
         font-family: 'Orbitron', sans-serif;
         font-size: 12px;
         font-weight: 700;
@@ -1558,9 +1545,10 @@ export function createIronreefUI({
         background: rgba(245, 158, 11, 0.16);
       }
       .ir-livery-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
+        width: 11px;
+        height: 11px;
+        border-radius: 2px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
         flex-shrink: 0;
       }
       .ir-rank-strip {
@@ -1622,18 +1610,6 @@ export function createIronreefUI({
         border-color: #22D3EE;
         color: #E0F2FE;
       }
-      @media (max-width: 640px) {
-        .ir-ctx-prompt {
-          top: 96px;
-          bottom: auto;
-          padding: 4px 12px;
-          font-size: 10px;
-          white-space: nowrap;
-          max-width: 92vw;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-      }
 
       /* Optional FPS Overlay (OFF by default in player mode; top-right so zero overlap with top-left guidance pill) */
       .ir-fps-pill {
@@ -1648,118 +1624,6 @@ export function createIronreefUI({
         font-size: 10px;
         font-weight: 700;
         color: #94A3B8;
-      }
-
-      /* =====================================================================
-         RESPONSIVE 390x844 MOBILE PORTRAIT DUAL-STICK TOUCH OVERLAY
-         touch-action: none, >= 48px buttons above 60px bottom safe area
-         ===================================================================== */
-      .ir-touch-layer {
-        display: none;
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        touch-action: none;
-        z-index: 44;
-      }
-      .ir-touch-layer[data-visible="true"] {
-        display: block;
-      }
-      .ir-stick-zone {
-        position: fixed;
-        left: 12px;
-        bottom: 88px;
-        width: 102px;
-        height: 102px;
-        border-radius: 50%;
-        background: rgba(7, 11, 18, 0.56);
-        border: 2px solid rgba(34, 211, 238, 0.45);
-        pointer-events: auto;
-        touch-action: none;
-      }
-      .ir-stick-knob {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 46px;
-        height: 46px;
-        margin-left: -23px;
-        margin-top: -23px;
-        border-radius: 50%;
-        background: rgba(34, 211, 238, 0.35);
-        border: 2px solid #22D3EE;
-        pointer-events: none;
-      }
-      .ir-touch-actions {
-        position: fixed;
-        right: 10px;
-        bottom: 88px;
-        display: grid;
-        grid-template-columns: repeat(3, 48px);
-        gap: 6px;
-        pointer-events: auto;
-        touch-action: none;
-      }
-      .ir-tbtn {
-        width: 48px;
-        height: 48px;
-        min-width: 48px;
-        min-height: 48px;
-        background: rgba(7, 11, 18, 0.78);
-        border: 1px solid rgba(34, 211, 238, 0.45);
-        color: #E2F1F8;
-        font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        touch-action: none;
-      }
-      .ir-tbtn[data-accent="amber"] {
-        border-color: #F59E0B;
-        color: #F59E0B;
-      }
-      .ir-tbtn:active, .ir-tbtn[data-down="true"] {
-        background: rgba(34, 211, 238, 0.36);
-        color: #FFFFFF;
-      }
-
-      @media (max-width: 640px) {
-        .ir-blade-overlay {
-          padding: 16px;
-          background: linear-gradient(180deg, rgba(4, 8, 16, 0.88) 0%, rgba(4, 8, 16, 0.72) 60%, rgba(4, 8, 16, 0.28) 100%);
-          align-items: flex-start;
-          overflow-y: auto;
-        }
-        .ir-blade-col {
-          width: 100%;
-          min-width: 0;
-        }
-        .ir-hydrophone {
-          top: 8px;
-          width: 72vw;
-          height: 26px;
-        }
-        .ir-boss-bar {
-          top: 66px;
-          width: min(220px, 60vw);
-        }
-        .ir-vitals-cluster {
-          bottom: 14px;
-          left: 10px;
-          width: min(172px, 43vw);
-        }
-        .ir-skills {
-          bottom: 14px;
-          right: 10px;
-          gap: 5px;
-        }
-        .ir-skill-slot {
-          width: 38px;
-          height: 38px;
-        }
       }
     `;
     document.head.appendChild(style);
@@ -1859,15 +1723,6 @@ export function createIronreefUI({
 
     <div class="ir-skills" id="ir-skills">
       ${buildCore6AbilityDockHtml()}
-    </div>
-
-    <div class="ir-touch-layer" id="ir-touch-layer" data-visible="false">
-      <div class="ir-stick-zone" id="ir-stick-zone">
-        <div class="ir-stick-knob" id="ir-stick-knob"></div>
-      </div>
-      <div class="ir-touch-actions" id="ir-touch-actions">
-        ${buildV3TouchControlsHtml()}
-      </div>
     </div>
   `;
   const safezoneHost = typeof document !== 'undefined' ? document.getElementById('hud-safezone') : null;
@@ -2012,13 +1867,13 @@ export function createIronreefUI({
         <button class="ir-seg-btn" data-ptab="ACCESS" data-active="false">ACCESS</button>
       </div>
       <div id="ir-ptab-system" style="display:flex;flex-direction:column;gap:7px;">
-        <button class="ir-btn ir-btn-sm" id="ir-opt-quality"><span>QUALITY: AUTO</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-volume"><span>MASTER AUDIO: 85%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-music"><span>MUSIC VOL: 72%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-sfx"><span>SFX VOL: 90%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-dynrange"><span>AUDIO RANGE: FULL CINEMA</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-fullscreen"><span>FULLSCREEN: OFF</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-quality"><span>QUALITY: AUTO</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-volume"><span>MASTER AUDIO: 85%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-music"><span>MUSIC VOL: 72%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-sfx"><span>SFX VOL: 90%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-dynrange"><span>AUDIO RANGE: FULL CINEMA</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-fullscreen"><span>FULLSCREEN: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-export-save"><span>${t('options.exportSave')}</span><span>&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-import-save"><span>${t('options.importSave')}</span><span>&lt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-reset" style="border-left-color:#EF4444;"><span>RESET CAREER SAVE</span><span>!</span></button>
@@ -2029,21 +1884,20 @@ export function createIronreefUI({
         ).join('')}
       </div>
       <div id="ir-ptab-access" class="ir-opt-scroll" style="display:none;flex-direction:column;gap:6px;">
-        <button class="ir-btn ir-btn-sm" id="ir-opt-guidance"><span>MISSION GUIDANCE: ON</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-wingman"><span>SQUAD WINGMEN: SOLO</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-plock"><span>POINTER LOCK: ON</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-cb"><span>COLORBLIND: OFF</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-subs"><span>SUBTITLES: ON</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-rflash"><span>REDUCED FLASH: OFF</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-hudscale"><span>HUD SCALE: 100%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-touch"><span>TOUCH PAD: AUTO</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-shake"><span>SHAKE: 100%</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-fov"><span>FOV: 62</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-sens"><span>AIM SENS: 1.00X</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-invert"><span>INVERT PITCH: OFF</span><span>#</span></button>
-        <button class="ir-btn ir-btn-sm" id="ir-opt-radio"><span>RADIO COMMS: ON</span><span>#</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-guidance"><span>MISSION GUIDANCE: ON</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-wingman"><span>SQUAD WINGMEN: SOLO</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-plock"><span>POINTER LOCK: ON</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-cb"><span>COLORBLIND: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-subs"><span>SUBTITLES: ON</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-rflash"><span>REDUCED FLASH: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-hudscale"><span>HUD SCALE: 100%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-shake"><span>SHAKE: 100%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-fov"><span>FOV: 62</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-sens"><span>AIM SENS: 1.00X</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-invert"><span>INVERT PITCH: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-radio"><span>RADIO COMMS: ON</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
       </div>
       <button class="ir-btn" data-primary="true" id="ir-pause-resume"><span>RESUME</span><span>&gt;</span></button>
       <button class="ir-btn ir-btn-sm" id="ir-pause-title"><span>MAIN MENU</span><span>&lt;</span></button>
@@ -2091,26 +1945,6 @@ export function createIronreefUI({
   // -------------------------------------------------------------------------
   // Internal State Updaters
   // -------------------------------------------------------------------------
-
-  const updateTouchVisibility = () => {
-    const touchEl = hudEl.querySelector('#ir-touch-layer');
-    if (!touchEl) return;
-    const isPlaying = screen === 'PLAYING';
-    let show = false;
-    if (isPlaying) {
-      if (profile.touchMode === 'on') show = true;
-      else if (profile.touchMode === 'auto') {
-        const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-        const narrow = typeof window !== 'undefined' && window.innerWidth <= 640;
-        show = !!(coarse || narrow);
-      }
-    }
-    touchEl.dataset.visible = String(show);
-    hudEl.dataset.touchActive = String(show);
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.toggle('ir-touch-active', show);
-    }
-  };
 
   // Zero-GC pool of 14 floating world-to-screen damage & status chips
   const dmgLayerEl = hudEl.querySelector('#ir-dmg-layer');
@@ -2319,20 +2153,7 @@ export function createIronreefUI({
     // 4 Live Mech Livery Swatches
     const liveryRowEl = mechBlade.querySelector('#ir-livery-row');
     if (liveryRowEl && Object.keys(liveries).length > 0) {
-      liveryRowEl.innerHTML = Object.values(liveries)
-        .map((lv) => {
-          const unlocked = profile.unlockedLiveries.includes(lv.id) || (lv.cost || 0) <= 0;
-          const active = profile.selectedLiveryId === lv.id;
-          const shortLbl = lv.label.split(/\s+/)[0];
-          const dotColor = lv.swatchHex || lv.rimHex || '#22D3EE';
-          return `
-            <button class="ir-livery-btn" data-livery="${lv.id}" data-active="${active}">
-              <span class="ir-livery-dot" style="background:${dotColor};box-shadow:0 0 6px ${dotColor};"></span>
-              <span>${unlocked ? shortLbl : `${lv.cost}`}</span>
-            </button>
-          `;
-        })
-        .join('');
+      liveryRowEl.innerHTML = buildLiverySwatchCardsHtml(liveries, profile.unlockedLiveries, profile.selectedLiveryId);
       liveryRowEl.querySelectorAll('.ir-livery-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const lvId = btn.dataset.livery;
@@ -2538,7 +2359,7 @@ export function createIronreefUI({
   };
 
   const renderPauseOptions = () => {
-    pauseBlade.querySelector('#ir-opt-quality span').textContent = `QUALITY: ${profile.quality.toUpperCase()}`;
+    pauseBlade.querySelector('#ir-opt-quality span').textContent = formatDesktopQualityLabel(profile.quality);
     pauseBlade.querySelector('#ir-opt-volume span').textContent = `MASTER AUDIO: ${Math.round(profile.volume * 100)}%`;
     const musicBtn = pauseBlade.querySelector('#ir-opt-music span');
     if (musicBtn) musicBtn.textContent = `MUSIC VOL: ${Math.round((profile.musicVolume ?? 0.72) * 100)}%`;
@@ -2579,7 +2400,6 @@ export function createIronreefUI({
     if (subSpan) subSpan.textContent = `SUBTITLES: ${profile.subtitles !== false ? 'ON' : 'OFF'}`;
     const scSpan = pauseBlade.querySelector('#ir-opt-hudscale span');
     if (scSpan) scSpan.textContent = `HUD SCALE: ${Math.round((profile.hudScale || 1.0) * 100)}%`;
-    pauseBlade.querySelector('#ir-opt-touch span').textContent = `TOUCH PAD: ${profile.touchMode.toUpperCase()}`;
     const shakeLabel = profile.screenShake <= 0.01 ? 'OFF' : `${Math.round(profile.screenShake * 100)}%`;
     pauseBlade.querySelector('#ir-opt-shake span').textContent = `SHAKE: ${shakeLabel}`;
     pauseBlade.querySelector('#ir-opt-fov span').textContent = `FOV: ${profile.fov}`;
@@ -2664,7 +2484,6 @@ export function createIronreefUI({
       resetConfirmArmed = false;
       renderPauseOptions();
     }
-    updateTouchVisibility();
     onPauseChange(next === 'PAUSED');
   };
 
@@ -3070,7 +2889,7 @@ export function createIronreefUI({
     });
   });
 
-  const qualityCycle = ['auto', 'ultra', 'high', 'balanced'];
+  const qualityCycle = ['balanced', 'high', 'ultra'];
   pauseBlade.querySelector('#ir-opt-quality').addEventListener('click', () => {
     onUiSound('confirm');
     const idx = (qualityCycle.indexOf(profile.quality) + 1) % qualityCycle.length;
@@ -3277,17 +3096,6 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
-  const touchCycle = ['auto', 'on', 'off'];
-  pauseBlade.querySelector('#ir-opt-touch').addEventListener('click', () => {
-    onUiSound('confirm');
-    const idx = (touchCycle.indexOf(profile.touchMode) + 1) % touchCycle.length;
-    profile.touchMode = touchCycle[idx];
-    saveIronreefProfile(profile);
-    renderPauseOptions();
-    updateTouchVisibility();
-    emitSettingsChange();
-  });
-
   pauseBlade.querySelector('#ir-opt-shake').addEventListener('click', () => {
     onUiSound('confirm');
     const idx = VALID_SCREEN_SHAKES.findIndex((v) => Math.abs(v - profile.screenShake) < 0.05);
@@ -3402,79 +3210,10 @@ export function createIronreefUI({
     }
   };
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('resize', updateTouchVisibility);
   const onFullscreenChange = () => renderPauseOptions();
   if (typeof document !== 'undefined') {
     document.addEventListener('fullscreenchange', onFullscreenChange);
   }
-
-  // -------------------------------------------------------------------------
-  // Mobile Dual-Stick Touch Input Handlers (touch-action: none)
-  // -------------------------------------------------------------------------
-  const stickZone = hudEl.querySelector('#ir-stick-zone');
-  const stickKnob = hudEl.querySelector('#ir-stick-knob');
-  let stickPointerId = null;
-  let stickCenter = { x: 0, y: 0 };
-
-  stickZone.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    stickPointerId = e.pointerId;
-    const rect = stickZone.getBoundingClientRect();
-    stickCenter = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
-    if (stickZone.setPointerCapture) stickZone.setPointerCapture(e.pointerId);
-  });
-  stickZone.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== stickPointerId) return;
-    e.preventDefault();
-    const maxR = 38;
-    const dx = e.clientX - stickCenter.x;
-    const dy = e.clientY - stickCenter.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const clamped = Math.min(dist, maxR);
-    const nx = (dx / dist) * (clamped / maxR);
-    const ny = (dy / dist) * (clamped / maxR);
-    stickKnob.style.transform = `translate(${nx * maxR}px, ${ny * maxR}px)`;
-    touchState.strafe = nx;
-    touchState.surge = -ny;
-  });
-  const resetStick = (e) => {
-    if (e.pointerId !== stickPointerId) return;
-    stickPointerId = null;
-    stickKnob.style.transform = 'translate(0px, 0px)';
-    touchState.strafe = 0;
-    touchState.surge = 0;
-  };
-  stickZone.addEventListener('pointerup', resetStick);
-  stickZone.addEventListener('pointercancel', resetStick);
-
-  hudEl.querySelectorAll('.ir-tbtn').forEach((btn) => {
-    const act = btn.dataset.act;
-    const setAct = (down) => {
-      btn.dataset.down = String(down);
-      if (act === 'fire') touchState.firePrimary = down;
-      else if (act === 'harp') touchState.fireHarpoon = down;
-      else if (act === 'sonar') touchState.fireSonar = down;
-      else if (act === 'torp') touchState.fireTorpedo = down;
-      else if (act === 'boost') touchState.boost = down;
-      else if (act === 'interact') touchState.interact = down;
-      else if (act === 'parry') touchState.parry = down;
-      else if (act === 'overdrive') touchState.overdrive = down;
-      else if (act === 'maglock') touchState.magLock = down;
-      else if (act === 'ping') touchState.ping = down;
-      else if (act === 'up') touchState.heave = down ? 1 : 0;
-      else if (act === 'dn') touchState.heave = down ? -1 : 0;
-    };
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      setAct(true);
-    });
-    btn.addEventListener('pointerup', (e) => {
-      e.preventDefault();
-      setAct(false);
-    });
-    btn.addEventListener('pointercancel', () => setAct(false));
-    btn.addEventListener('pointerleave', () => setAct(false));
-  });
 
   renderTitleOperationPill();
   renderMechBay();
@@ -3501,7 +3240,6 @@ export function createIronreefUI({
     getSelectedOperation,
     setWingmanMode: setWingmanModeInternal,
     setMissionGuidance: setMissionGuidanceInternal,
-    getTouchControlState: () => ({ ...touchState }),
     getHudMetrics: () => v3HudCtrl.getHudMetrics(),
     setInputDevice(deviceFamily = 'kbm') {
       const next = String(deviceFamily || 'kbm').toLowerCase();
@@ -4010,7 +3748,6 @@ export function createIronreefUI({
 
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', updateTouchVisibility);
       if (typeof document !== 'undefined') {
         document.removeEventListener('fullscreenchange', onFullscreenChange);
       }
@@ -4022,9 +3759,6 @@ export function createIronreefUI({
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       for (const s of dmgPool) if (s.timer) clearTimeout(s.timer);
       titleDock?.destroy?.();
-      if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.remove('ir-touch-active');
-      }
       hudEl.remove();
       root.remove();
     },

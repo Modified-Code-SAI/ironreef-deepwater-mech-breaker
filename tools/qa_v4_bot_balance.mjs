@@ -407,6 +407,10 @@ function runSingleEpisode({ strategy, ep }) {
   const maxTicks = strategy === 'skilled' ? 18000 : 5400; // 300s skilled, 90s masher
   let nan = false;
   let maxMoved = 0;
+  const deathBucketMap = {};
+  const aliveSet = new Set();
+  for (const e of sim.enemies || []) if (e?.alive) aliveSet.add(e.id);
+  let prevPlayerAlive = Boolean(lp?.alive);
 
   for (let t = 0; t < maxTicks && sim.matchStatus === 'active'; t++) {
     const ctrl = strategy === 'skilled' ? computeSkilledExpeditionControl(lp, sim) : computeRandomMasherControl(rng);
@@ -414,6 +418,22 @@ function runSingleEpisode({ strategy, ep }) {
     if ((t & 31) === 0) {
       if (hasAnyNaN(sim)) nan = true;
       maxMoved = Math.max(maxMoved, dist3(lp.pos, start));
+      if (strategy === 'skilled') {
+        for (const e of sim.enemies || []) {
+          if (e?.id && aliveSet.has(e.id) && !e.alive && Array.isArray(e.pos)) {
+            aliveSet.delete(e.id);
+            const bk = `${Math.floor(e.pos[0] / 4)},${Math.floor(e.pos[2] / 4)}`;
+            deathBucketMap[bk] = (deathBucketMap[bk] || 0) + 1;
+          } else if (e?.id && e.alive) {
+            aliveSet.add(e.id);
+          }
+        }
+        if (prevPlayerAlive && !lp.alive && Array.isArray(lp.pos)) {
+          const bk = `${Math.floor(lp.pos[0] / 4)},${Math.floor(lp.pos[2] / 4)}`;
+          deathBucketMap[bk] = (deathBucketMap[bk] || 0) + 1;
+        }
+        prevPlayerAlive = Boolean(lp.alive);
+      }
     }
   }
   if (hasAnyNaN(sim)) nan = true;
@@ -429,6 +449,7 @@ function runSingleEpisode({ strategy, ep }) {
     nan,
     stalled: maxMoved < 2.0,
     score: sim.teamScores.alpha,
+    deathBucketMap,
   };
 }
 
@@ -625,6 +646,23 @@ export async function runGate2BalanceProof() {
   const skilled = summarizeBatch('skilled', skilledRes);
   const masher = summarizeBatch('masher', masherRes);
   const restarts = runRestartParityCheck(100);
+  const mergedBuckets = {};
+  let totalDeaths = 0;
+  let maxBucketCount = 0;
+  for (const r of skilledRes) {
+    for (const [k, c] of Object.entries(r.deathBucketMap || {})) {
+      mergedBuckets[k] = (mergedBuckets[k] || 0) + c;
+      totalDeaths += c;
+      if (mergedBuckets[k] > maxBucketCount) maxBucketCount = mergedBuckets[k];
+    }
+  }
+  const deathBuckets = {
+    gridCellM: 4,
+    totalDeaths,
+    uniqueBuckets: Object.keys(mergedBuckets).length,
+    maxBucketCount,
+    maxZoneDeathShare: totalDeaths > 0 ? +(maxBucketCount / totalDeaths).toFixed(4) : 0,
+  };
 
   const checks = {
     idleSoloZeroWinsStage0: idleSolo.pass,
@@ -637,7 +675,7 @@ export async function runGate2BalanceProof() {
   };
   const pass = Object.values(checks).every(Boolean);
   const elapsedSec = +((Date.now() - t0) / 1000).toFixed(2);
-  const summary = { pass, elapsedSec, checks, idleSolo, escortLeash, skilled, masher, restarts };
+  const summary = { pass, elapsedSec, checks, idleSolo, escortLeash, skilled, masher, deathBuckets, restarts };
   console.log(
     `[Gate 2] idleSoloWins=${idleSolo.winCount}/10(stg=${idleSolo.maxStageIndex}) escortStolen=${escortLeash.objectivesStolen}(avgD=${escortLeash.avgWingmanDistM}m,maxD=${escortLeash.maxWingmanDistM}m,endD=${escortLeash.endMaxWingmanDistM}m) skilled=${skilled.winRatePct}% masher=${masher.winRatePct}% nan=${skilled.nanCount + masher.nanCount} stalls=${skilled.stallCount} restarts=${restarts.clean}/100 (${elapsedSec}s) | PASS=${pass}`
   );

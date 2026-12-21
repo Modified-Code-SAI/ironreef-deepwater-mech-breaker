@@ -110,7 +110,6 @@ test('2. saveIronreefProfile & loadIronreefProfile round-trip new settings and s
       pointerLock: true,
       quality: 'ultra',
       volume: 0.5,
-      touchMode: 'on',
       highVisibility: true,
     });
     assert.equal(saved, true);

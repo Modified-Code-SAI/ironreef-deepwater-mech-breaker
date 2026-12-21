@@ -2948,6 +2948,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           alive: true,
         });
       }
+    } else if (be.kind === 'pylon_shattered') {
+      pushEvent(state, {
+        kind: 'pylon_shattered',
+        type: 'pylon_shattered',
+        audio: true,
+        enemyId: be.enemy.id,
+        pos: [...be.enemy.pos],
+      });
     }
   }
 
@@ -3206,6 +3214,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           hitWeakNode.hp = 0;
           hitWeakNode.alive = false;
           nodeBrokenNow = true;
+          if (hitEntity.archetype === 'kraken_core') {
+            pushEvent(state, {
+              kind: 'pylon_shattered',
+              type: 'pylon_shattered',
+              audio: true,
+              enemyId: hitEntity.id,
+              pos: [...hitWeakNode.pos],
+            });
+          }
         }
       }
 

@@ -232,7 +232,8 @@ export const V5_EXTRA_LIVERIES = Object.freeze({
   trench_obsidian: {
     id: 'trench_obsidian',
     label: 'TRENCH OBSIDIAN',
-    tintHex: '#4b5563',
+    tintHex: '#1f2937',
+    accentHex: '#f43f5e',
     rimHex: '#f43f5e',
     swatchHex: '#18181b',
     paintMaskOnly: true,
@@ -241,7 +242,8 @@ export const V5_EXTRA_LIVERIES = Object.freeze({
   pelagic_gold_ace: {
     id: 'pelagic_gold_ace',
     label: 'PELAGIC GOLD ACE',
-    tintHex: '#fef3c7',
+    tintHex: '#eab308',
+    accentHex: '#0f172a',
     rimHex: '#f59e0b',
     swatchHex: '#b45309',
     paintMaskOnly: true,

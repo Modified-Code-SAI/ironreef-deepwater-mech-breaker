@@ -50,14 +50,17 @@ const STRIP_FS = `
     if (a < 0.01) discard;
     gl_FragColor = vec4(clamp(max(uColor * (1.25 + run * 0.85) * uPulse, vec3(0.0)), vec3(0.0), vec3(4.5)), a);
   }`;
+const SOS_BEAM_VS = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vec3 n=normalMatrix*normal; vN=n/max(length(n),0.0001); vV=(-mv.xyz)/max(length(mv.xyz),0.0001); gl_Position=projectionMatrix*mv; }`;
 const SOS_BEAM_FS = `
-  uniform float uTime; uniform vec3 uColor; uniform float uStrobe; varying vec2 vUv;
+  uniform float uTime; uniform vec3 uColor; uniform float uStrobe; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
   void main(){
-    float fade = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y));
-    float band = 0.65 + 0.35 * sin(vUv.y * 18.0 - uTime * 5.2);
-    float a = clamp(fade * band * 0.36 * uStrobe, 0.0, 0.75);
-    if (a < 0.008) discard;
-    gl_FragColor = vec4(clamp(max(uColor * 1.65, vec3(0.0)), vec3(0.0), vec3(4.8)), a);
+    float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
+    float edgeSoft = pow(max(ndotv, 0.0001), 2.8);
+    float fade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
+    float band = 0.65 + 0.35 * sin(vUv.y * 14.0 - uTime * 4.4);
+    float a = clamp(edgeSoft * fade * band * 0.22 * uStrobe, 0.0, 0.16);
+    if (a < 0.006) discard;
+    gl_FragColor = vec4(clamp(max(uColor * 1.35, vec3(0.0)), vec3(0.0), vec3(3.2)), a);
   }`;
 
 function makeStripMat(hex, uTime) {
@@ -72,7 +75,7 @@ function makeSosBeamMat(uTime) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uTime, uColor: { value: new THREE.Color('#f43f5e') }, uStrobe: { value: 1.0 } },
-    vertexShader: STRIP_VS, fragmentShader: SOS_BEAM_FS,
+    vertexShader: SOS_BEAM_VS, fragmentShader: SOS_BEAM_FS,
   });
 }
 
@@ -97,8 +100,8 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
 
   // Shared VFX-only geometries (emissive navigation light strips & SOS strobes — zero structural primitives or flat ground rings)
   const stripGeo = new THREE.PlaneGeometry(14.0, 0.42, 1, 1);
-  const sosBeamGeo = new THREE.CylinderGeometry(0.22, 0.85, 32.0, 10, 1, true);
-  sosBeamGeo.translate(0, 16.0, 0);
+  const sosBeamGeo = new THREE.CylinderGeometry(0.90, 1.55, 20.0, 16, 1, true);
+  sosBeamGeo.translate(0, 10.0, 0);
 
   const landmarks = new Map();
   const sosNodes = new Map();
@@ -207,11 +210,10 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     return rec;
   }
 
-  function setQualityTier(tier = 'auto') {
-    qualityTier = String(tier || 'auto').toLowerCase();
-    const isMobile = qualityTier === 'mobile' || (qualityTier === 'auto' && typeof window !== 'undefined' && window.innerWidth <= 768);
-    cullDistM = isMobile ? 180.0 : qualityTier === 'balanced' ? 225.0 : 285.0;
-    enableShadows = !isMobile && qualityTier !== 'balanced';
+  function setQualityTier(tier = 'high') {
+    qualityTier = String(tier || 'high').toLowerCase();
+    cullDistM = qualityTier === 'balanced' ? 110.0 : qualityTier === 'ultra' ? 240.0 : 145.0;
+    enableShadows = qualityTier === 'ultra';
     for (const rec of landmarks.values()) {
       for (let i = 0; i < rec.occluders.length; i++) rec.occluders[i].castShadow = enableShadows;
     }
@@ -235,10 +237,10 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       seenLm.add(lm.id);
       const rec = ensureLandmark(lm);
       const distXZ = Math.hypot(lm.pos[0] - px, lm.pos[2] - pz);
-      rec.root.visible = distXZ <= cullDistM + (lm.radiusM || 50);
+      rec.root.visible = distXZ <= cullDistM + Math.min(35, lm.radiusM || 35);
       if (!rec.root.visible) continue;
       rec.root.position.set(lm.pos[0] - ox, lm.pos[1] - oy, lm.pos[2] - oz);
-      hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 55);
+      hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 45);
       for (let s = 0; s < rec.stripMats.length; s++) rec.stripMats[s].uniforms.uPulse.value = bioBoost;
       rec.cradleRing.rotation.y = t * 0.45 + i;
       rec.cradleField.setOpacity(Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost));
@@ -255,7 +257,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       seenSos.add(b.id);
       const rec = ensureSosNode(b);
       const distXZ = Math.hypot(b.pos[0] - px, b.pos[2] - pz);
-      rec.root.visible = distXZ <= cullDistM;
+      rec.root.visible = distXZ <= cullDistM + 35;
       if (!rec.root.visible) continue;
       rec.root.position.set(b.pos[0] - ox, b.pos[1] - oy, b.pos[2] - oz);
       if (!rec.hydratedGlb && requestModelLazily('prop_salvage_beacon', isActiveDive)) {
@@ -264,6 +266,9 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
         });
         if (inst?.root) {
           inst.root.scale.setScalar(0.85);
+          inst.root.traverse((o) => {
+            if (o.isMesh && !o.userData?.isCollider) o.castShadow = enableShadows;
+          });
           rec.root.add(inst.root);
           rec.hydratedGlb = true;
           rec.tris = countMeshTriangles(rec.root);

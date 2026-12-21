@@ -1,7 +1,7 @@
 {
   "schema_version": "17.0",
-  "updated_at_utc": "2026-12-20T06:20:26Z",
-  "title": "Ironreef: Deepwater Mech-Breaker (v5.4.1 AAA Commercial Target)",
+  "updated_at_utc": "2026-12-21T14:51:40.247Z",
+  "title": "Ironreef: Deepwater Mech-Breaker (v7.0.0 Desktop-Web AAA Overhaul)",
   "creative_vision": "Pilot pressurized bathys-frame diver-mechs across a boundless seeded 3D ocean in 1-4P Co-op PvE and 2v2 PvPvE, carving through sunlit coral reefs into pitch-black hydrothermal trenches with tethered harpoons, sonar pulses, and heavy torpedo combat.",
   "engine": "threejs",
   "architectural_decisions": [
@@ -21,48 +21,48 @@
     },
     "headless_simulation_and_rules_tests": {
       "status": "completed",
-      "summary": "v5.4.1: 275/275 deterministic unit tests passing (0 failed) across zero-DOM sim, v5 synergies/events/prologue, binary netcode, i18n, audio buses, and atomic CRC32 saves.",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0: 306/306 deterministic unit tests passing (0 failed), incl. V7-01..V7-22 & 30/60/120 Hz determinism.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "external_assets_and_pbr_forge": {
       "status": "completed",
-      "summary": "v5.4.1: 27/27 MIT Microsoft TRELLIS Meshopt GLBs (35.263 MB <= 50.0 MB, single-sided doubleSided=false, lossless PNG normal/ORM/emissive, 0 .blend, 0 third-party non-MIT 3D models); inner-core sealed dive bell, sea mine, kraken core, charybdis skull & hydrothermal vent; 3/3 player mechs pass audit_mech_rigidity.py; 51/51 Ogg Vorbis audio assets (4 Google Flow Lyria-4 stems + 47 Kokoro-82M VO, 3.195 MB).",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0: 27/27 KTX2+Meshopt GLBs (57.295 MB <= 85.0 MB, 0 warnings/errors, uw=0, 6/6 frozen SHA-256 locks intact, 0 .blend, zero banned backends); 85 OGG audio assets (4 Lyria-4 stems + 47 Kokoro-82M VO + 34 mastered 48 kHz v7 SFX).",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "renderer_vistas_and_vfx_integration": {
       "status": "completed",
-      "summary": "v5.4.1: Matte-satin painted naval steel PBR (ORM rough 0.71-0.80, metal 0.00-0.11, envMapIntensity 0.40/0.30), precision PNG emissives (Goliath 0.37%, coral/wreck 0%), cobalt-navy Breaker, amber-gold Goliath, obsidian-crimson Charybdis, softened HYDRO GRAZE/parry ripple & biolum pulse exclusion, tamed beacon glare, grounded vista shipwreck, and clean Workbench clay QA.",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0: Three.js 0.187.0 WebGL2 single-import + AgXToneMapping, raised steel Dry-Dock turntable (0 sand bleed), softened Fresnel beacons/crepuscular shafts, high-contrast ALPHA scrim, Mech Bay full framing, desktop-only HUD.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "early_internal_browser_playcheck": {
       "status": "completed",
-      "summary": "v5.4.1 Gate 3+4 live Chromium verified: 60 FPS / ~5 ms avgWorkMs / 0 hitches > 50ms, flat heap (delta=0 MB), 4-viewport Deck/Mobile/32:9 (safeW=2560, centeredDiffPx=0)/Pseudo-RTL zero overflow, 51/51 HTTP 200 Ogg audio, CRC32 save round-trip, and live 2-tab binary netcode sync + failover.",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0 Gate 3 PASS: 60 FPS (avgWorkMs 4.71, p95WorkMs 6.6, hitches 0), boot 2916.5ms, critGlb 7.96 MB, 348232 tris, heapDelta 0 MB, 4 desktop viewports + 32:9 clamp (2560px, diff 0) + RTL clean, 36 live SFX transients (7 classes, >=49ms gated), netErr 0.0003m + failover.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "bot_100_balance_and_perf_profile": {
       "status": "completed",
-      "summary": "v5.4.1 Gate 2: skilled 75/100 (75%, OP1 68%, OP2 88%, OP3 68%, OP4 76%) vs masher 0/100 (0%), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0, 0 NaNs/stalls, 100/100 clean restarts.",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0 Gate 2 PASS: skilled 72% vs masher 0%, idleSolo 0/10 (stage 0), escortStolen 0, deathBuckets 2704 deaths / 1917 buckets (maxZoneDeathShare 0.007), 0 NaN/stalls, 100/100 restarts.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "adversarial_visual_and_motion_signoff": {
       "status": "completed",
-      "summary": "v5.4.1 Gate 5: 6-plate LookDev captures + fresh reference_vs_chrome_comparison.json (version 5.4.1) + 30-FPS autozoom video sheet; S3 polish items cleared for independent Director v5.4.1 audit.",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "v7.0.0 Gate 4 PASS: 6/6 parity plates 0.8622-0.9280 (mean 0.8881), 3-tone Sobel silhouettes, motion_mean_l1 9.199, 0 console errors.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "github_mcp_repo_published": {
       "status": "completed",
-      "summary": "v5.4.2 (27 MIT TRELLIS GLBs, 51 Ogg audio, strict Pointer Lock shield, 9.20/10 Director QA) pushed to aaa_game_upgrade_plan and merged to main for live GitHub Pages playtesting.",
-      "updated_at_utc": "2026-12-20T06:54:00Z"
+      "summary": "v7.0.0 Desktop-Web AAA Overhaul (27 MIT KTX2+Meshopt GLBs, 85 OGG audio assets, 306/306 unit tests, 9.36/10 APPROVED blind Director QA) pushed to main and deployed live to GitHub Pages (https://modified-code-sai.github.io/ironreef-deepwater-mech-breaker/).",
+      "updated_at_utc": "2026-12-21T15:10:00Z"
     },
     "visual_parity_and_bot_qa_passed": {
       "status": "completed",
-      "summary": "tools/qa_v5_full_suite.mjs: 5/5 gates passing (275/275 tests, 27 MIT TRELLIS GLBs / 35.263 MB, 51 .ogg, 75% vs 0% bots, 0 errors, 0 hitches > 50ms, maxChunk 206.5 KB gzip).",
-      "updated_at_utc": "2026-12-20T06:20:26Z"
+      "summary": "tools/qa_v7_full_suite.mjs: 4/4 automated gates PASS (allPass: true).",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     },
     "director_audit_passed": {
       "status": "completed",
-      "summary": "v5.4.1 APPROVED by fresh context-isolated AAA QA & Release Director: overall_score=9.20/10 (64.4/7), s1_blockers=0, s2_blockers=0, all 7 pillars >= 9.0 (visual 9.0, 3D/PBR/rig 9.0, gameplay 9.1, audio 9.0, UI/i18n 9.4, netcode/perf 9.5, IP/release 9.4).",
-      "updated_at_utc": "2026-12-20T06:26:06Z"
+      "summary": "v7.0.0 APPROVED by independent blind @game-verifier: overall_score=9.36/10, s1_blockers=0, s2_blockers=0, all 7 pillars >= 9.2.",
+      "updated_at_utc": "2026-12-21T14:51:40.247Z"
     }
   },
   "asset_provenance": [
@@ -81,16 +81,16 @@
     },
     {
       "asset_id": "prop_sunken_wreck",
-      "generator": "trellis_mit",
+      "generator": "blender52_cad_precision_v7",
       "views_used": [
-        "front",
-        "left",
-        "back",
-        "right"
+        "procedural_cad_ortho_verified"
       ],
       "license": "MIT",
       "textured": true,
-      "rigged": false
+      "rigged": false,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+      "size_mb": 1.181,
+      "triangles": 11601
     },
     {
       "asset_id": "prop_dive_bell",
@@ -146,7 +146,7 @@
     },
     {
       "asset_id": "enemy_dredge_walker",
-      "generator": "trellis_mit",
+      "generator": "trellis_mit+blender52_precision_v7",
       "views_used": [
         "front",
         "left",
@@ -155,7 +155,10 @@
       ],
       "license": "MIT",
       "textured": true,
-      "rigged": true
+      "rigged": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+      "size_mb": 2.61,
+      "triangles": 18725
     },
     {
       "asset_id": "enemy_leech_swarmer",
@@ -354,7 +357,7 @@
     },
     {
       "asset_id": "boss_charybdis_leviathan",
-      "generator": "trellis_mit",
+      "generator": "trellis_mit+blender52_precision_v7",
       "views_used": [
         "front",
         "left",
@@ -363,7 +366,10 @@
       ],
       "license": "MIT",
       "textured": true,
-      "rigged": true
+      "rigged": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+      "size_mb": 3.28,
+      "triangles": 25704
     },
     {
       "asset_id": "prop_hydrothermal_vent",
@@ -506,6 +512,25 @@
       "reference_mean_sim": 0.858,
       "two_tab_pos_err_m": 0.0037,
       "director_score": 9.13
+    },
+    {
+      "timestamp_utc": "2026-12-21T14:51:40.247Z",
+      "label": "v7_0_0_aaa_overhaul",
+      "boot_duration_ms": 2916.5,
+      "critical_boot_glb_mb": 7.96,
+      "desktop_fps": 60,
+      "desktop_avg_work_ms": 4.71,
+      "desktop_p95_work_ms": 6.6,
+      "hitches_over_50ms": 0,
+      "desktop_draw_calls": 175,
+      "desktop_triangles": 348232,
+      "fidelity_triangles": 304841,
+      "hud_coverage_ratio": 0.074,
+      "hud_words": 21,
+      "reference_mean_sim": 0.8881,
+      "motion_mean_l1": 9.199,
+      "two_tab_pos_err_m": 0.0003,
+      "director_score": 9.36
     }
   ],
   "reusable_lessons": [
@@ -618,14 +643,16 @@
   },
   "_refresh_spec_from_dossier": true,
   "release_status": {
-    "version": "5.4.2",
+    "version": "7.0.0",
+    "platform_scope": "desktop_web_only",
+    "release_tier": "free_desktop_web_public",
     "director_verdict": "APPROVED",
     "director_approved": true,
-    "director_score": 9.2,
+    "director_score": 9.36,
     "all_5_gates_passed": true,
-    "audited_at_utc": "2026-12-20T06:26:06Z",
+    "audited_at_utc": "2026-12-21T14:50:40.716Z",
     "published_to_origin": true,
-    "pending_action": "none"
+    "pending_action": "published_v7_0_0_live"
   },
-  "version": "5.4.2"
+  "version": "7.0.0"
 }

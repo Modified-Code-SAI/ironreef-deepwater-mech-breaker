@@ -1,9 +1,9 @@
 {
   "name": "ironreef-deepwater-mech-breaker",
-  "version": "5.4.2",
+  "version": "7.0.0",
   "private": true,
   "type": "module",
-  "description": "Ironreef: Deepwater Mech-Breaker — 6-DOF underwater diver-mech extraction-action game.",
+  "description": "Ironreef: Deepwater Mech-Breaker — Desktop-web 6-DOF underwater diver-mech extraction-action game.",
   "scripts": {
     "dev": "vite --port 4173",
     "build": "vite build",

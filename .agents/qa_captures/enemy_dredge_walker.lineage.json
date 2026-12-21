@@ -1,0 +1,36 @@
+{
+  "schema_version": "18.0.0",
+  "asset_id": "enemy_dredge_walker",
+  "generator": "blender52_cad_precision_v7",
+  "license": "MIT",
+  "winning_seed": null,
+  "pack_mode": "ktx2_uastc_etc1s_gt_meshopt_1knrm_2kalb",
+  "metrics": {
+    "file": "enemy_dredge_walker.glb",
+    "size_bytes": 1341980,
+    "triangles": 9454,
+    "skins": 1,
+    "animations": 11,
+    "unweighted_vertices": 0,
+    "max_influences": 4,
+    "dimensions_m": {
+      "width_x": 5.1716,
+      "height_y": 4.8399,
+      "depth_z": 4.3503
+    },
+    "min_y": -0.7864,
+    "meshopt": true,
+    "draco": false,
+    "ktx2": true,
+    "jpeg_normals_detected": false,
+    "unexpected_doublesided_materials": [],
+    "texture_health": {
+      "albedo_mean_rgb": null,
+      "albedo_mean_sat": null,
+      "normal_max_p95_dev": null,
+      "has_emissive": true
+    },
+    "size_mb": 1.28
+  },
+  "created_at_epoch": 1797864371
+}

@@ -1,6 +1,5 @@
-// Ironreef: Unified KB/M, Default Desktop Pointer Lock, HTML5 Dual-Stick Gamepad + Rumble & Touch Input Controller.
-// v4.0 adds seamless Default Pointer Lock with clean Esc release, 1:1 direct mouse yaw/pitch steering,
-// [H] Mission Guidance toggle, and live gun-barrel convergence (aimWorldPoint / muzzleWorldHint).
+// Ironreef: Unified Desktop KB/M, Pointer Lock & HTML5 Dual-Stick Gamepad + Rumble Input Controller.
+// v7.0 removes all mobile/touch paths in favor of precision desktop steering and gun-barrel convergence.
 
 import {
   DEFAULT_KEYBINDS,
@@ -11,15 +10,9 @@ import {
 
 let _activePointerLockRequester = null;
 
-function isMobileOrCoarseViewport() {
-  if (typeof window === 'undefined') return false;
-  if (window.innerWidth <= 640) return true;
-  return Boolean(typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
-}
-
 /**
  * Request gameplay Pointer Lock for desktop mouse users.
- * Strictly bypassed in `?agent=1` automation mode and mobile/coarse viewports.
+ * Strictly bypassed in `?agent=1` automation mode.
  */
 export function requestGameplayPointerLock(
   targetEl = null,
@@ -28,7 +21,7 @@ export function requestGameplayPointerLock(
   if (!targetEl && typeof _activePointerLockRequester === 'function') {
     return _activePointerLockRequester();
   }
-  if (isAgentMode || !userPointerLock || isMobileOrCoarseViewport()) return false;
+  if (isAgentMode || !userPointerLock) return false;
   if (typeof document === 'undefined' || !targetEl || typeof targetEl.requestPointerLock !== 'function') {
     onError?.({ reason: 'unsupported', isNotSupported: true, isCooldown: false, isUnsupported: true });
     return false;
@@ -93,7 +86,7 @@ export function createInputController({
 } = {}) {
   const keys = new Set();
   let keybinds = loadKeybinds();
-  let activeInputDevice = isMobileOrCoarseViewport() ? 'touch' : 'kbm';
+  let activeInputDevice = 'kbm';
   const callbacks = {
     onToggleGuidance,
     onToggleShoulder,
@@ -154,7 +147,6 @@ export function createInputController({
   let queuedDiveBellAction = null;
 
   const prevGamepadButtons = new Set();
-  const prevTouchState = { parry: false, overdrive: false, magLock: false, ping: false };
 
   function triggerGamepadRumble(strong = 0.45, weak = 0.25, durationMs = 140) {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
@@ -440,7 +432,7 @@ export function createInputController({
   const onWindowBlur = () => {
     lastBlurMs = getNowMs();
     clearAllHeldInputs();
-    if (isAgentMode || isMobileOrCoarseViewport()) return;
+    if (isAgentMode) return;
     const flags = getFlags();
     if (!flags.inTitleMode && !flags.isPaused && flags.userPointerLock !== false) {
       callbacks.onPointerLockReleased?.({ reason: 'blur' });
@@ -451,7 +443,7 @@ export function createInputController({
     if (typeof document === 'undefined' || !document.hidden) return;
     lastBlurMs = getNowMs();
     clearAllHeldInputs();
-    if (isAgentMode || isMobileOrCoarseViewport()) return;
+    if (isAgentMode) return;
     const flags = getFlags();
     if (!flags.inTitleMode && !flags.isPaused && flags.userPointerLock !== false) {
       callbacks.onPointerLockReleased?.({ reason: 'blur' });
@@ -475,7 +467,6 @@ export function createInputController({
     if (
       !isAgentMode &&
       flags.userPointerLock !== false &&
-      !isMobileOrCoarseViewport() &&
       !isPointerLocked() &&
       e.pointerType === 'mouse'
     ) {
@@ -528,7 +519,7 @@ export function createInputController({
       mouseState.yawDirectAccum -= mx * 0.0028 * sens;
       mouseState.pitchDirectAccum -= my * 0.0024 * sens * pitchSign;
     } else if (
-      (flags.userPointerLock === false || isAgentMode || isMobileOrCoarseViewport()) &&
+      (flags.userPointerLock === false || isAgentMode) &&
       (mouseState.dragging || mouseState.downMiddle || mouseState.downRight)
     ) {
       const dx = e.clientX - mouseState.lastX;
@@ -542,24 +533,12 @@ export function createInputController({
 
   renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  function readLocalControlInput(ui, elapsedSec = 0, demo = { timer: 0, type: null }) {
-    const touch = ui?.getTouchControlState() || {};
+  function readLocalControlInput(_ui, elapsedSec = 0, demo = { timer: 0, type: null }) {
     const pad = pollGamepadInput();
     const flags = getFlags();
     const pitchSign = flags.userInvertPitch ? -1 : 1;
 
-    // Edge-detect mobile v2 action taps
-    const touchParryEdge = !!touch.parry && !prevTouchState.parry;
-    const touchOverdriveEdge = !!touch.overdrive && !prevTouchState.overdrive;
-    const touchMagLockEdge = !!touch.magLock && !prevTouchState.magLock;
-    const touchPingEdge = !!touch.ping && !prevTouchState.ping;
-    prevTouchState.parry = !!touch.parry;
-    prevTouchState.overdrive = !!touch.overdrive;
-    prevTouchState.magLock = !!touch.magLock;
-    prevTouchState.ping = !!touch.ping;
-
-    if (pad.toggleMagLock || touchMagLockEdge) magLockToggled = !magLockToggled;
-    if (touchPingEdge) onQuickPingToggle();
+    if (pad.toggleMagLock) magLockToggled = !magLockToggled;
     if (pad.pingType) {
       queuedQuickPing = { type: pad.pingType };
       onQuickPingSelect(pad.pingType);
@@ -576,12 +555,6 @@ export function createInputController({
     if (Math.abs(pad.heave) > 0.02) heave = pad.heave;
     if (Math.abs(pad.yawDelta) > 0.02) yawDelta += pad.yawDelta;
     if (Math.abs(pad.pitchDelta) > 0.02) pitchDelta += pad.pitchDelta;
-
-    if (Math.abs(touch.surge || 0) > 0.05) surge = touch.surge;
-    if (Math.abs(touch.strafe || 0) > 0.05) strafe = touch.strafe;
-    if (Math.abs(touch.heave || 0) > 0.05) heave = touch.heave;
-    if (Math.abs(touch.yawDelta || 0) > 0.02) yawDelta += touch.yawDelta;
-    if (Math.abs(touch.pitchDelta || 0) > 0.02) pitchDelta += touch.pitchDelta;
 
     yawDelta += mouseState.yawAccum * 16.0;
     pitchDelta += mouseState.pitchAccum * 16.0;
@@ -615,12 +588,12 @@ export function createInputController({
       }
     }
 
-    const boostNow = oneShotBoost || !!touch.boost || pad.boost;
+    const boostNow = oneShotBoost || pad.boost;
     if (boostNow) magLockToggled = false;
 
     // v3 Dive-Bell gate: suppress continuous interactBeacon spam near a bell; resolve tap vs hold instead
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const interactHeld = keys.has('KeyF') || !!touch.interact || pad.interactBeacon;
+    const interactHeld = keys.has('KeyF') || pad.interactBeacon;
     let diveBellAction = queuedDiveBellAction;
     let interactBeacon = oneShotInteract || interactHeld;
     if (flags.nearDiveBell && !flags.inTitleMode) {
@@ -646,7 +619,7 @@ export function createInputController({
     }
 
     const firePrimaryNow =
-      mouseState.downLeft || keys.has('KeyJ') || !!touch.firePrimary || pad.firePrimary || (demo?.timer || 0) > 0;
+      mouseState.downLeft || keys.has('KeyJ') || pad.firePrimary || (demo?.timer || 0) > 0;
     // Core-6 contextual Mag-Lock: auto-plant ONLY when firing still with <= 3.5m seabed clearance (never mid-water!)
     const nearSeabedForAutoLock = Number.isFinite(flags.seabedClearanceM)
       ? flags.seabedClearanceM <= 3.5
@@ -675,17 +648,17 @@ export function createInputController({
       muzzleWorldHint: muzzleWorldHint || null,
       boost: boostNow,
       firePrimary: firePrimaryNow,
-      fireHarpoon: oneShotHarpoon || !!touch.fireHarpoon || pad.fireHarpoon,
-      reelIn: mouseState.downRight || !!touch.fireHarpoon || pad.reelIn,
+      fireHarpoon: oneShotHarpoon || pad.fireHarpoon,
+      reelIn: mouseState.downRight || pad.reelIn,
       releaseTether: oneShotReleaseTether,
-      fireTorpedo: oneShotTorpedo || !!touch.fireTorpedo || pad.fireTorpedo,
-      fireSonar: oneShotSonar || !!touch.fireSonar || pad.fireSonar,
+      fireTorpedo: oneShotTorpedo || pad.fireTorpedo,
+      fireSonar: oneShotSonar || pad.fireSonar,
       interactBeacon,
       toggleFloodlight: oneShotFloodlight,
-      parry: oneShotParry || pad.parry || touchParryEdge,
+      parry: oneShotParry || pad.parry,
       magLock: magLockToggled || keys.has('KeyZ'),
       contextualMagLock,
-      overdrive: oneShotOverdrive || pad.overdrive || touchOverdriveEdge,
+      overdrive: oneShotOverdrive || pad.overdrive,
       chooseAugment: queuedAugmentPick,
       ping: queuedQuickPing,
       diveBellAction: diveBellAction || null,

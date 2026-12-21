@@ -689,10 +689,17 @@ test('V30. AEGIS KRAKEN-CORE Phase 2: emits kraken_phase, activates rotating cri
 
   stepMatchSimulation(state, { p1: {} }, FIXED_DT);
   assert.equal(kraken.phase, 2);
-  assert.ok(kraken.laserActiveTimer > 3.5);
+  assert.ok(kraken.laserWindupTimer > 0, 'Kraken Phase 2 must telegraph laser grid windup before firing');
   assert.equal(kraken.telegraphType, 'unblockable');
   assert.ok(state.seaMines.length >= minesBefore + 4, 'Kraken Phase 2 must launch 4 radial Magnetic Sea-Mines');
   assert.ok(state.events.some((e) => e.kind === 'kraken_phase' && e.phase === 2));
+
+  // Step past 0.55s windup telegraph into hot laser grid
+  for (let i = 0; i < 40 && !(kraken.laserActiveTimer > 0); i++) {
+    stepMatchSimulation(state, { p1: {} }, FIXED_DT);
+  }
+  assert.ok(kraken.laserActiveTimer > 3.5);
+  assert.equal(kraken.telegraphType, 'unblockable');
 
   // Verify Laser Grid hit geometry: hits on same horizontal plane along laserAngle, dodged cleanly when swimming 10m above!
   kraken.laserAngle = 0; // beam along X axis

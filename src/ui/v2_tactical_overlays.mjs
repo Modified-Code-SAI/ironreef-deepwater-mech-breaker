@@ -112,7 +112,6 @@ const OVERLAY_CSS = `
 .ir-v2-radio-text { font-size: 11px; line-height: 1.25; color: #E2F1F8; }
 .ir-v2-radio-bar { margin-top: 4px; height: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .ir-v2-radio-fill { height: 100%; width: 0%; background: var(--ir-primary,#22D3EE); }
-@media (max-width: 640px) { .ir-v2-augment-bar { bottom: auto; top: 200px; width: 92vw; } .ir-v2-radio-strip { top: 144px; left: 10px; width: min(230px, 60vw); padding: 4px 8px; } }
 `;
 
 export function createV2TacticalOverlays({

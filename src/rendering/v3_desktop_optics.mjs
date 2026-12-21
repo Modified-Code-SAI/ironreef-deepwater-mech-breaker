@@ -1,7 +1,6 @@
-// Ironreef v3.0: Desktop-First High-Fidelity Optics Tier & Mech/Enemy PBR Micro-Wear Calibration.
-// Stabilizes crisp 2048px desktop / 1024px mobile shadows, enriches Beer-Lambert volumetric god-rays
-// & 3200K tungsten shoulder floodlight dust shafts, and clamps noisy high-frequency bump/roughness
-// spikes so titanium/ceramic armor reads monumental and clean up close.
+// Ironreef v7.0: Desktop-Only High-Fidelity Optics Tiers (Balanced / High / Ultra) & PBR Micro-Wear.
+// Stabilizes 1024/2048/4096px desktop shadow maps, enriches Beer-Lambert volumetric god-rays
+// & 3200K tungsten shoulder floodlight dust shafts, and keeps titanium/ceramic armor crisp.
 
 let THREE = null;
 try {
@@ -10,41 +9,61 @@ try {
   THREE = null;
 }
 
-export const DESKTOP_OPTICS_PROFILE = Object.freeze({
-  tier: 'desktop_high',
-  shadowMapSize: 2048,
-  shadowFrustumHalf: 64,
-  shadowBias: -0.00032,
-  shadowNormalBias: 0.024,
-  maxDpr: 1.5,
-  godRayBoost: 1.24,
-  floodDustBoost: 1.22,
-  bloomThreshold: 1.08,
-  bloomStrength: 0.28,
-  bloomRadius: 0.44,
-  exposure: 1.04,
-  chunkTier: 'high',
-  vfxTier: 'high',
-  mobileTriCap: 1200000,
+export const DESKTOP_OPTICS_PROFILES = Object.freeze({
+  balanced: Object.freeze({
+    tier: 'desktop_balanced',
+    shadowMapSize: 1024,
+    shadowFrustumHalf: 52,
+    shadowBias: -0.00040,
+    shadowNormalBias: 0.028,
+    maxDpr: 1.5,
+    godRayBoost: 1.02,
+    floodDustBoost: 0.96,
+    bloomThreshold: 1.14,
+    bloomStrength: 0.24,
+    bloomRadius: 0.40,
+    exposure: 1.04,
+    chunkTier: 'balanced',
+    vfxTier: 'balanced',
+    maxTriBudget: 420000,
+  }),
+  high: Object.freeze({
+    tier: 'desktop_high',
+    shadowMapSize: 2048,
+    shadowFrustumHalf: 64,
+    shadowBias: -0.00032,
+    shadowNormalBias: 0.024,
+    maxDpr: 1.75,
+    godRayBoost: 1.24,
+    floodDustBoost: 1.22,
+    bloomThreshold: 1.08,
+    bloomStrength: 0.28,
+    bloomRadius: 0.44,
+    exposure: 1.04,
+    chunkTier: 'high',
+    vfxTier: 'high',
+    maxTriBudget: 520000,
+  }),
+  ultra: Object.freeze({
+    tier: 'desktop_ultra',
+    shadowMapSize: 4096,
+    shadowFrustumHalf: 78,
+    shadowBias: -0.00024,
+    shadowNormalBias: 0.020,
+    maxDpr: 2.0,
+    godRayBoost: 1.38,
+    floodDustBoost: 1.34,
+    bloomThreshold: 1.05,
+    bloomStrength: 0.30,
+    bloomRadius: 0.46,
+    exposure: 1.05,
+    chunkTier: 'ultra',
+    vfxTier: 'ultra',
+    maxTriBudget: 700000,
+  }),
 });
 
-export const MOBILE_OPTICS_PROFILE = Object.freeze({
-  tier: 'mobile',
-  shadowMapSize: 1024,
-  shadowFrustumHalf: 42,
-  shadowBias: -0.00045,
-  shadowNormalBias: 0.032,
-  maxDpr: 1.25,
-  godRayBoost: 0.82,
-  floodDustBoost: 0.76,
-  bloomThreshold: 1.22,
-  bloomStrength: 0.20,
-  bloomRadius: 0.36,
-  exposure: 1.04,
-  chunkTier: 'mobile',
-  vfxTier: 'mobile',
-  mobileTriCap: 250000,
-});
+export const DESKTOP_OPTICS_PROFILE = DESKTOP_OPTICS_PROFILES.high;
 
 function clampNum(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -162,12 +181,12 @@ export function applyV3DesktopOpticsTier({
   vfx = null,
   biolumHazardsRig = null,
   sharedUniforms = null,
-  isMobile = false,
+  qualityTier = 'high',
 } = {}) {
-  const mobile = Boolean(isMobile);
-  const profile = mobile ? MOBILE_OPTICS_PROFILE : DESKTOP_OPTICS_PROFILE;
+  const tierKey = String(qualityTier || 'high').trim().toLowerCase();
+  const profile = DESKTOP_OPTICS_PROFILES[tierKey] || DESKTOP_OPTICS_PROFILES.high;
 
-  // 1. Stabilized Sun Shadows (2048px desktop / 1024px mobile)
+  // 1. Stabilized Desktop Sun Shadows (1024 balanced / 2048 high / 4096 ultra)
   const activeRenderer = renderer || pipeline?.renderer || null;
   const sunLight = pipeline?.sunLight || null;
   if (activeRenderer) {
@@ -211,13 +230,13 @@ export function applyV3DesktopOpticsTier({
       cam.top = h;
       cam.bottom = -h;
       cam.near = 4;
-      cam.far = mobile ? 190 : 250;
+      cam.far = profile.shadowMapSize >= 4096 ? 290 : 250;
       cam.updateProjectionMatrix?.();
     }
     sunLight.shadow.needsUpdate = true;
   }
 
-  // 2. Refined ACES Bloom threshold (keeps clean titanium highlights crisp without sparkle washout)
+  // 2. Refined AgX Bloom threshold (keeps clean titanium highlights crisp without sparkle washout)
   const bloomPass = pipeline?.bloomPass || null;
   if (bloomPass) {
     bloomPass.threshold = profile.bloomThreshold;
@@ -240,21 +259,20 @@ export function applyV3DesktopOpticsTier({
     sharedUniforms.uEnableGodRays.value = 1.0;
   }
 
-  // 4. Scale world chunk LOD, organic flora clusters & triangle budget (<= 250K mobile)
+  // 4. Scale world chunk LOD & organic flora clusters to selected desktop tier
   if (chunkManager?.setQualityTier) {
     chunkManager.setQualityTier(profile.chunkTier);
   }
   if (pipeline?.setQualityTier) {
-    pipeline.setQualityTier(mobile ? 'mobile' : 'high');
+    pipeline.setQualityTier(profile.chunkTier);
   }
 
   return {
     tier: profile.tier,
-    isMobile: mobile,
     shadowMapSize: profile.shadowMapSize,
     maxDpr: profile.maxDpr,
     godRayBoost: profile.godRayBoost,
     floodDustBoost: profile.floodDustBoost,
-    mobileTriCap: profile.mobileTriCap,
+    maxTriBudget: profile.maxTriBudget,
   };
 }

@@ -1,0 +1,36 @@
+{
+  "schema_version": "18.0.0",
+  "asset_id": "prop_unstable_reactor_core",
+  "generator": "blender52_cad_precision_v7",
+  "license": "MIT",
+  "winning_seed": null,
+  "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+  "metrics": {
+    "file": "prop_unstable_reactor_core.glb",
+    "size_bytes": 1173336,
+    "triangles": 6979,
+    "skins": 0,
+    "animations": 0,
+    "unweighted_vertices": 0,
+    "max_influences": 0,
+    "dimensions_m": {
+      "width_x": 1.6053,
+      "height_y": 2.7599,
+      "depth_z": 1.6752
+    },
+    "min_y": 0.0,
+    "meshopt": true,
+    "draco": false,
+    "ktx2": true,
+    "jpeg_normals_detected": false,
+    "unexpected_doublesided_materials": [],
+    "texture_health": {
+      "albedo_mean_rgb": null,
+      "albedo_mean_sat": null,
+      "normal_max_p95_dev": null,
+      "has_emissive": true
+    },
+    "size_mb": 1.119
+  },
+  "created_at_epoch": 1797863484
+}

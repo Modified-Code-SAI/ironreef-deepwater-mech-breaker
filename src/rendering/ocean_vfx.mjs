@@ -21,6 +21,11 @@ import {
 } from './v3_combat_vfx_polish.mjs';
 import { createCrepuscularSunRays } from './v4_crepuscular_rays.mjs';
 import { createConstantSpotLightPool } from './v4_shader_freeze_guard.mjs';
+import {
+  attachV7MechThrusters,
+  detachV7MechThrusters,
+  updateV7MechThrusters,
+} from './vfx/v7_thruster_plumes.mjs';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
@@ -732,9 +737,13 @@ function createVolumetricBeamMaterial({
         float bottomFade = 1.0 - smoothstep(uAxialEnd * 0.38, 1.0, vUv.y);
         float axialFade = topFade * bottomFade;
 
-        // Multi-band shimmering caustic curtains along sun shafts
+        // Multi-band shimmering caustic curtains along sun shafts OR turbulent Mach rings for hydro-jet thrusters
         float shimmer = 1.0;
-        if (uIsGodRay > 0.5) {
+        if (uIsGodRay > 1.5) {
+          float mach = 0.76 + 0.24 * sin(vUv.y * 34.0 - uTime * 46.0);
+          float swirl = 0.82 + 0.18 * sin(vUv.x * 25.13 + vUv.y * 14.0 - uTime * 28.0);
+          shimmer = mach * swirl;
+        } else if (uIsGodRay > 0.5) {
           float bandA = 0.5 + 0.5 * sin(vUv.x * 18.84955 + uTime * 1.12) * cos(vUv.y * 7.5 - uTime * 0.68);
           float bandB = 0.5 + 0.5 * sin(vUv.x * 37.69911 - vUv.y * 12.0 - uTime * 1.55);
           shimmer = 0.58 + 0.28 * bandA + 0.20 * bandB;
@@ -1685,107 +1694,24 @@ export class OceanVFXSystem {
    * Attach twin dorsal hydro-jet thruster plumes pointing aft (+Z) on a Diver-Mech.
    * Plume length, HDR brightness, and cavitation bubbles scale dynamically with swim speed & boost.
    */
-  attachMechThrusters(mechId, mechRoot, {
-    offsetX = 0.62,
-    offsetY = 2.68,
-    offsetZ = 0.88,
-    colorHex = '#38bdf8',
-  } = {}) {
-    if (!mechRoot) return null;
-    if (this._thrusters.has(mechId)) {
-      this.detachMechThrusters(mechId);
-    }
-
-    const group = new THREE.Group();
-    group.name = `Ironreef_Thrusters_${mechId}`;
-
-    // Tapered jet cone extending aft (+Z) from dorsal thruster nozzles
-    const jetGeo = new THREE.CylinderGeometry(0.11, 0.34, 1.0, 14, 1, true);
-    jetGeo.translate(0, -0.5, 0);
-    jetGeo.rotateX(Math.PI * 0.5); // apex at 0, widens toward +Z (behind mech)
-
-    const leftMat = createVolumetricBeamMaterial({
-      colorHex,
-      opacity: 0.0,
-      fresnelPower: 1.75,
-      axialStart: 0.04,
-      axialEnd: 0.92,
-    });
-    const rightMat = leftMat.clone();
-
-    const leftCone = new THREE.Mesh(jetGeo, leftMat);
-    leftCone.position.set(-offsetX, offsetY, offsetZ);
-    leftCone.userData.isVFX = true;
-
-    const rightCone = new THREE.Mesh(jetGeo, rightMat);
-    rightCone.position.set(offsetX, offsetY, offsetZ);
-    rightCone.userData.isVFX = true;
-
-    group.add(leftCone, rightCone);
-    mechRoot.add(group);
-
-    const rec = {
-      group,
-      mechRoot,
-      leftCone,
-      rightCone,
-      leftMat,
-      rightMat,
-      bubbleCd: 0,
-    };
-    this._thrusters.set(mechId, rec);
-    return rec;
+  attachMechThrusters(mechId, mechRoot, opts = {}) {
+    return attachV7MechThrusters(this._thrusters, mechId, mechRoot, createVolumetricBeamMaterial, opts);
   }
 
   updateMechThrusters(mechId, speedMps = 0, boostActive = false, colorHex = '#38bdf8', dt = 0.016, scenePos = null) {
-    const rec = this._thrusters.get(mechId);
-    if (!rec) return;
-    const speed01 = THREE.MathUtils.clamp((Number(speedMps) || 0) / 18.0, 0, 1.4);
-    const active = speed01 > 0.08 || boostActive;
-    rec.group.visible = active;
-    if (!active) return;
-
-    const pulse = 0.90 + 0.14 * Math.sin(this._elapsedSec * (boostActive ? 34.0 : 18.0));
-    const jetLen = (boostActive ? 2.95 : 0.75 + speed01 * 1.35) * pulse;
-    const jetWid = boostActive ? 1.25 : 0.72 + speed01 * 0.32;
-    const opacity = boostActive ? 0.54 : THREE.MathUtils.clamp(speed01 * 0.32, 0.04, 0.38);
-
-    rec.leftCone.scale.set(jetWid, jetWid, jetLen);
-    rec.rightCone.scale.set(jetWid, jetWid, jetLen);
-    rec.leftMat.uniforms.uColor.value.set(boostActive ? '#67e8f9' : colorHex);
-    rec.rightMat.uniforms.uColor.value.set(boostActive ? '#67e8f9' : colorHex);
-    rec.leftMat.uniforms.uOpacity.value = opacity;
-    rec.rightMat.uniforms.uOpacity.value = opacity;
-    rec.leftMat.uniforms.uTime.value = this._elapsedSec;
-    rec.rightMat.uniforms.uTime.value = this._elapsedSec;
-
-    // Cavitation bubble trail behind fast-swimming / boosting thrusters
-    if (scenePos && (boostActive || speed01 > 0.55)) {
-      rec.bubbleCd -= Math.min(Math.max(dt || 0.016, 0), 0.1);
-      if (rec.bubbleCd <= 0) {
-        rec.bubbleCd = boostActive ? 0.055 : 0.13;
-        this.vfxPool.spawnBurst(scenePos, {
-          hex: boostActive ? '#67e8f9' : '#bae6fd',
-          hdrBoost: boostActive ? 1.65 : 1.0,
-          count: boostActive ? 5 : 2,
-          speed: boostActive ? 2.4 : 1.1,
-          spread: 0.65,
-          upBias: 1.4,
-          lifeSec: boostActive ? 0.68 : 0.85,
-          gravity: 1.9,
-        });
-      }
-    }
+    updateV7MechThrusters(this._thrusters, mechId, {
+      speedMps,
+      boostActive,
+      colorHex,
+      dt,
+      elapsedSec: this._elapsedSec,
+      scenePos,
+      spawnBurst: (pos, cfg) => this.vfxPool.spawnBurst(pos, cfg),
+    });
   }
 
   detachMechThrusters(mechId) {
-    const rec = this._thrusters.get(mechId);
-    if (!rec) return;
-    if (rec.group.parent) rec.group.parent.remove(rec.group);
-    rec.leftCone.geometry.dispose();
-    rec.leftMat.dispose();
-    rec.rightMat.dispose();
-    this._thrusters.delete(mechId);
+    detachV7MechThrusters(this._thrusters, mechId);
   }
 
   setFloodlightsEnabled(mechId, enabled) {
@@ -2131,6 +2057,26 @@ export class OceanVFXSystem {
         colorHex: isCrit ? '#f59e0b' : col,
         scale: waveScale,
         durationSec: isCrit ? 0.44 : 0.34,
+      });
+      // Riot 5-tier heavy impact secondary delayed wave + white-hot core burst
+      if (isCrit || sc >= 1.55) {
+        this.refractionShockwaves.spawn(scenePos, camera, {
+          colorHex: '#fef3c7',
+          scale: waveScale * 0.62,
+          durationSec: 0.24,
+        });
+      }
+    }
+    if (isCrit || sc >= 1.55) {
+      this.vfxPool.spawnBurst(scenePos, {
+        hex: '#fffbeb',
+        hdrBoost: 3.1,
+        count: Math.min(18, Math.round(10 * Math.min(sc, 1.8))),
+        speed: 4.2,
+        spread: 0.55,
+        upBias: 0.6,
+        lifeSec: 0.24,
+        gravity: 0.4,
       });
     }
     if (this.velocitySparks) {
@@ -3069,7 +3015,7 @@ export class OceanVFXSystem {
             o.visible = false;
             o.userData.isCollider = true;
           } else {
-            o.castShadow = true;
+            o.castShadow = false;
             o.receiveShadow = true;
           }
         }
@@ -3148,13 +3094,20 @@ export class OceanVFXSystem {
     const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0.016;
     const t = Number.isFinite(elapsedSec) ? elapsedSec : this._elapsedSec;
     const pools = this._tacticalPools;
+    const refPos = Array.isArray(players) && players.length > 0 ? players[0]?.pos : null;
 
-    // 1. Surface Lift-Bag Extraction Rigs
+    // 1. Surface Lift-Bag Extraction Rigs (culled beyond 220m underwater fog horizon)
     let extUsed = 0;
     if (Array.isArray(extractions)) {
       for (let i = 0; i < extractions.length && extUsed < pools.extractions.length; i++) {
         const ex = extractions[i];
         if (!ex || !ex.pos || ex.status === 'completed') continue;
+        if (refPos) {
+          const dx = ex.pos[0] - refPos[0];
+          const dy = ex.pos[1] - refPos[1];
+          const dz = ex.pos[2] - refPos[2];
+          if (dx * dx + dy * dy + dz * dz > 220 * 220) continue;
+        }
         const slot = pools.extractions[extUsed++];
         this._worldPosToScene(ex.pos, floatingOrigin, _vA);
         slot.group.position.copy(_vA);
@@ -3198,12 +3151,18 @@ export class OceanVFXSystem {
       pools.extractions[i].group.visible = false;
     }
 
-    // 2. Magnetic Sea-Mines
+    // 2. Magnetic Sea-Mines (culled beyond 150m underwater fog horizon to save ~250K-380K tris)
     let mineUsed = 0;
     if (Array.isArray(seaMines)) {
       for (let i = 0; i < seaMines.length && mineUsed < pools.seaMines.length; i++) {
         const m = seaMines[i];
         if (!m || !m.pos || m.detonated || m.alive === false) continue;
+        if (refPos) {
+          const dx = m.pos[0] - refPos[0];
+          const dy = m.pos[1] - refPos[1];
+          const dz = m.pos[2] - refPos[2];
+          if (dx * dx + dy * dy + dz * dz > 115 * 115) continue;
+        }
         const slot = pools.seaMines[mineUsed++];
         this._worldPosToScene(m.pos, floatingOrigin, _vA);
         const bob = Math.sin(t * 1.6 + i * 1.3) * 0.38;
@@ -3225,12 +3184,18 @@ export class OceanVFXSystem {
       pools.seaMines[i].group.visible = false;
     }
 
-    // 3. Salvage Drop Canisters
+    // 3. Salvage Drop Canisters (culled beyond 220m underwater fog horizon)
     let dropUsed = 0;
     if (Array.isArray(salvageDrops)) {
       for (let i = 0; i < salvageDrops.length && dropUsed < pools.salvageDrops.length; i++) {
         const d = salvageDrops[i];
         if (!d || !d.pos || d.claimed || d.collected || d.alive === false) continue;
+        if (refPos) {
+          const dx = d.pos[0] - refPos[0];
+          const dy = d.pos[1] - refPos[1];
+          const dz = d.pos[2] - refPos[2];
+          if (dx * dx + dy * dy + dz * dz > 220 * 220) continue;
+        }
         const slot = pools.salvageDrops[dropUsed++];
         this._worldPosToScene(d.pos, floatingOrigin, _vA);
         const bob = Math.sin(t * 2.4 + i * 1.7) * 0.42;

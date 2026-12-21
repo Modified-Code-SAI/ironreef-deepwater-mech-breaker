@@ -1,5 +1,5 @@
 // Ironreef v5.0: Harding <= 3 Hz Flash Guard, Dynamic Multi-Device Input Glyphs
-// (KBM / Xbox / DualSense / Steam Deck / Touch), and Interactive Keybind Remapper.
+// (Desktop KBM / Xbox / DualSense), and Interactive Keybind Remapper.
 
 import { DEFAULT_KEYBINDS, formatKeyCodeLabel } from '../../app/keybinds.mjs';
 import { t } from '../../i18n/index.mjs';

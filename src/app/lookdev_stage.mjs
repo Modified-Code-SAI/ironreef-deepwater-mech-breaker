@@ -231,12 +231,12 @@ export function createLookDevStage({
         });
 
     const featherVec = new THREE.Vector4(
-      featherEdges[0] ?? 0.18,
-      featherEdges[1] ?? 0.18,
-      featherEdges[2] ?? 0.22,
-      featherEdges[3] ?? 0.24
+      Math.max(featherEdges[0] ?? 0.18, 0.20),
+      Math.max(featherEdges[1] ?? 0.18, 0.20),
+      Math.max(featherEdges[2] ?? 0.22, 0.24),
+      Math.max(featherEdges[3] ?? 0.36, 0.38)
     );
-    mat.customProgramCacheKey = () => (additive ? 'ironreef_vista_arc_add_v1' : 'ironreef_vista_arc_std_v1');
+    mat.customProgramCacheKey = () => (additive ? 'ironreef_vista_arc_add_v2' : 'ironreef_vista_arc_std_v2');
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uVistaFeather = { value: featherVec };
       shader.uniforms.uVistaFogColor = sharedUniforms.uFogColor;
@@ -261,7 +261,7 @@ export function createLookDevStage({
            float vfL = smoothstep(0.0, max(uVistaFeather.x, 0.001), vVistaRawUv.x);
            float vfR = 1.0 - smoothstep(1.0 - max(uVistaFeather.y, 0.001), 1.0, vVistaRawUv.x);
            float vfB = smoothstep(0.0, max(uVistaFeather.z, 0.001), vVistaRawUv.y);
-           float vfT = 1.0 - smoothstep(1.0 - max(uVistaFeather.w, 0.001), 1.0, vVistaRawUv.y);
+           float vfT = pow(1.0 - smoothstep(1.0 - max(uVistaFeather.w, 0.001), 1.0, vVistaRawUv.y), 1.85);
            float vistaEdgeMask = clamp(vfL * vfR * vfB * vfT, 0.0, 1.0);
            diffuseColor.a *= vistaEdgeMask;
            if (diffuseColor.a < 0.003) discard;`
@@ -867,20 +867,20 @@ export function createLookDevStage({
       ctx.ui?.setScreen('PLAYING');
       oceanDomeMesh.visible = true;
 
-      scene.environmentIntensity = 1.75;
-      if (hemiLight) hemiLight.intensity = 1.50;
-      if (bounceLight) bounceLight.intensity = 0.72;
-      heroFrontFill.intensity = 1.65;
-      heroWarmRim.intensity = 1.40;
+      scene.environmentIntensity = 1.25;
+      if (hemiLight) hemiLight.intensity = 1.15;
+      if (bounceLight) bounceLight.intensity = 0.65;
+      heroFrontFill.intensity = 1.15;
+      heroWarmRim.intensity = 1.25;
       if (sunLight) {
-        sunLight.intensity = 3.9;
+        sunLight.intensity = 3.05;
         sunLight.position.set(-28, 36, -10);
       }
 
       const floor = makeTexturedSeabedDeck(84, 84, 'coral_sand', 38, true, {
         normalScale: 2.35, causticIntensity: 1.40, causticScale: 0.28,
       });
-      floor.material.color.set('#bdd2d6');
+      floor.material.color.set('#7b9ca6');
       floor.position.set(0, -14, -16);
       lookdevStageGroup.add(floor);
 
@@ -888,7 +888,18 @@ export function createLookDevStage({
       addStageProp('prop_coral_outcrop', [-7.0, -14.4, -18.5], 2.2, 0.96);
       addStageProp('prop_basalt_arch', [-8.4, -15.0, -23.5], 0.25, 0.95);
       addStageProp('prop_basalt_arch', [-2.2, -15.4, -27.5], 1.1, 1.0);
-      addStageProp('prop_sunken_wreck', [9.0, -15.0, -19.2], Math.PI * 0.62, 0.96);
+      const wreckInst = addStageProp('prop_sunken_wreck', [9.0, -15.0, -19.2], Math.PI * 0.62, 0.96);
+      if (wreckInst?.root) {
+        // v7 wreck now carries baked heavy corrosion & rust-drip PBR; warm neutral lift prevents double-darkening
+        const rustTint = new THREE.Color('#d8cec2');
+        wreckInst.root.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (m.color && !m.emissiveIntensity) m.color.multiply(rustTint);
+          }
+        });
+      }
       const vaultInst = addStageProp('prop_salvage_beacon', [1.15, -13.8, -8.5], Math.PI * 0.26, 1.12);
       if (vaultInst?.root) {
         vaultInst.root.traverse((o) => {
@@ -930,19 +941,19 @@ export function createLookDevStage({
       vistaDetailFar.position.set(0, -4, 4);
       lookdevStageGroup.add(vistaDetailFar);
 
-      const beaconGlow = new THREE.PointLight('#38bdf8', 7.5, 14);
-      beaconGlow.position.set(0.15, -11.35, -7.85);
+      const beaconGlow = new THREE.PointLight('#0ea5e9', 3.4, 11);
+      beaconGlow.position.set(0.15, -11.45, -7.85);
       lookdevStageGroup.add(beaconGlow);
 
-      // Soft rising bioluminescent beacon glow column matching the Stage-2 environment_detail plate
-      const plumeGeo = new THREE.CylinderGeometry(1.15, 0.42, 4.6, 20, 1, true);
-      plumeGeo.translate(0, 2.3, 0);
+      // Subtle rising cyan bioluminescent beacon glow matching deep reef ambient balance
+      const plumeGeo = new THREE.CylinderGeometry(0.85, 0.36, 2.75, 20, 1, true);
+      plumeGeo.translate(0, 1.375, 0);
       const plumeMat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
-        uniforms: { uColor: { value: new THREE.Color('#38e8ff') } },
+        uniforms: { uColor: { value: new THREE.Color('#0891b2') } },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           varying vec3 vN;
@@ -963,10 +974,10 @@ export function createLookDevStage({
           varying vec3 vV;
           void main() {
             float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-            float fadeY = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.32, 1.0, vUv.y));
-            float alpha = clamp(pow(max(ndotv, 0.0001), 1.8) * fadeY * 0.42, 0.0, 0.55);
+            float fadeY = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
+            float alpha = clamp(pow(max(ndotv, 0.0001), 2.35) * fadeY * 0.16, 0.0, 0.20);
             if (alpha < 0.004) discard;
-            gl_FragColor = vec4(uColor * 1.4, alpha);
+            gl_FragColor = vec4(uColor * 1.1, alpha);
           }
         `,
       });

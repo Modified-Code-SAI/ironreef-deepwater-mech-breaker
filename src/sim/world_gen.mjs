@@ -108,6 +108,10 @@ export function sampleSeabedHeight(wx, wz, seed = 1337) {
   const spawnShelfMask = 1.0 - smoothstep(26.0, 74.0, rOrigin);
   const plateauRelief = 26.8 + sandRipples * 1.2 - (cragDetail - 0.42) * 1.6;
   depth = depth * (1.0 - spawnShelfMask) + plateauRelief * spawnShelfMask;
+  // Level circular Dry-Dock alcove seating pads around BOTH (0, 0) and (15, 0) so sand never bleeds through raised steel deck
+  const rDock = Math.min(rOrigin, Math.hypot(wx - 15.0, wz));
+  const dockPadFlat = 1.0 - smoothstep(5.5, 10.5, rDock);
+  depth = depth * (1.0 - dockPadFlat) + 26.88 * dockPadFlat;
 
   // Lush kelp_forest ridge sightline stepping down smoothly toward -Z at 55..135m
   const kelpSightZ = smoothstep(-34.0, -72.0, wz) * (1.0 - smoothstep(-132.0, -245.0, wz));
@@ -288,12 +292,20 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
       scale: 1.35,
       biomeId: sa.biomeId,
     });
-    // Scenic framing coral outcrops around the Title/spawn plateau (leaving (0, -18, 0) unobstructed)
+    // Terraced coral amphitheater framing the Title/spawn plateau (leaving (0, -18, 0) and -Z kelp corridor unobstructed)
     const framingCorals = [
-      { id: 'sec_0_0_frame_coral_nw', x: -24, z: -34, yaw: 0.55, scale: 1.15 },
-      { id: 'sec_0_0_frame_coral_ne', x: 26, z: -30, yaw: 2.35, scale: 1.08 },
-      { id: 'sec_0_0_frame_coral_sw', x: -34, z: 18, yaw: 4.10, scale: 1.22 },
-      { id: 'sec_0_0_frame_coral_se', x: 30, z: 22, yaw: 1.45, scale: 1.02 },
+      // Inner hero-framing shelf ribs (left/right thirds, clear of forward camera frustum)
+      { id: 'sec_0_0_frame_coral_nw', x: -24, z: -34, yaw: 0.55, scale: 1.24 },
+      { id: 'sec_0_0_frame_coral_ne', x: 26, z: -30, yaw: 2.35, scale: 1.18 },
+      { id: 'sec_0_0_frame_coral_sw', x: -34, z: 18, yaw: 4.10, scale: 1.26 },
+      { id: 'sec_0_0_frame_coral_se', x: 30, z: 22, yaw: 1.45, scale: 1.10 },
+      // Outer mid-ground terraced amphitheater wing ribs (stepped slightly wider to funnel eyes toward -Z kelp ridge)
+      { id: 'sec_0_0_amp_coral_w1', x: -46, z: -18, yaw: 1.12, scale: 1.48 },
+      { id: 'sec_0_0_amp_coral_e1', x: 48, z: -14, yaw: 4.78, scale: 1.42 },
+      { id: 'sec_0_0_amp_coral_nw2', x: -42, z: -56, yaw: 0.28, scale: 1.56 },
+      { id: 'sec_0_0_amp_coral_ne2', x: 44, z: -52, yaw: 2.95, scale: 1.52 },
+      { id: 'sec_0_0_amp_coral_sw2', x: -18, z: 42, yaw: 3.45, scale: 1.15 },
+      { id: 'sec_0_0_amp_coral_se2', x: 22, z: 44, yaw: 5.55, scale: 1.12 },
     ];
     for (let i = 0; i < framingCorals.length; i++) {
       const fc = framingCorals[i];

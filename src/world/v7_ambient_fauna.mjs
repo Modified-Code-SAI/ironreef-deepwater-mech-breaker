@@ -1,0 +1,285 @@
+// Ironreef v7.0: GPU-Instanced Ambient Ocean Fauna (<= 350 LOC).
+// Encapsulates sunlit schooling reef fish & abyssal pulsing medusa jellyfish blooms
+// extracted from OceanChunkManager with zero per-frame allocations.
+
+import * as THREE from 'three';
+import { sampleSeabedHeight } from '../sim/world_gen.mjs';
+import * as UwShader from '../rendering/underwater_shader.mjs';
+import { computeOrganicFloraClusterFactor } from './v3_trench_shelves.mjs';
+import {
+  createMedusaJellyfishFallbackTexture,
+  createMedusaJellyfishGeometry,
+  createReefFishFallbackTexture,
+  createSculptedReefFishGeometry,
+} from './ocean_flora_kit.mjs';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
+
+export function initV7ReefFishSchools({
+  root,
+  sharedUniforms,
+  maxAnisotropy = 4,
+  initialCount = 220,
+  maxFish = 280,
+} = {}) {
+  const geo = createSculptedReefFishGeometry(THREE);
+  const tex = createReefFishFallbackTexture(512, THREE);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    alphaTest: 0.18,
+    side: THREE.DoubleSide,
+    roughness: 0.34,
+    metalness: 0.24,
+    emissive: new THREE.Color('#0ea5e9'),
+    emissiveIntensity: 0.16,
+  });
+  ensureImmutablePbrPlaceholders(mat, { wrap: THREE.ClampToEdgeWrapping, anisotropy: maxAnisotropy });
+
+  const fishTimeUniform = { value: 0.0 };
+  const prevKey = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = function customProgramCacheKey() {
+    const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
+    return `${base}_ironreef_fish_v2`;
+  };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFishTime = fishTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uFishTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float tailFactor = clamp((position.z + 0.36) / 1.02, 0.0, 1.0);
+         float phaseSeed = 0.0;
+         #ifdef USE_INSTANCING
+           phaseSeed = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.27;
+         #endif
+         transformed.x += sin(uFishTime * 11.2 + phaseSeed - position.z * 6.8) * 0.115 * tailFactor * tailFactor;`
+      );
+  };
+
+  if (sharedUniforms) {
+    UwShader.applyUnderwaterObjectShader(mat, sharedUniforms, { causticIntensity: 0.52, sonarBoost: 0.75 });
+  }
+  mat.needsUpdate = true;
+
+  const instMesh = new THREE.InstancedMesh(geo, mat, maxFish);
+  instMesh.name = 'Ironreef_SchoolingReefFish';
+  instMesh.castShadow = false;
+  instMesh.receiveShadow = false;
+  instMesh.frustumCulled = false;
+  instMesh.userData.isCutoutCardCluster = true;
+  instMesh.count = Math.min(maxFish, initialCount);
+
+  const schoolCount = 7;
+  const schools = [];
+  for (let s = 0; s < schoolCount; s++) {
+    schools.push({
+      anchorAngle: (s / schoolCount) * Math.PI * 2,
+      orbitRadius: 20 + (s % 4) * 14,
+      speed: 0.22 + (s % 3) * 0.075,
+      depthOffset: -9 - (s % 4) * 9.5,
+      phase: s * 1.4,
+    });
+  }
+
+  const fishData = [];
+  const dummy = new THREE.Object3D();
+  let seed = 424242;
+  const rand = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+  for (let i = 0; i < maxFish; i++) {
+    fishData.push({
+      schoolIdx: i % schoolCount,
+      localR: 1.2 + rand() * 5.8,
+      localAngle: rand() * Math.PI * 2,
+      localY: (rand() - 0.5) * 4.8,
+      scale: 0.52 + rand() * 0.68,
+      speedJitter: 0.84 + rand() * 0.32,
+    });
+    dummy.position.set(0, -18, 0);
+    dummy.updateMatrix();
+    instMesh.setMatrixAt(i, dummy.matrix);
+  }
+  instMesh.instanceMatrix.needsUpdate = true;
+  root.add(instMesh);
+
+  return { mesh: instMesh, maxFish, fishTimeUniform, schools, fishData, dummy };
+}
+
+export function initV7AbyssalJellyfish({
+  root,
+  sharedUniforms,
+  maxAnisotropy = 4,
+  initialCount = 36,
+  maxJellies = 48,
+} = {}) {
+  const geo = createMedusaJellyfishGeometry(THREE);
+  const tex = createMedusaJellyfishFallbackTexture(512, THREE);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    color: 0xe0f2fe,
+    emissive: new THREE.Color('#38bdf8'),
+    emissiveIntensity: 0.78,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    roughness: 0.25,
+    metalness: 0.05,
+  });
+  ensureImmutablePbrPlaceholders(mat, { wrap: THREE.ClampToEdgeWrapping, anisotropy: maxAnisotropy });
+
+  const jellyTimeUniform = { value: 0.0 };
+  const prevKey = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = function customProgramCacheKey() {
+    const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
+    return `${base}_ironreef_jelly_v1`;
+  };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uJellyTime = jellyTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uJellyTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float jPhase = 0.0;
+         #ifdef USE_INSTANCING
+           jPhase = instanceMatrix[3].x * 0.19 + instanceMatrix[3].z * 0.23;
+         #endif
+         float pulse = sin(uJellyTime * 2.15 + jPhase);
+         float bellMask = smoothstep(0.50, 0.58, uv.y);
+         float bellRim = (1.0 - smoothstep(0.56, 0.96, uv.y)) * bellMask;
+         float radialContract = 1.0 - pulse * 0.22 * bellRim;
+         transformed.x *= radialContract;
+         transformed.z *= radialContract;
+         transformed.y += pulse * 0.08 * bellMask;
+         float tentMask = 1.0 - bellMask;
+         float tipFactor = clamp(1.0 - uv.y / 0.48, 0.0, 1.0) * tentMask;
+         transformed.x += sin(uJellyTime * 2.6 + jPhase - tipFactor * 3.8) * 0.18 * tipFactor;
+         transformed.z += cos(uJellyTime * 2.2 + jPhase - tipFactor * 3.4) * 0.16 * tipFactor;`
+      );
+  };
+
+  if (sharedUniforms) {
+    UwShader.applyUnderwaterObjectShader(mat, sharedUniforms, { causticIntensity: 0.15, sonarBoost: 0.95 });
+  }
+  mat.needsUpdate = true;
+
+  const instMesh = new THREE.InstancedMesh(geo, mat, maxJellies);
+  instMesh.name = 'Ironreef_AbyssalJellyfish';
+  instMesh.castShadow = false;
+  instMesh.receiveShadow = false;
+  instMesh.frustumCulled = false;
+  instMesh.visible = false;
+  instMesh.userData.isCutoutCardCluster = true;
+  instMesh.count = Math.min(maxJellies, initialCount);
+
+  const jellyData = [];
+  const dummy = new THREE.Object3D();
+  let seed = 881927;
+  const rand = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+  for (let i = 0; i < maxJellies; i++) {
+    jellyData.push({
+      colonyIdx: i % 5,
+      angle: rand() * Math.PI * 2,
+      localR: 2.2 + rand() * 11.5,
+      driftSpeed: 0.03 + rand() * 0.04,
+      yOffset: (rand() - 0.5) * 14.0,
+      bobAmp: 1.2 + rand() * 2.0,
+      bobSpeed: 0.55 + rand() * 0.45,
+      phase: rand() * Math.PI * 2,
+      scale: 0.72 + rand() * 1.15,
+    });
+    dummy.position.set(0, -120, 0);
+    dummy.updateMatrix();
+    instMesh.setMatrixAt(i, dummy.matrix);
+  }
+  instMesh.instanceMatrix.needsUpdate = true;
+  root.add(instMesh);
+
+  return { mesh: instMesh, maxJellies, jellyTimeUniform, jellyData, dummy };
+}
+
+export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
+  if (!fishState) return;
+  const { mesh, fishTimeUniform, schools, fishData, dummy } = fishState;
+  fishTimeUniform.value = elapsedSec;
+  const depthM = Math.max(0, -focusWorldY);
+  mesh.visible = depthM < 190.0 && mesh.count > 0;
+  if (!mesh.visible) return;
+
+  const ox = floatingOrigin ? floatingOrigin.originX : 0;
+  const oy = floatingOrigin ? floatingOrigin.originY : 0;
+  const oz = floatingOrigin ? floatingOrigin.originZ : 0;
+  const anchorX = Math.floor(focusWorldX / 64.0) * 64.0 + 32.0;
+  const anchorZ = Math.floor(focusWorldZ / 64.0) * 64.0 + 32.0;
+
+  for (let i = 0; i < mesh.count; i++) {
+    const f = fishData[i];
+    const sc = schools[f.schoolIdx];
+    const orbitAng = sc.anchorAngle + elapsedSec * sc.speed * f.speedJitter + f.localAngle * 0.12;
+    const sx = anchorX + Math.cos(orbitAng) * sc.orbitRadius + Math.cos(f.localAngle + elapsedSec * 0.7) * f.localR;
+    const sz = anchorZ + Math.sin(orbitAng) * sc.orbitRadius + Math.sin(f.localAngle + elapsedSec * 0.7) * f.localR;
+    const groundY = sampleSeabedHeight(sx, sz, worldSeed);
+    const desiredY = Math.min(-4.5, Math.max(groundY + 3.2, sc.depthOffset + f.localY + Math.sin(elapsedSec * 1.4 + f.localAngle) * 1.2));
+    const yaw = Math.atan2(Math.sin(orbitAng), -Math.cos(orbitAng));
+    dummy.position.set(sx - ox, desiredY - oy, sz - oz);
+    dummy.rotation.set(0, yaw, Math.sin(elapsedSec * 2.5 + f.localAngle) * 0.14);
+    dummy.scale.setScalar(f.scale);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+export function updateV7AbyssalJellyfish(jellyState, floatingOrigin, worldSeed, elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
+  if (!jellyState) return;
+  const { mesh, jellyTimeUniform, jellyData, dummy } = jellyState;
+  jellyTimeUniform.value = elapsedSec;
+  const depthM = Math.max(0, -focusWorldY);
+  mesh.visible = depthM > 55.0 && mesh.count > 0;
+  if (!mesh.visible) return;
+
+  const ox = floatingOrigin ? floatingOrigin.originX : 0;
+  const oy = floatingOrigin ? floatingOrigin.originY : 0;
+  const oz = floatingOrigin ? floatingOrigin.originZ : 0;
+  const anchorX = Math.floor(focusWorldX / 96.0) * 96.0 + 48.0;
+  const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
+
+  for (let i = 0; i < mesh.count; i++) {
+    const j = jellyData[i];
+    const colAng = (j.colonyIdx / 5) * Math.PI * 2 + 0.42;
+    const baseRad = 22.0 + (j.colonyIdx % 3) * 18.0;
+    let colX = anchorX + Math.cos(colAng) * baseRad;
+    let colZ = anchorZ + Math.sin(colAng) * baseRad;
+    let colCluster = computeOrganicFloraClusterFactor(colX, colZ, worldSeed, depthM);
+    if (colCluster < 0.22) {
+      colX = anchorX + Math.cos(colAng + 0.55) * (baseRad + 16.0);
+      colZ = anchorZ + Math.sin(colAng + 0.55) * (baseRad + 16.0);
+      colCluster = computeOrganicFloraClusterFactor(colX, colZ, worldSeed, depthM);
+    }
+    const theta = j.angle + elapsedSec * j.driftSpeed;
+    const wx = colX + Math.cos(theta) * j.localR;
+    const wz = colZ + Math.sin(theta) * j.localR;
+    const cluster = Math.max(colCluster, computeOrganicFloraClusterFactor(wx, wz, worldSeed, depthM));
+    const groundY = sampleSeabedHeight(wx, wz, worldSeed);
+    const bob = Math.sin(elapsedSec * j.bobSpeed + j.phase) * j.bobAmp;
+    const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + (j.colonyIdx - 2) * 4.5 + j.yOffset + bob));
+    const organicScale = cluster >= 0.14 ? j.scale * (0.68 + cluster * 0.58) : 0.001;
+
+    dummy.position.set(wx - ox, desiredY - oy, wz - oz);
+    dummy.rotation.set(
+      Math.sin(elapsedSec * 0.45 + j.phase) * 0.14,
+      theta + j.phase,
+      Math.cos(elapsedSec * 0.38 + j.phase) * 0.12
+    );
+    dummy.scale.setScalar(organicScale);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}

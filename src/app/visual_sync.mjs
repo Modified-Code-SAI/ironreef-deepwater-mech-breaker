@@ -193,6 +193,7 @@ export function createVisualSync({
   const sessionClipsPlayed = new Set();
   const pendingModelKeys = new Set();
   const prevKrakenPylonAlive = new Map();
+  const victimHitstopTimers = new Map();
   const instantiationBudget = { active: false, used: 0, max: 1 };
 
   let lastLockTargetId = null;
@@ -838,7 +839,10 @@ export function createVisualSync({
     if (_tmpProj.z >= 1.0 || _tmpProj.z < -1.0) return null;
     const x = (_tmpProj.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-_tmpProj.y * 0.5 + 0.5) * window.innerHeight;
-    if (x < 24 || x > window.innerWidth - 24 || y < 24 || y > window.innerHeight - 24) return null;
+    const maxSafeW = Math.min(window.innerWidth, Math.round(window.innerHeight * (16 / 9)));
+    const minX = Math.max(24, Math.floor((window.innerWidth - maxSafeW) * 0.5) + 24);
+    const maxX = window.innerWidth - minX;
+    if (x < minX || x > maxX || y < 24 || y > window.innerHeight - 96) return null;
     return { x, y };
   }
 
@@ -859,11 +863,7 @@ export function createVisualSync({
     const { matchState, localPlayerId, inTitleMode, activeLookDevPreset, elapsedSec, ui, lp } = ctx;
     const nowMs = performance.now();
     const uiScreen = String(ui?.getScreen?.() || 'TITLE').toUpperCase();
-    const isMobile =
-      typeof window !== 'undefined' &&
-      (window.innerWidth <= 640 || (window.innerHeight > window.innerWidth && window.innerWidth <= 768));
-
-    // Sync Live-3D Sunlit Coral-Canyon Showcase Stage (ONLY visible during inTitleMode, hidden instantly on deploy!)
+    // Sync Live-3D Submerged Abyssal Dry-Dock Alcove (ONLY visible during inTitleMode, hidden instantly on deploy!)
     const heroAnchor = lp || matchState.players?.[0] || null;
     const heroGroundY = heroAnchor
       ? sampleSeabedHeight(heroAnchor.pos[0], heroAnchor.pos[2], matchState.seed)
@@ -872,7 +872,6 @@ export function createVisualSync({
       inTitleMode: Boolean(inTitleMode && !activeLookDevPreset),
       uiScreen,
       elapsedSec,
-      isMobile,
       heroWorldPos: heroAnchor?.pos || [0, -26.8, 0],
       seabedY: heroGroundY,
     });
@@ -881,7 +880,6 @@ export function createVisualSync({
     v3TrenchShelves?.sync?.(matchState, dt, {
       inTitleMode: Boolean(inTitleMode || activeLookDevPreset),
       elapsedSec,
-      isMobile,
       localPlayer: lp,
     });
 
@@ -941,8 +939,8 @@ export function createVisualSync({
       const speedMps = Math.hypot(p.vel[0], p.vel[1], p.vel[2]);
 
       if (inTitleMode && p.id === localPlayerId) {
-        // Grounded flush on the PBR Bathysphere Launch Gantry Pad (zero floating gap)
-        _tmpScenePos.y = groundY - floatingOrigin.originY;
+        // Grounded flush on the raised PBR Bathysphere Launch Gantry Pad (top y = groundY + 0.46, zero sand bleed!)
+        _tmpScenePos.y = groundY + 0.46 - floatingOrigin.originY;
         yaw = uiScreen === 'OPTIONS' ? -0.34 : uiScreen === 'MECH_BAY' ? -0.22 : -0.26;
         pitch = 0;
         roll = 0;
@@ -970,7 +968,8 @@ export function createVisualSync({
 
       if (rec.shadow) {
         if (p.alive) {
-          rec.shadow.syncToActor(_tmpScenePos, groundY - floatingOrigin.originY, 16.0);
+          const shadowFloorY = (inTitleMode && p.id === localPlayerId ? groundY + 0.46 : groundY) - floatingOrigin.originY;
+          rec.shadow.syncToActor(_tmpScenePos, shadowFloorY, 16.0);
         } else if (rec.shadow.mesh) {
           rec.shadow.mesh.visible = false;
         }
@@ -1156,20 +1155,39 @@ export function createVisualSync({
     }
 
     const activeEnemyIds = new Set();
+    const lpPos = lp?.pos || null;
     let eliteCrestUsed = 0;
     for (let i = 0; i < matchState.enemies.length; i++) {
       const e = matchState.enemies[i];
       activeEnemyIds.add(e.id);
       const rec = ensureEnemyVisual(e);
       if (!rec) continue;
-      rec.root.visible = e.alive && !inTitleMode;
-      if (!e.alive || inTitleMode) {
+      const isBoss = e.archetype === 'charybdis_leviathan' || e.archetype === 'kraken_core';
+      let outOfFogRange = false;
+      if (!isBoss && lpPos && e.pos) {
+        const dx = e.pos[0] - lpPos[0];
+        const dy = e.pos[1] - lpPos[1];
+        const dz = e.pos[2] - lpPos[2];
+        outOfFogRange = dx * dx + dy * dy + dz * dz > 145 * 145;
+      }
+      rec.root.visible = e.alive && !inTitleMode && !outOfFogRange;
+      if (!e.alive || inTitleMode || outOfFogRange) {
         if (rec.shadow?.mesh) rec.shadow.mesh.visible = false;
         vfx.setOverdriveAuraState(e.id, false);
         continue;
       }
 
       floatingOrigin.worldToSceneVec(e.pos, _tmpScenePos);
+      const vibRem = victimHitstopTimers.get(e.id) || 0;
+      if (vibRem > 0) {
+        const nextVib = Math.max(0, vibRem - (dt || 0.016));
+        if (nextVib <= 0) victimHitstopTimers.delete(e.id);
+        else victimHitstopTimers.set(e.id, nextVib);
+        const amp = (nextVib / 0.065) * 0.16;
+        _tmpScenePos.x += Math.sin(elapsedSec * 290.0 + i * 2.1) * amp;
+        _tmpScenePos.y += Math.cos(elapsedSec * 330.0 + i * 1.7) * amp * 0.65;
+        _tmpScenePos.z += Math.sin(elapsedSec * 260.0 - i * 1.3) * amp;
+      }
       rec.root.position.copy(_tmpScenePos);
       rec.root.rotation.order = 'YXZ';
       rec.root.rotation.set(e.pitch * 0.65, e.yaw, Math.sin(e.animPhase) * 0.08);
@@ -1254,8 +1272,15 @@ export function createVisualSync({
       const v = matchState.salvageVaults[i];
       const rec = ensureVaultVisual(v);
       if (!rec) continue;
-      rec.root.visible = !v.claimed && !inTitleMode;
-      if (!v.claimed && !inTitleMode) {
+      let vaultTooFar = false;
+      if (!inTitleMode && lpPos && v.pos) {
+        const dx = v.pos[0] - lpPos[0];
+        const dy = v.pos[1] - lpPos[1];
+        const dz = v.pos[2] - lpPos[2];
+        vaultTooFar = dx * dx + dy * dy + dz * dz > 135 * 135;
+      }
+      rec.root.visible = !v.claimed && !inTitleMode && !vaultTooFar;
+      if (!v.claimed && !inTitleMode && !vaultTooFar) {
         floatingOrigin.worldToSceneVec(v.pos, _tmpScenePos);
         rec.root.position.copy(_tmpScenePos);
         rec.root.rotation.y = elapsedSec * 0.45 + i;
@@ -1545,6 +1570,7 @@ export function createVisualSync({
         cameraRig.addTrauma(0.55 * userScreenShake);
         inputCtrl.triggerGamepadRumble(0.8, 0.5, 190);
         fixedEngine.triggerHitStop(70);
+        if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
         if (ev.attackerId === localPlayerId || !ev.attackerId) {
           ui?.flashHitmarker?.({ isCrit: true, isKill: false });
           audioStudio.playHitmarker?.(true, false);
@@ -1578,6 +1604,7 @@ export function createVisualSync({
           cameraRig.addTrauma(0.45 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.65, 0.35, 160);
           fixedEngine.triggerHitStop(60);
+          if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
           ui?.flashContextualPrompt('HULL STAGGER', 1800);
         }
         if (ev.attackerId === localPlayerId && ev.damage > 0) {
@@ -1672,6 +1699,7 @@ export function createVisualSync({
           cameraRig.addTrauma(0.48 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.85, 0.45, 165);
           fixedEngine.triggerHitStop(ev.hitStopMs || 75);
+          if (ev.attackerId) victimHitstopTimers.set(ev.attackerId, 0.065);
           ui?.flashHitmarker?.({ isCrit: true, isKill: false });
           ui?.flashContextualPrompt('COUNTER-PULSE PARRY!', 1700);
           const sc = projectWorldToScreen(ev.pos, 2.8);
@@ -1695,6 +1723,7 @@ export function createVisualSync({
           cameraRig.addTrauma(0.52 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.8, 0.5, 175);
           fixedEngine.triggerHitStop(65);
+          if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
           ui?.flashContextualPrompt('HARPOON SLAM!', 1600);
           const sc = projectWorldToScreen(ev.pos, 2.2);
           if (sc) ui?.spawnDamageNumber?.({ x: sc.x, y: sc.y, label: `SLAM ${Math.round(ev.damage || 120)}`, isCrit: true, color: '#F59E0B' });

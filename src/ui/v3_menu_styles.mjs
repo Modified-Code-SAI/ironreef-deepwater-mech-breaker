@@ -1,5 +1,5 @@
-// IRONREEF v3.0: Abyssal Descent — Bathysphere Glass-Blade Command Dock Stylesheet
-// Frosted obsidian chamfered glass rail (~32% left safe column desktop, <=46% bottom dock on 390x844 mobile),
+// IRONREEF v7.0: Abyssal Descent — Desktop Bathysphere Glass-Blade Command Dock Stylesheet
+// Frosted obsidian chamfered glass rail (~32% left safe column desktop, 16:9 & 32:9 safe clamp),
 // double-stroke CNC cyan (#22D3EE) & safety amber (#F59E0B) brackets, subtle hydro-sonar scanline sheen,
 // Orbitron headers + Chakra Petch tabular numerals, focus-visible rings, and 0px overflow at 1280x720.
 
@@ -67,15 +67,15 @@ export const V3_MENU_CSS = `
   line-height: 0.94; letter-spacing: 0.08em; color: #F8FAFC;
   text-shadow: 0 0 24px rgba(34, 211, 238, 0.36), 0 3px 12px rgba(2, 8, 18, 0.88);
 }
-.ir-dock-subhead { font-family: 'Orbitron', sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.24em; color: #38BDF8; text-transform: uppercase; }
+.ir-dock-subhead { font-family: 'Orbitron', sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 0.22em; color: #38BDF8; text-transform: uppercase; }
 .ir-dock-pilot-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; padding: 4px 10px;
   background: rgba(4, 11, 22, 0.90); border: 1px solid rgba(34, 211, 238, 0.28);
   border-left: 2px solid #22D3EE; border-right: 2px solid #F59E0B;
-  font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em;
+  font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
 }
 .ir-dock-rank-lbl { color: #A5F3FC; }
-.ir-dock-bank-lbl { color: #FBBF24; font-family: 'Chakra Petch', sans-serif; font-size: 11px; font-weight: 700; }
+.ir-dock-bank-lbl { color: #FBBF24; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; }
 
 /* Primary Hero CTA (-4deg Chamfered Double-Stroke Blade) */
 .ir-dock-cta {
@@ -98,10 +98,11 @@ export const V3_MENU_CSS = `
 }
 .ir-dock-cta:active { transform: skewX(-4deg) scale(0.985); }
 .ir-cta-chev { color: #F59E0B; display: inline-flex; align-items: center; }
+[dir="rtl"] .ir-cta-chev { transform: scaleX(-1); }
 
 /* Inline Operation Briefing Card (Prev/Next Cycling Across All 6 Operations) */
 .ir-op-briefing {
-  display: grid; grid-template-columns: 30px 1fr 30px; align-items: stretch; gap: 5px; padding: 5px;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: stretch; gap: 5px; padding: 5px;
   background: rgba(4, 12, 24, 0.92); border: 1px solid rgba(34, 211, 238, 0.34); border-left: 3px solid #22D3EE;
   clip-path: polygon(0% 0%, calc(100% - 10px) 0%, 100% 10px, 100% 100%, 10px 100%, 0% calc(100% - 10px));
 }
@@ -112,13 +113,13 @@ export const V3_MENU_CSS = `
 }
 .ir-op-arrow:hover, .ir-op-arrow:focus-visible { background: rgba(34, 211, 238, 0.24); border-color: #F59E0B; color: #FFFFFF; }
 .ir-op-brief-body {
-  pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+  pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden;
   padding: 2px 5px; background: transparent; border: 0; color: #E2F1F8; text-align: left;
 }
-.ir-op-brief-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ir-op-brief-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .ir-op-brief-title {
-  font-family: 'Orbitron', sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
-  color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: 'Orbitron', sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+  color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .ir-op-grade-chip {
   flex-shrink: 0; min-width: 20px; padding: 1px 5px; text-align: center;
@@ -130,16 +131,17 @@ export const V3_MENU_CSS = `
 .ir-op-grade-chip[data-grade="B"] { color: #E2E8F0; border-color: #94A3B8; }
 .ir-op-grade-chip[data-grade="C"] { color: #FCA5A5; border-color: #EF4444; }
 .ir-op-brief-meta {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;
   font-family: 'Chakra Petch', sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: #94A3B8;
 }
 .ir-op-shelf-badge {
-  padding: 1px 6px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.09em;
+  flex-shrink: 0; padding: 1px 6px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.09em;
   background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.40); color: #67E8F9;
 }
 .ir-op-shelf-badge[data-tier="2"] { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.50); color: #FBBF24; }
 .ir-op-shelf-badge[data-tier="3"] { background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.54); color: #FDA4AF; }
-.ir-op-target-chip { display: inline-flex; align-items: center; gap: 4px; color: #CBD5E1; }
+.ir-op-target-chip { display: inline-flex; align-items: center; gap: 4px; color: #CBD5E1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ir-op-target-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* v4.0 Pre-Dive Squad Wingmen & Mission Guidance Pills */
 .ir-v4-predive-row {
@@ -208,33 +210,6 @@ export const V3_MENU_CSS = `
 .ir-qr-action:hover, .ir-qr-action:focus-visible { background: rgba(245, 158, 11, 0.34); border-color: #FBBF24; color: #FFFFFF; }
 .ir-ui-root button:focus-visible, .ir-ui-root input:focus-visible, .ir-ui-root .ir-mech-card:focus-visible {
   outline: 2px solid #F59E0B; outline-offset: 2px;
-}
-
-/* Responsive 390x844 Mobile Portrait: Bottom <=46% Safe Area Title Dock (0% Mech Overlap) */
-@media (max-width: 640px) {
-  #ir-blade-title.ir-blade-overlay {
-    padding: 0 12px 20px 12px; align-items: flex-end; justify-content: center; overflow: hidden;
-    background: linear-gradient(0deg, rgba(4, 10, 20, 0.78) 0%, rgba(4, 10, 20, 0.34) 44%, rgba(4, 10, 20, 0.0) 54%);
-  }
-  #ir-blade-title .ir-glass-dock-frame { width: 100%; min-width: 0; max-width: 366px; max-height: min(378px, 45vh); }
-  #ir-blade-title .ir-glass-dock { padding: 10px 12px 9px; gap: 6px; }
-  #ir-blade-title .ir-dock-logo { font-size: 24px; line-height: 0.96; }
-  #ir-blade-title .ir-dock-subhead { font-size: 8.5px; letter-spacing: 0.18em; }
-  #ir-blade-title .ir-dock-pilot-bar { margin-top: 1px; padding: 3px 8px; font-size: 8.5px; }
-  #ir-blade-title .ir-dock-cta { padding: 9px 14px; font-size: 13.5px; }
-  #ir-blade-title .ir-op-briefing { padding: 4px; grid-template-columns: 26px 1fr 26px; }
-  #ir-blade-title .ir-op-brief-title, #ir-blade-title .ir-op-brief-meta { font-size: 9.5px; }
-  #ir-blade-title .ir-v4-predive-row { gap: 4px; }
-  #ir-blade-title .ir-v4-squad-pills { gap: 3px; }
-  #ir-blade-title .ir-v4-pill { padding: 4px 3px; font-size: 7.5px; letter-spacing: 0.04em; }
-  #ir-blade-title .ir-v4-guide-pill { padding: 4px 6px; }
-  #ir-blade-title .ir-dock-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-  #ir-blade-title .ir-dock-nav-sec { display: contents; }
-  #ir-blade-title .ir-dock-nav .ir-btn { padding: 7px 9px; font-size: 9.5px; letter-spacing: 0.06em; }
-  #ir-blade-title .ir-quick-room { padding-top: 6px; grid-template-columns: 64px 1fr auto; gap: 4px; }
-  #ir-blade-title .ir-qr-code { padding: 5px 2px; font-size: 11.5px; letter-spacing: 0.12em; }
-  #ir-blade-title .ir-qr-pill { padding: 5px 4px; font-size: 8.5px; }
-  #ir-blade-title .ir-qr-action { padding: 5px 7px; font-size: 8.5px; }
 }
 `;
 

@@ -38,6 +38,12 @@ import {
   createSeagrassTuftGeometry,
 } from './ocean_flora_kit.mjs';
 import {
+  initV7AbyssalJellyfish,
+  initV7ReefFishSchools,
+  updateV7AbyssalJellyfish,
+  updateV7ReefFish,
+} from './v7_ambient_fauna.mjs';
+import {
   applyShaderObstructionDither,
   ensureImmutablePbrPlaceholders,
   swapTextureImageSafely,
@@ -61,18 +67,6 @@ const SLIPSTREAM_TIER_COUNTS = Object.freeze({
   high: 48,
   auto: 48,
   balanced: 28,
-  mobile: 16,
-});
-
-// Mobile-only triangle budget tuning (keeps 390x844 mobile cleanly <= 230K tris; desktop 100% untouched!)
-const MOBILE_TRI_CAP_TUNING = Object.freeze({
-  floraScale: 0.48,
-  rockScale: 0.30,
-  rockCullDistM: 42,
-  floraCullDistM: 72,
-  landmarkCullDistM: 88,
-  rootRadius: 2,
-  fishCountCap: 32,
 });
 
 const PROP_KEY_TO_TYPE = Object.freeze({
@@ -95,17 +89,9 @@ export function getSharedChunkManager() {
   return _sharedChunkManager;
 }
 
-function detectMobileViewport() {
-  if (typeof window === 'undefined') return false;
-  const narrow = window.innerWidth <= 768;
-  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) && window.innerWidth <= 960;
-  return narrow || coarse;
-}
-
 function resolveEffectiveQualityTier(tier = 'auto') {
   const key = String(tier || 'auto').trim().toLowerCase();
   if (key === 'performance') return 'balanced';
-  if (key === 'auto') return detectMobileViewport() ? 'mobile' : 'auto';
   return QUALITY_SCATTER_TIERS[key] ? key : 'auto';
 }
 
@@ -639,230 +625,23 @@ export class OceanChunkManager {
   }
 
   _initReefFishSchools(maxFish = 280) {
-    const geo = createSculptedReefFishGeometry(THREE);
-    const tex = createReefFishFallbackTexture(512, THREE);
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex,
-      alphaTest: 0.18,
-      side: THREE.DoubleSide,
-      roughness: 0.34,
-      metalness: 0.24,
-      emissive: new THREE.Color('#0ea5e9'),
-      emissiveIntensity: 0.16,
-    });
-    ensureImmutablePbrPlaceholders(mat, {
-      wrap: THREE.ClampToEdgeWrapping,
-      anisotropy: this._getMaxAnisotropy(),
-    });
-
-    // Fish atlas texture hydrates zero-duplicate via `_onSharedTextureLoaded` from asset_loader.mjs
-
-    // Inject GPU tail-swim undulation into fish vertex shader
-    const fishTimeUniform = { value: 0.0 };
-    const prevKey = mat.customProgramCacheKey;
-    mat.customProgramCacheKey = function customProgramCacheKey() {
-      const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
-      return `${base}_ironreef_fish_v2`;
-    };
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uFishTime = fishTimeUniform;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           uniform float uFishTime;`
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float tailFactor = clamp((position.z + 0.36) / 1.02, 0.0, 1.0);
-           float phaseSeed = 0.0;
-           #ifdef USE_INSTANCING
-             phaseSeed = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.27;
-           #endif
-           transformed.x += sin(uFishTime * 11.2 + phaseSeed - position.z * 6.8) * 0.115 * tailFactor * tailFactor;`
-        );
-    };
-
-    if (this.sharedUniforms) {
-      UwShader.applyUnderwaterObjectShader(mat, this.sharedUniforms, {
-        causticIntensity: 0.52,
-        sonarBoost: 0.75,
-      });
-    }
-    mat.needsUpdate = true;
-
-    const instMesh = new THREE.InstancedMesh(geo, mat, maxFish);
-    instMesh.name = 'Ironreef_SchoolingReefFish';
-    instMesh.castShadow = false;
-    instMesh.receiveShadow = false;
-    instMesh.frustumCulled = false;
-    instMesh.userData.isCutoutCardCluster = true;
-    const initFishTarget =
-      this._qualityTier === 'mobile'
-        ? Math.min(this._qualityConfig.fishCount, MOBILE_TRI_CAP_TUNING.fishCountCap)
-        : this._qualityConfig.fishCount;
-    instMesh.count = Math.min(maxFish, initFishTarget);
-
-    const schoolCount = 7;
-    const schools = [];
-    for (let s = 0; s < schoolCount; s++) {
-      const ang = (s / schoolCount) * Math.PI * 2;
-      schools.push({
-        anchorAngle: ang,
-        orbitRadius: 20 + (s % 4) * 14,
-        speed: 0.22 + (s % 3) * 0.075,
-        depthOffset: -9 - (s % 4) * 9.5,
-        phase: s * 1.4,
-      });
-    }
-
-    const fishData = [];
-    const dummy = new THREE.Object3D();
-    let seed = 424242;
-    const rand = () => {
-      seed = (1664525 * seed + 1013904223) >>> 0;
-      return seed / 0xffffffff;
-    };
-
-    for (let i = 0; i < maxFish; i++) {
-      const schoolIdx = i % schoolCount;
-      fishData.push({
-        schoolIdx,
-        localR: 1.2 + rand() * 5.8,
-        localAngle: rand() * Math.PI * 2,
-        localY: (rand() - 0.5) * 4.8,
-        scale: 0.52 + rand() * 0.68,
-        speedJitter: 0.84 + rand() * 0.32,
-      });
-      dummy.position.set(0, -18, 0);
-      dummy.updateMatrix();
-      instMesh.setMatrixAt(i, dummy.matrix);
-    }
-    instMesh.instanceMatrix.needsUpdate = true;
-    this.root.add(instMesh);
-
-    this._fishState = {
-      mesh: instMesh,
+    this._fishState = initV7ReefFishSchools({
+      root: this.root,
+      sharedUniforms: this.sharedUniforms,
+      maxAnisotropy: this._getMaxAnisotropy(),
+      initialCount: this._qualityConfig.fishCount,
       maxFish,
-      fishTimeUniform,
-      schools,
-      fishData,
-      dummy,
-    };
+    });
   }
 
   _initAbyssalJellyfish(maxJellies = 48) {
-    const geo = createMedusaJellyfishGeometry(THREE);
-    const tex = createMedusaJellyfishFallbackTexture(512, THREE);
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex,
-      color: 0xe0f2fe,
-      emissive: new THREE.Color('#38bdf8'),
-      emissiveIntensity: 0.78,
-      transparent: true,
-      opacity: 0.84,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      roughness: 0.25,
-      metalness: 0.05,
-    });
-    ensureImmutablePbrPlaceholders(mat, {
-      wrap: THREE.ClampToEdgeWrapping,
-      anisotropy: this._getMaxAnisotropy(),
-    });
-
-    // Jellyfish albedo hydrates lazily at depth > 80m via `_onSharedTextureLoaded` from asset_loader.mjs
-
-    // Inject GPU bell-contraction & tentacle-propulsion undulation (using uv.y encoding)
-    const jellyTimeUniform = { value: 0.0 };
-    const prevKey = mat.customProgramCacheKey;
-    mat.customProgramCacheKey = function customProgramCacheKey() {
-      const base = typeof prevKey === 'function' ? prevKey.call(this) || '' : '';
-      return `${base}_ironreef_jelly_v1`;
-    };
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uJellyTime = jellyTimeUniform;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           uniform float uJellyTime;`
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           float jPhase = 0.0;
-           #ifdef USE_INSTANCING
-             jPhase = instanceMatrix[3].x * 0.19 + instanceMatrix[3].z * 0.23;
-           #endif
-           float pulse = sin(uJellyTime * 2.15 + jPhase);
-           // uv.y >= 0.52 encodes umbrella bell; uv.y < 0.52 encodes trailing oral-arm tentacles
-           float bellMask = smoothstep(0.50, 0.58, uv.y);
-           float bellRim = (1.0 - smoothstep(0.56, 0.96, uv.y)) * bellMask;
-           float radialContract = 1.0 - pulse * 0.22 * bellRim;
-           transformed.x *= radialContract;
-           transformed.z *= radialContract;
-           transformed.y += pulse * 0.08 * bellMask;
-           float tentMask = 1.0 - bellMask;
-           float tipFactor = clamp(1.0 - uv.y / 0.48, 0.0, 1.0) * tentMask;
-           transformed.x += sin(uJellyTime * 2.6 + jPhase - tipFactor * 3.8) * 0.18 * tipFactor;
-           transformed.z += cos(uJellyTime * 2.2 + jPhase - tipFactor * 3.4) * 0.16 * tipFactor;`
-        );
-    };
-
-    if (this.sharedUniforms) {
-      UwShader.applyUnderwaterObjectShader(mat, this.sharedUniforms, {
-        causticIntensity: 0.15,
-        sonarBoost: 0.95,
-      });
-    }
-    mat.needsUpdate = true;
-
-    const instMesh = new THREE.InstancedMesh(geo, mat, maxJellies);
-    instMesh.name = 'Ironreef_AbyssalJellyfish';
-    instMesh.castShadow = false;
-    instMesh.receiveShadow = false;
-    instMesh.frustumCulled = false;
-    instMesh.visible = false;
-    instMesh.userData.isCutoutCardCluster = true;
-    instMesh.count = Math.min(maxJellies, this._qualityConfig.jellyCount);
-
-    const jellyData = [];
-    const dummy = new THREE.Object3D();
-    let seed = 881927;
-    const rand = () => {
-      seed = (1664525 * seed + 1013904223) >>> 0;
-      return seed / 0xffffffff;
-    };
-
-    for (let i = 0; i < maxJellies; i++) {
-      const colonyIdx = i % 5;
-      jellyData.push({
-        colonyIdx,
-        angle: rand() * Math.PI * 2,
-        localR: 2.2 + rand() * 11.5,
-        driftSpeed: 0.03 + rand() * 0.04,
-        yOffset: (rand() - 0.5) * 14.0,
-        bobAmp: 1.2 + rand() * 2.0,
-        bobSpeed: 0.55 + rand() * 0.45,
-        phase: rand() * Math.PI * 2,
-        scale: 0.72 + rand() * 1.15,
-      });
-      dummy.position.set(0, -120, 0);
-      dummy.updateMatrix();
-      instMesh.setMatrixAt(i, dummy.matrix);
-    }
-    instMesh.instanceMatrix.needsUpdate = true;
-    this.root.add(instMesh);
-
-    this._jellyState = {
-      mesh: instMesh,
+    this._jellyState = initV7AbyssalJellyfish({
+      root: this.root,
+      sharedUniforms: this.sharedUniforms,
+      maxAnisotropy: this._getMaxAnisotropy(),
+      initialCount: this._qualityConfig.jellyCount,
       maxJellies,
-      jellyTimeUniform,
-      jellyData,
-      dummy,
-    };
+    });
   }
 
   /**
@@ -1320,8 +1099,7 @@ export class OceanChunkManager {
       instMesh.visible = false;
       return;
     }
-    const mobileScale = this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.floraScale : 1.0;
-    const ratio = Math.min(1.0, (this._qualityConfig.floraMult / MAX_FLORA_MULT) * mobileScale);
+    const ratio = Math.min(1.0, this._qualityConfig.floraMult / MAX_FLORA_MULT);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
@@ -1335,9 +1113,9 @@ export class OceanChunkManager {
       instMesh.visible = false;
       return;
     }
-    const lodMult = lod >= 1 ? 0.35 : 1.0;
-    const mobileScale = this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.rockScale : 1.0;
-    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * mobileScale);
+    const lodMult = lod >= 1 ? 0.10 : 1.0;
+    // Scale scatter instance ratio for v7 7.3K-tri KTX2 rocks so High stays <= 520K tris with lush foreground cover
+    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * 0.30);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
@@ -1382,11 +1160,7 @@ export class OceanChunkManager {
     }
 
     if (this._fishState) {
-      const fishTarget =
-        resolved === 'mobile'
-          ? Math.min(this._qualityConfig.fishCount, MOBILE_TRI_CAP_TUNING.fishCountCap)
-          : this._qualityConfig.fishCount;
-      this._fishState.mesh.count = Math.min(this._fishState.maxFish, fishTarget);
+      this._fishState.mesh.count = Math.min(this._fishState.maxFish, this._qualityConfig.fishCount);
     }
     if (this._jellyState) {
       this._jellyState.mesh.count = Math.min(this._jellyState.maxJellies, this._qualityConfig.jellyCount);
@@ -1862,10 +1636,7 @@ export class OceanChunkManager {
     }
 
     // Evict out-of-range sectors & distance-cull / shadow-gate individual landmarks for strict tri budget
-    const lmCull =
-      this._qualityTier === 'mobile'
-        ? MOBILE_TRI_CAP_TUNING.landmarkCullDistM
-        : (this._qualityConfig.landmarkCullDistM ?? 255);
+    const lmCull = this._qualityConfig.landmarkCullDistM ?? 255;
     const allowShadows = Boolean(this._qualityConfig.shadowLandmarks);
     for (const [sKey, rec] of this._loadedSectors.entries()) {
       if (!desiredSectors.has(sKey)) {
@@ -1879,7 +1650,7 @@ export class OceanChunkManager {
         const vis = d <= lmCull;
         m.visible = vis;
         if (vis) {
-          const cast = allowShadows && d <= 76.0;
+          const cast = allowShadows && d <= 28.0;
           if (m.userData._lastCastShadow !== cast) {
             m.userData._lastCastShadow = cast;
             m.traverse((o) => { if (o.isMesh && !o.userData?.isCollider) o.castShadow = cast; });
@@ -1890,100 +1661,11 @@ export class OceanChunkManager {
   }
 
   _updateReefFish(elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
-    if (!this._fishState) return;
-    const { mesh, fishTimeUniform, schools, fishData, dummy } = this._fishState;
-    fishTimeUniform.value = elapsedSec;
-
-    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
-    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
-    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
-
-    // Reef fish inhabit sunlit coral & kelp waters (fade out in pitch-black trenches below 185m)
-    const depthM = Math.max(0, -focusWorldY);
-    mesh.visible = depthM < 190.0 && mesh.count > 0;
-    if (!mesh.visible) return;
-
-    const anchorX = Math.floor(focusWorldX / 64.0) * 64.0 + 32.0;
-    const anchorZ = Math.floor(focusWorldZ / 64.0) * 64.0 + 32.0;
-    const activeCount = mesh.count;
-
-    for (let i = 0; i < activeCount; i++) {
-      const f = fishData[i];
-      const sc = schools[f.schoolIdx];
-      const orbitAng = sc.anchorAngle + elapsedSec * sc.speed * f.speedJitter + f.localAngle * 0.12;
-      const sx = anchorX + Math.cos(orbitAng) * sc.orbitRadius + Math.cos(f.localAngle + elapsedSec * 0.7) * f.localR;
-      const sz = anchorZ + Math.sin(orbitAng) * sc.orbitRadius + Math.sin(f.localAngle + elapsedSec * 0.7) * f.localR;
-
-      const groundY = sampleSeabedHeight(sx, sz, this.seed);
-      const desiredY = Math.min(-4.5, Math.max(groundY + 3.2, sc.depthOffset + f.localY + Math.sin(elapsedSec * 1.4 + f.localAngle) * 1.2));
-
-      // Heading tangent along school orbit (nose is -Z)
-      const tangentX = -Math.sin(orbitAng);
-      const tangentZ = Math.cos(orbitAng);
-      const yaw = Math.atan2(-tangentX, -tangentZ);
-
-      dummy.position.set(sx - ox, desiredY - oy, sz - oz);
-      dummy.rotation.set(0, yaw, Math.sin(elapsedSec * 2.5 + f.localAngle) * 0.14);
-      dummy.scale.setScalar(f.scale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
+    updateV7ReefFish(this._fishState, this.floatingOrigin, this.seed, elapsedSec, focusWorldX, focusWorldY, focusWorldZ);
   }
 
   _updateAbyssalJellyfish(elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
-    if (!this._jellyState) return;
-    const { mesh, jellyTimeUniform, jellyData, dummy } = this._jellyState;
-    jellyTimeUniform.value = elapsedSec;
-
-    const depthM = Math.max(0, -focusWorldY);
-    mesh.visible = depthM > 55.0 && mesh.count > 0;
-    if (!mesh.visible) return;
-
-    const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
-    const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
-    const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
-
-    const anchorX = Math.floor(focusWorldX / 96.0) * 96.0 + 48.0;
-    const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
-    const activeCount = mesh.count;
-
-    // Group abyssal jellyfish into organic drifting colony blooms over high-cluster reef/vent pockets
-    for (let i = 0; i < activeCount; i++) {
-      const j = jellyData[i];
-      const colAng = (j.colonyIdx / 5) * Math.PI * 2 + 0.42;
-      const baseRad = 22.0 + (j.colonyIdx % 3) * 18.0;
-      let colX = anchorX + Math.cos(colAng) * baseRad;
-      let colZ = anchorZ + Math.sin(colAng) * baseRad;
-      let colCluster = computeOrganicFloraClusterFactor(colX, colZ, this.seed, depthM);
-      if (colCluster < 0.22) {
-        colX = anchorX + Math.cos(colAng + 0.55) * (baseRad + 16.0);
-        colZ = anchorZ + Math.sin(colAng + 0.55) * (baseRad + 16.0);
-        colCluster = computeOrganicFloraClusterFactor(colX, colZ, this.seed, depthM);
-      }
-      const theta = j.angle + elapsedSec * j.driftSpeed;
-      const wx = colX + Math.cos(theta) * j.localR;
-      const wz = colZ + Math.sin(theta) * j.localR;
-      const cluster = Math.max(colCluster, computeOrganicFloraClusterFactor(wx, wz, this.seed, depthM));
-      const groundY = sampleSeabedHeight(wx, wz, this.seed);
-
-      // Gentle buoyant propulsion bob synced with GPU bell pulse; colony-core blooms scale organically
-      const bob = Math.sin(elapsedSec * j.bobSpeed + j.phase) * j.bobAmp;
-      const colonyLift = (j.colonyIdx - 2) * 4.5;
-      const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + colonyLift + j.yOffset + bob));
-      const organicScale = cluster >= 0.14 ? j.scale * (0.68 + cluster * 0.58) : 0.001;
-
-      dummy.position.set(wx - ox, desiredY - oy, wz - oz);
-      dummy.rotation.set(
-        Math.sin(elapsedSec * 0.45 + j.phase) * 0.14,
-        theta + j.phase,
-        Math.cos(elapsedSec * 0.38 + j.phase) * 0.12
-      );
-      dummy.scale.setScalar(organicScale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
+    updateV7AbyssalJellyfish(this._jellyState, this.floatingOrigin, this.seed, elapsedSec, focusWorldX, focusWorldY, focusWorldZ);
   }
 
   _onOriginShift(dx, dy, dz) {
@@ -2027,10 +1709,8 @@ export class OceanChunkManager {
     const wy = Array.isArray(focusWorldPos) ? focusWorldPos[1] : (focusWorldPos?.y ?? -20);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
 
-    // 1. Evaluate 4-ring Quadtree desired chunks using active quality-tier LOD profile
-    const effRootRadius =
-      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
+    // 1. Evaluate 4-ring Quadtree desired chunks using active desktop quality-tier LOD profile
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
     const nextDesiredKeys = new Set();
     for (let i = 0; i < desired.length; i++) {
       nextDesiredKeys.add(desired[i].key);
@@ -2070,11 +1750,9 @@ export class OceanChunkManager {
       this._applySharedModelIngest(ingest.modelKey, ingest.entry, false);
     }
 
-    // Evict stale chunks & apply distance culling on chunk scatter rocks & flora (keeps tris <= 1.2M desktop / <= 230K mobile)
-    const rockCull =
-      this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.rockCullDistM : (this._qualityConfig.rockCullDistM ?? 112);
-    const floraCull =
-      this._qualityTier === 'mobile' ? MOBILE_TRI_CAP_TUNING.floraCullDistM : (this._qualityConfig.floraCullDistM ?? 165);
+    // Evict stale chunks & apply distance culling on chunk scatter rocks & flora
+    const rockCull = this._qualityConfig.rockCullDistM ?? 112;
+    const floraCull = this._qualityConfig.floraCullDistM ?? 165;
     for (const key of Array.from(this._chunks.keys())) {
       if (!this._desiredKeys.has(key)) {
         this._disposeChunk(key);
@@ -2228,9 +1906,7 @@ export class OceanChunkManager {
       const m = this._pendingModelIngests.shift();
       this._applySharedModelIngest(m.modelKey, m.entry, true);
     }
-    const effRootRadius =
-      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
     for (let i = 0; i < desired.length; i++) {
       const c = desired[i];
       this._desiredKeys.add(c.key);
@@ -2257,9 +1933,7 @@ export class OceanChunkManager {
   ensureImmediateChunksAsync(focusWorldPos, onProgress = null, { uploadBudgetMs = 3.0 } = {}) {
     const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
-    const effRootRadius =
-      this._qualityTier === 'mobile' ? Math.min(this.rootRadius, MOBILE_TRI_CAP_TUNING.rootRadius) : this.rootRadius;
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: effRootRadius, lodSpecs: this._lodSpecs });
+    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
     const immediate = [];
     for (let i = 0; i < desired.length; i++) {
       const c = desired[i];

@@ -55,7 +55,7 @@ const DEPTH_STOPS = Object.freeze([
     biomeId: 'coral_shelf',
     water: new THREE.Color(BIOMES.coral_shelf.waterColorHex), // #0E9AA7
     fog: new THREE.Color(BIOMES.coral_shelf.fogColorHex),     // #0B6E7D
-    fogDensity: 0.0042,
+    fogDensity: 0.0068,
     caustic: 1.0,
     ambient: 0.98,
     sunFactor: 1.0,
@@ -66,7 +66,7 @@ const DEPTH_STOPS = Object.freeze([
     biomeId: 'kelp_forest',
     water: new THREE.Color(BIOMES.kelp_forest.waterColorHex), // #0B6E69
     fog: new THREE.Color(BIOMES.kelp_forest.fogColorHex),     // #084D4E
-    fogDensity: 0.0056,
+    fogDensity: 0.0072,
     caustic: 0.62,
     ambient: 0.76,
     sunFactor: 0.64,
@@ -699,16 +699,18 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
                diffuseColor.rgb = sandDual * diffuse * vColTint * (0.90 + 0.20 * uwMacroN);
              #endif
 
-             // 2. Geological biome splat weights (depth + steep slope triplanar cliffs)
+             // 2. Geological biome splat weights (height-lerped cliff rock stratification slope > 22 deg)
              float slope = 1.0 - abs(uwN.y);
-             float cliffMask = smoothstep(0.18, 0.52, slope);
+             float cliffMask = smoothstep(0.075, 0.38, slope);
+             float strataBand = 0.88 + 0.12 * sin(uwWrap.y * 1.45 + uwMacroN * 4.2);
+             float creviceAO = mix(1.0, 0.78 + 0.22 * uwMicroN, cliffMask);
              float kelpWeight = smoothstep(28.0, 62.0, uwDepth + biomeJitter)
                               * (1.0 - smoothstep(125.0, 165.0, uwDepth + biomeJitter));
              float basaltDepthW = smoothstep(155.0, 210.0, uwDepth + biomeJitter)
                                 * (1.0 - smoothstep(335.0, 380.0, uwDepth + biomeJitter));
              float basaltWeight = clamp(max(cliffMask, basaltDepthW), 0.0, 1.0);
              float obsidianWeight = smoothstep(310.0, 375.0, uwDepth + biomeJitter);
-             float macroShade = 0.86 + 0.26 * uwMacroN;
+             float macroShade = (0.86 + 0.26 * uwMacroN) * strataBand * creviceAO;
 
              // Blend kelp_rock across mid-depths (28..165m) with rotated 37-deg 0.37x octave
              if (uBiomeTexReady.x > 0.5 && kelpWeight > 0.001) {
@@ -783,9 +785,9 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float localNorm = clamp((vUwLocalY + skirtWave) / skirtH, 0.0, 1.0);
              float sandSkirtBlend = 1.0 - smoothstep(0.0, 1.0, localNorm);
              vec3 sedimentTint = uwBiomeSedimentColor(uwDepth);
-             // Contact crevice darkening right at seabed polygon intersection
-             float contactAO = mix(0.66, 1.0, smoothstep(0.0, 0.45, localNorm));
-             diffuseColor.rgb = mix(diffuseColor.rgb, sedimentTint, sandSkirtBlend * 0.70) * contactAO;
+             // Contact crevice darkening right at seabed polygon intersection (0.45m..0.55m grounding AO)
+             float contactAO = mix(0.56, 1.0, smoothstep(0.0, 0.55, localNorm));
+             diffuseColor.rgb = mix(diffuseColor.rgb, sedimentTint, sandSkirtBlend * 0.72) * contactAO;
            }`
         )
         .replace(
@@ -900,17 +902,17 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 85.0), sonarDist)
                           * step(sonarDist, uSonarRadius + 2.5);
 
-          // Topographic elevation contour lines every 4m + subtle world 16m sonar grid
-          float elevFrac = abs(fract(vUwWorldPos.y * 0.25 + 0.5) - 0.5);
-          float contourLine = 1.0 - smoothstep(0.018, 0.075, elevFrac);
+          // Crisp holographic cyan Active-Sonar bathymetry contours every 1.5m + 8m spatial grid
+          float elevFrac = abs(fract(vUwWorldPos.y * 0.6667 + 0.5) - 0.5);
+          float contourLine = 1.0 - smoothstep(0.014, 0.058, elevFrac);
 
-          vec2 gridCell = abs(fract(vUwWorldPos.xz * 0.0625 + 0.5) - 0.5);
-          float gridLine = 1.0 - smoothstep(0.015, 0.055, min(gridCell.x, gridCell.y));
+          vec2 gridCell = abs(fract(vUwWorldPos.xz * 0.125 + 0.5) - 0.5);
+          float gridLine = 1.0 - smoothstep(0.012, 0.044, min(gridCell.x, gridCell.y));
 
           float slopeEdge = 1.0 - clamp(uwN.y, 0.0, 1.0);
           float pulseEnergy = uSonarAlpha * (
-            leadRing * (1.25 + slopeEdge * 0.85) +
-            trailBand * (contourLine * 0.85 + gridLine * 0.35 + slopeEdge * 0.22)
+            leadRing * (1.35 + slopeEdge * 0.90) +
+            trailBand * (contourLine * 0.95 + gridLine * 0.42 + slopeEdge * 0.24)
           );
 
           // High-Visibility accessibility mode keeps gentle persistent bathymetric contours in dark abyss

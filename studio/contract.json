@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "project": "Ironreef: Deepwater Mech-Breaker",
+  "version": "7.0.0",
+  "updated_at_utc": "2026-12-21T12:25:00Z",
+  "stage_0_contract": {
+    "execution_mode": "full-studio-build",
+    "license_mode": "commercial_public",
+    "distribution_release_tier": "free_desktop_web_public",
+    "allowed_runtime_licenses": ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "CC0-1.0", "Unlicense", "OFL-1.1"],
+    "banned_backends": ["Hunyuan3D", "SF3D", "OpenAL Soft static", "GPL/AGPL runtime", "Shadertoy default CC BY-NC-SA", "LYGIA"],
+    "dimension_genre_hud": {
+      "modality": "3d_realtime",
+      "genre": "underwater_diver_mech_extraction_action",
+      "hud_profile": "action_rpg_shooter",
+      "hud_max_coverage_ratio": 0.14,
+      "hud_max_words": 28,
+      "hud_emojis_allowed": 0
+    },
+    "target_engine_and_platform": {
+      "engine": "three@0.187.0",
+      "backend": "webgl2_agx_single_import",
+      "bundler": "vite@8.4.4",
+      "platform_scope": "desktop_web_only",
+      "removed_platforms": ["mobile_portrait_390x844", "touch_controls", "steam_deck_1280x800", "steam_pipe_native"],
+      "qa_viewports": ["1280x720", "1920x1080", "2560x1440", "5120x1440"]
+    },
+    "texture_and_compression_profile": {
+      "profile": "B",
+      "normals_orm": "KTX2 UASTC --normal-mode + Zstd",
+      "albedo_emissive": "KTX2 ETC1S/UASTC",
+      "geometry": "gltfpack Meshopt (-cc -kn -km -ke)",
+      "jpeg_normals_allowed": false,
+      "max_total_glb_mb": 85.0,
+      "max_critical_boot_mb": 11.5
+    },
+    "skill_and_hardware": {
+      "skill_dir": "C:\\Users\\austi\\.agents\\skills\\design-game",
+      "scripts_dir": "C:\\Users\\austi\\.agents\\skills\\design-game\\scripts",
+      "gamedev_root": "C:\\GameDev",
+      "gpu_lock": "C:\\GameDev\\.locks\\gpu.lock",
+      "gpu_name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+      "vram_mb": 16376,
+      "temp_intermediates_root": "%TEMP%\\ironreef_v7_foundry"
+    }
+  },
+  "frozen_playable_mechs_sha256": {
+    "assets/models/mech_pelagic_breaker.glb": "5B5C834EDA4E6E2D4D22A5CD0FD24894B4F83312F2A76A3539FC7D8B03488F0B",
+    "assets/models/mech_hadal_goliath.glb": "C2BB6B7EAFD0F5DF893EDEE68EC04B8022DBF5B34F04C1CE2C78B05660301B98",
+    "assets/models/mech_siren_specter.glb": "079745934297560B45BDDA39BA9AA9805F388C4B65FD6783DE4B6771C43D830A",
+    "assets/portraits/mech_breaker.png": "806DC0D1B9C11F19D51E8E1B6E59CF023A22CD05EC0FCBAB773E10EC3BAA9018",
+    "assets/portraits/mech_goliath.png": "7792E0691259F5BCB2B8295B264F5890AB0D473A2C2A650C536CE4AD7402562D",
+    "assets/portraits/mech_specter.png": "8DA43BEAA1477049124BD93DE0CD7662A6185F1C731C9A37716A75E8F625DBED"
+  },
+  "frozen_directories": [
+    "assets/references/turnarounds_v6"
+  ],
+  "frozen_runtime_contracts": [
+    "src/app/visual_sync.mjs:FALLBACK_MUZZLE_LOCAL",
+    "pelagic_standard neutral tint (1.0)"
+  ]
+}
