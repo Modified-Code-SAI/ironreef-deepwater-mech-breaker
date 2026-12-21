@@ -520,9 +520,9 @@ export const MECH_FRAMES = Object.freeze({
     capacitorRegenPerSec: 19,
     ratedDepthM: 500,
     muzzleOffsets: Object.freeze({
-      primary: Object.freeze([1.8476, 2.9229, -1.3377]),
-      primaryAlt: Object.freeze([1.9831, 2.9596, -1.2811]),
-      harpoon: Object.freeze([-2.1230, 2.6979, -1.1864]),
+      primary: Object.freeze([1.9967, 2.617, -1.6156]),
+      primaryAlt: Object.freeze([2.1377, 2.6276, -1.5886]),
+      harpoon: Object.freeze([-2.0761, 2.8026, -1.297]),
     }),
     primary: {
       name: 'Twin Cavitation Autocannon',
@@ -594,9 +594,9 @@ export const MECH_FRAMES = Object.freeze({
     capacitorRegenPerSec: 17,
     ratedDepthM: 760,
     muzzleOffsets: Object.freeze({
-      primary: Object.freeze([2.0828, 3.0118, -2.5906]),
-      primaryAlt: Object.freeze([2.1076, 2.9016, -2.6148]),
-      harpoon: Object.freeze([-2.3219, 3.0808, -1.2262]),
+      primary: Object.freeze([2.587, 2.8819, -1.7588]),
+      primaryAlt: Object.freeze([2.5925, 2.8224, -1.7642]),
+      harpoon: Object.freeze([-2.6164, 3.0657, -1.4887]),
     }),
     primary: {
       name: 'Thermal Plasma Cutter',
@@ -668,9 +668,9 @@ export const MECH_FRAMES = Object.freeze({
     capacitorRegenPerSec: 23,
     ratedDepthM: 460,
     muzzleOffsets: Object.freeze({
-      primary: Object.freeze([0.1662, 2.3282, -2.0387]),
-      primaryAlt: Object.freeze([0.1465, 2.3826, -2.0131]),
-      harpoon: Object.freeze([-0.1878, 2.1601, -1.8741]),
+      primary: Object.freeze([1.6797, 2.2327, -1.7556]),
+      primaryAlt: Object.freeze([1.6793, 2.2827, -1.7557]),
+      harpoon: Object.freeze([1.7122, 2.1261, -1.5764]),
     }),
     primary: {
       name: 'Rail-Flechette Burst',

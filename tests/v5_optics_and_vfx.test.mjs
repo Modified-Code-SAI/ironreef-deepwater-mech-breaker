@@ -17,6 +17,8 @@ import {
   probeWebGPUCapability,
 } from '../src/rendering/v5_agx_optics.mjs';
 import { createV5BiomeEventsVFX } from '../src/rendering/v5_biome_events_vfx.mjs';
+import { calibrateMechPBRMicroWear } from '../src/rendering/v3_desktop_optics.mjs';
+import { applyMechLivery } from '../src/app/asset_loader.mjs';
 import { getMenuCameraPose } from '../src/world/v3_title_stage.mjs';
 import { createDynamicEventsState, triggerDynamicOceanEvent, damageDestructiblePillar } from '../src/sim/v5_dynamic_events.mjs';
 
@@ -211,4 +213,44 @@ test('OPT-10: new v5 optics modules stay <= 350 lines and src/ has zero three/we
   const srcFiles = walkFiles(path.join(ROOT, 'src'));
   const offenders = srcFiles.filter((f) => /from\s+['"]three\/webgpu['"]/.test(fs.readFileSync(f, 'utf8')));
   assert.deepEqual(offenders, [], `mixed three/webgpu imports found: ${offenders.join(', ')}`);
+});
+
+test('OPT-11: calibrateMechPBRMicroWear preserves full v6 hero PBR maps while keeping enemies clamped', () => {
+  const heroRoot = new THREE.Group();
+  const hwMat = new THREE.MeshStandardMaterial({ name: 'mech_pelagic_breaker_Hardware_PBR', roughness: 0.4, metalness: 0.5 });
+  hwMat.metalnessMap = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  hwMat.roughnessMap = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1);
+  hwMat.normalMap = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  const glassMat = new THREE.MeshStandardMaterial({ name: 'mech_pelagic_breaker_OpticGlass_PBR', roughness: 0.11, metalness: 0.0 });
+  heroRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [hwMat, glassMat]));
+
+  calibrateMechPBRMicroWear(heroRoot, { isEnemy: false, maxAniso: 8 });
+  assert.equal(hwMat.metalness, 1.0, 'hero metalness must stay 1.0 when driven by metalnessMap');
+  assert.equal(hwMat.roughness, 1.0, 'hero roughness must stay 1.0 when driven by roughnessMap');
+  assert.ok(hwMat.envMapIntensity >= 0.78, `expected hero envMapIntensity >= 0.78, got ${hwMat.envMapIntensity}`);
+  assert.equal(glassMat.roughness, 0.11, 'optic glass roughness must remain glossy');
+  assert.ok(glassMat.envMapIntensity >= 1.1, 'optic glass should have strong specular env reflections');
+
+  const enemyRoot = new THREE.Group();
+  const enemyMat = new THREE.MeshStandardMaterial({ name: 'enemy_mat', roughness: 0.45, metalness: 0.85, envMapIntensity: 0.9 });
+  enemyRoot.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), enemyMat));
+  calibrateMechPBRMicroWear(enemyRoot, { isEnemy: true, maxAniso: 8 });
+  assert.ok(enemyMat.roughness >= 0.92, 'enemy roughness must stay conservatively clamped');
+  assert.ok(enemyMat.metalness <= 0.48, 'enemy metalness must stay conservatively clamped');
+  assert.ok(enemyMat.envMapIntensity <= 0.36, 'enemy envMapIntensity must stay conservatively clamped');
+});
+
+test('OPT-12: applyMechLivery keeps pelagic_standard neutral (1.0) and protects OpticGlass from washout', () => {
+  const root = new THREE.Group();
+  const chassisMat = new THREE.MeshStandardMaterial({ name: 'mech_pelagic_breaker_Chassis_PBR', color: 0x8090a0, emissive: 0x000000, emissiveIntensity: 0 });
+  const glassMat = new THREE.MeshStandardMaterial({ name: 'mech_pelagic_breaker_OpticGlass_PBR', color: 0x206080, emissive: 0x40e0ff, emissiveIntensity: 2.0 });
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [chassisMat, glassMat]));
+
+  applyMechLivery(root, 'pelagic_standard');
+  assert.equal(chassisMat.color.getHex(), 0x8090a0, 'default livery must apply pure 1.0 neutral multiplier');
+  assert.equal(glassMat.color.getHex(), 0x206080, 'default livery must preserve OpticGlass base color');
+
+  applyMechLivery(root, 'hadal_hazard');
+  assert.notEqual(chassisMat.color.getHex(), 0x8090a0, 'alternate livery must tint chassis armor');
+  assert.equal(glassMat.color.getHex(), 0x206080, 'alternate livery must NOT wash out OpticGlass albedo');
 });

@@ -3,54 +3,54 @@
   "version": "5.4.1",
   "plates": {
     "overall_gameplay": {
-      "correlation": 0.8823,
-      "grayscale_p95_p05_span": 0.4295,
-      "sat_diff": 0.1605,
-      "hue_dist": 0.0128,
-      "live_mean_sat": 0.4018,
+      "correlation": 0.863,
+      "grayscale_p95_p05_span": 0.4282,
+      "sat_diff": 0.1656,
+      "hue_dist": 0.0136,
+      "live_mean_sat": 0.3966,
       "ref_mean_sat": 0.5622
     },
     "environment_vista": {
-      "correlation": 0.9457,
-      "grayscale_p95_p05_span": 0.2462,
-      "sat_diff": 0.0161,
-      "hue_dist": 0.0082,
-      "live_mean_sat": 0.5978,
+      "correlation": 0.9415,
+      "grayscale_p95_p05_span": 0.2422,
+      "sat_diff": 0.0192,
+      "hue_dist": 0.0076,
+      "live_mean_sat": 0.5948,
       "ref_mean_sat": 0.6139
     },
     "environment_detail": {
-      "correlation": 0.857,
-      "grayscale_p95_p05_span": 0.5045,
-      "sat_diff": 0.0764,
-      "hue_dist": 0.0091,
-      "live_mean_sat": 0.344,
+      "correlation": 0.8524,
+      "grayscale_p95_p05_span": 0.5066,
+      "sat_diff": 0.0779,
+      "hue_dist": 0.0084,
+      "live_mean_sat": 0.3425,
       "ref_mean_sat": 0.4204
     },
     "character_hero": {
-      "correlation": 0.8947,
-      "grayscale_p95_p05_span": 0.3631,
-      "sat_diff": 0.0678,
-      "hue_dist": 0.1508,
-      "live_mean_sat": 0.1103,
+      "correlation": 0.9243,
+      "grayscale_p95_p05_span": 0.3315,
+      "sat_diff": 0.0482,
+      "hue_dist": 0.1332,
+      "live_mean_sat": 0.0908,
       "ref_mean_sat": 0.0425
     },
     "character_action_roster": {
-      "correlation": 0.8471,
-      "grayscale_p95_p05_span": 0.3737,
-      "sat_diff": 0.1827,
-      "hue_dist": 0.1185,
-      "live_mean_sat": 0.2731,
+      "correlation": 0.9013,
+      "grayscale_p95_p05_span": 0.4131,
+      "sat_diff": 0.1945,
+      "hue_dist": 0.1316,
+      "live_mean_sat": 0.2612,
       "ref_mean_sat": 0.4558
     },
     "ui_hud_and_menu": {
-      "correlation": 0.9139,
-      "grayscale_p95_p05_span": 0.4895,
-      "sat_diff": 0.2043,
-      "hue_dist": 0.0141,
-      "live_mean_sat": 0.4613,
+      "correlation": 0.9032,
+      "grayscale_p95_p05_span": 0.4965,
+      "sat_diff": 0.2291,
+      "hue_dist": 0.0185,
+      "live_mean_sat": 0.4365,
       "ref_mean_sat": 0.6656
     }
   },
-  "motion_mean_l1": 7.403,
+  "motion_mean_l1": 8.055,
   "errors": []
 }

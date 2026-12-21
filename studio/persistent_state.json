@@ -132,45 +132,6 @@
       "rigged": false
     },
     {
-      "asset_id": "mech_siren_specter",
-      "generator": "trellis_mit",
-      "views_used": [
-        "front",
-        "left",
-        "back",
-        "right"
-      ],
-      "license": "MIT",
-      "textured": true,
-      "rigged": true
-    },
-    {
-      "asset_id": "mech_pelagic_breaker",
-      "generator": "trellis_mit",
-      "views_used": [
-        "front",
-        "left",
-        "back",
-        "right"
-      ],
-      "license": "MIT",
-      "textured": true,
-      "rigged": true
-    },
-    {
-      "asset_id": "mech_hadal_goliath",
-      "generator": "trellis_mit",
-      "views_used": [
-        "front",
-        "left",
-        "back",
-        "right"
-      ],
-      "license": "MIT",
-      "textured": true,
-      "rigged": true
-    },
-    {
       "asset_id": "enemy_manta_drone",
       "generator": "trellis_mit",
       "views_used": [
@@ -416,6 +377,78 @@
       "license": "MIT",
       "textured": true,
       "rigged": false
+    },
+    {
+      "asset_id": "mech_pelagic_breaker",
+      "generator": "trellis_mit+blender52_precision_v6",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true,
+      "winning_seed": 137,
+      "silhouette_iou": {
+        "per_view_iou": {
+          "front": 0.931,
+          "left": 0.9268,
+          "back": 0.931,
+          "right": 0.9239
+        },
+        "mean_silhouette_iou": 0.9282
+      },
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
+    },
+    {
+      "asset_id": "mech_hadal_goliath",
+      "generator": "trellis_mit+blender52_precision_v6",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true,
+      "winning_seed": 327,
+      "silhouette_iou": {
+        "per_view_iou": {
+          "front": 0.9014,
+          "left": 0.9186,
+          "back": 0.9093,
+          "right": 0.9153
+        },
+        "mean_silhouette_iou": 0.9111
+      },
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
+    },
+    {
+      "asset_id": "mech_siren_specter",
+      "generator": "trellis_mit+blender52_precision_v6",
+      "views_used": [
+        "front",
+        "left",
+        "back",
+        "right"
+      ],
+      "license": "MIT",
+      "textured": true,
+      "rigged": true,
+      "winning_seed": 327,
+      "silhouette_iou": {
+        "per_view_iou": {
+          "front": 0.8527,
+          "left": 0.8993,
+          "back": 0.8542,
+          "right": 0.8993
+        },
+        "mean_silhouette_iou": 0.8764
+      },
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     }
   ],
   "open_deficiencies": [],

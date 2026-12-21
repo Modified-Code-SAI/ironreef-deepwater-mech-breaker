@@ -1,0 +1,380 @@
+{
+  "schema_version": "18.0.0",
+  "asset_id": "mech_siren_specter",
+  "glb_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\models\\mech_siren_specter.glb",
+  "created_at_epoch": 1797819036,
+  "backend": "trellis_mit+blender52_precision_v6",
+  "license_mode": "commercial_public",
+  "winning_seed": 327,
+  "tournament_candidates": [
+    {
+      "seed": 42,
+      "silhouette_iou": 0.8527
+    },
+    {
+      "seed": 137,
+      "silhouette_iou": 0.4848
+    },
+    {
+      "seed": 232,
+      "silhouette_iou": 0.873
+    },
+    {
+      "seed": 327,
+      "silhouette_iou": 0.8738
+    }
+  ],
+  "view_sha256_16": {
+    "front": "3083c2b08a3c1740",
+    "left": "710aea8d38ae9cdb",
+    "back": "d474911732763400",
+    "right": "8a3da00d2ac42de2"
+  },
+  "chassis_iou": {
+    "per_view_iou": {
+      "front": 0.8527,
+      "left": 0.8993,
+      "back": 0.8542,
+      "right": 0.8993
+    },
+    "mean_silhouette_iou": 0.8764
+  },
+  "chassis_telemetry": {
+    "ok": true,
+    "schema_version": "6.0",
+    "asset_id": "mech_siren_specter",
+    "norm_dims": {
+      "width_x": 2.1654,
+      "depth_y": 1.1854,
+      "height_z": 4.5
+    },
+    "pruned_floating_tris": 3104,
+    "taubin_smooth": {
+      "iterations": 4,
+      "pinned_verts": 151,
+      "smoothed_verts": 124042
+    },
+    "symmetry": {
+      "mirrored": true,
+      "method": "blender_mirror_bisect"
+    },
+    "decimation": {
+      "start_tris": 251466,
+      "final_tris": 18000
+    },
+    "uv_sharp_lock": {
+      "sharp_uv_locked_edges": 493,
+      "sharp_angle_deg": 78.0,
+      "weighted_normals_applied": false
+    },
+    "cage_bake_2x": {
+      "supersample_from": 4096,
+      "cage_push_m": 0.03848
+    },
+    "mesh_health": {
+      "non_manifold_edges": 22,
+      "zero_area_faces": 0,
+      "signed_volume_m3": 1.52531,
+      "inverted_normals_auto_fixed": false,
+      "uv_overlap_ratio": 0.2111,
+      "texel_density_px_per_m": 131.5
+    },
+    "silhouette_iou": {
+      "per_view_iou": {
+        "front": 0.8527,
+        "left": 0.8993,
+        "back": 0.8542,
+        "right": 0.8993
+      },
+      "mean_silhouette_iou": 0.8764
+    },
+    "macro_plate_used": true,
+    "macro_registration": {
+      "bbox_norm": [
+        0.0312,
+        0.0,
+        0.9688,
+        0.5
+      ],
+      "score": 0.4459
+    },
+    "pbr": {
+      "ok": true,
+      "schema_version": "18.0",
+      "albedo": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\textures\\mech_siren_specter_chassis_albedo.png",
+      "normal": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\textures\\mech_siren_specter_chassis_normal.png",
+      "orm": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\textures\\mech_siren_specter_chassis_orm.png",
+      "rnm_3d_normal_blended": true,
+      "surface_profile": "hard_surface",
+      "material_id_ratios": {
+        "painted_armor": 0.463,
+        "bare_metal": 0.0,
+        "matte_rubber": 0.0543,
+        "gloss_visor_glass": 0.3594,
+        "fabric_organic": 0.0,
+        "emissive": 0.1233
+      },
+      "metal_ratio": 0.0,
+      "normal_xy_p95": [
+        201,
+        202
+      ],
+      "emissive": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\textures\\mech_siren_specter_chassis_emissive.png",
+      "emissive_coverage": 0.019,
+      "emissive_p99_max": 231,
+      "detail_normal": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\textures\\mech_siren_specter_chassis_detail_normal.png",
+      "chassis_calibration": {
+        "asset_id": "mech_siren_specter",
+        "bare_metal_ratio": 0.0,
+        "rubber_ratio": 0.0543,
+        "paint_ratio": 0.9457,
+        "normal_p95_dev_before": 88.0,
+        "normal_p95_dev_after": 40.0,
+        "normal_attenuated": true
+      }
+    }
+  },
+  "kitbash_telemetry": {
+    "ok": true,
+    "schema_version": "6.0",
+    "asset_id": "mech_siren_specter",
+    "triangles": 24112,
+    "materials": 3,
+    "bones": 20,
+    "clips": 11,
+    "unweighted_deform_verts": 0,
+    "max_deform_influences": 4,
+    "sockets_blender": {
+      "muzzle_primary": [
+        "weapon_rifle",
+        [
+          0.9877,
+          2.182,
+          2.2263
+        ]
+      ],
+      "muzzle_secondary": [
+        "weapon_rifle",
+        [
+          0.9877,
+          2.182,
+          2.2763
+        ]
+      ],
+      "muzzle_harpoon": [
+        "weapon_rifle",
+        [
+          0.9877,
+          2.092,
+          2.1163
+        ]
+      ]
+    },
+    "output": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\mech_siren_specter_rigged_prepack.glb"
+  },
+  "rigidity_report": {
+    "asset_id": "mech_siren_specter",
+    "file_mb": 15.291,
+    "passed": true,
+    "overall_max_deform_pct": 0.00047,
+    "max_edge_stretch_m": 0.0917,
+    "zone_max_deform_pct": {
+      "weapon_rifle": 0.00021,
+      "spine_02": 0.00047,
+      "shin.L": 0.00021,
+      "shin.R": 0.00021,
+      "head": 0.00046
+    },
+    "clip_max_deform_pct": {
+      "idle": 0.00045,
+      "move": 0.00047,
+      "boost": 0.0004,
+      "bank_l": 0.00025,
+      "bank_r": 0.00028,
+      "attack_primary": 0.0004,
+      "harpoon_cast": 0.00046,
+      "hit_stagger": 0.00039,
+      "ko": 0.00026,
+      "parry": 0.00035,
+      "overdrive": 0.00043
+    },
+    "socket_max_drift_m": {
+      "muzzle_primary": 0.0,
+      "muzzle_secondary": 0.0,
+      "muzzle_harpoon": 0.0
+    },
+    "joints": [
+      "pelvis",
+      "spine_01",
+      "spine_02",
+      "clavicle.L",
+      "upperarm.L",
+      "forearm.L",
+      "hand.L",
+      "clavicle.R",
+      "upperarm.R",
+      "forearm.R",
+      "hand.R",
+      "neck",
+      "head",
+      "weapon_rifle",
+      "thigh.L",
+      "shin.L",
+      "foot.L",
+      "thigh.R",
+      "shin.R",
+      "foot.R"
+    ],
+    "aim_bones": [
+      "spine_02",
+      "weapon_rifle",
+      "upperarm.R",
+      "upperarm.L"
+    ],
+    "aim_bone_axes_gltf": {
+      "spine_02": {
+        "local_X_in_gltf": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "local_Y_in_gltf": [
+          0.0,
+          1.0,
+          -0.0
+        ],
+        "local_Z_in_gltf": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "weapon_rifle": {
+        "local_X_in_gltf": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "local_Y_in_gltf": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "local_Z_in_gltf": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "upperarm.R": {
+        "local_X_in_gltf": [
+          0.8814,
+          0.3289,
+          0.339
+        ],
+        "local_Y_in_gltf": [
+          0.339,
+          -0.9403,
+          0.0309
+        ],
+        "local_Z_in_gltf": [
+          0.3289,
+          0.0877,
+          -0.9403
+        ]
+      },
+      "upperarm.L": {
+        "local_X_in_gltf": [
+          0.8814,
+          -0.3289,
+          -0.339
+        ],
+        "local_Y_in_gltf": [
+          -0.339,
+          -0.9403,
+          0.0309
+        ],
+        "local_Z_in_gltf": [
+          -0.3289,
+          0.0877,
+          -0.9403
+        ]
+      }
+    },
+    "muzzles_gltf_rest": {
+      "muzzle_primary": [
+        0.9877,
+        2.2263,
+        -2.182
+      ],
+      "muzzle_secondary": [
+        0.9877,
+        2.2763,
+        -2.182
+      ],
+      "muzzle_harpoon": [
+        0.9877,
+        2.1163,
+        -2.092
+      ]
+    },
+    "muzzles_gltf_aim": {
+      "muzzle_primary": [
+        1.6797,
+        2.2327,
+        -1.7556
+      ],
+      "muzzle_secondary": [
+        1.6793,
+        2.2827,
+        -1.7557
+      ],
+      "muzzle_harpoon": [
+        1.7122,
+        2.1261,
+        -1.5764
+      ]
+    },
+    "aim_barrel_dir_gltf": {
+      "primary": [
+        0.3143,
+        0.0894,
+        -0.9451
+      ]
+    },
+    "socket_parents": {
+      "muzzle_primary": "weapon_rifle",
+      "muzzle_secondary": "weapon_rifle",
+      "muzzle_harpoon": "weapon_rifle"
+    }
+  },
+  "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+  "final_metrics": {
+    "file": "mech_siren_specter.glb",
+    "size_bytes": 4411284,
+    "triangles": 26905,
+    "skins": 1,
+    "animations": 11,
+    "unweighted_vertices": 0,
+    "max_influences": 4,
+    "dimensions_m": {
+      "width_x": 2.3848,
+      "height_y": 4.8636,
+      "depth_z": 3.3837
+    },
+    "min_y": -0.0301,
+    "meshopt": true,
+    "draco": false,
+    "ktx2": true,
+    "jpeg_normals_detected": false,
+    "unexpected_doublesided_materials": [],
+    "texture_health": {
+      "albedo_mean_rgb": null,
+      "albedo_mean_sat": null,
+      "normal_max_p95_dev": null,
+      "has_emissive": true
+    },
+    "size_mb": 4.207
+  },
+  "portrait_base_path": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_siren_specter\\mech_siren_specter_portrait_base.png"
+}

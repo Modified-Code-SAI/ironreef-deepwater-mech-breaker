@@ -1,6 +1,6 @@
 {
   "pass": true,
-  "elapsedSec": 74.61,
+  "elapsedSec": 65.88,
   "checks": {
     "idleSoloZeroWinsStage0": true,
     "escortLeashZeroAutonomy": true,
@@ -146,9 +146,9 @@
     "simulatedSec": 60,
     "winCount": 0,
     "objectivesStolen": 0,
-    "avgWingmanDistM": 27.6,
-    "maxWingmanDistM": 69.4,
-    "endMaxWingmanDistM": 50.4,
+    "avgWingmanDistM": 28.8,
+    "maxWingmanDistM": 62.2,
+    "endMaxWingmanDistM": 25.6,
     "nanCount": 0,
     "details": [
       {
@@ -157,35 +157,9 @@
         "status": "active",
         "won": false,
         "stolen": 0,
-        "epAvgDistM": 28.5,
-        "epMaxDistM": 69.4,
-        "endDistM": 50.4,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "nan": false
-      },
-      {
-        "ep": 3,
-        "playersCount": 3,
-        "status": "active",
-        "won": false,
-        "stolen": 0,
-        "epAvgDistM": 27.4,
-        "epMaxDistM": 52.9,
-        "endDistM": 24.3,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "nan": false
-      },
-      {
-        "ep": 0,
-        "playersCount": 3,
-        "status": "active",
-        "won": false,
-        "stolen": 0,
-        "epAvgDistM": 29.8,
-        "epMaxDistM": 60.9,
-        "endDistM": 25.6,
+        "epAvgDistM": 27.2,
+        "epMaxDistM": 55.7,
+        "endDistM": 24.7,
         "stageIndex": 0,
         "extractionUnlocked": false,
         "nan": false
@@ -196,9 +170,35 @@
         "status": "active",
         "won": false,
         "stolen": 0,
-        "epAvgDistM": 25.7,
+        "epAvgDistM": 30.3,
+        "epMaxDistM": 60.3,
+        "endDistM": 20.8,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 0,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 31.6,
+        "epMaxDistM": 62.2,
+        "endDistM": 25.6,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 3,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 28.1,
         "epMaxDistM": 58.7,
-        "endDistM": 26.6,
+        "endDistM": 22.6,
         "stageIndex": 0,
         "extractionUnlocked": false,
         "nan": false
@@ -209,9 +209,9 @@
         "status": "active",
         "won": false,
         "stolen": 0,
-        "epAvgDistM": 26.5,
-        "epMaxDistM": 58.8,
-        "endDistM": 21.7,
+        "epAvgDistM": 26.9,
+        "epMaxDistM": 60.5,
+        "endDistM": 22.1,
         "stageIndex": 0,
         "extractionUnlocked": false,
         "nan": false
@@ -226,31 +226,31 @@
     "winRatePct": 75,
     "nanCount": 0,
     "stallCount": 0,
-    "avgScore": 9462,
+    "avgScore": 9630,
     "byOp": {
       "op_1_sunlit_shelf": {
         "episodes": 25,
-        "wins": 17,
-        "winRatePct": 68,
-        "avgStage": 2.6
+        "wins": 16,
+        "winRatePct": 64,
+        "avgStage": 2.56
       },
       "op_2_dreadnought_purge": {
         "episodes": 25,
         "wins": 22,
         "winRatePct": 88,
-        "avgStage": 2.96
+        "avgStage": 2.88
       },
       "op_3_charybdis_abyss": {
         "episodes": 25,
-        "wins": 17,
-        "winRatePct": 68,
-        "avgStage": 2.28
+        "wins": 19,
+        "winRatePct": 76,
+        "avgStage": 2.32
       },
       "op_4_apex_boss_raid": {
         "episodes": 25,
-        "wins": 19,
-        "winRatePct": 76,
-        "avgStage": 2.72
+        "wins": 18,
+        "winRatePct": 72,
+        "avgStage": 2.32
       }
     }
   },
@@ -261,7 +261,7 @@
     "winRatePct": 0,
     "nanCount": 0,
     "stallCount": 0,
-    "avgScore": 125,
+    "avgScore": 130,
     "byOp": {
       "op_1_sunlit_shelf": {
         "episodes": 25,

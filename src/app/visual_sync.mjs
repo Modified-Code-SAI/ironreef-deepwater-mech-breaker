@@ -32,22 +32,22 @@ const _tmpParentQ = new THREE.Quaternion();
 const _tmpDeltaQ = new THREE.Quaternion();
 const _tmpAxis = new THREE.Vector3();
 
-// Exact measured aim-pose glTF local-space muzzle coordinates from Blender 5.2 rig (#13, +X right, +Y up, -Z forward)
+// Exact measured aim-pose glTF local-space muzzle coordinates from Blender 5.2 v6.0 rigs (+X right, +Y up, -Z forward)
 const FALLBACK_MUZZLE_LOCAL = Object.freeze({
   breaker: Object.freeze({
-    primary: [1.8476, 2.9229, -1.3377],
-    secondary: [1.9831, 2.9596, -1.2811],
-    harpoon: [-2.1230, 2.6979, -1.1864],
+    primary: [1.9967, 2.617, -1.6156],
+    secondary: [2.1377, 2.6276, -1.5886],
+    harpoon: [-2.0761, 2.8026, -1.297],
   }),
   goliath: Object.freeze({
-    primary: [2.0828, 3.0118, -2.5906],
-    secondary: [2.1076, 2.9016, -2.6148],
-    harpoon: [-2.3219, 3.0808, -1.2262],
+    primary: [2.587, 2.8819, -1.7588],
+    secondary: [2.5925, 2.8224, -1.7642],
+    harpoon: [-2.6164, 3.0657, -1.4887],
   }),
   specter: Object.freeze({
-    primary: [0.1662, 2.3282, -2.0387],
-    secondary: [0.1465, 2.3826, -2.0131],
-    harpoon: [-0.1878, 2.1601, -1.8741],
+    primary: [1.6797, 2.2327, -1.7556],
+    secondary: [1.6793, 2.2827, -1.7557],
+    harpoon: [1.7122, 2.1261, -1.5764],
   }),
 });
 
@@ -553,14 +553,6 @@ export function createVisualSync({
     const ctx = getContext();
     let rec = playerVisuals.get(p.id);
     if (rec && rec.frameId === p.frameId) return rec;
-    if (rec) {
-      actorsGroup.remove(rec.root);
-      if (rec.shadow?.mesh) actorsGroup.remove(rec.shadow.mesh);
-      vfx.detachMechFloodlights(p.id);
-      vfx.detachMechThrusters?.(p.id);
-      vfx.detachOverdriveAura(p.id);
-    }
-
     const teamHex = p.team === 'bravo' ? '#f59e0b' : '#22d3ee';
     const isLocal = p.id === ctx.localPlayerId;
     if (!isLocal && instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) {
@@ -568,7 +560,14 @@ export function createVisualSync({
     }
     const screenNow = String(ctx.ui?.getScreen?.() || 'TITLE').toUpperCase();
     const allowFetch = !ctx.inTitleMode || isLocal || screenNow === 'ONLINE';
-    if (!requestModelLazily(p.frameId, allowFetch)) return null;
+    if (!requestModelLazily(p.frameId, allowFetch)) return rec || null;
+    if (rec) {
+      actorsGroup.remove(rec.root);
+      if (rec.shadow?.mesh) actorsGroup.remove(rec.shadow.mesh);
+      vfx.detachMechFloodlights(p.id);
+      vfx.detachMechThrusters?.(p.id);
+      vfx.detachOverdriveAura(p.id);
+    }
     const liveryId = isLocal ? ctx.userLiveryId || 'pelagic_standard' : null;
     const inst = assetLoader.instantiateModel(p.frameId, {
       isActor: true,

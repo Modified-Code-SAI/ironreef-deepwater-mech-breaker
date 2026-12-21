@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T06:44:59.798Z",
+  "timestamp": "2026-12-21T02:13:17.709Z",
   "gates": {
     "gate1": {
       "pass": false,
@@ -13,19 +13,19 @@
         "unitTests275Pass": true
       },
       "glbCount": 27,
-      "totalGlbMb": 35.263,
+      "totalGlbMb": 40.955,
       "audioOggCount": 51,
       "maxChunkGzipKb": 206.52,
       "chunkGzipKb": {
-        "audio-studio-DrflcTiP.js": 42.85,
+        "audio-studio-CcEnu2N3.js": 42.84,
         "engine-kits-CPDjv-iy.js": 206.52,
-        "index-iwKlDL4M.js": 143.55,
-        "ocean_chunk_worker-CRKJZF1Q.js": 15.29,
+        "index-BkUhFwTQ.js": 143.9,
+        "ocean_chunk_worker-9gzLNzvS.js": 15.28,
         "rolldown-runtime-P3Pd_6ND.js": 0.19,
         "SAOPass-DID-0wkV.js": 0.07,
         "three.module-BfBrxh-r.js": 2.94,
-        "ui-shell-C2llI8N0.js": 110.08,
-        "v2_biolum_hazards-DTYJBjgu.js": 4.8,
+        "ui-shell-7hZ9q2nF.js": 110.08,
+        "v2_biolum_hazards-COhgXDbq.js": 4.8,
         "vendor-three-BkmectFp.js": 49.36
       },
       "distHygiene": {
@@ -35,12 +35,12 @@
         "noAgents": true,
         "noBlend": true
       },
-      "testsPassed": 282,
+      "testsPassed": 284,
       "testsFailed": 0
     },
     "gate2": {
       "pass": true,
-      "elapsedSec": 74.61,
+      "elapsedSec": 65.88,
       "checks": {
         "idleSoloZeroWinsStage0": true,
         "escortLeashZeroAutonomy": true,
@@ -186,9 +186,9 @@
         "simulatedSec": 60,
         "winCount": 0,
         "objectivesStolen": 0,
-        "avgWingmanDistM": 27.6,
-        "maxWingmanDistM": 69.4,
-        "endMaxWingmanDistM": 50.4,
+        "avgWingmanDistM": 28.8,
+        "maxWingmanDistM": 62.2,
+        "endMaxWingmanDistM": 25.6,
         "nanCount": 0,
         "details": [
           {
@@ -197,35 +197,9 @@
             "status": "active",
             "won": false,
             "stolen": 0,
-            "epAvgDistM": 28.5,
-            "epMaxDistM": 69.4,
-            "endDistM": 50.4,
-            "stageIndex": 0,
-            "extractionUnlocked": false,
-            "nan": false
-          },
-          {
-            "ep": 3,
-            "playersCount": 3,
-            "status": "active",
-            "won": false,
-            "stolen": 0,
-            "epAvgDistM": 27.4,
-            "epMaxDistM": 52.9,
-            "endDistM": 24.3,
-            "stageIndex": 0,
-            "extractionUnlocked": false,
-            "nan": false
-          },
-          {
-            "ep": 0,
-            "playersCount": 3,
-            "status": "active",
-            "won": false,
-            "stolen": 0,
-            "epAvgDistM": 29.8,
-            "epMaxDistM": 60.9,
-            "endDistM": 25.6,
+            "epAvgDistM": 27.2,
+            "epMaxDistM": 55.7,
+            "endDistM": 24.7,
             "stageIndex": 0,
             "extractionUnlocked": false,
             "nan": false
@@ -236,9 +210,35 @@
             "status": "active",
             "won": false,
             "stolen": 0,
-            "epAvgDistM": 25.7,
+            "epAvgDistM": 30.3,
+            "epMaxDistM": 60.3,
+            "endDistM": 20.8,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 0,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 31.6,
+            "epMaxDistM": 62.2,
+            "endDistM": 25.6,
+            "stageIndex": 0,
+            "extractionUnlocked": false,
+            "nan": false
+          },
+          {
+            "ep": 3,
+            "playersCount": 3,
+            "status": "active",
+            "won": false,
+            "stolen": 0,
+            "epAvgDistM": 28.1,
             "epMaxDistM": 58.7,
-            "endDistM": 26.6,
+            "endDistM": 22.6,
             "stageIndex": 0,
             "extractionUnlocked": false,
             "nan": false
@@ -249,9 +249,9 @@
             "status": "active",
             "won": false,
             "stolen": 0,
-            "epAvgDistM": 26.5,
-            "epMaxDistM": 58.8,
-            "endDistM": 21.7,
+            "epAvgDistM": 26.9,
+            "epMaxDistM": 60.5,
+            "endDistM": 22.1,
             "stageIndex": 0,
             "extractionUnlocked": false,
             "nan": false
@@ -266,31 +266,31 @@
         "winRatePct": 75,
         "nanCount": 0,
         "stallCount": 0,
-        "avgScore": 9462,
+        "avgScore": 9630,
         "byOp": {
           "op_1_sunlit_shelf": {
             "episodes": 25,
-            "wins": 17,
-            "winRatePct": 68,
-            "avgStage": 2.6
+            "wins": 16,
+            "winRatePct": 64,
+            "avgStage": 2.56
           },
           "op_2_dreadnought_purge": {
             "episodes": 25,
             "wins": 22,
             "winRatePct": 88,
-            "avgStage": 2.96
+            "avgStage": 2.88
           },
           "op_3_charybdis_abyss": {
             "episodes": 25,
-            "wins": 17,
-            "winRatePct": 68,
-            "avgStage": 2.28
+            "wins": 19,
+            "winRatePct": 76,
+            "avgStage": 2.32
           },
           "op_4_apex_boss_raid": {
             "episodes": 25,
-            "wins": 19,
-            "winRatePct": 76,
-            "avgStage": 2.72
+            "wins": 18,
+            "winRatePct": 72,
+            "avgStage": 2.32
           }
         }
       },
@@ -301,7 +301,7 @@
         "winRatePct": 0,
         "nanCount": 0,
         "stallCount": 0,
-        "avgScore": 125,
+        "avgScore": 130,
         "byOp": {
           "op_1_sunlit_shelf": {
             "episodes": 25,
@@ -350,25 +350,25 @@
       },
       "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
       "perf": {
-        "fps": 60,
-        "avgFrameMs": 4.86,
-        "avgWorkMs": 4.86,
-        "p95WorkMs": 5.9,
-        "maxWorkMs": 10.8,
+        "fps": 59,
+        "avgFrameMs": 4.84,
+        "avgWorkMs": 4.84,
+        "p95WorkMs": 6.6,
+        "maxWorkMs": 13.2,
         "p50FrameMs": 16.7,
         "p95FrameMs": 16.8,
         "p99FrameMs": 16.8,
         "maxFrameMs": 50,
         "hitchesOver50ms": 0,
         "totalFrames": 208,
-        "bootDurationMs": 10393.4,
-        "drawCalls": 145,
-        "triangles": 764947
+        "bootDurationMs": 9520.3,
+        "drawCalls": 151,
+        "triangles": 789717
       },
       "fidelity": {
         "ok": true,
         "uiClean": true,
-        "texturedMeshCount": 391,
+        "texturedMeshCount": 393,
         "vistaLayerCount": 33,
         "untexturedPrimitiveCount": 0,
         "untexturedPrimitives": [],
@@ -377,9 +377,9 @@
         "emojiHudCount": 0,
         "emojiHudFound": [],
         "minRibbonSegments": 64,
-        "hudScreenCoverageRatio": 0.072,
+        "hudScreenCoverageRatio": 0.077,
         "centerZoneBlocked": false,
-        "hudWordCount": 20,
+        "hudWordCount": 22,
         "maxSingleHudElementWords": 3,
         "verboseElements": [],
         "overlappingHudPairs": 0,
@@ -388,12 +388,12 @@
         "primitive_mannequins_detected": false,
         "visible_ucx_proxies_detected": false,
         "webgl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Laptop GPU (0x00002757) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-        "draw_calls": 176,
-        "triangles": 985745
+        "draw_calls": 179,
+        "triangles": 1004448
       },
       "heapCheck": {
-        "beforeMb": 73.05,
-        "afterMb": 73.05,
+        "beforeMb": 87.45,
+        "afterMb": 87.45,
         "deltaMb": 0
       },
       "saveRoundTrip": {
@@ -419,7 +419,7 @@
         "overflow": false,
         "hasPseudoText": true
       },
-      "videoPath": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\aaa_game_upgrade_plan\\.agents\\qa_captures\\v5_live_combat_30fps.webm",
+      "videoPath": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\v5_live_combat_30fps.webm",
       "videoQaExit": 0,
       "errors": []
     },
@@ -435,7 +435,7 @@
         "zeroErrors": true
       },
       "hostInfo": {
-        "code": "3UJT",
+        "code": "BYLZ",
         "ice": "LOCAL TAB",
         "opId": "op_1_sunlit_shelf",
         "wingmanMode": "solo"
@@ -446,25 +446,25 @@
         "localId": "slot_2",
         "tick": 156,
         "wingmanMode": "solo",
-        "salvage": 862,
+        "salvage": 820,
         "stageIndex": 2,
         "discoveredStories": 3,
         "shelf": 2,
         "bell0Status": "banking",
         "relicOk": true
       },
-      "hostMoved": 22.0369,
-      "posErrM": 0.0004,
+      "hostMoved": 14.6588,
+      "posErrM": 0.0003,
       "promoted": true,
       "post": {
         "ice": "LOCAL TAB",
         "role": "host",
         "localId": "slot_2",
-        "tick": 703,
+        "tick": 708,
         "wingmanMode": "solo",
-        "salvage": 1087,
-        "stageIndex": 2,
-        "discoveredStories": 3,
+        "salvage": 1193,
+        "stageIndex": 3,
+        "discoveredStories": 4,
         "shelf": 2,
         "bell0Status": "banking",
         "relicOk": true
@@ -477,55 +477,55 @@
       "version": "5.4.1",
       "plates": {
         "overall_gameplay": {
-          "correlation": 0.8823,
-          "grayscale_p95_p05_span": 0.4295,
-          "sat_diff": 0.1605,
-          "hue_dist": 0.0128,
-          "live_mean_sat": 0.4018,
+          "correlation": 0.863,
+          "grayscale_p95_p05_span": 0.4282,
+          "sat_diff": 0.1656,
+          "hue_dist": 0.0136,
+          "live_mean_sat": 0.3966,
           "ref_mean_sat": 0.5622
         },
         "environment_vista": {
-          "correlation": 0.9457,
-          "grayscale_p95_p05_span": 0.2462,
-          "sat_diff": 0.0161,
-          "hue_dist": 0.0082,
-          "live_mean_sat": 0.5978,
+          "correlation": 0.9415,
+          "grayscale_p95_p05_span": 0.2422,
+          "sat_diff": 0.0192,
+          "hue_dist": 0.0076,
+          "live_mean_sat": 0.5948,
           "ref_mean_sat": 0.6139
         },
         "environment_detail": {
-          "correlation": 0.857,
-          "grayscale_p95_p05_span": 0.5045,
-          "sat_diff": 0.0764,
-          "hue_dist": 0.0091,
-          "live_mean_sat": 0.344,
+          "correlation": 0.8524,
+          "grayscale_p95_p05_span": 0.5066,
+          "sat_diff": 0.0779,
+          "hue_dist": 0.0084,
+          "live_mean_sat": 0.3425,
           "ref_mean_sat": 0.4204
         },
         "character_hero": {
-          "correlation": 0.8947,
-          "grayscale_p95_p05_span": 0.3631,
-          "sat_diff": 0.0678,
-          "hue_dist": 0.1508,
-          "live_mean_sat": 0.1103,
+          "correlation": 0.9243,
+          "grayscale_p95_p05_span": 0.3315,
+          "sat_diff": 0.0482,
+          "hue_dist": 0.1332,
+          "live_mean_sat": 0.0908,
           "ref_mean_sat": 0.0425
         },
         "character_action_roster": {
-          "correlation": 0.8471,
-          "grayscale_p95_p05_span": 0.3737,
-          "sat_diff": 0.1827,
-          "hue_dist": 0.1185,
-          "live_mean_sat": 0.2731,
+          "correlation": 0.9013,
+          "grayscale_p95_p05_span": 0.4131,
+          "sat_diff": 0.1945,
+          "hue_dist": 0.1316,
+          "live_mean_sat": 0.2612,
           "ref_mean_sat": 0.4558
         },
         "ui_hud_and_menu": {
-          "correlation": 0.9139,
-          "grayscale_p95_p05_span": 0.4895,
-          "sat_diff": 0.2043,
-          "hue_dist": 0.0141,
-          "live_mean_sat": 0.4613,
+          "correlation": 0.9032,
+          "grayscale_p95_p05_span": 0.4965,
+          "sat_diff": 0.2291,
+          "hue_dist": 0.0185,
+          "live_mean_sat": 0.4365,
           "ref_mean_sat": 0.6656
         }
       },
-      "motion_mean_l1": 7.403,
+      "motion_mean_l1": 8.055,
       "errors": []
     }
   },

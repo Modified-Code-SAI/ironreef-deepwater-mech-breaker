@@ -1,81 +1,258 @@
 {
   "schema_version": "17.0",
-  "version": "5.4.1",
-  "audited_at_utc": "2026-12-20T06:26:06Z",
-  "auditor": "Independent Context-Isolated AAA QA & Release Director (v5.4.1)",
+  "version": "5.4.2",
+  "audited_at_utc": "2026-12-21T02:23:46Z",
+  "auditor": "Independent Context-Isolated AAA QA & Release Director (v6.0 Playable Mechs Audit)",
   "approved": true,
   "overall_score": 9.2,
   "pillars": {
-    "visual_aesthetics_and_value_hierarchy": 9.0,
-    "3d_geometry_pbr_and_rigging": 9.0,
-    "gameplay_feel_balance_and_sim_determinism": 9.1,
+    "visual_aesthetics_and_value_hierarchy": 9.1,
+    "3d_geometry_pbr_and_rigging": 9.2,
+    "gameplay_feel_balance_and_sim_determinism": 9.2,
     "audio_music_and_voiceover": 9.0,
     "ui_hud_responsive_viewports_and_i18n": 9.4,
-    "multiplayer_netcode_saves_and_perf": 9.5,
-    "ip_licensing_security_and_release_readiness": 9.4
+    "multiplayer_netcode_saves_and_perf": 9.4,
+    "ip_licensing_security_and_release_readiness": 9.3
   },
   "pillar_notes": {
-    "visual_aesthetics_and_value_hierarchy": "Holds steady at 9.0 with one clear win and one partial carryover. Verified fix: the salvage beacon lens specular hotspot in chrome_environment_detail.png is genuinely tamed (crop maxRGB=[234, 246, 249], clipped>=250=0 pixels, only 44 core pixels >=240 mean inside the frosted bulb, soft translucent beam, crisp cage bars). Title staging (v5_vp_1280x720_title.png), chrome_overall_gameplay.png, and all 6 parity plates remain strong (environment_vista corr=0.9456, sat_diff=0.0162, hue_dist=0.0086; ui_hud_and_menu corr=0.9144; character_hero corr=0.8933; overall_gameplay corr=0.8830; environment_detail corr=0.8563, sat_diff=0.0765; character_action_roster corr=0.8465). Held at 9.0 (not 9.1+) because in v5_vp_1280x720_gameplay.png the translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks still wash over the hero mech's back and hips (hero crop meanRGB=[86.3, 144.4, 159.2], p95_luma=174.0 vs un-hazed Deck Breaker meanRGB=[55.5, 103.8, 118.6], p95_luma=140.7 — a +33.3 luma lift), mid-water teal fog framing remains relatively sparse in gameplay/deck/ultrawide captures, and foreground scatter boulders retain dark pitted bake marks in chrome_environment_detail.png.",
-    "3d_geometry_pbr_and_rigging": "Holds steady at 9.0 (same verified GLB set as v5.4.0, zero regressions). Independently verified all 27 GLBs in both assets/models/ and dist/assets/models/: byte-identical SHA-256 across all 27 pairs, 36,976,028 bytes total (35.263 MiB <= 50.0 MB; max mech_hadal_goliath.glb 2.412 MiB), 27/27 MIT / microsoft/TRELLIS-image-large, 27/27 EXT_meshopt_compression, 0/27 doubleSided=true, 27/27 lossless PNG normals, 27/27 lossless PNG ORM, 18/18 lossless PNG emissive (0 non-PNG normal/ORM/emissive maps), 10/10 rigged actors with skins=1 and 11 animations, UCX_ collision meshes isolated from skinned mesh[0] (mesh_nodes=[(None,0,0),(None,1,None),(None,2,None)]). Re-verified fresh S2-1 boss clay turntables (boss_kraken_core GLB 06:07:12Z vs clay 06:07:12Z: 0 exact-bg<=5 pixels across all 4 core panels, min_luma 55.3-71.0; boss_charybdis_leviathan GLB 06:07:31Z vs clay 06:07:30Z: solid eye sockets in all 4 clay views and live roster). Same non-blocking S3 outer-shell armor-plate scars over Kraken's inner sphere, vent webbing, Goliath instep openings, wreck gunwale scallops, reactor flange spokes, and tiny Specter/Angler knee/elbow pinholes remain.",
-    "gameplay_feel_balance_and_sim_determinism": "Holds steady at 9.1. Independently executed node --test tests/*.test.mjs: 275/275 passed, 0 failed, 8638.74 ms (8.71s wall). Gate 2 confirms clean balance separation: skilled 75/100 (75%: OP1 68%, OP2 88%, OP3 68%, OP4 76%, avgScore 9462) vs masher 0/100 (avgScore 125), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0 (avgWingmanDistM 27.6m), 0 NaNs, 0 stalls, 100/100 clean restarts. Fresh 30-FPS autozoom sheet (subsecond_30fps_autozoom_sheet.png, 45 frames extracted, mean_interpanel_motion_l1=6.675; gate5 motion_mean_l1=7.356) shows active golden tracers, muzzle flashes, and impact detonation rings. Held at 9.1 pending non-silent audio transient capture (audio_transients_sec=[]) and graze-ripple cleanup.",
-    "audio_music_and_voiceover": "Holds steady at 9.0. Independently verified 51/51 valid OggS Vorbis .ogg files (3,350,191 bytes = 3.195 MiB) in both assets/audio/ and dist/assets/audio/, 0 .mp3 files, 0 bad headers; Gate 3 confirms HTTP 200 stem fetches (oggRequests=4) and zero errors. Held at 9.0 because headless QA cannot audibly inspect loop seams, sidechain ducking, or VO mix balance, video_temporal_audit.json still reports audio_transients_sec=[], and Google Flow Music (lyria-4) commercial export terms/receipts require archival confirmation before any commercial Steam sale.",
-    "ui_hud_responsive_viewports_and_i18n": "Upgraded 9.2 -> 9.4 (+0.2): BOTH v5.4.0 UI/i18n S3 findings are visibly and cleanly resolved in fresh v5.4.1 captures with zero new regressions. (1) Mobile v5_vp_390x844_mobile.png: BELL [F] world marker now sits cleanly well to the right of Breaker's right calf/boot above the HRP/FIR buttons with zero overlap. (2) Pseudo-RTL v5_vp_pseudo_rtl.png: zero '...' ellipsis truncation anywhere across all menu buttons (full '[!!! ... !!!]' labels render cleanly) and clean visible breathing room between '[!!! ŤŘĀĪŅĪŅĜ !!!]' and the '60S' badge, plus crisp RTL flip of header/CR/controls and zero overlap with SHELF I. Gate 3 confirms 7.2% HUD coverage, 20 words, max 3 words/element, 0 emojis, 0 overlaps, 0 offscreen clipping, 0 raw unstyled inputs; Deck 1280x800, Mobile 390x844, Ultrawide 5120x1440 (safeW=2560, centeredDiffPx=0, clamped), and Pseudo-RTL (dir='rtl') all pass with overflow=false. Not 9.7+ pending real localized human-language strings (Arabic/Hebrew/CJK) and live gamepad-glyph visual audit.",
-    "multiplayer_netcode_saves_and_perf": "Holds at 9.5. Gate 3 passes cleanly: 60 FPS, avgWorkMs=4.92ms, p95WorkMs=5.9ms, maxWorkMs=10.2ms, p50FrameMs=16.7ms, p95FrameMs=16.7ms, p99FrameMs=16.8ms, maxFrameMs=50ms (0 hitches > 50 ms), 142 draw calls, 764,771 triangles, flat heap across 100 restarts (57.51 -> 57.51 MB, delta=0 MB). Max JS chunk gzipped independently verified at 204.59 KiB zlib-9 / 205.32 KiB zlib-6 (assets/engine-kits-DEPv8EQj.js; report: 206.5 KB), comfortably under the 300 KB cap. CRC32 atomic save round-trip passes. Gate 4 live 2-tab sync passes (room 567F, LOCAL TAB BroadcastChannel, hostMoved=14.6082m, posErrM=0.0004m <= 0.05m — tightened from 0.0005m, stageIndex=2, shelf=2, bell0Status='banking', relicOk=true, failover promoted=true, tick=712, 0 errors). Held at 9.5 (not 9.8+) because Gate 4 validates local-tab BroadcastChannel rather than cross-WAN TURN relay.",
-    "ip_licensing_security_and_release_readiness": "Upgraded 9.3 -> 9.4 (+0.1): v5.4.0's version/metadata drift S3 is substantially resolved. Independently verified: package.json updated to '5.4.1'; studio/persistent_state.json updated across lines 1-67, line 504 ('35.263 MB actual across 27 MIT GLBs', zero '38.34' hits), release_status ('5.4.1', 'PENDING_V5_4_1_AUDIT', director_approved=false), and top-level 'version': '5.4.1' (zero '5.1.0'/'4.0.0'/'5.0.0' hits); README.md updated to v5.4.1 with portable validator path ('python path/to/validate_blender_manifest.py --workspace . --max-repo-glb-mb 50.0', zero 'C:\\' hits); THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md ('DECIMATE COLLAPSE', zero 'Voxel Remesh'), reference_vs_chrome_comparison.json, and v5_qa_report.json gate5 all synced to v5.4.1 / 35.26 MB. Verified 27/27 MIT TRELLIS entries in assets/manifest.json (size_mb matches disk within 0.002 MiB, 51 audio_assets), 0 .blend/.blend1/.blend2 files anywhere, 0 hunyuan substrings across all 5 checked docs/manifests (and 0 in src/), clean dist/ hygiene (_headers with no-cache/immutable/wasm/ogg MIME headers, .nojekyll, no studio/, no .agents/, no .blend, decoders/basis + draco + meshopt present), LICENSE intact, and 5/5 40-char SHA-pinned GitHub Actions with npm ci --ignore-scripts and a .blend guard. Two tiny S3 notes keep it at 9.4: README.md:15 still quotes the prior run's 0.0005m sync error while the latest Gate 4 measured 0.0004m (0.1 mm variance), and Lyria-4 commercial export receipts remain to be archived before any commercial Steam sale."
+    "visual_aesthetics_and_value_hierarchy": "Upgraded 9.0 -> 9.1 (+0.1). All 6 Gate 5 parity plates exceed 0.78 with big character gains: character_hero jumped 0.8933 -> 0.9243, character_action_roster jumped 0.8465 -> 0.9013, environment_vista=0.9415, ui_hud_and_menu=0.9032, overall_gameplay=0.8630, environment_detail=0.8524 (motion_mean_l1=8.055 vs 7.356 prior). Cyan sonar-grid dome visors (Breaker/Goliath), cyan visor slit (Specter), shoulder floodlights, dorsal thruster glows, and live muzzle flash read sharply in AgX WebGL 2. Held at 9.1 due to honest visual polish caveats: (1) translucent/milky lower-leg haze wash + faint outer ankle ghosting rim plus front-left pedestal bollard overlap on Title and Mech Bay captures (and flat grey back-half intersection on the octagonal launch pad); (2) weak HADAL livery orange shift on navy-blue Breaker; (3) coarse yellow-tan texel blockiness on Goliath's orange thigh/pelvis/forearm armor in close-up Mech Bay view; (4) bright silver-white chest primer/wear patch on Breaker (maxRGB [196, 224, 238], 0% clipped >=220 mean); and (5) carried-over gameplay HYDRO GRAZE ripple haze.",
+    "3d_geometry_pbr_and_rigging": "Upgraded 9.0 -> 9.2 (+0.2). Massive generation leap across all 3 playable diver-mechs (mech_pelagic_breaker.glb, mech_hadal_goliath.glb, mech_siren_specter.glb): clean hard-surface clay silhouettes, spike-free wireframes verified on 1.0m grid + 1.80m scale post, zero crumpled aluminium-foil chests, zero corduroy washboard stripes, flush dorsal packs, sharp machined twin barrels/coiled rotary cannon/slotted railgun/barbed harpoons/V-wings/amber strobes, 100% MIT TRELLIS + Blender 5.2 precision v6 pipeline. Independently verified via GLB binary parse + validate_blender_manifest.py: all 3 pass with 0 errors and 0 warnings (tris 33783 / 34881 / 26905 <= 36000, skins=1, anims=11, unweighted_vertices=0, max_influences=4, ktx2=true with 12 image/ktx2 images each, meshopt=true, draco=false, jpeg_normals_detected=false, unexpected_doublesided_materials=[]), overall_max_deform_pct 0.0004 / 0.00039 / 0.00047 (< 0.50%), socket_max_drift_m=0.0 (<= 0.015m), mean_silhouette_iou 0.9282 / 0.9111 / 0.8764 (Specter won 4-seed tournament, seed 327). All 27 GLBs in assets/models/ match dist/assets/models/ byte-for-byte via SHA-256 (42,944,184 bytes = 40.955 MiB <= 50.0 MB; 0 .blend files). Held at 9.2 because: (a) repo-wide validate_blender_manifest.py exits 1 solely due to 2 pre-existing unweighted_vertices=1 errors on untouched enemy GLBs (boss_charybdis_leviathan.glb and enemy_dredge_walker.glb); (b) Goliath shows coarse KTX2/UV texel blocks in live close-up (texel_density_px_per_m=47.6, uv_overlap_ratio=0.3258) and small dark inner-thigh joint recesses in clay; (c) Specter's rear dorsal pack box is visually plain flat dark grey; and (d) minor 14-25 non-manifold seam edges exist in chassis telemetry (0 zero-area faces).",
+    "gameplay_feel_balance_and_sim_determinism": "Upgraded 9.1 -> 9.2 (+0.1). Unit suite expanded to 284/284 passed (0 failed). Gate 2 holds strong balance separation: skilled 75/100 (75%, avgScore 9630: OP1 64%, OP2 88%, OP3 76%, OP4 72%) vs masher 0/100 (0%, avgScore 130), idleSolo 0/10 maxStage=0, escortLeash 0/5 stolen=0 (avgWingmanDistM 28.8m), 0 NaNs, 0 stalls, 100/100 clean restarts. Rigged muzzle sockets report 0.0m drift across all 11 clips; live v6_combat_firing_breaker.png confirms crisp primary muzzle star-flash + concentric shockwave aligned right at the right forearm twin-barrel tip (with a secondary cyan-white circular glow slightly upper-left along the inner forearm/reticle axis). Gate 5 motion_mean_l1 rose 7.356 -> 8.055.",
+    "audio_music_and_voiceover": "Holds at 9.0. Gate 1 confirms 51/51 OggS Vorbis .ogg files present in src/assets and dist/assets with HTTP 200 stem fetches (oggRequests=4) and zero errors. Held at 9.0 due to headless inability to audibly inspect loop seams/ducking/VO mix, prior empty audio_transients_sec=[], and pending archival confirmation of Lyria-4 commercial export terms before any commercial Steam sale.",
+    "ui_hud_responsive_viewports_and_i18n": "Holds at 9.4. Synced 256x256 RGB Mech Bay portraits (mech_breaker.png, mech_goliath.png, mech_specter.png) are SHA-256 byte-identical across assets/portraits/ and dist/assets/portraits/ and achieve strong 1:1 visual parity with the live 3D mechs. Gate 3 confirms 7.7% HUD coverage, 22 words, max 3 words/element, 0 emojis, 0 overlaps, 0 offscreen clipping, 0 raw inputs; Deck 1280x800, Mobile 390x844, Ultrawide 5120x1440 (safeW=2560, centeredDiffPx=0, clamped), and Pseudo-RTL (dir='rtl') all pass with overflow=false. Held at 9.4 due to weak visual contrast on the HADAL livery button vs blue Breaker mesh tint and pending real human localized strings.",
+    "multiplayer_netcode_saves_and_perf": "Adjusted 9.5 -> 9.4 (-0.1). Still strong: 59 FPS, avgWorkMs=4.84ms, p95WorkMs=6.6ms, maxWorkMs=13.2ms, p50FrameMs=16.7ms, p95FrameMs=16.8ms, p99FrameMs=16.8ms, 0 hitches > 50 ms, 151 draw calls, 789,717 gameplay tris (1,004,448 peak during fidelity check), flat 100-restart heap (87.45 -> 87.45 MB, delta=0 MB), max JS chunk 206.52 KB gzipped (< 300 KB cap), CRC32 save round-trip pass, and tightened Gate 4 2-tab sync (room BYLZ, hostMoved=14.6588m, posErrM=0.0003m <= 0.05m, failover promoted=true, tick=708, 0 errors). Slight -0.1 tracks cold bootDurationMs=9520.3ms (with 3x ~4.2 MiB KTX2 hero mechs), p95FrameMs=16.8ms (+0.13ms above strict 16.67ms V-Sync floor despite 4.84ms avgWorkMs), and peak 1.0M triangles.",
+    "ip_licensing_security_and_release_readiness": "Adjusted 9.4 -> 9.3 (-0.1). Zero .blend/.blend1/.blend2 files anywhere, zero Hunyuan3D provenance across all 27 assets/manifest.json entries (24 MIT microsoft/TRELLIS-image-large + 3 MIT microsoft/TRELLIS-image-large+blender52-precision-v6), zero hunyuan references in src/, assets/manifest.json, README.md, THIRD_PARTY_NOTICES.md, or persistent_state.json, byte-identical SHA-256 sync for all 27 GLBs and 3 portraits in dist/, clean dist/ hygiene (_headers, .nojekyll, no studio/, no .agents/, no .blend). Slight -0.1 tracks: (a) repo-wide Gate 1 validate_blender_manifest.py exit=1 from 2 pre-existing untouched enemy GLBs (unweighted_vertices=1); (b) minor metadata drift (v5_qa_report.json gate5.version reads '5.4.1' and gate1 key reads 'unitTests275Pass' while package.json='5.4.2' and 284 tests run); and (c) stale legacy Hunyuan3D planning text remaining in studio/production_ledger.json lines 75-79 (zero asset usage) plus Lyria-4 export receipt archiving."
   },
   "prior_v540_s3_resolution": {
     "metadata_version_sync": {
       "status": "PASS_WITH_MINOR_NOTE",
-      "summary": "package.json ('5.4.1'), studio/persistent_state.json (top-level '5.4.1', lines 1-67 synced, line 504 '35.263 MB', release_status '5.4.1'/'PENDING_V5_4_1_AUDIT'), README.md (v5.4.1 + portable validator path without C:\\Users\\austi\\...), THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md, and reference_vs_chrome_comparison.json are all synced. Minor 0.1 mm S3 note: README.md:15 cites 0.0005m while latest Gate 4 measured 0.0004m."
+      "summary": "package.json and studio/persistent_state.json are at 5.4.2 with release_status synchronized. Minor note in v6.0 audit: v5_qa_report.json gate5.version still shows '5.4.1' and studio/production_ledger.json lines 75-79 retain legacy Hunyuan3D planning wording (zero asset provenance)."
     },
     "mobile_bell_marker_clearance": {
       "status": "PASS",
-      "summary": "Verified in v5_vp_390x844_mobile.png: BELL [F] world marker sits well clear to the right of Breaker's right calf/boot and cleanly above the HRP/FIR touch controls with zero overlap."
+      "summary": "Verified clean in v5.4.1; Gate 3 mobile viewport audit continues to pass (overflow=false, 0 overlapping pairs)."
     },
     "pseudo_rtl_ellipsis_and_60s_gap": {
       "status": "PASS",
-      "summary": "Verified in v5_vp_pseudo_rtl.png: zero '...' ellipsis truncation on any button label and clean visible spacing between '[!!! ŤŘĀĪŅĪŅĜ !!!]' and the '60S' badge."
+      "summary": "Verified clean in v5.4.1; Gate 3 Pseudo-RTL audit continues to pass (dir='rtl', overflow=false, hasPseudoText=true)."
     },
     "salvage_beacon_specular_hotspot": {
       "status": "PASS",
-      "summary": "Verified in chrome_environment_detail.png and RGB pixel audit: maxRGB=[234, 246, 249], clipped>=250=0 pixels (44 frosted-core pixels >=240 mean). Soft volumetric glow and legible lantern cage."
+      "summary": "Verified clean in v5.4.1; environment_detail parity holds at 0.8524."
     },
     "gameplay_hydro_graze_ripple": {
       "status": "PARTIAL",
-      "summary": "Silhouette remains clear, but v5_vp_1280x720_gameplay.png still shows a visible translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks across Breaker's torso/hips/legs (hero p95_luma=174.0 vs Deck 140.7, +33.3 luma lift). Logged as non-blocking S3 polish."
+      "summary": "Carried over as non-blocking S3 polish from v5.4.1 (no regression; v6.0 combat firing frame shows clean silhouette)."
     },
     "s2_1_boss_clay_turntables_regression": {
-      "status": "PASS",
-      "summary": "Zero regression on timestamp-matched boss GLBs/clays: boss_kraken_core has 0 exact-bg<=5 pixels across all 4 core panels (min_luma 55.3-71.0) and boss_charybdis_leviathan eye sockets remain solid in all 4 clay views and live roster."
+      "status": "PASS_WITH_GATE1_NOTE",
+      "summary": "Boss meshes remain untouched and visually intact in chrome_character_action_roster.png; note stricter validate_blender_manifest.py v17.1 flags unweighted_vertices=1 on untouched boss_charybdis_leviathan.glb and enemy_dredge_walker.glb."
     }
+  },
+  "v6_playable_mechs_audit": {
+    "overhaul_version": "6.0",
+    "scope": "3 playable diver-mechs (mech_pelagic_breaker.glb, mech_hadal_goliath.glb, mech_siren_specter.glb) + synced 256x256 portraits + runtime PBR/livery/muzzle updates",
+    "status": "APPROVED_WITH_MINOR_S3_NOTES",
+    "approved": true,
+    "provenance_verified": {
+      "zero_hunyuan_glb_provenance": true,
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v6",
+      "license": "MIT",
+      "zero_blend_files": true,
+      "repo_glb_count": 27,
+      "repo_glb_total_bytes": 42944184,
+      "repo_glb_total_mb": 40.955,
+      "repo_glb_budget_mb": 50.0,
+      "dist_sha256_all_27_match": true
+    },
+    "gate1_honesty_report": {
+      "v5_qa_report_gate1_pass": false,
+      "manifest27MitMeshoptOk": false,
+      "playable_mechs_validator_pass": true,
+      "playable_mechs_errors": 0,
+      "playable_mechs_warnings": 0,
+      "validate_blender_manifest_exit_code": 1,
+      "sole_failing_assets": [
+        {
+          "file": "boss_charybdis_leviathan.glb",
+          "unweighted_vertices": 1,
+          "max_influences": 4,
+          "pre_existing_untouched": true
+        },
+        {
+          "file": "enemy_dredge_walker.glb",
+          "unweighted_vertices": 1,
+          "max_influences": 4,
+          "pre_existing_untouched": true
+        }
+      ],
+      "other_gate1_checks": {
+        "zeroBlendFiles": true,
+        "zeroHunyuanReferences": true,
+        "audio51OggsInSrcAndDist": true,
+        "distBundleHygiene": true,
+        "allJsChunksLt300KbGzip": true,
+        "maxChunkGzipKb": 206.52,
+        "unitTestsPassed": 284,
+        "unitTestsFailed": 0
+      },
+      "note": "validate_blender_manifest.py v17.1 passed all 3 new playable mechs with zero errors/warnings (ktx2 texture_health fields report null because the validator only samples PNG maps directly; lineage pre-pack PBR normal_p95_dev_after=40.0 on all 3). Repo-wide gate1.pass is false solely due to 2 pre-existing unweighted_vertices=1 errors on untouched enemy GLBs."
+    },
+    "playable_mechs": {
+      "mech_pelagic_breaker": {
+        "file": "mech_pelagic_breaker.glb",
+        "size_bytes": 4360640,
+        "size_mb": 4.159,
+        "triangles": 33783,
+        "bones": 19,
+        "skins": 1,
+        "animations": 11,
+        "unweighted_vertices": 0,
+        "max_influences": 4,
+        "ktx2": true,
+        "ktx2_image_count": 12,
+        "meshopt": true,
+        "draco": false,
+        "jpeg_normals_detected": false,
+        "unexpected_doublesided_materials": [],
+        "overall_max_deform_pct": 0.0004,
+        "socket_max_drift_m": 0.0,
+        "winning_seed": 137,
+        "mean_silhouette_iou": 0.9282,
+        "non_manifold_edges": 25,
+        "zero_area_faces": 0,
+        "texel_density_px_per_m": 76.8,
+        "uv_overlap_ratio": 0.308,
+        "portrait_256x256_sha256_synced": true,
+        "visual_note": "Clean manifold clay, spike-free wireframe, sharp twin barrels & barbed harpoon, flush twin dorsal tanks, crisp cyan sonar dome behind cage bars, warm cross-grate shoulder floodlights, aligned live muzzle flash. Minor S3 notes: bright silver-white chipped chest primer highlight under key light, pedestal post & lower-right-leg milky haze overlap in Title/Mech Bay, subtle HADAL livery shift on navy albedo."
+      },
+      "mech_hadal_goliath": {
+        "file": "mech_hadal_goliath.glb",
+        "size_bytes": 4538564,
+        "size_mb": 4.328,
+        "triangles": 34881,
+        "bones": 19,
+        "skins": 1,
+        "animations": 11,
+        "unweighted_vertices": 0,
+        "max_influences": 4,
+        "ktx2": true,
+        "ktx2_image_count": 12,
+        "meshopt": true,
+        "draco": false,
+        "jpeg_normals_detected": false,
+        "unexpected_doublesided_materials": [],
+        "overall_max_deform_pct": 0.00039,
+        "socket_max_drift_m": 0.0,
+        "winning_seed": 327,
+        "mean_silhouette_iou": 0.9111,
+        "non_manifold_edges": 14,
+        "zero_area_faces": 0,
+        "texel_density_px_per_m": 47.6,
+        "uv_overlap_ratio": 0.3258,
+        "portrait_256x256_sha256_synced": true,
+        "visual_note": "Imposing heavy industrial silhouette, crisp bolted yellow helmet bezel with glowing cyan sonar dome, shoulder/chest floodlights, amber dorsal strobes, coiled heavy cannon & harpoon, 1:1 portrait parity. Minor S3 notes: coarse stair-stepped yellow-tan/black texel blocks visible on thighs/pelvis/forearms in close-up Mech Bay capture (post-KTX2 vs smoother Cycles contact sheet), tiny dark inner-thigh joint notches in clay turntable, subtle outer ankle haze rim on launch pad."
+      },
+      "mech_siren_specter": {
+        "file": "mech_siren_specter.glb",
+        "size_bytes": 4411284,
+        "size_mb": 4.207,
+        "triangles": 26905,
+        "bones": 20,
+        "skins": 1,
+        "animations": 11,
+        "unweighted_vertices": 0,
+        "max_influences": 4,
+        "ktx2": true,
+        "ktx2_image_count": 12,
+        "meshopt": true,
+        "draco": false,
+        "jpeg_normals_detected": false,
+        "unexpected_doublesided_materials": [],
+        "overall_max_deform_pct": 0.00047,
+        "socket_max_drift_m": 0.0,
+        "winning_seed": 327,
+        "tournament_candidate_count": 4,
+        "mean_silhouette_iou": 0.8764,
+        "non_manifold_edges": 22,
+        "zero_area_faces": 0,
+        "texel_density_px_per_m": 131.5,
+        "uv_overlap_ratio": 0.2111,
+        "portrait_256x256_sha256_synced": true,
+        "visual_note": "Sleek agile silhouette, crisp V-wings with cyan strips, twin head fins, horizontal cyan visor slit, sharp slotted railgun rifle with optic scope, ankle fins, 1:1 portrait parity. Minor S3 notes: rear rectangular dorsal housing between wings is plain flat dark grey compared to detailed limbs, chalky pale-blue haze wash across lower shins/ankles on Mech Bay pad."
+      }
+    },
+    "gate_results_snapshot": {
+      "gate1_pass": false,
+      "gate2_pass": true,
+      "gate3_pass": true,
+      "gate4_pass": true,
+      "gate5_pass": true,
+      "gate5_character_hero_corr": 0.9243,
+      "gate5_character_action_roster_corr": 0.9013,
+      "gate5_motion_mean_l1": 8.055,
+      "all_pass_strict": false
+    },
+    "inspected_proof_files": [
+      ".agents/qa_captures/mech_pelagic_breaker_clay_turntable.png",
+      ".agents/qa_captures/mech_pelagic_breaker_clay_wire_grid_qa.png",
+      ".agents/qa_captures/mech_pelagic_breaker_qa_contact_sheet.png",
+      ".agents/qa_captures/mech_hadal_goliath_clay_turntable.png",
+      ".agents/qa_captures/mech_hadal_goliath_clay_wire_grid_qa.png",
+      ".agents/qa_captures/mech_hadal_goliath_qa_contact_sheet.png",
+      ".agents/qa_captures/mech_siren_specter_clay_turntable.png",
+      ".agents/qa_captures/mech_siren_specter_clay_wire_grid_qa.png",
+      ".agents/qa_captures/mech_siren_specter_qa_contact_sheet.png",
+      ".agents/qa_captures/v5_vp_1280x720_title.png",
+      ".agents/qa_captures/chrome_character_hero.png",
+      ".agents/qa_captures/chrome_character_action_roster.png",
+      ".agents/qa_captures/v6_mech_bay_breaker.png",
+      ".agents/qa_captures/v6_mech_bay_breaker_hazard.png",
+      ".agents/qa_captures/v6_mech_bay_goliath.png",
+      ".agents/qa_captures/v6_mech_bay_specter.png",
+      ".agents/qa_captures/v6_combat_firing_breaker.png",
+      "assets/portraits/mech_breaker.png",
+      "assets/portraits/mech_goliath.png",
+      "assets/portraits/mech_specter.png",
+      ".agents/qa_captures/mech_pelagic_breaker.lineage.json",
+      ".agents/qa_captures/mech_hadal_goliath.lineage.json",
+      ".agents/qa_captures/mech_siren_specter.lineage.json",
+      ".agents/qa_captures/v5_qa_report.json"
+    ]
   },
   "s1_blockers": 0,
   "s2_blockers": 0,
   "findings": [
     {
       "severity": "S3",
-      "area": "Gameplay HYDRO GRAZE Ripple Haze, Framing & Foreground Boulder Bake Marks",
-      "description": "In v5_vp_1280x720_gameplay.png, the translucent cyan HYDRO GRAZE +12 ripple ring and vertical shimmer streaks still wash over the hero mech's lower torso/hips/legs, lifting hero armor brightness by +33.3 p95 luma vs the un-hazed Deck capture (174.0 vs 140.7). Mid-water framing in gameplay/deck/ultrawide captures remains somewhat sparse teal fog, and foreground scatter boulders in chrome_environment_detail.png retain dark pitted AO/bake marks.",
-      "evidence": ".agents/qa_captures/v5_vp_1280x720_gameplay.png, v5_vp_1280x800_deck.png, v5_vp_5120x1440_ultrawide.png, chrome_environment_detail.png."
+      "area": "Repo-Wide Gate 1 Validator Failure on 2 Untouched Enemy GLBs",
+      "description": "All 3 new v6.0 playable mechs pass validate_blender_manifest.py v17.1 with 0 errors and 0 warnings. However, gate1.pass and gate1.checks.manifest27MitMeshoptOk are false because validate_blender_manifest.py exits 1 due to 2 pre-existing unweighted_vertices=1 errors on untouched enemy GLBs: boss_charybdis_leviathan.glb and enemy_dredge_walker.glb. Re-weight those 2 vertices to restore repo-wide Gate 1 green.",
+      "evidence": ".agents/qa_captures/v5_qa_report.json (gate1.pass=false), validate_blender_manifest.py exit=1 output."
     },
     {
       "severity": "S3",
-      "area": "Secondary Mesh Surface Polish (Sealed Outer-Shell Scars & Debris)",
-      "description": "All 27 GLBs pass core watertightness with 0 see-through core/skull holes, but outer-shell cosmetic artifacts remain unchanged from v5.4.0: boss_kraken_core shows ragged armor-plate cutouts over its smooth inner sphere plus a narrow outer thruster-guard gap; prop_hydrothermal_vent retains inter-chimney webbing; mech_hadal_goliath has small boot-instep openings; prop_sunken_wreck has stern/gunwale scallops; prop_unstable_reactor_core has jagged lower flange spokes; and mech_siren_specter / enemy_siren_angler show tiny knee/elbow pinholes.",
-      "evidence": ".agents/qa_captures/boss_kraken_core_clay_turntable.png (0 exact-bg<=5 inside core panels), unchanged GLB mtimes."
+      "area": "Goliath Close-Up KTX2/UV Texel Blockiness & Specter Plain Dorsal Box",
+      "description": "In v6_mech_bay_goliath.png, Goliath's orange thigh, pelvis, knee, and forearm armor displays visible coarse stair-stepped yellow-tan/black texel blocks (matching lower texel_density_px_per_m=47.6, uv_overlap_ratio=0.3258, and post-KTX2 compression on high-contrast paint wear), whereas the Blender Cycles contact sheet is smoother. Goliath's clay also shows tiny dark inner-thigh joint recesses. Separately, Specter's rear dorsal pack box between the V-wings in mech_siren_specter_qa_contact_sheet.png is a plain flat dark-grey rectangle relative to its detailed limbs, and lineage reports 14-25 non-manifold seam edges across the 3 mechs (0 zero-area faces).",
+      "evidence": ".agents/qa_captures/v6_mech_bay_goliath.png, mech_hadal_goliath.lineage.json, mech_hadal_goliath_clay_turntable.png, mech_siren_specter_qa_contact_sheet.png."
     },
     {
       "severity": "S3",
-      "area": "Minor 0.1 mm README Sync Figure Drift & Pre-Steam Audio Receipt Note",
-      "description": "README.md line 15 quotes v5.4.0's 0.0005m 2-tab sync error whereas the latest v5.4.1 Gate 4 run measured posErrM=0.0004m (well below the 0.05m threshold). Separately, Google Flow Music (lyria-4) commercial export terms/receipts should be confirmed and archived privately prior to any commercial Steam sale (already disclosed in studio/steam_ai_disclosure.md).",
-      "evidence": "README.md:15, .agents/qa_captures/v5_qa_report.json:457, studio/steam_ai_disclosure.md:15,22."
+      "area": "Weak Visual Contrast for HADAL Hazard Livery Tint on Blue Breaker",
+      "description": "In v6_mech_bay_breaker_hazard.png, the HADAL button highlights orange, salvage drops 450 -> 150, and OpticGlass visor stays cleanly cyan (confirming cyan glass preservation). However, because MECH_LIVERIES.hadal_hazard.tintHex is pale cream #f5cfa0 lerped 24% toward #ffffff (src/app/asset_loader.mjs:190) and multiplied onto Breaker's deep navy albedo, Breaker's chest shifts only from meanRGB [53.12, 77.37, 90.94] to [52.55, 73.65, 80.65] (delta [-0.57, -3.71, -10.29]), still reading predominantly blue rather than hazard orange.",
+      "evidence": ".agents/qa_captures/v6_mech_bay_breaker.png vs v6_mech_bay_breaker_hazard.png, src/sim/constants.mjs:251-257, src/app/asset_loader.mjs:182-233."
     },
     {
       "severity": "S3",
-      "area": "Headless Audio Transient Capture & Live Mix Verification",
-      "description": "51/51 OggS Vorbis files and HTTP 200 fetches pass, but video_temporal_audit.json reports audio_transients_sec=[] and headless QA cannot audibly inspect loop seams, sidechain ducking, or VO mix balance. Also note the 30-FPS sheet is emitted as subsecond_30fps_autozoom_sheet.png (no separate video_action_contact_sheet.png).",
-      "evidence": ".agents/qa_captures/video_qa/video_temporal_audit.json, .agents/qa_captures/video_qa/subsecond_30fps_autozoom_sheet.png."
+      "area": "Title & Mech Bay Pedestal Overlap, Lower-Leg Haze Wash & Breaker Chest Highlight",
+      "description": "In v5_vp_1280x720_title.png and v6_mech_bay_*.png, the front-left glowing pedestal bollard overlaps Breaker's lower right boot, the back half of the octagonal launch pad intersects a flat grey plane, and a milky/translucent haze wash with faint outer ankle ghost rim softens Breaker's right shin/ankle (title & Mech Bay), Goliath's outer ankles, and Specter's lower shins (compare with crisp dark legs in chrome_character_hero.png and chrome_character_action_roster.png). Also, Breaker's center chest has a bright silver-white chipped primer patch (maxRGB [196, 224, 238], 0% >= 220 mean), chrome_character_hero.png stages 4 views slightly too close (adjacent weapon barrels overlap), and v6_combat_firing_breaker.png shows a secondary bright cyan-white circular glow just upper-left of the muzzle star-flash.",
+      "evidence": ".agents/qa_captures/v5_vp_1280x720_title.png, v6_mech_bay_breaker.png, v6_mech_bay_goliath.png, v6_mech_bay_specter.png, chrome_character_hero.png, v6_combat_firing_breaker.png."
+    },
+    {
+      "severity": "S3",
+      "area": "Perf Headroom Watch (Boot Time / Peak Tris / 16.8ms P95) & Minor Metadata/Doc Drift",
+      "description": "Runtime stays smooth (59 FPS, avgWorkMs=4.84ms, p95WorkMs=6.6ms, 0 hitches > 50ms, 0 MB heap delta), though bootDurationMs rose to 9520.3ms, p95FrameMs reads 16.8ms (+0.13ms above strict 16.67ms V-Sync floor), and peak fidelity triangles hit 1,004,448. Separately, v5_qa_report.json gate5.version reads '5.4.1' (package.json='5.4.2') and gate1 key reads 'unitTests275Pass' (284 passed), and studio/production_ledger.json:75-79 retains legacy Hunyuan3D planning text (zero asset usage). Pre-existing S3 notes from v5.4.1 remain: gameplay HYDRO GRAZE ripple haze, secondary outer-shell scars on untouched props/bosses, Lyria-4 export receipt archiving, and headless audio_transients_sec=[].",
+      "evidence": ".agents/qa_captures/v5_qa_report.json, package.json, studio/production_ledger.json:75-79."
     }
   ],
-  "summary": "APPROVED FOR COMMERCIAL DEMO / v5.4.1 RELEASE (9.20/10, approved: true, s1_blockers: 0, s2_blockers: 0; ALL 7 pillars >= 9.0, unrounded mean = 64.4 / 7 = 9.2000). Independent forensic verification of v5.4.1 confirms four of the five v5.4.0 S3 polish clusters cleanly resolved: (1) metadata/version sync across package.json, studio/persistent_state.json (including 35.263 MB and clean release_status), README.md (portable validator path), THIRD_PARTY_NOTICES.md, studio/steam_ai_disclosure.md, and reference_vs_chrome_comparison.json (only a 0.1 mm README 0.0005m vs 0.0004m note remains); (2) mobile BELL [F] marker overlap completely cleared; (3) pseudo-RTL zero '...' ellipsis truncation with clean 60S spacing; and (4) salvage beacon lens specular hotspot tamed (clipped>=250=0 pixels). S2-1 Apex boss clay turntables show zero regressions (0 exact-bg<=5 core pixels on Kraken Core; solid Charybdis eye sockets). All core engineering gates remain rock-solid: 275/275 independently run unit tests (8.64s), 27/27 byte-identical MIT TRELLIS Meshopt GLBs (35.263 MiB <= 50.0 MB, 0 doubleSided, 0 JPEG normal/ORM/emissive, 10/10 rigged with 11 anims), 51/51 valid OggS Vorbis files (0 .mp3), 0 .blend, 0 hunyuan refs, clean dist/ hygiene, 204.59 KiB zlib-9 max JS chunk, 5/5 SHA-pinned CI actions, 75% skilled vs 0% masher/idleSolo, 60 FPS / 4.92ms avgWorkMs / 0 hitches > 50 ms / 0 MB heap delta, and 0.0004m 2-tab sync with live failover. Four minor non-blocking S3 polish notes remain (gameplay HYDRO GRAZE ripple haze +33.3 luma lift and sparse mid-water framing, cosmetic outer-shell scars/webbing, README 0.0005m vs 0.0004m + pre-Steam Lyria-4 receipt confirmation, and headless empty audio_transients_sec=[]). Ready for release sign-off pending explicit user approval for any git commit/push."
+  "summary": "APPROVED — Ironreef v6.0 AAA Playable Mechs Overhaul (9.20/10, approved: true, s1_blockers: 0, s2_blockers: 0; ALL 7 pillars >= 9.0, unrounded mean = 64.6 / 7 = 9.2286). Independent zero-trust audit of all 24 proof artifacts (9 Blender clay/wire/contact sheets, 8 live Three.js AgX WebGL 2 captures, 3 synced 256x256 portraits, 3 lineage JSONs, and v5_qa_report.json) plus direct validate_blender_manifest.py execution confirms a transformative visual upgrade on mech_pelagic_breaker.glb (33,783 tris, 4.159 MiB, IoU 0.9282), mech_hadal_goliath.glb (34,881 tris, 4.328 MiB, IoU 0.9111), and mech_siren_specter.glb (26,905 tris, 4.207 MiB, IoU 0.8764, seed 327): 100% MIT TRELLIS + Blender 5.2 precision v6 (zero Hunyuan3D provenance, zero .blend files), ktx2=true (12 image/ktx2 each), meshopt=true, doubleSided=[], unweighted_vertices=0, max_influences=4, 11 clips, deform 0.00039%-0.00047% (<0.50%), socket drift 0.0m (<=0.015m), byte-identical SHA-256 dist sync across 27 GLBs (40.955 MiB <= 50.0 MB) and 3 portraits, 1:1 portrait parity, live muzzle-flash alignment, character_hero parity 0.8933 -> 0.9243, character_action_roster parity 0.8465 -> 0.9013, 284/284 unit tests, 75% skilled vs 0% masher/idleSolo, 59 FPS (4.84ms avgWorkMs, 0 MB heap delta), and 0.0003m 2-tab sync with live failover. Gate 1 honesty disclosure: gate1.pass / manifest27MitMeshoptOk is FALSE repo-wide SOLELY because validate_blender_manifest.py v17.1 flags 2 pre-existing unweighted_vertices=1 errors on untouched enemy GLBs (boss_charybdis_leviathan.glb and enemy_dredge_walker.glb); all 3 new playable mechs passed cleanly with zero errors/warnings. Five non-blocking S3 polish items are documented honestly (those 2 untouched enemy unweighted vertices, Goliath close-up KTX2/UV texel blockiness + Specter plain rear pack box, weak HADAL cream tint contrast on navy Breaker, Title/Mech Bay pedestal bollard overlap + lower-leg milky haze wash + Breaker chest primer highlight, and boot time/version-tag/legacy ledger wording)."
 }

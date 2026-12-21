@@ -56,7 +56,7 @@ function clampNum(v, lo, hi) {
  */
 export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 } = {}) {
   if (!root || typeof root.traverse !== 'function') return { calibratedMaterials: 0 };
-  const maxNormalScale = 0.76;
+  const maxNormalScale = isEnemy ? 0.76 : 0.98;
   const minRough = 0.92;
   const maxRough = 1.0;
   const minMetal = 0.08;
@@ -74,27 +74,53 @@ export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 
       const m = mats[i];
       if (!m || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) continue;
 
-      if (typeof m.roughness === 'number') {
-        m.roughness = clampNum(m.roughness, minRough, maxRough);
-      }
-      if (typeof m.metalness === 'number') {
-        m.metalness = clampNum(m.metalness, minMetal, maxMetal);
-      }
-      if (typeof m.envMapIntensity === 'number') {
-        m.envMapIntensity = Math.min(m.envMapIntensity, envTarget);
-      } else {
-        m.envMapIntensity = envTarget;
-      }
+      const matName = String(m.name || '');
+      const isHeroV6Pbr =
+        !isEnemy &&
+        (Boolean(m.metalnessMap || m.roughnessMap) || /_(Chassis|Hardware|OpticGlass)_PBR/i.test(matName));
+      const isOpticGlass = /OpticGlass/i.test(matName);
 
-      // Clamp noisy high-frequency normal/bump spikes that create metallic glitter up close
-      if (m.normalMap && m.normalScale) {
-        const nx = clampNum(Math.abs(m.normalScale.x ?? 0.8), 0.18, maxNormalScale);
-        const ny = clampNum(Math.abs(m.normalScale.y ?? 0.8), 0.18, maxNormalScale);
-        if (typeof m.normalScale.set === 'function') {
-          m.normalScale.set(nx, ny);
+      if (isHeroV6Pbr) {
+        // Preserve full physically-based map-driven titanium, painted armor, rubber & glossy visor glass!
+        if (typeof m.roughness === 'number') {
+          m.roughness = m.roughnessMap ? 1.0 : clampNum(m.roughness, 0.08, 0.96);
+        }
+        if (typeof m.metalness === 'number') {
+          m.metalness = m.metalnessMap ? 1.0 : clampNum(m.metalness, 0.0, 1.0);
+        }
+        m.envMapIntensity = isOpticGlass ? 1.15 : 0.82;
+        if (m.normalMap && m.normalScale) {
+          const nx = clampNum(Math.abs(m.normalScale.x ?? 0.95), 0.35, 0.98);
+          const ny = clampNum(Math.abs(m.normalScale.y ?? 0.95), 0.35, 0.98);
+          if (typeof m.normalScale.set === 'function') m.normalScale.set(nx, ny);
+          else {
+            m.normalScale.x = nx;
+            m.normalScale.y = ny;
+          }
+        }
+      } else {
+        if (typeof m.roughness === 'number') {
+          m.roughness = clampNum(m.roughness, minRough, maxRough);
+        }
+        if (typeof m.metalness === 'number') {
+          m.metalness = clampNum(m.metalness, minMetal, maxMetal);
+        }
+        if (typeof m.envMapIntensity === 'number') {
+          m.envMapIntensity = Math.min(m.envMapIntensity, envTarget);
         } else {
-          m.normalScale.x = nx;
-          m.normalScale.y = ny;
+          m.envMapIntensity = envTarget;
+        }
+
+        // Clamp noisy high-frequency normal/bump spikes that create metallic glitter up close
+        if (m.normalMap && m.normalScale) {
+          const nx = clampNum(Math.abs(m.normalScale.x ?? 0.8), 0.18, maxNormalScale);
+          const ny = clampNum(Math.abs(m.normalScale.y ?? 0.8), 0.18, maxNormalScale);
+          if (typeof m.normalScale.set === 'function') {
+            m.normalScale.set(nx, ny);
+          } else {
+            m.normalScale.x = nx;
+            m.normalScale.y = ny;
+          }
         }
       }
       if (m.bumpMap && typeof m.bumpScale === 'number') {
@@ -121,7 +147,7 @@ export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 
     }
   });
 
-  return { calibratedMaterials, isEnemy, maxNormalScale, roughnessRange: [minRough, maxRough] };
+  return { calibratedMaterials, isEnemy, maxNormalScale, roughnessRange: [isEnemy ? minRough : 0.08, maxRough] };
 }
 
 /**

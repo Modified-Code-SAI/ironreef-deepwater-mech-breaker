@@ -1030,6 +1030,12 @@ export function createLookDevStage({
             if (!o.isMesh || !o.material) return;
             const mats = Array.isArray(o.material) ? o.material : [o.material];
             for (const m of mats) {
+              const isV6Pbr = /_(Chassis|Hardware|OpticGlass)_PBR/i.test(String(m.name || ''));
+              if (isV6Pbr) {
+                // Preserve true 2K Cycles-baked PBR maps, bare titanium sheen & glossy optic glass
+                m.envMapIntensity = /OpticGlass/i.test(String(m.name || '')) ? 1.25 : 0.96;
+                continue;
+              }
               if (m.color) m.color.multiplyScalar(0.95);
               if (m.normalMap) m.normalScale = new THREE.Vector2(0.85, 0.85);
               if (typeof m.roughness === 'number') m.roughness = 0.50;
@@ -1125,6 +1131,11 @@ export function createLookDevStage({
           if (!o.isMesh || !o.material) return;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           for (const m of mats) {
+            const isV6Pbr = /_(Chassis|Hardware|OpticGlass)_PBR/i.test(String(m.name || ''));
+            if (isV6Pbr) {
+              m.envMapIntensity = /OpticGlass/i.test(String(m.name || '')) ? 1.25 : 0.96;
+              continue;
+            }
             if (idx === 5 && m.color) m.color.multiplyScalar(0.86);
             if (m.normalMap && m.normalScale) {
               const ns = Math.min(1.15, Math.max(0.65, Number(m.normalScale.x) || 0.95));

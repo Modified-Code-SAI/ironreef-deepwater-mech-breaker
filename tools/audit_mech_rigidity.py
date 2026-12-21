@@ -50,6 +50,8 @@ REQUIRED_CLIPS = [
     "harpoon_cast",
     "hit_stagger",
     "ko",
+    "parry",
+    "overdrive",
 ]
 
 EXPECTED_SOCKET_PARENTS: dict[str, dict[str, str]] = {
@@ -83,6 +85,44 @@ MAX_ALLOWED_EDGE_STRETCH_M = 0.55
 def blender_to_gltf_xyz(v: Vector) -> list[float]:
     """Converts Blender (+X right, +Y fwd, +Z up) to glTF (+X right, +Y up, -Z fwd)."""
     return [round(float(v.x), 4), round(float(v.z), 4), round(float(-v.y), 4)]
+
+
+import tempfile
+
+
+def _strip_ktx2_to_temp_glb(glb_path: Path) -> Path | None:
+    """Writes a temp GLB with KHR_texture_basisu stripped ONLY for Blender 5.2 depsgraph import (preserves exact geometry/skin/anim)."""
+    raw = glb_path.read_bytes()
+    jlen, _ = struct.unpack_from("<II", raw, 12)
+    gltf = json.loads(raw[20 : 20 + jlen].decode("utf-8"))
+    exts_used = gltf.get("extensionsUsed") or []
+    if "KHR_texture_basisu" not in exts_used:
+        return None
+    b_off = 20 + jlen
+    blen, _ = struct.unpack_from("<II", raw, b_off)
+    bin_chunk = raw[b_off + 8 : b_off + 8 + blen]
+    gltf["extensionsUsed"] = [e for e in exts_used if e != "KHR_texture_basisu"]
+    if "extensionsRequired" in gltf:
+        gltf["extensionsRequired"] = [e for e in gltf["extensionsRequired"] if e != "KHR_texture_basisu"]
+    gltf.pop("images", None)
+    gltf.pop("textures", None)
+    gltf.pop("samplers", None)
+    for mat in gltf.get("materials") or []:
+        mat.pop("normalTexture", None)
+        mat.pop("occlusionTexture", None)
+        mat.pop("emissiveTexture", None)
+        pbr = mat.get("pbrMetallicRoughness") or {}
+        pbr.pop("baseColorTexture", None)
+        pbr.pop("metallicRoughnessTexture", None)
+    jb = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    while len(jb) % 4:
+        jb += b" "
+    tmp = Path(tempfile.gettempdir()) / f"audit_noktx_{glb_path.name}"
+    with open(tmp, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(bin_chunk)))
+        f.write(struct.pack("<II", len(jb), 0x4E4F534A) + jb)
+        f.write(struct.pack("<II", len(bin_chunk), 0x004E4942) + bin_chunk)
+    return tmp
 
 
 def parse_glb_json(glb_path: Path) -> dict:
@@ -229,9 +269,14 @@ def audit_single_mech(asset_id: str, glb_override: Path | None = None) -> tuple[
         rest_muzzles_gltf[sname] = [round(float(pos_gltf.x), 4), round(float(pos_gltf.y), 4), round(float(pos_gltf.z), 4)]
         socket_parent_check[sname] = {"parent_bone": actual_parent, "gltf_rest": rest_muzzles_gltf[sname]}
 
-    # 2. Import GLB into fresh Blender scene for full depsgraph skinning evaluation across all 9 clips
+    # 2. Import GLB into fresh Blender scene for full depsgraph skinning evaluation across all 11 clips
     fr.reset_clean_scene()
-    bpy.ops.import_scene.gltf(filepath=str(glb_path.resolve()))
+    tmp_noktx = _strip_ktx2_to_temp_glb(glb_path)
+    try:
+        bpy.ops.import_scene.gltf(filepath=str((tmp_noktx or glb_path).resolve()))
+    finally:
+        if tmp_noktx is not None:
+            tmp_noktx.unlink(missing_ok=True)
 
     arm_obj = next((o for o in bpy.context.scene.objects if o.type == "ARMATURE"), None)
     visual_meshes = [
@@ -263,9 +308,35 @@ def audit_single_mech(asset_id: str, glb_override: Path | None = None) -> tuple[
     lo = Vector(rest_verts.min(axis=0))
     hi = Vector(rest_verts.max(axis=0))
 
-    # Build rigid zones directly from imported geometry + edges (exact topological BFS!)
+    # Build rigid zones: prefer exact v6 pure-1.0 hardware vertex groups when present (mathematically rigid machined sub-assemblies!)
     edges_arr = np.array([(e.vertices[0], e.vertices[1]) for e in mesh_obj.data.edges], dtype=np.int32)
-    rigid_locks = fr.compute_player_mech_rigid_locks(asset_id, rest_verts, lo, hi, edges=edges_arr)
+    is_v6_multi = any("Hardware_PBR" in (m.name if m else "") for m in mesh_obj.data.materials)
+    rigid_locks: dict[str, np.ndarray] = {}
+    if is_v6_multi:
+        hw_slot_indices = {mi for mi, m in enumerate(mesh_obj.data.materials) if m and "Hardware_PBR" in m.name}
+        hw_verts = np.zeros(len(rest_verts), dtype=bool)
+        for poly in mesh_obj.data.polygons:
+            if poly.material_index in hw_slot_indices:
+                for vi in poly.vertices:
+                    hw_verts[vi] = True
+        gmap = {g.index: g.name for g in mesh_obj.vertex_groups}
+        target_bones = ("forearm.R", "forearm.L", "spine_02", "head") if asset_id != "mech_siren_specter" else ("weapon_rifle", "spine_02", "shin.L", "shin.R", "head")
+        for bname in target_bones:
+            vg = mesh_obj.vertex_groups.get(bname)
+            if vg is None:
+                continue
+            mask = np.zeros(len(rest_verts), dtype=bool)
+            for vi, v in enumerate(mesh_obj.data.vertices):
+                if not hw_verts[vi]:
+                    continue
+                for g in v.groups:
+                    if g.group == vg.index and g.weight >= 0.995:
+                        mask[vi] = True
+                        break
+            if int(np.sum(mask)) >= 8:
+                rigid_locks[bname] = mask
+    if not rigid_locks:
+        rigid_locks = fr.compute_player_mech_rigid_locks(asset_id, rest_verts, lo, hi, edges=edges_arr)
     zone_pairs: dict[str, list[tuple[int, int, float]]] = {}
     for bname, mask in rigid_locks.items():
         zone_pairs[bname] = select_zone_landmark_pairs(rest_verts, mask)

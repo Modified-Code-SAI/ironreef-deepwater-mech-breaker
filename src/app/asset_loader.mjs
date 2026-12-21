@@ -183,9 +183,14 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
   if (!root) return;
   const spec = MECH_LIVERIES[liveryId] || MECH_LIVERIES.pelagic_standard;
   if (!spec) return;
-  _liveryTintTmp.set(spec.tintHex || '#ffffff').lerp(_whiteTmp, liveryId === 'pelagic_standard' ? 0.55 : 0.24);
-  const boost = liveryId === 'abyssal_stealth' ? 0.92 : liveryId === 'hadal_hazard' ? 1.48 : liveryId === 'coral_vanguard' ? 1.42 : 1.18;
-  _liveryTintTmp.multiplyScalar(boost);
+  const isDefault = liveryId === 'pelagic_standard';
+  if (isDefault) {
+    _liveryTintTmp.setHex(0xffffff);
+  } else {
+    _liveryTintTmp.set(spec.tintHex || '#ffffff').lerp(_whiteTmp, 0.24);
+    const boost = liveryId === 'abyssal_stealth' ? 0.92 : liveryId === 'hadal_hazard' ? 1.28 : liveryId === 'coral_vanguard' ? 1.24 : 1.0;
+    _liveryTintTmp.multiplyScalar(boost);
+  }
   _liveryAccentTmp.set(spec.rimHex || '#67e8f9');
 
   root.traverse((obj) => {
@@ -198,12 +203,25 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
         m.userData._baseEmissiveHex = m.emissive ? m.emissive.getHex() : 0x000000;
         m.userData._baseEmissiveInt = Number(m.emissiveIntensity || 0);
       }
-      if (m.color) m.color.setHex(m.userData._baseColorHex).multiply(_liveryTintTmp);
+      const mName = String(m.name || '');
+      const isOpticGlass = /OpticGlass/i.test(mName);
+      const isHardware = /_Hardware_PBR/i.test(mName);
+      if (m.color) {
+        if (isDefault || isOpticGlass) {
+          m.color.setHex(m.userData._baseColorHex);
+        } else if (isHardware) {
+          // Softly blend alternate livery on machined hardware so bare titanium barrels stay crisp dark metal!
+          const hwTint = _liveryTintTmp.clone().lerp(_whiteTmp, 0.65);
+          m.color.setHex(m.userData._baseColorHex).multiply(hwTint);
+        } else {
+          m.color.setHex(m.userData._baseColorHex).multiply(_liveryTintTmp);
+        }
+      }
       if (m.emissive) {
         if (m.userData._baseEmissiveInt > 0.05) {
-          m.emissive.setHex(m.userData._baseEmissiveHex).lerp(_liveryAccentTmp, 0.55);
+          m.emissive.setHex(m.userData._baseEmissiveHex).lerp(_liveryAccentTmp, isDefault ? 0.0 : isOpticGlass ? 0.25 : 0.55);
           m.emissiveIntensity = m.userData._baseEmissiveInt;
-        } else if (liveryId !== 'pelagic_standard') {
+        } else if (!isDefault && !isOpticGlass && !isHardware) {
           m.emissive.copy(_liveryAccentTmp);
           m.emissiveIntensity = liveryId === 'hadal_hazard' ? 0.14 : 0.10;
         } else {
@@ -484,11 +502,21 @@ export function createAssetLoader({
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
         for (const m of mats) {
           if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
-            if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, isActor ? 0.65 : 0.48) : Math.min(m.metalness, 0.22);
-            if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);
-            m.envMapIntensity = isActor ? 0.40 : 0.30;
+            const isHeroActor = isActor && !isEnemy;
+            const isOpticGlass = /OpticGlass/i.test(String(m.name || ''));
+            if (isHeroActor) {
+              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? 1.0 : Math.min(m.metalness, 0.92);
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.08);
+              m.envMapIntensity = isOpticGlass ? 1.15 : 0.82;
+            } else {
+              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, isActor ? 0.65 : 0.48) : Math.min(m.metalness, 0.22);
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);
+              m.envMapIntensity = isActor ? 0.40 : 0.30;
+            }
             const hasRealNormal = Boolean(m.normalMap && !m.normalMap.userData?._v4OwnedPlaceholder);
-            if (isActor && hasRealNormal) {
+            if (isHeroActor && hasRealNormal) {
+              m.normalScale = new THREE.Vector2(0.95, 0.95);
+            } else if (isActor && hasRealNormal) {
               m.normalScale = new THREE.Vector2(0.72, 0.72);
             } else if (isActor && !hasRealNormal) {
               // Lazy-fetch fallback micro-normal ONLY if GLB lacked an embedded normal map (saves 2.05 MB on boot!)

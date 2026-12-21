@@ -190,17 +190,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 4.3449,
-        "height": 5.3691,
-        "depth": 2.8731
+        "width": 4.8106,
+        "height": 5.3385,
+        "depth": 3.6597
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 2.412,
-      "triangles": 20136,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v6",
+      "size_mb": 4.328,
+      "triangles": 34881,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "mech_pelagic_breaker",
@@ -215,17 +217,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 3.7355,
-        "height": 4.953,
-        "depth": 2.6571
+        "width": 3.679,
+        "height": 4.8266,
+        "depth": 3.1925
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 2.305,
-      "triangles": 20216,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v6",
+      "size_mb": 4.159,
+      "triangles": 33783,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "mech_siren_specter",
@@ -240,17 +244,19 @@
       "max_triangles": 36000,
       "min_depth_to_width_ratio": 0.6,
       "dimensions_m": {
-        "width": 2.3855,
-        "height": 4.5716,
-        "depth": 3.0008
+        "width": 2.3848,
+        "height": 4.8636,
+        "depth": 3.3837
       },
       "tolerance_pct": 12.0,
       "meshopt": true,
       "license": "MIT",
-      "generator": "microsoft/TRELLIS-image-large",
-      "size_mb": 2.285,
-      "triangles": 20148,
-      "double_sided": false
+      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v6",
+      "size_mb": 4.207,
+      "triangles": 26905,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
     },
     {
       "id": "prop_acoustic_decoy",

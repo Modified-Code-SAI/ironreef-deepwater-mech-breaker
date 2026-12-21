@@ -1,0 +1,379 @@
+{
+  "schema_version": "18.0.0",
+  "asset_id": "mech_pelagic_breaker",
+  "glb_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\assets\\models\\mech_pelagic_breaker.glb",
+  "created_at_epoch": 1797818922,
+  "backend": "trellis_mit+blender52_precision_v6",
+  "license_mode": "commercial_public",
+  "winning_seed": 137,
+  "tournament_candidates": [],
+  "view_sha256_16": {
+    "front": "002786a01b921050",
+    "left": "ccd63fff23321e9f",
+    "back": "c1404bc743e140ee",
+    "right": "43bbc9275c6ccf73"
+  },
+  "chassis_iou": {
+    "per_view_iou": {
+      "front": 0.931,
+      "left": 0.9268,
+      "back": 0.931,
+      "right": 0.9239
+    },
+    "mean_silhouette_iou": 0.9282
+  },
+  "chassis_telemetry": {
+    "ok": true,
+    "schema_version": "6.0",
+    "asset_id": "mech_pelagic_breaker",
+    "norm_dims": {
+      "width_x": 3.3729,
+      "depth_y": 1.5827,
+      "height_z": 4.8
+    },
+    "pruned_floating_tris": 1068,
+    "taubin_smooth": {
+      "iterations": 4,
+      "pinned_verts": 381,
+      "smoothed_verts": 223544
+    },
+    "symmetry": {
+      "mirrored": true,
+      "method": "blender_mirror_bisect"
+    },
+    "decimation": {
+      "start_tris": 452651,
+      "final_tris": 17999
+    },
+    "uv_sharp_lock": {
+      "sharp_uv_locked_edges": 974,
+      "sharp_angle_deg": 78.0,
+      "weighted_normals_applied": false
+    },
+    "cage_bake_2x": {
+      "supersample_from": 4096,
+      "cage_push_m": 0.04554
+    },
+    "mesh_health": {
+      "non_manifold_edges": 25,
+      "zero_area_faces": 0,
+      "signed_volume_m3": 2.17843,
+      "inverted_normals_auto_fixed": false,
+      "uv_overlap_ratio": 0.308,
+      "texel_density_px_per_m": 76.8
+    },
+    "silhouette_iou": {
+      "per_view_iou": {
+        "front": 0.931,
+        "left": 0.9268,
+        "back": 0.931,
+        "right": 0.9239
+      },
+      "mean_silhouette_iou": 0.9282
+    },
+    "macro_plate_used": true,
+    "macro_registration": {
+      "bbox_norm": [
+        0.1146,
+        0.0,
+        0.8854,
+        0.5188
+      ],
+      "score": 0.4094
+    },
+    "pbr": {
+      "ok": true,
+      "schema_version": "18.0",
+      "albedo": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\textures\\mech_pelagic_breaker_chassis_albedo.png",
+      "normal": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\textures\\mech_pelagic_breaker_chassis_normal.png",
+      "orm": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\textures\\mech_pelagic_breaker_chassis_orm.png",
+      "rnm_3d_normal_blended": true,
+      "surface_profile": "hard_surface",
+      "material_id_ratios": {
+        "painted_armor": 0.5024,
+        "bare_metal": 0.0,
+        "matte_rubber": 0.0864,
+        "gloss_visor_glass": 0.3222,
+        "fabric_organic": 0.0,
+        "emissive": 0.0891
+      },
+      "metal_ratio": 0.0,
+      "normal_xy_p95": [
+        200,
+        201
+      ],
+      "emissive": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\textures\\mech_pelagic_breaker_chassis_emissive.png",
+      "emissive_coverage": 0.01823,
+      "emissive_p99_max": 230,
+      "detail_normal": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\textures\\mech_pelagic_breaker_chassis_detail_normal.png",
+      "chassis_calibration": {
+        "asset_id": "mech_pelagic_breaker",
+        "bare_metal_ratio": 0.0003,
+        "rubber_ratio": 0.0864,
+        "paint_ratio": 0.9133,
+        "normal_p95_dev_before": 87.0,
+        "normal_p95_dev_after": 40.0,
+        "normal_attenuated": true
+      }
+    }
+  },
+  "kitbash_telemetry": {
+    "ok": true,
+    "schema_version": "6.0",
+    "asset_id": "mech_pelagic_breaker",
+    "triangles": 30347,
+    "materials": 3,
+    "bones": 19,
+    "clips": 11,
+    "unweighted_deform_verts": 0,
+    "max_deform_influences": 4,
+    "sockets_blender": {
+      "muzzle_primary": [
+        "forearm.R",
+        [
+          1.5941,
+          1.7775,
+          2.3558
+        ]
+      ],
+      "muzzle_secondary": [
+        "forearm.R",
+        [
+          1.7381,
+          1.7775,
+          2.3558
+        ]
+      ],
+      "muzzle_harpoon": [
+        "forearm.L",
+        [
+          -1.665,
+          1.5178,
+          2.3951
+        ]
+      ]
+    },
+    "output": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\mech_pelagic_breaker_rigged_prepack.glb"
+  },
+  "rigidity_report": {
+    "asset_id": "mech_pelagic_breaker",
+    "file_mb": 15.2,
+    "passed": true,
+    "overall_max_deform_pct": 0.0004,
+    "max_edge_stretch_m": 0.2656,
+    "zone_max_deform_pct": {
+      "forearm.R": 0.00024,
+      "forearm.L": 0.00028,
+      "spine_02": 0.00032,
+      "head": 0.0004
+    },
+    "clip_max_deform_pct": {
+      "idle": 0.00032,
+      "move": 0.00025,
+      "boost": 0.00031,
+      "bank_l": 0.00026,
+      "bank_r": 0.00023,
+      "attack_primary": 0.00027,
+      "harpoon_cast": 0.0003,
+      "hit_stagger": 0.00036,
+      "ko": 0.0004,
+      "parry": 0.00032,
+      "overdrive": 0.00037
+    },
+    "socket_max_drift_m": {
+      "muzzle_primary": 0.0,
+      "muzzle_secondary": 0.0,
+      "muzzle_harpoon": 0.0
+    },
+    "joints": [
+      "pelvis",
+      "spine_01",
+      "spine_02",
+      "clavicle.L",
+      "upperarm.L",
+      "forearm.L",
+      "hand.L",
+      "clavicle.R",
+      "upperarm.R",
+      "forearm.R",
+      "hand.R",
+      "neck",
+      "head",
+      "thigh.L",
+      "shin.L",
+      "foot.L",
+      "thigh.R",
+      "shin.R",
+      "foot.R"
+    ],
+    "aim_bones": [
+      "spine_02",
+      "upperarm.R",
+      "forearm.R",
+      "upperarm.L",
+      "forearm.L"
+    ],
+    "aim_bone_axes_gltf": {
+      "spine_02": {
+        "local_X_in_gltf": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "local_Y_in_gltf": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "local_Z_in_gltf": [
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "upperarm.R": {
+        "local_X_in_gltf": [
+          0.7738,
+          0.4281,
+          0.4669
+        ],
+        "local_Y_in_gltf": [
+          0.4669,
+          -0.8836,
+          0.0364
+        ],
+        "local_Z_in_gltf": [
+          0.4281,
+          0.1898,
+          -0.8836
+        ]
+      },
+      "forearm.R": {
+        "local_X_in_gltf": [
+          0.9086,
+          0.2409,
+          0.3412
+        ],
+        "local_Y_in_gltf": [
+          0.3412,
+          -0.8993,
+          -0.2736
+        ],
+        "local_Z_in_gltf": [
+          0.2409,
+          0.365,
+          -0.8993
+        ]
+      },
+      "upperarm.L": {
+        "local_X_in_gltf": [
+          0.7738,
+          -0.4281,
+          -0.4669
+        ],
+        "local_Y_in_gltf": [
+          -0.4669,
+          -0.8836,
+          0.0364
+        ],
+        "local_Z_in_gltf": [
+          -0.4281,
+          0.1898,
+          -0.8836
+        ]
+      },
+      "forearm.L": {
+        "local_X_in_gltf": [
+          0.9086,
+          -0.2409,
+          -0.3412
+        ],
+        "local_Y_in_gltf": [
+          -0.3412,
+          -0.8993,
+          -0.2736
+        ],
+        "local_Z_in_gltf": [
+          -0.2409,
+          0.365,
+          -0.8993
+        ]
+      }
+    },
+    "muzzles_gltf_rest": {
+      "muzzle_primary": [
+        1.5941,
+        2.3558,
+        -1.7775
+      ],
+      "muzzle_secondary": [
+        1.7381,
+        2.3558,
+        -1.7775
+      ],
+      "muzzle_harpoon": [
+        -1.665,
+        2.3951,
+        -1.5178
+      ]
+    },
+    "muzzles_gltf_aim": {
+      "muzzle_primary": [
+        1.9967,
+        2.617,
+        -1.6156
+      ],
+      "muzzle_secondary": [
+        2.1377,
+        2.6276,
+        -1.5886
+      ],
+      "muzzle_harpoon": [
+        -2.0761,
+        2.8026,
+        -1.297
+      ]
+    },
+    "aim_barrel_dir_gltf": {
+      "primary": [
+        0.1332,
+        -0.0027,
+        -0.9911
+      ]
+    },
+    "socket_parents": {
+      "muzzle_primary": "forearm.R",
+      "muzzle_secondary": "forearm.R",
+      "muzzle_harpoon": "forearm.L"
+    }
+  },
+  "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
+  "final_metrics": {
+    "file": "mech_pelagic_breaker.glb",
+    "size_bytes": 4360640,
+    "triangles": 33783,
+    "skins": 1,
+    "animations": 11,
+    "unweighted_vertices": 0,
+    "max_influences": 4,
+    "dimensions_m": {
+      "width_x": 3.679,
+      "height_y": 4.8266,
+      "depth_z": 3.1925
+    },
+    "min_y": -0.0134,
+    "meshopt": true,
+    "draco": false,
+    "ktx2": true,
+    "jpeg_normals_detected": false,
+    "unexpected_doublesided_materials": [],
+    "texture_health": {
+      "albedo_mean_rgb": null,
+      "albedo_mean_sat": null,
+      "normal_max_p95_dev": null,
+      "has_emissive": true
+    },
+    "size_mb": 4.159
+  },
+  "portrait_base_path": "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v6_aaa_mechs\\mech_pelagic_breaker\\mech_pelagic_breaker_portrait_base.png"
+}
