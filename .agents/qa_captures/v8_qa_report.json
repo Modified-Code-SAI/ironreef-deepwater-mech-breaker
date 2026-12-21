@@ -1,0 +1,312 @@
+{
+  "version": "8.0.0",
+  "timestamp": "2026-12-21T16:31:07.265Z",
+  "gate1": {
+    "ok": true,
+    "frozenOk": true,
+    "sfxV8Count": 23,
+    "voV8Count": 26,
+    "odysseyMusic": true,
+    "portraitsOk": true,
+    "v8ModuleCount": 18,
+    "locViolations": [],
+    "blendCount": 0
+  },
+  "gate2": {
+    "pass": true,
+    "skilledWinRatePct": 72,
+    "masherWinRatePct": 0,
+    "idleWins": 0,
+    "escortStolen": 0,
+    "maxZoneDeathShare": 0.0048,
+    "restartsClean": 100,
+    "nanCount": 0,
+    "v8CampaignProof": {
+      "seeds": 100,
+      "passed": 100,
+      "nanCount": 0,
+      "ok": true
+    }
+  },
+  "gate3": {
+    "errorsCount": 0,
+    "errors": [],
+    "audioTransientCount": 20,
+    "audioTransients": [
+      {
+        "key": "wet_sub_thump",
+        "t": 18.269,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 18.27,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 18.333
+      },
+      {
+        "key": "hit_armor",
+        "t": 18.4
+      },
+      {
+        "key": "torpedo_ignite",
+        "t": 18.402,
+        "layer": "v8"
+      },
+      {
+        "key": "torpedo_ignite",
+        "t": 18.402,
+        "layer": "v8"
+      },
+      {
+        "key": "steam_vent_flush",
+        "t": 18.419,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 18.434
+      },
+      {
+        "key": "cockpit_autocannon_0",
+        "t": 18.437,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 18.437,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 18.437,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 18.601
+      },
+      {
+        "key": "cockpit_autocannon_2",
+        "t": 18.603,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 18.603,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 18.603,
+        "layer": "v8"
+      },
+      {
+        "key": "hit_armor",
+        "t": 18.683
+      },
+      {
+        "key": "hit_armor",
+        "t": 18.852
+      },
+      {
+        "key": "autocannon",
+        "t": 19.066
+      },
+      {
+        "key": "autocannon",
+        "t": 19.684
+      },
+      {
+        "key": "hit_armor",
+        "t": 19.718
+      }
+    ],
+    "viewports": {
+      "1920x1080": {
+        "fps": 42.9,
+        "p95FrameMs": 16.8,
+        "avgWorkMs": 5.32,
+        "bootDurationMs": 3568.4,
+        "heapMb": 242.2,
+        "hudMetrics": {
+          "coverageRatio": 0.0566,
+          "coveragePct": 5.66,
+          "boxCount": 7
+        },
+        "v8Stats": {
+          "snellVisible": true,
+          "deckOpen": false,
+          "deckTab": "hangar",
+          "layeredAudioLoaded": 23,
+          "savedMissionsDone": 0,
+          "savedPoisFound": 1
+        },
+        "legacyRadioHidden": true,
+        "audioTransients": [
+          {
+            "key": "wet_sub_thump",
+            "t": 18.269,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 18.27,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 18.333
+          },
+          {
+            "key": "hit_armor",
+            "t": 18.4
+          },
+          {
+            "key": "torpedo_ignite",
+            "t": 18.402,
+            "layer": "v8"
+          },
+          {
+            "key": "torpedo_ignite",
+            "t": 18.402,
+            "layer": "v8"
+          },
+          {
+            "key": "steam_vent_flush",
+            "t": 18.419,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 18.434
+          },
+          {
+            "key": "cockpit_autocannon_0",
+            "t": 18.437,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 18.437,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 18.437,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 18.601
+          },
+          {
+            "key": "cockpit_autocannon_2",
+            "t": 18.603,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 18.603,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 18.603,
+            "layer": "v8"
+          },
+          {
+            "key": "hit_armor",
+            "t": 18.683
+          },
+          {
+            "key": "hit_armor",
+            "t": 18.852
+          },
+          {
+            "key": "autocannon",
+            "t": 19.066
+          },
+          {
+            "key": "autocannon",
+            "t": 19.684
+          },
+          {
+            "key": "hit_armor",
+            "t": 19.718
+          }
+        ],
+        "hudSafeRect": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "left": 0
+        },
+        "v8HudVisible": true
+      },
+      "1280x720": {
+        "hudRect": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720,
+          "left": 0
+        },
+        "v8Rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720,
+          "left": 0
+        }
+      },
+      "2560x1440": {
+        "hudRect": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "top": 0,
+          "right": 2560,
+          "bottom": 1440,
+          "left": 0
+        }
+      },
+      "5120x1440": {
+        "hudRect": {
+          "x": 1280,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "top": 0,
+          "right": 3840,
+          "bottom": 1440,
+          "left": 1280
+        },
+        "v8Rect": {
+          "x": 1280,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "top": 0,
+          "right": 3840,
+          "bottom": 1440,
+          "left": 1280
+        }
+      }
+    }
+  }
+}

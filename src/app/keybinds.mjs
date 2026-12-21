@@ -21,6 +21,11 @@ export const DEFAULT_KEYBINDS = Object.freeze({
   shoulderSwap: 'Tab',
   floodlight: 'KeyL',
   moodCycle: 'KeyT',
+  steamVent: 'KeyR',
+  anchorBrace: 'KeyC',
+  openMap: 'KeyM',
+  openJournal: 'KeyJ',
+  commandDeck: 'Backquote',
 });
 
 const STORAGE_KEY = 'ironreef_keybinds_v5';

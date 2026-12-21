@@ -12,6 +12,8 @@ export const BUFFERED_ACTIONS = Object.freeze([
   'fireTorpedo',
   'fireSonar',
   'overdrive',
+  'steamVent',
+  'hydroLaunch',
 ]);
 
 export function createActionInputBuffer(windowSec = INPUT_BUFFER_WINDOW_SEC) {
@@ -24,6 +26,8 @@ export function createActionInputBuffer(windowSec = INPUT_BUFFER_WINDOW_SEC) {
       fireTorpedo: 0,
       fireSonar: 0,
       overdrive: 0,
+      steamVent: 0,
+      hydroLaunch: 0,
     },
     cancelCount: 0,
   };

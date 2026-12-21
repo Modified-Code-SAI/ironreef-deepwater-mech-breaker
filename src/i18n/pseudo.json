@@ -38,5 +38,14 @@
   "controls.guidance": "[!!! ƓŪĪĐĀŅČĒ ŦŌƓƓŁĒ — 12345 !!!]",
   "controls.shoulderSwap": "[!!! ŚĤŌŪŁĐĒŔ ŚWĀP — 12345 !!!]",
   "controls.floodlight": "[!!! FŁŌŌĐŁĪƓĤŦ — 12345 !!!]",
-  "controls.moodCycle": "[!!! ČŶČŁĒ ŁĪƓĤŦĪŅƓ — 12345 !!!]"
+  "controls.moodCycle": "[!!! ČŶČŁĒ ŁĪƓĤŦĪŅƓ — 12345 !!!]",
+  "controls.steamVent": "[!!! ŦĤĒŔMĀŁ ŚŦĒĀM VĒŅŦ — 12345 !!!]",
+  "controls.anchorBrace": "[!!! ĀŅČĤŌŔ ƁŔĀČĒ — 12345 !!!]",
+  "controls.openMap": "[!!! ƁĀŦĤŶMĒŦŔĪČ MĀP — 12345 !!!]",
+  "controls.openJournal": "[!!! ŚŦŌŔŶ JŌŪŔŅĀŁ — 12345 !!!]",
+  "controls.commandDeck": "[!!! ČŌMMĀŅĐ ĐĒČĶ — 12345 !!!]",
+  "v8.continue": "[!!! ČŌŅŦĪŅŪĒ ĒXPĒĐĪŦĪŌŅ — 12345 !!!]",
+  "v8.newCampaign": "[!!! ŅĒW ČĀMPĀĪƓŅ — 12345 !!!]",
+  "v8.hangar": "[!!! MĒČĤ ĤĀŅƓĀŔ — 12345 !!!]",
+  "v8.multiplayer": "[!!! ČŌ-ŌP & 2V2 — 12345 !!!]"
 }

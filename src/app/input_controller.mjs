@@ -77,6 +77,7 @@ export function createInputController({
   onAugmentQuickPick = () => {},
   onToggleGuidance = () => {},
   onToggleShoulder = () => {},
+  onToggleCommandDeck = () => {},
   onControllerDisconnected = () => {},
   onPointerLockReleased = () => {},
   onPointerLockChange = () => {},
@@ -90,6 +91,7 @@ export function createInputController({
   const callbacks = {
     onToggleGuidance,
     onToggleShoulder,
+    onToggleCommandDeck,
     onControllerDisconnected,
     onPointerLockReleased,
     onPointerLockChange,
@@ -136,6 +138,8 @@ export function createInputController({
   let oneShotFloodlight = false;
   let oneShotParry = false;
   let oneShotOverdrive = false;
+  let oneShotSteamVent = false;
+  let oneShotHydroLaunch = false;
   let magLockToggled = false;
   let queuedAugmentPick = null;
   let queuedQuickPing = null;
@@ -279,11 +283,27 @@ export function createInputController({
     if (code === keybinds.sonar) oneShotSonar = true;
     if (code === keybinds.torpedo) oneShotTorpedo = true;
     if (code === keybinds.interact) oneShotInteract = true;
-    if (code === 'KeyR') oneShotReleaseTether = true;
+    if (code === 'KeyR' || code === keybinds.steamVent) {
+      oneShotReleaseTether = true;
+      if (!isRepeat) oneShotSteamVent = true;
+    }
+    if (code === 'Space' && !isRepeat) oneShotHydroLaunch = true;
     if (code === keybinds.floodlight) oneShotFloodlight = true;
     if (code === keybinds.parry && !isRepeat) oneShotParry = true;
     if (code === keybinds.overdrive && !isRepeat) oneShotOverdrive = true;
-    if (code === keybinds.magLock && !isRepeat) magLockToggled = !magLockToggled;
+    if ((code === keybinds.magLock || code === keybinds.anchorBrace || code === 'KeyC') && !isRepeat) magLockToggled = !magLockToggled;
+    if (code === keybinds.openMap && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
+    }
+    if (code === keybinds.openJournal && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('journal'); }
+    }
+    if (code === keybinds.commandDeck && !isRepeat) {
+      const flags = getFlags();
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
+    }
     if (code === keybinds.bankBell && !isRepeat) {
       const flags = getFlags();
       if (!flags.inTitleMode && !flags.isPaused && flags.nearDiveBell) queuedDiveBellAction = 'bank';
@@ -341,6 +361,8 @@ export function createInputController({
     oneShotFloodlight = false;
     oneShotParry = false;
     oneShotOverdrive = false;
+    oneShotSteamVent = false;
+    oneShotHydroLaunch = false;
     interactHeldSinceMs = null;
     interactLongFired = false;
   }
@@ -546,7 +568,7 @@ export function createInputController({
 
     let surge = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     let strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-    let heave = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyC') ? 1 : 0);
+    let heave = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') ? 1 : 0);
     let yawDelta = (keys.has('ArrowLeft') ? 0.85 : 0) - (keys.has('ArrowRight') ? 0.85 : 0);
     let pitchDelta = ((keys.has('ArrowUp') ? 0.7 : 0) - (keys.has('ArrowDown') ? 0.7 : 0)) * pitchSign;
 
@@ -619,7 +641,7 @@ export function createInputController({
     }
 
     const firePrimaryNow =
-      mouseState.downLeft || keys.has('KeyJ') || pad.firePrimary || (demo?.timer || 0) > 0;
+      mouseState.downLeft || pad.firePrimary || (demo?.timer || 0) > 0;
     // Core-6 contextual Mag-Lock: auto-plant ONLY when firing still with <= 3.5m seabed clearance (never mid-water!)
     const nearSeabedForAutoLock = Number.isFinite(flags.seabedClearanceM)
       ? flags.seabedClearanceM <= 3.5
@@ -659,6 +681,8 @@ export function createInputController({
       magLock: magLockToggled || keys.has('KeyZ'),
       contextualMagLock,
       overdrive: oneShotOverdrive || pad.overdrive,
+      steamVent: oneShotSteamVent,
+      hydroLaunch: oneShotHydroLaunch,
       chooseAugment: queuedAugmentPick,
       ping: queuedQuickPing,
       diveBellAction: diveBellAction || null,
@@ -673,6 +697,8 @@ export function createInputController({
     oneShotFloodlight = false;
     oneShotParry = false;
     oneShotOverdrive = false;
+    oneShotSteamVent = false;
+    oneShotHydroLaunch = false;
     queuedAugmentPick = null;
     queuedQuickPing = null;
     queuedDiveBellAction = null;

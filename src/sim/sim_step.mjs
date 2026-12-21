@@ -105,6 +105,15 @@ import {
   stepDynamicOceanEvents,
 } from './v5_dynamic_events.mjs';
 import { applyWorldSnapshotCore, encodeWorldSnapshotCore } from './snapshot_codec.mjs';
+import { createOpenWorldCampaignState, stepOpenWorldCampaign } from './v8_open_world_campaign.mjs';
+import {
+  STEAM_VENT_RADIUS_M,
+  addWeaponHeat,
+  applyWeaponRecoilImpulse,
+  resolvePlayerWeapons,
+  stepProjectileUnderwaterPhysics,
+  stepWeaponHeatAndVent,
+} from './v8_weapon_ballistics.mjs';
 
 const CODEX_UNLOCK_ORDER = Object.keys(BLACK_BOX_CODEX);
 
@@ -213,6 +222,8 @@ export function createPlayerMech({
   yaw = 0,
   upgrades = null,
   equippedMods = [],
+  equippedPrimaryId = null,
+  equippedOrdnanceId = null,
 }) {
   const spec = MECH_FRAMES[frameId] || MECH_FRAMES.breaker;
   const hullBonus = (upgrades?.pressure_hull || 0) * 120;
@@ -287,6 +298,11 @@ export function createPlayerMech({
     inputBuffer: createActionInputBuffer(),
     activeSynergies: [],
     parryDirectCoreTimer: 0,
+    equippedPrimaryId,
+    equippedOrdnanceId,
+    weaponHeat: 0,
+    overheatedTimer: 0,
+    steamVentTimer: 0,
   };
 }
 
@@ -774,6 +790,9 @@ export function createMatchState({
   state.v5Events = createDynamicEventsState(numericSeed, opSpec ? opSpec.id : null);
   state.slowMoTimer = 0;
   state.slowMoScale = 1.0;
+  // Initialize v8.0 Seamless Open-World Campaign (active when launched from Odyssey campaign mode)
+  state.v8Campaign = createOpenWorldCampaignState(numericSeed, null);
+  state.v8Campaign.active = Boolean(arguments[0]?.openWorldCampaign);
 
   return state;
 }
@@ -1563,6 +1582,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       inKelpCanopy: env.inKelpCanopy,
       ventScalded: env.ventScalded,
       colliders: buildActiveCollidersForMech(state, p),
+      timeSec: state.timeSec,
       hasPhaseCloakMod: hasMod(p, 'specter_phase_cloak'),
       hasAegisBulwarkMod: hasMod(p, 'goliath_aegis_bulwark'),
       augMods,
@@ -1693,6 +1713,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       state.stats.whiffVfxCount++;
       pushEvent(state, { kind: 'boost_dash', audio: true, playerId: p.id, pos: [...p.pos], dir: [...basis.forward] });
     }
+    if (physOut.footstepEvent) {
+      pushEvent(state, { kind: 'footstep_seabed', audio: true, playerId: p.id, ...physOut.footstepEvent });
+    }
+    if (physOut.hydroLaunchEvent) {
+      pushEvent(state, { kind: 'hydro_launch', audio: true, playerId: p.id, ...physOut.hydroLaunchEvent });
+    }
 
     // Lock-on target resolution (jammed 40% when disrupted by Sonar Jammer Elite)
     const hostiles = getHostileTargetsFor(state, p);
@@ -1789,6 +1815,22 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     p.sonarCooldown = Math.max(0, p.sonarCooldown - dt);
 
     const spec = MECH_FRAMES[p.frameId] || MECH_FRAMES.breaker;
+    const v8Weapons = resolvePlayerWeapons(p);
+    const heatOut = stepWeaponHeatAndVent(p, control, dt);
+    if (heatOut.steamVentTriggered) {
+      pushEvent(state, { kind: 'steam_vent_flush', audio: true, playerId: p.id, pos: [...p.pos] });
+      const ventHostiles = getHostileTargetsFor(state, p);
+      for (let vh = 0; vh < ventHostiles.length; vh++) {
+        const vt = ventHostiles[vh];
+        if (!vt?.alive) continue;
+        const vd = Math.hypot(vt.pos[0] - p.pos[0], vt.pos[1] - p.pos[1], vt.pos[2] - p.pos[2]);
+        if (vd <= STEAM_VENT_RADIUS_M) {
+          vt.jammedTimer = Math.max(vt.jammedTimer || 0, 1.8);
+          vt.hp = Math.max(0, vt.hp - 28);
+          if (vt.hp <= 0 && vt.kind === 'enemy') handleEnemyKilled(state, vt, p.id, p.team);
+        }
+      }
+    }
     const winchTier = p.upgrades?.resonance_winch || 0;
     const dmgMult = (1.0 + winchTier * 0.09) * augMods.primaryDamageMult * odEffects.damageMult;
     const resMult = (1.0 + winchTier * 0.12) * augMods.resonanceMult;
@@ -1804,18 +1846,24 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    // Primary Weapon (LMB) — distinct per mech frame, spawning from exact gun-barrel muzzle & converging on crosshair!
+    // Primary Weapon (LMB) — distinct per mech frame or Hangar-swapped arm, with heat & water-recoil physics
     const primaryCapCost = odEffects.freePrimaryCap ? 0 : spec.primary.capacitorCost;
-    if (control.firePrimary && p.staggerTimer <= 0 && p.primaryCooldown <= 0 && p.capacitor >= primaryCapCost) {
+    const useCustomPrimary = Boolean(p.equippedPrimaryId);
+    const primCfg = useCustomPrimary ? v8Weapons.primary : null;
+    if (control.firePrimary && p.staggerTimer <= 0 && p.primaryCooldown <= 0 && !(p.overheatedTimer > 0) && p.capacitor >= primaryCapCost) {
       p.capacitor -= primaryCapCost;
       p.primaryFireAnimTimer = 0.42;
       p.animState = 'attack_primary';
+      addWeaponHeat(p, primCfg ? primCfg.heatPerShot : v8Weapons.primary.heatPerShot);
 
-      if (p.frameId === 'goliath') {
-        p.primaryCooldown = spec.primary.cooldownSec / fireRateMult;
+      if ((useCustomPrimary && primCfg.id === 'thermal_plasma_lance') || (!useCustomPrimary && p.frameId === 'goliath')) {
+        const w = primCfg || v8Weapons.primary;
+        p.primaryCooldown = (primCfg ? w.cooldownSec : spec.primary.cooldownSec) / fireRateMult;
         const muzzlePos = resolveMuzzleWorldPos(p, basis, 'primary', control.muzzleWorldHint);
         const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spec.primary.speedMps, lockTarget, control.aimWorldPoint);
         const slagMult = hasMod(p, 'goliath_slag_injector') ? 1.35 : 1.0;
+        const spd = primCfg ? w.speedMps : spec.primary.speedMps;
+        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps);
         state.projectiles.push({
           id: `proj_${state.nextEntityId++}`,
           type: 'plasma_lance',
@@ -1823,15 +1871,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           team: p.team,
           pos: [...muzzlePos],
           prevPos: [...muzzlePos],
-          vel: [aimDir[0] * spec.primary.speedMps, aimDir[1] * spec.primary.speedMps, aimDir[2] * spec.primary.speedMps],
-          damage: spec.primary.damage * dmgMult,
-          resonance: spec.primary.resonance * resMult,
+          vel: [aimDir[0] * spd, aimDir[1] * spd, aimDir[2] * spd],
+          dragK: w.dragK,
+          minSpeedMps: w.minSpeedMps,
+          damage: (primCfg ? w.damage : spec.primary.damage) * dmgMult,
+          resonance: (primCfg ? w.resonance : spec.primary.resonance) * resMult,
           pierceShieldFactor: clamp(0.7 + augMods.shieldPierceBonus, 0, 1),
           directCoreBonus: augMods.directCoreBonus,
           burnDuration: 3.5,
           burnDps: 22 * slagMult,
           age: 0,
-          maxAge: spec.primary.rangeM / spec.primary.speedMps,
+          maxAge: (primCfg ? w.rangeM : spec.primary.rangeM) / spd,
           radius: 1.1,
           targetId: null,
           _grazedBy: new Set(),
@@ -1846,11 +1896,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           aimDir: [...aimDir],
           ownerId: p.id,
         });
-      } else if (p.frameId === 'specter') {
-        p.primaryCooldown = (spec.primary.cooldownSec * 2.8) / fireRateMult;
+      } else if ((useCustomPrimary && primCfg.id === 'rail_flechette') || (!useCustomPrimary && p.frameId === 'specter')) {
+        p.primaryCooldown = (primCfg ? primCfg.cooldownSec : spec.primary.cooldownSec * 2.8) / fireRateMult;
         p.burstQueue = 2;
         p.burstTimer = 0.055;
         fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control);
+        applyWeaponRecoilImpulse(p, basis.forward, v8Weapons.primary.recoilMps);
         if (odEffects.flankCritMult > 1.0 && state.projectiles.length > 0) {
           state.projectiles[state.projectiles.length - 1].flankCritMult = Math.max(
             state.projectiles[state.projectiles.length - 1].flankCritMult || 1.35,
@@ -1858,15 +1909,18 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           );
         }
       } else {
-        // Breaker: Twin alternating cavitation autocannon (+18% fire rate with breaker_twin_overclock)
+        // Breaker / Twin alternating cavitation autocannon (+18% fire rate with breaker_twin_overclock)
+        const w = primCfg || v8Weapons.primary;
         const baseCd = hasMod(p, 'breaker_twin_overclock')
-          ? spec.primary.cooldownSec / 1.18
-          : spec.primary.cooldownSec;
+          ? (primCfg ? w.cooldownSec : spec.primary.cooldownSec) / 1.18
+          : (primCfg ? w.cooldownSec : spec.primary.cooldownSec);
         p.primaryCooldown = baseCd / fireRateMult;
         p.barrelSide = -(p.barrelSide || 1);
         const barrelSlot = p.barrelSide > 0 ? 'primary' : 'primaryAlt';
         const muzzlePos = resolveMuzzleWorldPos(p, basis, barrelSlot, control.muzzleWorldHint);
         const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spec.primary.speedMps, lockTarget, control.aimWorldPoint);
+        const spd = primCfg ? w.speedMps : spec.primary.speedMps;
+        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps);
         state.projectiles.push({
           id: `proj_${state.nextEntityId++}`,
           type: 'cavitation_bolt',
@@ -1874,13 +1928,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           team: p.team,
           pos: [...muzzlePos],
           prevPos: [...muzzlePos],
-          vel: [aimDir[0] * spec.primary.speedMps, aimDir[1] * spec.primary.speedMps, aimDir[2] * spec.primary.speedMps],
-          damage: spec.primary.damage * dmgMult,
-          resonance: spec.primary.resonance * resMult,
+          vel: [aimDir[0] * spd, aimDir[1] * spd, aimDir[2] * spd],
+          dragK: w.dragK,
+          minSpeedMps: w.minSpeedMps,
+          damage: (primCfg ? w.damage : spec.primary.damage) * dmgMult,
+          resonance: (primCfg ? w.resonance : spec.primary.resonance) * resMult,
           pierceShieldFactor: augMods.shieldPierceBonus,
           directCoreBonus: augMods.directCoreBonus,
           age: 0,
-          maxAge: spec.primary.rangeM / spec.primary.speedMps,
+          maxAge: (primCfg ? w.rangeM : spec.primary.rangeM) / spd,
           radius: 0.9,
           targetId: null,
           _grazedBy: new Set(),
@@ -2125,12 +2181,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    // Ordnance / Torpedo Salvo (E) — distinct per mech frame!
+    // Ordnance / Torpedo Salvo (E) — distinct per mech frame or Hangar-swapped pod with 2-stage cold-launch!
     if (control.fireTorpedo && p.staggerTimer <= 0 && p.torpedoCooldown <= 0 && p.capacitor >= spec.torpedo.capacitorCost) {
-      p.torpedoCooldown = spec.torpedo.cooldownSec;
+      const useCustomOrd = Boolean(p.equippedOrdnanceId);
+      const ordCfg = v8Weapons.ordnance;
+      p.torpedoCooldown = useCustomOrd ? ordCfg.cooldownSec : spec.torpedo.cooldownSec;
       p.capacitor -= spec.torpedo.capacitorCost;
+      applyWeaponRecoilImpulse(p, basis.forward, ordCfg.recoilMps);
 
-      if (p.frameId === 'goliath') {
+      if ((useCustomOrd && ordCfg.id === 'depth_charge_mortar') || (!useCustomOrd && p.frameId === 'goliath')) {
         // 3-round gravity-arcing 15m AoE Depth-Charge Mortar
         const slagMod = hasMod(p, 'goliath_slag_injector');
         for (let k = 0; k < spec.torpedo.count; k++) {
@@ -2173,7 +2232,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         }
         state.stats.whiffVfxCount++;
         pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'depth_mortar', pos: [...p.pos], ownerId: p.id });
-      } else if (p.frameId === 'specter') {
+      } else if ((useCustomOrd && ordCfg.id === 'emp_shock_mine') || (!useCustomOrd && p.frameId === 'specter')) {
         // 2-round EMP Resonance Torpedo (12m AoE, or 16m with specter_phase_cloak, jams + breaks shields)
         const cloakMod = hasMod(p, 'specter_phase_cloak');
         for (let k = 0; k < spec.torpedo.count; k++) {
@@ -2210,9 +2269,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         state.stats.whiffVfxCount++;
         pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'emp_torpedo', pos: [...p.pos], ownerId: p.id });
       } else {
-        // Breaker: 2-round homing Siege Torpedo Salvo (11m AoE)
+        // Breaker: 2-round homing Siege Torpedo Salvo (11m AoE, 2-stage cold-eject -> ignition)
         for (let k = 0; k < spec.torpedo.count; k++) {
           const lateral = (k - (spec.torpedo.count - 1) * 0.5) * 2.4;
+          const coldSpd = 20;
           state.projectiles.push({
             id: `proj_${state.nextEntityId++}`,
             type: 'torpedo',
@@ -2225,12 +2285,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
             ],
             prevPos: [...p.pos],
             vel: [
-              basis.forward[0] * spec.torpedo.speedMps,
-              basis.forward[1] * spec.torpedo.speedMps,
-              basis.forward[2] * spec.torpedo.speedMps,
+              basis.forward[0] * coldSpd,
+              basis.forward[1] * coldSpd,
+              basis.forward[2] * coldSpd,
             ],
+            coldLaunchSec: 0.24,
+            stage: 'cold_eject',
+            dragK: 0.0012,
             speed: spec.torpedo.speedMps,
-            turnRate: spec.torpedo.turnRateRad,
+            turnRate: Math.max(2.8, spec.torpedo.turnRateRad || 2.8),
             damage: spec.torpedo.damage * dmgMult,
             resonance: spec.torpedo.resonance * resMult,
             splashRadiusM: spec.torpedo.splashRadiusM,
@@ -2668,6 +2731,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
   // 1b3. v4.0 Multi-Stage Expedition Campaign progression, Story Beacons & Extraction Unlock
   stepExpeditionCampaign(state, dt, resolvedControls);
+  // 1b4. v8.0 Seamless Open-World Campaign & 12+ POI discovery
+  if (state.v8Campaign?.active) stepOpenWorldCampaign(state);
 
   // 1c. Step Acoustic Decoys & Salvage Drop lifetimes
   const liveDecoys = [];
@@ -2970,36 +3035,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     pr.prevPos[1] = pr.pos[1];
     pr.prevPos[2] = pr.pos[2];
 
-    // Gravity arc for Depth-Charge Mortars & Dredge-Walker Enemy Mortars
-    if (pr.gravity) {
-      pr.vel[1] -= pr.gravity * dt;
+    // Underwater drag, sink gravity, 2-stage torpedo cold-launch -> ignition & acoustic homing
+    const prTargets = pr.team === 'wild' ? state.players : [...state.enemies, ...state.players];
+    const projPhys = stepProjectileUnderwaterPhysics(pr, dt, prTargets);
+    if (projPhys.ignitedNow) {
+      pushEvent(state, { kind: 'torpedo_ignite', audio: true, type: pr.type, pos: [...pr.pos], ownerId: pr.ownerId });
     }
-
-    // Homing torpedo / EMP torpedo steering
-    if ((pr.type === 'torpedo' || pr.type === 'emp_torpedo') && pr.targetId) {
-      const target =
-        state.enemies.find((e) => e.id === pr.targetId && e.alive) ||
-        state.players.find((pl) => pl.id === pr.targetId && pl.alive);
-      if (target) {
-        const dx = target.pos[0] - pr.pos[0];
-        const dy = target.pos[1] - pr.pos[1];
-        const dz = target.pos[2] - pr.pos[2];
-        const d = Math.hypot(dx, dy, dz) || 1;
-        const desired = [(dx / d) * pr.speed, (dy / d) * pr.speed, (dz / d) * pr.speed];
-        const steer = clamp((pr.turnRate || 2.4) * dt, 0, 1);
-        pr.vel[0] += (desired[0] - pr.vel[0]) * steer;
-        pr.vel[1] += (desired[1] - pr.vel[1]) * steer;
-        pr.vel[2] += (desired[2] - pr.vel[2]) * steer;
-        const vLen = Math.hypot(pr.vel[0], pr.vel[1], pr.vel[2]) || 1;
-        pr.vel[0] = (pr.vel[0] / vLen) * pr.speed;
-        pr.vel[1] = (pr.vel[1] / vLen) * pr.speed;
-        pr.vel[2] = (pr.vel[2] / vLen) * pr.speed;
-      }
-    }
-
-    pr.pos[0] += pr.vel[0] * dt;
-    pr.pos[1] += pr.vel[1] * dt;
-    pr.pos[2] += pr.vel[2] * dt;
 
     // Seabed hit check (harpoons latch onto terrain; mortars/torpedoes detonate AoE splash!)
     const groundY = sampleSeabedHeight(pr.pos[0], pr.pos[2], state.seed);

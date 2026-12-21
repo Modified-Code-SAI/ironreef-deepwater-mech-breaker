@@ -1,32 +1,27 @@
 {
-  "ok": true,
-  "version": "7.0.0",
+  "ok": false,
+  "schema_version": "17.1",
+  "min_correlation_threshold": 0.78,
+  "motion_verified": true,
+  "motion_mean_l1": -1.0,
+  "zero_primitives_verified": true,
+  "report_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\reference_vs_chrome_comparison.json",
   "plates": {
-    "overall_gameplay": {
-      "correlation": 0.8641,
-      "grayscale_p95_p05_span": 0.4226
-    },
-    "environment_vista": {
-      "correlation": 0.8905,
-      "grayscale_p95_p05_span": 0.2789
-    },
-    "environment_detail": {
-      "correlation": 0.9089,
-      "grayscale_p95_p05_span": 0.363
-    },
     "character_hero": {
-      "correlation": 0.928,
-      "grayscale_p95_p05_span": 0.3323
-    },
-    "character_action_roster": {
-      "correlation": 0.8751,
-      "grayscale_p95_p05_span": 0.4482
-    },
-    "ui_hud_and_menu": {
-      "correlation": 0.8622,
-      "grayscale_p95_p05_span": 0.5285
+      "correlation": 0.9626,
+      "rgb_cosine": 0.9321,
+      "hue_cosine": 1.0,
+      "ref_mean_saturation": 0.0425,
+      "live_mean_saturation": 0.0925,
+      "saturation_ratio": 2.1773,
+      "grayscale_p95_p05_span": 0.3401
     }
   },
-  "motion_mean_l1": 9.199,
-  "errors": []
+  "errors": [
+    "Missing pair 'overall_gameplay': ref=False, live=True",
+    "Missing pair 'environment_vista': ref=False, live=True",
+    "Missing pair 'environment_detail': ref=False, live=True",
+    "Missing pair 'character_action_roster': ref=False, live=True",
+    "Missing pair 'ui_hud_and_menu': ref=False, live=True"
+  ]
 }

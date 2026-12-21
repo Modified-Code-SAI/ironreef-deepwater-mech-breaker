@@ -49,6 +49,7 @@ import { createV2RadioDirector } from './app/v2_radio_director.mjs';
 import { createV3Integration } from './app/v3_integration.mjs';
 import { applyV3DesktopOpticsTier } from './rendering/v3_desktop_optics.mjs';
 import { applyV5AgXOptics, probeWebGPUCapability } from './rendering/v5_agx_optics.mjs';
+import { createV8RuntimeBridge } from './app/v8_runtime_bridge.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. URL Parameters, Instant Boot Overlay & Core Pipeline Initialization
@@ -218,6 +219,7 @@ let lastStreamedOpId = '';
 let lastIcePollSec = 0;
 let dprFrameCounter = 0;
 let dprFastWindows = 0;
+let v8Bridge = null;
 
 // Zero-allocation scratch vectors for camera-crosshair aim-point convergence raycast & spotlight focus
 const _aimCamWorld = [0, -18, 0];
@@ -446,6 +448,9 @@ const inputCtrl = createInputController({
     const side = cameraCtrl?.toggleShoulderSide?.() || 'right';
     ui?.flashContextualPrompt?.(side === 'left' ? 'CAM LEFT' : 'CAM RIGHT', 900);
   },
+  onToggleCommandDeck: (tab) => {
+    if (!inTitleMode) v8Bridge?.toggleCommandDeck?.(tab || 'map');
+  },
   onControllerDisconnected: () => {
     if (!inTitleMode && !isPaused) {
       ui?.setScreen?.('PAUSED');
@@ -578,8 +583,10 @@ function startNewMatch({
     contractId: contractId || profile.selectedContractId || 'black_box_sweep',
     wingmanMode: chosenWingman,
     equippedMods: equippedMods || ui?.getEquippedModsForFrame?.(chosenFrame) || [],
+    openWorldCampaign: currentMode !== 'pvpve_2v2' && currentOperationId === 'op_1_sunlit_shelf',
     ...(isOnlineOr2v2 ? { playerCount: 4 } : {}),
   });
+  v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
 
   if (chunkManager.seed !== matchState.seed) {
     chunkManager.seed = matchState.seed;
@@ -1077,6 +1084,77 @@ const ui = createIronreefUI({
       syncPointerLockShield();
     },
   });
+
+  v8Bridge = createV8RuntimeBridge({
+    scene,
+    floatingOrigin,
+    sharedUniforms,
+    audioStudio,
+    actorsGroup,
+    assetLoader,
+    getMatchState: () => matchState,
+    getLocalPlayer,
+    getUiScreen: () => ui?.getScreen?.() || 'TITLE',
+    isInTitleMode: () => inTitleMode,
+    isPaused: () => isPaused,
+    onContinueExpedition: () => {
+      audioStudio.unlock();
+      inTitleMode = false;
+      isPaused = false;
+      lockShieldBypassed = false;
+      ui.startImmediateForAgent('coop_pve');
+      {
+        const lp = getLocalPlayer();
+        if (lp && matchState) {
+          const gy = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed);
+          lp.pos[1] = gy + 1.25;
+          lp.vel[1] = 0;
+          lp.locomotionMode = 'seafloor_walk';
+        }
+      }
+      v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
+      v8Bridge?.triggerAcousticGuide?.();
+      cameraCtrl?.resetGameplaySnap?.();
+    },
+    onNewCampaign: () => {
+      audioStudio.unlock();
+      inTitleMode = false;
+      isPaused = false;
+      lockShieldBypassed = false;
+      startNewMatch({ mode: 'coop_pve', operationId: 'op_1_sunlit_shelf', seed: 1337, wingmanMode: 'solo' });
+      ui.setScreen('PLAYING');
+      {
+        const lp = getLocalPlayer();
+        if (lp && matchState) {
+          const gy = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed);
+          lp.pos[1] = gy + 1.25;
+          lp.vel[1] = 0;
+          lp.locomotionMode = 'seafloor_walk';
+        }
+      }
+      v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
+      v8Bridge?.triggerAcousticGuide?.();
+      cameraCtrl?.resetGameplaySnap?.();
+    },
+    onOpenLegacyScreen: (scr) => ui.setScreen(scr),
+    onSelectFrame: (fid) => {
+      const lp = getLocalPlayer();
+      if (lp && MECH_FRAMES[fid]) {
+        lp.frameId = fid;
+      }
+      if (ui?.getProfile) {
+        const prof = ui.getProfile();
+        if (prof) prof.selectedFrameId = fid;
+      }
+    },
+    onPauseForDeck: () => {
+      if (!inTitleMode) isPaused = true;
+      inputCtrl.exitGameplayPointerLock?.();
+    },
+    onResumeFromDeck: () => {
+      if (!inTitleMode && ui.getScreen() === 'PLAYING') isPaused = false;
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1310,6 +1388,9 @@ function animate(nowMs) {
       onboardingTour?.update?.(matchState, frameEvents, rawDt, { screen: ui.getScreen(), localPlayerId });
     }
     lastGuidanceTarget = lp && !inTitleMode ? getActiveGuidanceTarget(matchState, lp) : null;
+    if (lp && !inTitleMode) {
+      missionGuidanceHud?.setEnabled?.(false);
+    }
     missionGuidanceHud?.update?.({
       guidanceTarget: lastGuidanceTarget,
       camera,
@@ -1331,6 +1412,7 @@ function animate(nowMs) {
       radioEnabled: userRadioComms,
       subtitlesEnabled: userSubtitles,
     });
+    v8Bridge?.update?.(rawDt, elapsedSec, frameEvents);
   } else if (
     activePreset === 'overall_gameplay' ||
     activePreset === 'environment_vista' ||
@@ -1346,6 +1428,8 @@ function animate(nowMs) {
   } else if (activePreset) {
     missionGuidanceHud?.update?.({ inTitleMode, inLookDevMode: true, isPaused, isAgentMode, pointerLocked: false, dt: rawDt });
     v2Overlays?.update?.({ player: getLocalPlayer(), state: matchState, screen: ui.getScreen(), inLookDevMode: true, dt: rawDt });
+  } else {
+    v8Bridge?.update?.(rawDt, elapsedSec, []);
   }
 
   pipeline.renderFrame(elapsedSec, rawDt);

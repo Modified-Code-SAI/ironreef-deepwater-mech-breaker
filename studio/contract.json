@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "7.0.0",
-  "updated_at_utc": "2026-12-21T12:25:00Z",
+  "version": "8.0.0",
+  "updated_at_utc": "2026-12-21T15:35:35Z",
   "stage_0_contract": {
     "execution_mode": "full-studio-build",
     "license_mode": "commercial_public",
@@ -11,9 +11,9 @@
     "banned_backends": ["Hunyuan3D", "SF3D", "OpenAL Soft static", "GPL/AGPL runtime", "Shadertoy default CC BY-NC-SA", "LYGIA"],
     "dimension_genre_hud": {
       "modality": "3d_realtime",
-      "genre": "underwater_diver_mech_extraction_action",
+      "genre": "open_world_underwater_mech_action_adventure",
       "hud_profile": "action_rpg_shooter",
-      "hud_max_coverage_ratio": 0.14,
+      "hud_max_coverage_ratio": 0.16,
       "hud_max_words": 28,
       "hud_emojis_allowed": 0
     },
@@ -58,5 +58,19 @@
   "frozen_runtime_contracts": [
     "src/app/visual_sync.mjs:FALLBACK_MUZZLE_LOCAL",
     "pelagic_standard neutral tint (1.0)"
-  ]
+  ],
+  "v8_overhaul_locks": {
+    "codename": "Abyssal Odyssey",
+    "campaign_structure": "seamless_persistent_open_world_5_biomes",
+    "story_arc": "3_act_6_mission_carrier_ix_project_charybdis",
+    "voice_cast": ["Handler Mara Vane (VALKYRIE-ACTUAL, af_bella)", "Dr. Mireille Sato (ARCHIVIST-09, af_sarah)", "Captain Rook Kestrel (HADAL INTERCEPT, am_michael)"],
+    "menu_and_hud": "command_deck_bathymetric_map_story_journal_diegetic_hud",
+    "locomotion": "hybrid_tactile_seafloor_walk_and_buoyant_hydro_glide",
+    "weapons": "underwater_drag_2stage_torpedo_catenary_harpoon_steam_vent_swappable_loadouts",
+    "mech_animation_strategy": "layered_procedural_kinematics_3d_ik_over_frozen_v7_hulls",
+    "audio_architecture": "4_layer_sfx_kokoro_82m_vo_5th_exploration_stem",
+    "world_atmosphere": "snell_window_silt_bubbles_reactive_ecosystem_12_plus_pois",
+    "multiplayer_scope": "solo_first_preserved_coop_and_2v2_tab",
+    "stage_2_lookdev_plate_dir": "studio/lookdev_v8"
+  }
 }

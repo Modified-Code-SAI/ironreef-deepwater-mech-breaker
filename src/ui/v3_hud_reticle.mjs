@@ -21,7 +21,9 @@ export const V3_HUD_CSS = `
 .ir-skill-slot[data-ready="true"] { border-color: #F59E0B; box-shadow: 0 0 12px rgba(245, 158, 11, 0.38); color: #FDE68A; }
 .ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #FFFFFF; }
 .ir-skill-charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(245, 158, 11, 0.24); pointer-events: none; transition: height 90ms linear; }
-.ir-skill-key { position: absolute; bottom: 2px; right: 3px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; color: #F59E0B; line-height: 1; }
+.ir-skill-key { position: absolute; bottom: 2px; right: 3px; font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 700; color: #F59E0B; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95); }
+.ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 10, 20, 0.72); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; pointer-events: none; z-index: 3; }
+.ir-skill-cd:empty { display: none; }
 .ir-core6-ctx-row { position: absolute; bottom: calc(100% + 4px); right: 0; display: flex; gap: 4px; pointer-events: none; }
 .ir-ctx-badge { display: none; padding: 1px 5px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; color: #67E8F9; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em; }
 .ir-ctx-badge[data-tone="amber"] { border-color: #F59E0B; color: #FDE68A; }

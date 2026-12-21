@@ -390,8 +390,34 @@
       "total_mb": 0.215,
       "sample_rate": 48000,
       "status": "certified"
+    },
+    "sfx_bank_v8": {
+      "path": "assets/audio/sfx_v8/*.ogg",
+      "generator": "tools/forge_v8_audio_suite.py (clean-room 4-layer DSP synthesis, 48 kHz Ogg Vorbis, Ironreef original)",
+      "count": 23,
+      "total_mb": 0.126,
+      "sample_rate": 48000,
+      "status": "certified"
+    },
+    "voiceover_v8": {
+      "path": "assets/audio/vo_v8/*.ogg",
+      "generator": "Kokoro-82M (Apache-2.0) — af_bella (Vane), af_sarah (Sato), am_michael (Kestrel)",
+      "count": 26,
+      "total_mb": 1.38,
+      "loudness_lufs": -16
+    },
+    "music_stem_05_odyssey": {
+      "path": "assets/audio/music_05_odyssey_explore.ogg",
+      "generator": "tools/forge_v8_audio_suite.py (116 BPM D minor 16-bar seamless loop)",
+      "count": 1,
+      "size_bytes": 113776
     }
   },
+  "portraits_v8": [
+    { "id": "char_vane", "path": "assets/portraits/char_vane.png", "generator": "Nano Banana offline portrait", "size": "256x256" },
+    { "id": "char_sato", "path": "assets/portraits/char_sato.png", "generator": "Nano Banana offline portrait", "size": "256x256" },
+    { "id": "char_kestrel", "path": "assets/portraits/char_kestrel.png", "generator": "Nano Banana offline portrait", "size": "256x256" }
+  ],
   "total_glb_mb": 57.292,
   "total_glb_count": 27
 }

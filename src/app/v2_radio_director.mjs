@@ -116,7 +116,7 @@ const DIRECT_EVENT_SCRIPTS = Object.freeze({
   threat_escalated: { key: 'cartel_escalation', ...HADAL, tone: 'hadal', priority: 75, durationSec: 3.6, cooldownSec: 36, text: 'Cartel threat escalated.' },
 });
 
-function clampRadioWords(raw, maxWords = 5) {
+function clampRadioWords(raw, maxWords = 28) {
   const words = String(raw || '').trim().split(/\s+/).filter(Boolean);
   return words.slice(0, maxWords).join(' ');
 }

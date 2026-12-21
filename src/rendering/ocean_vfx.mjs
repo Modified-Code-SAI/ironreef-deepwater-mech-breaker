@@ -2280,29 +2280,29 @@ export class OceanVFXSystem {
             col += uRimCol * rim * 1.35 * pulse;
             float alpha = clamp((0.42 + core * 0.64 + rim * 0.48) * uOpacity, 0.0, 0.99);
             if (alpha < 0.01) discard;
-            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(7.5)), alpha);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.8)), alpha);
           }
         `,
       });
 
     // Geometries aligned along +Z (matching Object3D.lookAt(pos + velDir) in src/main.mjs)
-    const cavOuterGeo = new THREE.CylinderGeometry(0.055, 0.22, 3.1, 10, 1, false);
+    const cavOuterGeo = new THREE.CylinderGeometry(0.038, 0.125, 2.35, 10, 1, false);
     cavOuterGeo.rotateX(Math.PI * 0.5);
-    const cavCoreGeo = new THREE.CylinderGeometry(0.030, 0.115, 2.5, 8, 1, false);
+    const cavCoreGeo = new THREE.CylinderGeometry(0.022, 0.068, 1.9, 8, 1, false);
     cavCoreGeo.rotateX(Math.PI * 0.5);
-    cavCoreGeo.translate(0, 0, 0.16);
+    cavCoreGeo.translate(0, 0, 0.12);
 
-    const plasmaOuterGeo = new THREE.CylinderGeometry(0.10, 0.30, 3.6, 10, 1, false);
+    const plasmaOuterGeo = new THREE.CylinderGeometry(0.065, 0.175, 2.8, 10, 1, false);
     plasmaOuterGeo.rotateX(Math.PI * 0.5);
-    const plasmaCoreGeo = new THREE.CylinderGeometry(0.055, 0.155, 3.0, 8, 1, false);
+    const plasmaCoreGeo = new THREE.CylinderGeometry(0.036, 0.095, 2.35, 8, 1, false);
     plasmaCoreGeo.rotateX(Math.PI * 0.5);
-    plasmaCoreGeo.translate(0, 0, 0.18);
+    plasmaCoreGeo.translate(0, 0, 0.14);
 
-    const railNeedleGeo = new THREE.CylinderGeometry(0.032, 0.105, 5.2, 8, 1, false);
+    const railNeedleGeo = new THREE.CylinderGeometry(0.022, 0.068, 3.6, 8, 1, false);
     railNeedleGeo.rotateX(Math.PI * 0.5);
-    const railSheathGeo = new THREE.CylinderGeometry(0.085, 0.22, 4.4, 8, 1, true);
+    const railSheathGeo = new THREE.CylinderGeometry(0.055, 0.13, 3.1, 8, 1, true);
     railSheathGeo.rotateX(Math.PI * 0.5);
-    railSheathGeo.translate(0, 0, -0.2);
+    railSheathGeo.translate(0, 0, -0.15);
 
     const mortarOrbGeo = new THREE.SphereGeometry(0.46, 16, 12);
     const mortarRimGeo = new THREE.TorusGeometry(0.64, 0.065, 8, 24);

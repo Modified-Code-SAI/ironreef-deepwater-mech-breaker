@@ -137,6 +137,7 @@ export function createCameraController({
   let smoothedShoulderSign = 1.0;
   let recoilPitchKick = 0;
   let recoilYawKick = 0;
+  let fovPunchDeg = 0;
   let kineticSlowMoActive = false;
   let divePodTimer = 0;
   const DIVE_POD_INTRO_SEC = 1.6;
@@ -327,7 +328,8 @@ export function createCameraController({
     if ((lp.boostActiveTimer || 0) > 0) rawSurge = 8.0;
     const comfortFovMult = effectiveShake <= 0.05 ? 0.35 : 0.72 + motionBlurScale * 0.28;
     const slowMoFov = kineticSlowMoActive ? -3.5 : 0;
-    const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov;
+    fovPunchDeg *= Math.max(0, 1 - dt * 11.0);
+    const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov + fovPunchDeg;
     smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * Math.min(1, dt * 6.8);
 
     const targetFov = THREE.MathUtils.clamp(effectiveFovBase + smoothedFovDelta, 46, 100);
@@ -445,7 +447,7 @@ export function createCameraController({
       camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
     }
 
-    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP);
+    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP) + (lp.walkBlend > 0.1 ? Math.abs(Math.sin(lp.stridePhase || 0)) * 0.12 * lp.walkBlend : 0);
     const lookDist = 26.0;
     const lookShoulder = shoulderOffset * 0.72;
     _tmpCamLook.set(
@@ -496,6 +498,9 @@ export function createCameraController({
     addRecoilKick: (pitchRad = 0.018, yawRad = 0) => {
       recoilPitchKick = THREE.MathUtils.clamp(recoilPitchKick + pitchRad, -0.14, 0.14);
       recoilYawKick = THREE.MathUtils.clamp(recoilYawKick + yawRad, -0.10, 0.10);
+    },
+    addFovPunch: (deg = 2.0) => {
+      fovPunchDeg = THREE.MathUtils.clamp(fovPunchDeg + deg, -4.0, 5.0);
     },
     setKineticSlowMo: (active) => {
       kineticSlowMoActive = Boolean(active);

@@ -346,6 +346,7 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
   const uniforms = {
     uTime: { value: 0.0 },
     uCameraWorldPos: { value: new THREE.Vector3(0, -18, 0) },
+    uPlayerWorldPos: { value: new THREE.Vector3(14, -22, 0) },
     uOriginOffset: { value: new THREE.Vector3(0, 0, 0) },
     uSunDir: { value: new THREE.Vector3(0.32, 0.91, 0.26).normalize() },
     uSunColor: { value: new THREE.Color('#fff6e0') },
@@ -910,9 +911,11 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           float gridLine = 1.0 - smoothstep(0.012, 0.044, min(gridCell.x, gridCell.y));
 
           float slopeEdge = 1.0 - clamp(uwN.y, 0.0, 1.0);
-          float pulseEnergy = uSonarAlpha * (
-            leadRing * (1.35 + slopeEdge * 0.90) +
-            trailBand * (contourLine * 0.95 + gridLine * 0.42 + slopeEdge * 0.24)
+          // Keep hero mech & immediate 6m launch zone crisp (never bleached by own [Q] ping!)
+          float selfClear = smoothstep(6.0, 16.0, sonarDist);
+          float pulseEnergy = uSonarAlpha * selfClear * (
+            leadRing * (0.95 + slopeEdge * 0.65) +
+            trailBand * (contourLine * 0.48 + gridLine * 0.20 + slopeEdge * 0.16)
           );
 
           // High-Visibility accessibility mode keeps gentle persistent bathymetric contours in dark abyss
@@ -921,7 +924,7 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
             * (contourLine * 0.36 + slopeEdge * 0.16);
 
           float totalSonar = (pulseEnergy + hiVisContours) * uUwSonarBoost;
-          outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.85);
+          outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.44);
         }
 
         // Final NaN/firefly clamp before HDR bloom
@@ -1220,9 +1223,10 @@ export function applyUnderwaterFoliageShader(material, sharedUniforms, options =
                             * step(sonarDist, uSonarRadius + 2.5);
             float elevFrac = abs(fract(vUwWorldPos.y * 0.25 + 0.5) - 0.5);
             float contourLine = 1.0 - smoothstep(0.06, 0.24, elevFrac);
-            float pulseEnergy = uSonarAlpha * (leadRing * 0.48 + trailBand * contourLine * 0.10);
+            float selfClear = smoothstep(6.0, 16.0, sonarDist);
+            float pulseEnergy = uSonarAlpha * selfClear * (leadRing * 0.38 + trailBand * contourLine * 0.08);
             float totalSonar = pulseEnergy * uUwSonarBoost;
-            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.20);
+            outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.16);
           }
 
           // Final NaN/firefly clamp before HDR bloom

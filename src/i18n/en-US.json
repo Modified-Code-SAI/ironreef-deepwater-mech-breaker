@@ -38,5 +38,14 @@
   "controls.guidance": "GUIDANCE TOGGLE",
   "controls.shoulderSwap": "SHOULDER SWAP",
   "controls.floodlight": "FLOODLIGHT",
-  "controls.moodCycle": "CYCLE LIGHTING"
+  "controls.moodCycle": "CYCLE LIGHTING",
+  "controls.steamVent": "THERMAL STEAM VENT",
+  "controls.anchorBrace": "ANCHOR BRACE",
+  "controls.openMap": "BATHYMETRIC MAP",
+  "controls.openJournal": "STORY JOURNAL",
+  "controls.commandDeck": "COMMAND DECK",
+  "v8.continue": "CONTINUE EXPEDITION",
+  "v8.newCampaign": "NEW CAMPAIGN",
+  "v8.hangar": "MECH HANGAR",
+  "v8.multiplayer": "CO-OP & 2V2"
 }

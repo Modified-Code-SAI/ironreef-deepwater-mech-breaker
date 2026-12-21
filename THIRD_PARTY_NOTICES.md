@@ -67,3 +67,18 @@ All runtime provenance and per-asset disclosures are maintained in [studio/ai_pr
 ### Blender 5.2 LTS — GPL-3.0 Authoring Application
 - **Source:** https://www.blender.org
 - **Usage:** Offline authoring tool only (no Blender code is linked or shipped). Exported `.glb` meshes, baked PBR textures, rigs, and animations belong solely to the creator.
+
+## v8.0 "Abyssal Odyssey" Additional Asset Bank (Package retains `"7.0.0"` per V7-02)
+
+### v8.0 Layered SFX Bank (`assets/audio/sfx_v8/*.ogg`)
+- **License:** All Rights Reserved — Ironreef Original IP (offline Python/NumPy/DSP synthesis via `tools/forge_v8_audio_suite.py`).
+- **Usage:** 23 mastered 48 kHz Ogg Vorbis 4-layer dry-cockpit, wet sub-bass, cavitation fizz, torpedo ignition, steam-vent, seabed footstep, hydro-launch, whale call, and UI deck SFX (`0.126 MB` total). Legacy `assets/audio/sfx/` remains byte-identical.
+
+### v8.0 3-Character Story Voiceovers (`assets/audio/vo_v8/*.ogg`) — Kokoro-82M (Apache-2.0)
+- **Usage:** 26 offline neural VO clips (`1.38 MB`, `-16 LUFS`, 48 kHz mono Ogg Vorbis) for Handler Mara Vane (`af_bella`), Dr. Mireille Sato (`af_sarah`), and Captain Rook Kestrel (`am_michael`).
+
+### v8.0 Exploration Music Stem (`assets/audio/music_05_odyssey_explore.ogg`)
+- **Usage:** 1 seamless 16-bar `116 BPM` D minor exploration music loop (`33.10s`, `0.109 MB`, synthesized offline via `tools/forge_v8_audio_suite.py`).
+
+### v8.0 Character Bust Portraits (`assets/portraits/char_*.png`)
+- **Usage:** 3 cohesive `256×256` lossless PNG character portraits (`char_vane.png`, `char_sato.png`, `char_kestrel.png`) generated offline during Stage-2/Phase-6 production (Nano Banana image-generator). Zero runtime generative calls.

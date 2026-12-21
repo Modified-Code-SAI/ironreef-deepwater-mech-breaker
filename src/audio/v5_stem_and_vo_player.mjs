@@ -2,7 +2,7 @@
 // Strictly performs ZERO network fetches unless URLs are explicitly present in audioManifest
 // so development/public builds stay 100% free of 404 console errors until Milestone 5 populates stems.
 
-const STEM_KEYS = Object.freeze(['explore', 'tension', 'combat', 'boss']);
+const STEM_KEYS = Object.freeze(['explore', 'tension', 'combat', 'boss', 'odyssey']);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export class V5StemAndVOPlayer {
@@ -134,7 +134,8 @@ export class V5StemAndVOPlayer {
       boss: boss > 0.25 ? boss : 0,
       combat: combat * (1 - boss * 0.55),
       tension: tension * (1 - Math.max(combat, boss) * 0.5),
-      explore: clamp01(1 - Math.max(combat * 0.75, boss * 0.9, tension * 0.4)),
+      explore: clamp01(1 - Math.max(combat * 0.75, boss * 0.9, tension * 0.4)) * 0.55,
+      odyssey: clamp01(1 - Math.max(combat * 0.85, boss * 0.95, tension * 0.65)) * 0.62,
     };
     const now = this.ctx.currentTime;
     for (const [key, g] of this.stemGains.entries()) {

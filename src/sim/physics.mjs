@@ -15,6 +15,7 @@ import {
 } from './constants.mjs';
 import { clamp } from './prng.mjs';
 import { computeHydrostaticPressure } from './world_gen.mjs';
+import { createHydroLocomotionState, evaluateV8HydroLocomotion } from './v8_hydro_locomotion.mjs';
 
 export const MAX_PITCH_RAD = 1.36; // ±78° effortless 3D diving & ascending
 
@@ -79,6 +80,7 @@ export function createMechPhysicsState(frameId = 'breaker', spawnPos = [0, -18, 
     pressureAtm: 1,
     nearThermalVent: false,
     tether: null, // { active, targetType, targetId, anchorPos: [x,y,z], restLength, reeling }
+    ...createHydroLocomotionState(),
   };
 }
 
@@ -110,6 +112,8 @@ export function stepUnderwaterBody(
     augMods = null,
     overdriveEffects = null,
     curseMods = null,
+    enableV8Locomotion = true,
+    timeSec = 0,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
@@ -326,9 +330,36 @@ export function stepUnderwaterBody(
   const accLocalY = forceLocalY / (spec.massKg * spec.addedMass[1]);
   const accLocalF = forceLocalF / (spec.massKg * spec.addedMass[2]);
 
-  // Transform local acceleration back to world space + world-vertical hover heave
+  // v8.0 Dual-State Hydro-Mech Locomotion (Seafloor Walk <-> Buoyant Hydro-Glide + Surface Bobbing)
+  const locoOut = enableV8Locomotion
+    ? evaluateV8HydroLocomotion(body, control, worldSample, clearanceY, dt, {
+        alive,
+        staggered,
+        timeSec,
+        forwardSpeed: vLocalF,
+      })
+    : {
+        locomotionMode: body.locomotionMode || 'hydro_glide',
+        stridePhase: body.stridePhase || 0,
+        walkBlend: body.walkBlend || 0,
+        surfaceBobbing: false,
+        footstepEvent: null,
+        hydroLaunchEvent: null,
+        walkSeatingAccY: 0,
+        bankLiftAccY: 0,
+        surfaceWaveAccY: 0,
+      };
+
+  // Transform local acceleration back to world space + world-vertical hover heave + v8 hydro forces
   let ax = basis.right[0] * accLocalX + basis.up[0] * accLocalY + basis.forward[0] * accLocalF;
-  let ay = basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF + worldHeaveAccY;
+  let ay =
+    basis.right[1] * accLocalX +
+    basis.up[1] * accLocalY +
+    basis.forward[1] * accLocalF +
+    worldHeaveAccY +
+    locoOut.walkSeatingAccY +
+    locoOut.bankLiftAccY +
+    locoOut.surfaceWaveAccY;
   let az = basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
 
   // Neutral buoyancy equilibrium (W = B when alive; negative sink in Brine Pools or if KO'd)
@@ -443,12 +474,16 @@ export function stepUnderwaterBody(
     const n = worldSample?.normal || [0, 1, 0];
     const vn = dot3(body.vel, n);
     if (vn < 0) {
-      // Slide cleanly along seabed normal with slight silt friction
-      body.vel[0] -= n[0] * vn * 1.05;
-      body.vel[1] -= n[1] * vn * 1.05;
-      body.vel[2] -= n[2] * vn * 1.05;
-      body.vel[0] *= 0.94;
-      body.vel[2] *= 0.94;
+      // Slide cleanly along seabed normal; apply impact silt friction only on hard landing impacts
+      const hardImpact = vn < -2.0 && body.locomotionMode !== 'seafloor_walk';
+      const bounce = body.locomotionMode === 'seafloor_walk' ? 1.0 : 1.05;
+      body.vel[0] -= n[0] * vn * bounce;
+      body.vel[1] -= n[1] * vn * bounce;
+      body.vel[2] -= n[2] * vn * bounce;
+      if (hardImpact) {
+        body.vel[0] *= 0.94;
+        body.vel[2] *= 0.94;
+      }
     }
   }
 
@@ -474,5 +509,11 @@ export function stepUnderwaterBody(
     recoilSpreadMult: body.recoilSpreadMult,
     inThermocline: body.inThermocline,
     inBrinePool: body.inBrinePool,
+    locomotionMode: locoOut.locomotionMode,
+    stridePhase: locoOut.stridePhase,
+    walkBlend: locoOut.walkBlend,
+    surfaceBobbing: locoOut.surfaceBobbing,
+    footstepEvent: locoOut.footstepEvent,
+    hydroLaunchEvent: locoOut.hydroLaunchEvent,
   };
 }

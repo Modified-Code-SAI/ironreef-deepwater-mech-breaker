@@ -96,8 +96,8 @@ export function getMenuCameraPose(uiScreen = 'TITLE', elapsedSec = 0, _ignoredMo
     lookX = hx + 2.55; lookY = hy + 2.35; lookZ = hz + 1.8; fov = 49; mechYaw = -0.34;
   } else {
     const sway = Math.sin(t * 0.18) * 0.80;
-    camX = hx + 2.65 + sway; camY = hy + 2.68 + Math.sin(t * 0.42) * 0.10; camZ = hz - 9.85 + Math.cos(t * 0.18) * 0.42;
-    lookX = hx + 1.85; lookY = hy + 2.28; lookZ = hz + 0.45; fov = 45; mechYaw = -0.26;
+    camX = hx + 2.65 + sway; camY = hy + 3.05 + Math.sin(t * 0.42) * 0.10; camZ = hz - 11.45 + Math.cos(t * 0.18) * 0.42;
+    lookX = hx + 1.85; lookY = hy + 2.68; lookZ = hz + 0.45; fov = 46; mechYaw = -0.26;
   }
 
   if (out) {

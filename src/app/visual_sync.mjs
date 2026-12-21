@@ -580,6 +580,7 @@ export function createVisualSync({
     if (!isLocal && instantiationBudget.active) instantiationBudget.used++;
 
     inst.root.name = `PlayerMech_${p.id}`;
+    inst.root.userData.entityId = p.id;
     actorsGroup.add(inst.root);
 
     const { sockets, aimBones } = cacheMechRigHandles(inst.root);
@@ -1005,7 +1006,7 @@ export function createVisualSync({
             walkThreshold: 2.2,
             runThreshold: 14.5,
             idleClip: 'idle',
-            walkClip: 'move',
+            walkClip: p.locomotionMode === 'seafloor_walk' ? 'idle' : 'move',
             runClip: 'boost',
           });
           rec.lastAnim = targetClip;
