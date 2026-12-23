@@ -35,9 +35,9 @@ export const V8_CHARACTERS = Object.freeze({
 
 export const V8_DIVE_BELLS = Object.freeze({
   dry_dock_hub: Object.freeze({ id: 'dry_dock_hub', label: 'SUBMERGED DRY-DOCK', pos: [14, -22, 0], depthM: 22, unlockedByDefault: true }),
-  bell_alpha: Object.freeze({ id: 'bell_alpha', label: 'DIVE-BELL ALPHA', pos: [20, -108, -135], depthM: 108, unlockedByDefault: false }),
-  bell_bravo: Object.freeze({ id: 'bell_bravo', label: 'DIVE-BELL BRAVO', pos: [92, -218, -228], depthM: 218, unlockedByDefault: false }),
-  bell_apex: Object.freeze({ id: 'bell_apex', label: 'DIVE-BELL APEX', pos: [198, -396, -342], depthM: 396, unlockedByDefault: false }),
+  bell_alpha: Object.freeze({ id: 'bell_alpha', label: 'DIVE-BELL ALPHA', pos: [20, -112, -135], depthM: 112, unlockedByDefault: false }),
+  bell_bravo: Object.freeze({ id: 'bell_bravo', label: 'DIVE-BELL BRAVO', pos: [110, -265, -245], depthM: 265, unlockedByDefault: false }),
+  bell_apex: Object.freeze({ id: 'bell_apex', label: 'DIVE-BELL APEX', pos: [195, -410, -355], depthM: 410, unlockedByDefault: false }),
 });
 
 export const V8_WORLD_POIS = Object.freeze([

@@ -20,7 +20,6 @@
 
 const GENRE_THEMES = {
   anime_kinetic: {
-    googleFontUrl: 'https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,700;1,700&family=Russo+One&display=swap',
     displayFont: "'Russo One', 'Chakra Petch', sans-serif",
     uiFont: "'Chakra Petch', sans-serif",
     skewDeg: '-9deg',
@@ -32,7 +31,6 @@ const GENRE_THEMES = {
     surfaceBg: 'rgba(8, 12, 24, 0.82)',
   },
   dark_fantasy: {
-    googleFontUrl: 'https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rajdhani:wght@600;700&display=swap',
     displayFont: "'Cinzel', serif",
     uiFont: "'Rajdhani', sans-serif",
     skewDeg: '0deg',
@@ -44,7 +42,6 @@ const GENRE_THEMES = {
     surfaceBg: 'rgba(12, 10, 14, 0.86)',
   },
   tactical_scifi: {
-    googleFontUrl: 'https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Chakra+Petch:wght@600;700&display=swap',
     displayFont: "'Orbitron', sans-serif",
     uiFont: "'Chakra Petch', sans-serif",
     skewDeg: '0deg',
@@ -56,7 +53,6 @@ const GENRE_THEMES = {
     surfaceBg: 'rgba(6, 14, 24, 0.80)',
   },
   heroic_stylized: {
-    googleFontUrl: 'https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@700;800&display=swap',
     displayFont: "'Bebas Neue', sans-serif",
     uiFont: "'Plus Jakarta Sans', sans-serif",
     skewDeg: '-4deg',

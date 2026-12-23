@@ -3,6 +3,8 @@
 // ("HADAL INTERCEPT") non-blocking caption queue driven strictly by sim events & telemetry,
 // including connected 4-chapter deep-sea mystery expedition comms.
 
+import { evaluateReactiveBark, resetBarkCooldowns } from '../sim/v10_economy_and_endgame.mjs';
+
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const VANE = Object.freeze({ speaker: 'HANDLER VANE', callsign: 'VALKYRIE-ACTUAL' });
 const HADAL = Object.freeze({ speaker: 'CARTEL CHANNEL', callsign: 'HADAL INTERCEPT' });
@@ -18,7 +20,7 @@ export const SOS_BEACON_SCRIPTS = Object.freeze([
   { ...HADAL, tone: 'hadal', priority: 82, dur: 3.8, text: 'SOS-02: Cartel salvage claim.' },
   { ...VANE, tone: 'pelagic', priority: 82, dur: 3.8, text: 'SOS-03: Kelp acoustic shadow.' },
   { ...VANE, tone: 'alert', priority: 84, dur: 3.8, text: 'SOS-04: KRAKEN-CORE rogue AI.' },
-  { ...HADAL, tone: 'hadal', priority: 82, dur: 3.8, text: 'SOS-05: 5x relics on rim.' },
+  { ...HADAL, tone: 'hadal', priority: 82, dur: 3.8, text: 'SOS-05: 6x relics on rim.' },
   { ...VANE, tone: 'pelagic', priority: 82, dur: 3.8, text: 'SOS-06: Thermocline shear ahead.' },
   { ...VANE, tone: 'alert', priority: 84, dur: 3.8, text: 'SOS-07: Project Charybdis awake.' },
   { ...HADAL, tone: 'hadal', priority: 85, dur: 3.8, text: 'SOS-08: Winch tracked. Closing.' },
@@ -167,6 +169,7 @@ export class V2RadioDirector {
     this._wasExtracting = false;
     this._lastTick = -1;
     this._historyCount = 0;
+    resetBarkCooldowns();
   }
 
   _emitSquelch(phase, tone, opts) {
@@ -182,7 +185,7 @@ export class V2RadioDirector {
     if (this._timeSec < (this._cooldowns.get(key) || 0)) return false;
     if (this._active?.key === key || this._queue.some((q) => q.key === key)) return false;
 
-    const clampedText = clampRadioWords(text, 5);
+    const clampedText = clampRadioWords(text, 28);
     if (!clampedText) return false;
     const item = {
       key,
@@ -220,6 +223,11 @@ export class V2RadioDirector {
       return;
     }
 
+    if (kind === 'stagger_overload') {
+      const b = evaluateReactiveBark('stagger_chain', this._timeSec);
+      if (b) this.enqueue(b);
+    }
+
     if (kind === 'landmark_entered' && isLocal) {
       const lmKey = normalizeLandmarkKey(evt.landmarkId || evt.id || evt.name);
       const sc = lmKey ? LANDMARK_SCRIPTS[lmKey] : null;
@@ -229,11 +237,11 @@ export class V2RadioDirector {
       const sc = SOS_BEACON_SCRIPTS[idx];
       if (sc) this.enqueue({ key: `sos_beacon_${idx + 1}`, ...sc, durationSec: sc.dur, once: true });
     } else if (kind === 'relic_collected' && isLocal) {
-      const tier = Number(evt.tier ?? evt.multiplier ?? (evt.relicType === 'hadal_artifact' ? 5.0 : evt.relicType === 'twilight_relic' ? 2.5 : 1.0));
+      const tier = Number(evt.tier ?? evt.multiplier ?? (evt.relicType === 'hadal_artifact' ? 6.0 : evt.relicType === 'twilight_relic' ? 2.5 : 1.0));
       if (tier >= 5.0) {
         this.enqueue({
-          key: 'relic_hadal_5x', ...HADAL, tone: 'hadal', priority: 88, durationSec: 3.8, cooldownSec: 28,
-          text: '5x Hadal Relic tracked.',
+          key: 'relic_hadal_6x', ...HADAL, tone: 'hadal', priority: 88, durationSec: 3.8, cooldownSec: 28,
+          text: '6x Hadal Relic tracked.',
         });
       } else if (tier >= 2.5) {
         this.enqueue({
@@ -322,6 +330,10 @@ export class V2RadioDirector {
     } else if (kind === 'parry_success' && isLocal) {
       this._parryStreak = this._timeSec - this._lastParrySec <= 14.0 ? this._parryStreak + 1 : 1;
       this._lastParrySec = this._timeSec;
+      if (this._parryStreak >= 2) {
+        const b = evaluateReactiveBark('parry_streak', this._timeSec);
+        if (b) this.enqueue(b);
+      }
       if (this._parryStreak >= 3) {
         this.enqueue({
           key: 'parry_streak_high', ...HADAL, tone: 'hadal', priority: 78, durationSec: 3.4, cooldownSec: 24,
@@ -368,14 +380,27 @@ export class V2RadioDirector {
     if (extracting && !this._wasExtracting) this._ingestEvent({ kind: 'extraction_started' }, lp.id);
     this._wasExtracting = extracting;
 
+    if (lp.alive && lp.maxHp > 0 && lp.hp / lp.maxHp < 0.30) {
+      const b = evaluateReactiveBark('low_hull', this._timeSec);
+      if (b) this.enqueue(b);
+    }
+    if ((lp.curseStacks || 0) >= 2) {
+      const b = evaluateReactiveBark('relic_high', this._timeSec);
+      if (b) this.enqueue(b);
+    }
+
     const enemies = Array.isArray(simState.enemies) ? simState.enemies : [];
     if (!lp.pos) return;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (!e || !e.alive || !e.pos) continue;
-      if (e.archetype !== 'boss_kraken_core' && e.archetype !== 'charybdis_leviathan') continue;
+      if (e.archetype !== 'kraken_core' && e.archetype !== 'boss_kraken_core' && e.archetype !== 'charybdis_leviathan') continue;
       if (Math.hypot(e.pos[0] - lp.pos[0], e.pos[1] - lp.pos[1], e.pos[2] - lp.pos[2]) > 210) continue;
-      if (e.archetype === 'boss_kraken_core') {
+      if ((e.phase || 1) >= 3) {
+        const b = evaluateReactiveBark('boss_enrage', this._timeSec);
+        if (b) this.enqueue(b);
+      }
+      if (e.archetype === 'boss_kraken_core' || e.archetype === 'kraken_core') {
         this._ingestEvent({ kind: 'kraken_phase', phase: e.phase || 1 }, lp.id);
       } else {
         this.enqueue({

@@ -32,6 +32,12 @@ const AUGMENT_SHORT_CHIPS = Object.freeze({
   slingshot_mine_whip: '+45% SLAM / 22M AOE', relic_siphon_winch: '+20% PAY / +30% VLT',
   brine_coated_plating: '-50% HAZ / +120M DEP', abyssal_overdrive_core: '+35% OVR / +2.5S DUR',
   twin_harpoon_capacitor: '-30% HRP / +95 HEAL', hadal_resonance_lance: '+22% DMG / +20% PRC',
+  pressure_vent_cells: '+12% CAP / -20% HAZ', ballast_trim_fins: '+10% THR / +1.5M LOCK',
+  sonar_echo_baffles: '+25M LOCK / +12% STG', reinforced_bulkhead: '+90M DEP / +18% VLT',
+  curse_conduit_coil: '+10% DMG / +18% PAY', vortex_dampener_rig: '40% RES / +18% ROF',
+  tether_breaker_spools: '-20% HRP / +30% SLAM', aegis_pulse_matrix: '+25% PARRY / +15% OVR',
+  leviathan_bane_core: '+18% DMG / +22% STG', pelagic_overclock_bus: '+25 MAX / +2.0S OVR',
+  hadal_breach_reactor: '+120 HEAL / +25% PRC', singularity_prism_lens: '+45M LOCK / +22 OVR',
 });
 
 const RARITY_STYLE = Object.freeze({
@@ -57,8 +63,9 @@ export function formatAugmentCard(aug, index = 0) {
   const rarity = RARITY_STYLE[aug?.rarity] ? aug.rarity : 'common';
   const rMeta = RARITY_STYLE[rarity];
   const title = sanitizeNoEmoji(aug?.name || aug?.id || 'AUGMENT').toUpperCase().split(/\s+/).slice(0, 3).join(' ');
-  const statChip = sanitizeNoEmoji(AUGMENT_SHORT_CHIPS[aug?.id] || aug?.summary || '').split(/\s+/).slice(0, 4).join(' ').toUpperCase();
-  return { index, id: aug?.id || `aug_${index}`, keyLabel: `[${index + 1}]`, title, statChip, rarity, color: rMeta.color, shape: rMeta.shape, iconSvg: `<svg viewBox="0 0 12 12" width="11" height="11" fill="none">${rMeta.svg}</svg>` };
+  const statChip = sanitizeNoEmoji(AUGMENT_SHORT_CHIPS[aug?.id] || aug?.summary || '').split(/\s+/).slice(0, 5).join(' ').toUpperCase();
+  const completesSynergy = Boolean(aug?.completesSynergy);
+  return { index, id: aug?.id || `aug_${index}`, keyLabel: `[${index + 1}]`, title, statChip, completesSynergy, rarity, color: rMeta.color, shape: rMeta.shape, iconSvg: `<svg viewBox="0 0 12 12" width="11" height="11" fill="none">${rMeta.svg}</svg>` };
 }
 
 export function applyColorblindPreset(rootEl, mode = 'default') {
@@ -191,14 +198,24 @@ export function createV2TacticalOverlays({
   radioEl.innerHTML = `<div class="ir-v2-radio-head"><span id="ir-v2-radio-ico"></span><span id="ir-v2-radio-call">VALKYRIE-ACTUAL</span></div><div class="ir-v2-radio-text" id="ir-v2-radio-text"></div><div class="ir-v2-radio-bar"><div class="ir-v2-radio-fill" id="ir-v2-radio-fill"></div></div>`;
   hudEl.appendChild(radioEl);
 
+  const parryArc = reticleEl.querySelector('#ir-v2-parry-arc');
+  const odArc = reticleEl.querySelector('#ir-v2-overdrive-arc');
+  const magEl = reticleEl.querySelector('#ir-v2-maglock-glyph');
+  const augCardsHost = augBarEl.querySelector('#ir-v2-aug-cards');
+  const augTimerFill = augBarEl.querySelector('#ir-v2-aug-timer-fill');
+  const radioIcoEl = radioEl.querySelector('#ir-v2-radio-ico');
+  const radioCallEl = radioEl.querySelector('#ir-v2-radio-call');
+  const radioTextEl = radioEl.querySelector('#ir-v2-radio-text');
+  const radioFillEl = radioEl.querySelector('#ir-v2-radio-fill');
+
   function renderDraftCards(cards) {
-    const host = augBarEl.querySelector('#ir-v2-aug-cards');
-    if (!host) return;
-    host.innerHTML = cards.map((raw, idx) => {
+    if (!augCardsHost) return;
+    augCardsHost.innerHTML = cards.map((raw, idx) => {
       const c = formatAugmentCard(raw, idx);
-      return `<button class="ir-v2-aug-card" data-idx="${idx}" data-sel="${idx === draftSelectedIdx}" style="--card-col:${c.color};"><div class="ir-v2-aug-head"><span>${c.keyLabel}</span><span>${c.iconSvg}</span></div><div class="ir-v2-aug-title">${c.title}</div><div class="ir-v2-aug-chip">${c.statChip}</div></button>`;
+      const badge = c.completesSynergy ? '<span style="color:#FBBF24;margin-left:4px;">PAIR</span>' : '';
+      return `<button class="ir-v2-aug-card" data-idx="${idx}" data-sel="${idx === draftSelectedIdx}" style="--card-col:${c.color};"><div class="ir-v2-aug-head"><span>${c.keyLabel}${badge}</span><span>${c.iconSvg}</span></div><div class="ir-v2-aug-title">${c.title}</div><div class="ir-v2-aug-chip">${c.statChip}</div></button>`;
     }).join('');
-    host.querySelectorAll('.ir-v2-aug-card').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); pickDraftIndex(Number(b.dataset.idx)); }));
+    augCardsHost.querySelectorAll('.ir-v2-aug-card').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); pickDraftIndex(Number(b.dataset.idx)); }));
   }
 
   function pickDraftIndex(idx) {
@@ -231,7 +248,6 @@ export function createV2TacticalOverlays({
     if (parryFlashTimer > 0) parryFlashTimer = Math.max(0, parryFlashTimer - dt);
 
     const pb = player.parryBuffer;
-    const parryArc = reticleEl.querySelector('#ir-v2-parry-arc');
     if (parryArc) {
       let ratio = 1.0, stroke = preset.primary, width = '2.2';
       if (parryFlashTimer > 0 && parryFlashSuccess) { stroke = '#FEF08A'; width = '3.6'; }
@@ -242,7 +258,6 @@ export function createV2TacticalOverlays({
       parryArc.setAttribute('stroke-dasharray', `${Math.round(ratio * 44)} 176`);
     }
 
-    const odArc = reticleEl.querySelector('#ir-v2-overdrive-arc');
     if (odArc) {
       const act = (player.overdriveTimer || 0) > 0;
       const r = act ? Math.max(0, Math.min(1, player.overdriveTimer / 8.0)) : Math.max(0, Math.min(1, (player.overdriveCharge || 0) / 100));
@@ -250,7 +265,6 @@ export function createV2TacticalOverlays({
       odArc.setAttribute('stroke-width', act || r >= 0.99 ? '3.0' : '2.1');
       odArc.setAttribute('stroke-dasharray', `${Math.round(r * 36)} 145`);
     }
-    const magEl = reticleEl.querySelector('#ir-v2-maglock-glyph');
     if (magEl) magEl.setAttribute('opacity', player.magLocked ? '0.96' : '0.16');
 
     const draft = Array.isArray(player.pendingAugmentDraft) && player.pendingAugmentDraft.length > 0 ? player.pendingAugmentDraft : null;
@@ -259,8 +273,7 @@ export function createV2TacticalOverlays({
       if (key !== activeDraftKey) { activeDraftKey = key; activeDraftCards = draft; draftSelectedIdx = 0; draftTimeoutRem = autoPickTimeoutSec; renderDraftCards(draft); }
       augBarEl.style.display = 'flex';
       draftTimeoutRem = Math.max(0, draftTimeoutRem - dt);
-      const fill = augBarEl.querySelector('#ir-v2-aug-timer-fill');
-      if (fill) fill.style.width = `${Math.round((draftTimeoutRem / Math.max(0.1, autoPickTimeoutSec)) * 100)}%`;
+      if (augTimerFill) augTimerFill.style.width = `${Math.round((draftTimeoutRem / Math.max(0.1, autoPickTimeoutSec)) * 100)}%`;
       if (draftTimeoutRem <= 0) pickDraftIndex(draftSelectedIdx);
     } else if (activeDraftKey) { activeDraftKey = ''; activeDraftCards = null; augBarEl.style.display = 'none'; }
 
@@ -268,15 +281,14 @@ export function createV2TacticalOverlays({
       radioEl.style.display = 'block';
       const tone = radioCaption.tone === 'hadal' || radioCaption.tone === 'alert' ? radioCaption.tone : 'pelagic';
       radioEl.dataset.tone = tone;
-      const cleanTxt = sanitizeNoEmoji(radioCaption.text).split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
+      const cleanTxt = sanitizeNoEmoji(radioCaption.text).split(/\s+/).filter(Boolean).slice(0, 28).join(' ');
       if (cleanTxt !== lastCaptionText) {
         lastCaptionText = cleanTxt;
-        radioEl.querySelector('#ir-v2-radio-ico').innerHTML = TONE_SVGS[tone] || TONE_SVGS.pelagic;
-        radioEl.querySelector('#ir-v2-radio-call').textContent = sanitizeNoEmoji(radioCaption.callsign || 'VALKYRIE-ACTUAL').toUpperCase();
-        radioEl.querySelector('#ir-v2-radio-text').textContent = cleanTxt;
+        if (radioIcoEl) radioIcoEl.innerHTML = TONE_SVGS[tone] || TONE_SVGS.pelagic;
+        if (radioCallEl) radioCallEl.textContent = sanitizeNoEmoji(radioCaption.callsign || 'VALKYRIE-ACTUAL').toUpperCase();
+        if (radioTextEl) radioTextEl.textContent = cleanTxt;
       }
-      const bar = radioEl.querySelector('#ir-v2-radio-fill');
-      if (bar) bar.style.width = `${Math.round(Math.max(0, Math.min(1, radioCaption.progress01 || 0)) * 100)}%`;
+      if (radioFillEl) radioFillEl.style.width = `${Math.round(Math.max(0, Math.min(1, radioCaption.progress01 || 0)) * 100)}%`;
     } else { radioEl.style.display = 'none'; lastCaptionText = ''; }
   }
 

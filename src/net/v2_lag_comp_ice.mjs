@@ -49,6 +49,9 @@ function readUrlTurnParams() {
   } catch (_) { return null; }
 }
 
+// Session-only memory store for TURN credentials (never persisted plaintext to localStorage).
+let _sessionTurnCredential = '';
+
 export function loadSavedTurnConfig() {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return null;
@@ -56,16 +59,18 @@ export function loadSavedTurnConfig() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const url = sanitizeTurnUrl(parsed?.url);
-    return url ? { url, username: String(parsed?.username || '').trim(), credential: String(parsed?.credential || '').trim() } : null;
+    return url ? { url, username: String(parsed?.username || '').trim(), credential: _sessionTurnCredential } : null;
   } catch (_) { return null; }
 }
 
 export function saveTurnConfig({ url = '', username = '', credential = '' } = {}) {
   const cleanUrl = sanitizeTurnUrl(url);
+  _sessionTurnCredential = cleanUrl ? String(credential || '').trim() : '';
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
     if (!cleanUrl) { window.localStorage.removeItem(TURN_STORAGE_KEY); return true; }
-    window.localStorage.setItem(TURN_STORAGE_KEY, JSON.stringify({ url: cleanUrl, username: String(username || '').trim(), credential: String(credential || '').trim() }));
+    // Security: persist non-secret url/username only; keep TURN credential strictly in session memory.
+    window.localStorage.setItem(TURN_STORAGE_KEY, JSON.stringify({ url: cleanUrl, username: String(username || '').trim() }));
     return true;
   } catch (_) { return false; }
 }

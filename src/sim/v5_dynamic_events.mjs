@@ -21,16 +21,21 @@ const EVENT_LABELS = Object.freeze({
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
+import { EXPEDITION_OPERATIONS } from './constants.mjs';
+
 export function createDynamicEventsState(seed = 1337, opId = 'op_1_sunlit_shelf') {
   const s = typeof seed === 'number' ? seed >>> 0 : hashStringSeed(String(seed || 1337));
   const rng = mulberry32(s ^ 0x51a7b3);
+  const opSpawn = EXPEDITION_OPERATIONS[opId]?.spawnPos;
+  const anchorX = Array.isArray(opSpawn) ? Math.round(opSpawn[0]) : 14;
+  const anchorZ = Array.isArray(opSpawn) ? Math.round(opSpawn[2]) : 0;
 
   const destructiblePillars = [];
   for (let i = 0; i < 6; i++) {
     const ang = (i / 6) * Math.PI * 2 + rng() * 0.45;
     const dist = 42 + rng() * 95;
-    const x = Math.round(14 + Math.cos(ang) * dist);
-    const z = Math.round(Math.sin(ang) * dist);
+    const x = Math.round(anchorX + Math.cos(ang) * dist);
+    const z = Math.round(anchorZ + Math.sin(ang) * dist);
     const y = r1(sampleSeabedHeight(x, z, s));
     destructiblePillars.push({
       id: `coral_pillar_${i}`,
@@ -48,8 +53,8 @@ export function createDynamicEventsState(seed = 1337, opId = 'op_1_sunlit_shelf'
   for (let i = 0; i < 4; i++) {
     const ang = -0.4 + (i / 4) * Math.PI * 2 + rng() * 0.35;
     const dist = 56 + rng() * 110;
-    const x = Math.round(14 + Math.cos(ang) * dist);
-    const z = Math.round(Math.sin(ang) * dist);
+    const x = Math.round(anchorX + Math.cos(ang) * dist);
+    const z = Math.round(anchorZ + Math.sin(ang) * dist);
     const y = r1(sampleSeabedHeight(x, z, s) + 1.8);
     reactorCores.push({
       id: `reactor_core_${i}`,
@@ -121,6 +126,16 @@ export function triggerDynamicOceanEvent(state, eventType = null) {
       endPos: [lx + 180, passY, lz + 95],
       depthY: passY,
     };
+  } else if (chosenType === 'cartel_convoy_ambush' && Array.isArray(state.enemies)) {
+    for (let k = 0; k < 3; k++) {
+      const a = ang + (k - 1) * 0.45, ex = Math.round(focusPos[0] + Math.cos(a) * 12), ez = Math.round(focusPos[2] + Math.sin(a) * 12);
+      const ey = Math.min(-14, Math.max(sampleSeabedHeight(ex, ez, ev.seed) + 5.0, focusPos[1])), hp = k === 1 ? 360 : 210;
+      state.enemies.push({ id: `convoy_${ev.eventsTriggeredCount}_${k}`, archetype: k === 1 ? 'siren_angler' : 'manta_drone', kind: 'enemy', team: 'wild', alive: true, isElite: k === 1, pos: [ex, ey, ez], homePos: [ex, ey, ez], vel: [0, 0, 0], yaw: 0, pitch: 0, hp, maxHp: hp, resonance: 0, maxResonance: 75, radiusM: 2.1, fireCooldown: 1.5, salvageMult: 1.6, patrolAngle: k * 2.1, animState: 'patrol' });
+    }
+  } else if (chosenType === 'derelict_distress_signal' && Array.isArray(state.salvageVaults)) {
+    state.salvageVaults.push({ id: `derelict_vault_${ev.eventsTriggeredCount}`, pos: [focusPos[0], Math.max(sampleSeabedHeight(focusPos[0], focusPos[2], ev.seed) + 1.8, focusPos[1]), focusPos[2]], biomeId: 'coral_shelf', salvageValue: 320, winchProgress: 0, winchOwnerTeam: null, claimed: false, ambush50Spawned: false });
+  } else if (chosenType === 'thermal_plume_surge') {
+    ev.activeEvent.bonusCapRegenPerSec = 12.0; ev.activeEvent.radiusM = 65.0;
   }
 
   state.recentEvents?.push({

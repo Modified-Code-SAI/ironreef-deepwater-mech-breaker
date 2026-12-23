@@ -3965,6 +3965,38 @@ export class OceanVFXSystem {
     }
   }
 
+  resetMatchState() {
+    for (const w of this._mechWakes.values()) {
+      try {
+        w.left?.pushSample?.(null, null, false);
+        w.right?.pushSample?.(null, null, false);
+      } catch (_) {}
+    }
+    for (const pw of this._projectileWakes.values()) {
+      try {
+        pw.trail?.pushSample?.(null, null, false);
+        if (this._freeProjectileWakes && this._freeProjectileWakes.length < 24) {
+          this._freeProjectileWakes.push(pw.trail);
+        } else {
+          pw.trail?.dispose?.();
+        }
+      } catch (_) {}
+    }
+    this._projectileWakes.clear();
+    for (const t of this._tethers.values()) {
+      try {
+        if (t.group?.parent) t.group.parent.remove(t.group);
+        t.coreMat?.dispose?.();
+        t.pulseMat?.dispose?.();
+      } catch (_) {}
+    }
+    this._tethers.clear();
+    this._leakCooldowns.clear();
+    this._siltCooldowns.clear();
+    this._ventTimers.clear();
+    this._seenVentKeys.clear();
+  }
+
   dispose() {
     this.surfaceMesh.geometry.dispose();
     this.surfaceMat.dispose();
@@ -4030,6 +4062,20 @@ export class OceanVFXSystem {
         s.haloMat.dispose();
       }
       this._tacticalPools = null;
+    }
+    for (const w of this._mechWakes.values()) {
+      try { w.left?.dispose?.(); w.right?.dispose?.(); } catch (_) {}
+    }
+    this._mechWakes.clear();
+    for (const pw of this._projectileWakes.values()) {
+      try { pw.trail?.dispose?.(); } catch (_) {}
+    }
+    this._projectileWakes.clear();
+    if (this._freeProjectileWakes) {
+      for (let i = 0; i < this._freeProjectileWakes.length; i++) {
+        try { this._freeProjectileWakes[i]?.dispose?.(); } catch (_) {}
+      }
+      this._freeProjectileWakes.length = 0;
     }
     for (const id of Array.from(this._floodlights.keys())) {
       this.detachMechFloodlights(id);

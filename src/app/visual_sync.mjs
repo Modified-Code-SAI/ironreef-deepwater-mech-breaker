@@ -18,6 +18,7 @@ import { createV5BiomeEventsVFX } from '../rendering/v5_biome_events_vfx.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
 
 const _tmpScenePos = new THREE.Vector3();
+const _tmpInterpPos = [0, 0, 0];
 const _tmpFwd = new THREE.Vector3();
 const _tmpRight = new THREE.Vector3();
 const _tmpProj = new THREE.Vector3();
@@ -190,6 +191,8 @@ export function createVisualSync({
   const enemyVisuals = new Map();
   const projectileVisuals = new Map();
   const vaultVisuals = new Map();
+  const _activeEnemyIds = new Set();
+  const _activeProjIds = new Set();
   const sessionClipsPlayed = new Set();
   const pendingModelKeys = new Set();
   const prevKrakenPylonAlive = new Map();
@@ -506,6 +509,42 @@ export function createVisualSync({
     matchResultShown = false;
     newlyUnlockedCodex = [];
     prevKrakenPylonAlive.clear();
+    victimHitstopTimers.clear();
+  }
+
+  function disposeVisualRoot(root, animCtrl = null, shadow = null) {
+    if (animCtrl?.mixer && typeof animCtrl.mixer.stopAllAction === 'function') {
+      try {
+        animCtrl.mixer.stopAllAction();
+        if (root && typeof animCtrl.mixer.uncacheRoot === 'function') animCtrl.mixer.uncacheRoot(root);
+      } catch (_) {}
+    }
+    if (shadow?.mesh?.material && typeof shadow.mesh.material.dispose === 'function') {
+      try { shadow.mesh.material.dispose(); } catch (_) {}
+    }
+    if (!root || typeof root.traverse !== 'function') return;
+    const disposedMats = new Set();
+    const disposedGeos = new Set();
+    root.traverse((obj) => {
+      if (obj.isSkinnedMesh && obj.skeleton && typeof obj.skeleton.dispose === 'function') {
+        try { obj.skeleton.dispose(); } catch (_) {}
+      }
+      if (obj.userData?.ownsGeometry && obj.geometry && !disposedGeos.has(obj.geometry)) {
+        disposedGeos.add(obj.geometry);
+        try { obj.geometry.dispose(); } catch (_) {}
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (let m = 0; m < mats.length; m++) {
+          const mat = mats[m];
+          if (!mat || disposedMats.has(mat)) continue;
+          if (mat.userData?.isClonedInstance || obj.userData?.ownsMaterial) {
+            disposedMats.add(mat);
+            try { mat.dispose(); } catch (_) {}
+          }
+        }
+      }
+    });
   }
 
   function clearVisualRegistries() {
@@ -515,6 +554,7 @@ export function createVisualSync({
       vfx.detachMechFloodlights(id);
       vfx.detachMechThrusters?.(id);
       vfx.detachOverdriveAura(id);
+      disposeVisualRoot(v.root, v.animCtrl, v.shadow);
     }
     playerVisuals.clear();
 
@@ -522,18 +562,22 @@ export function createVisualSync({
       actorsGroup.remove(v.root);
       if (v.shadow?.mesh) actorsGroup.remove(v.shadow.mesh);
       vfx.detachOverdriveAura(id);
+      disposeVisualRoot(v.root, v.animCtrl, v.shadow);
     }
     enemyVisuals.clear();
 
     for (const v of projectileVisuals.values()) {
       projectilesGroup.remove(v.root);
+      disposeVisualRoot(v.root, null, null);
     }
     projectileVisuals.clear();
 
     for (const v of vaultVisuals.values()) {
       vaultsGroup.remove(v.root);
+      disposeVisualRoot(v.root, null, null);
     }
     vaultVisuals.clear();
+    vfx.resetMatchState?.();
 
     for (let i = 0; i < krakenPylons.length; i++) {
       krakenPylons[i].grp.visible = false;
@@ -568,6 +612,7 @@ export function createVisualSync({
       vfx.detachMechFloodlights(p.id);
       vfx.detachMechThrusters?.(p.id);
       vfx.detachOverdriveAura(p.id);
+      disposeVisualRoot(rec.root, rec.animCtrl, rec.shadow);
     }
     const liveryId = isLocal ? ctx.userLiveryId || 'pelagic_standard' : null;
     const inst = assetLoader.instantiateModel(p.frameId, {
@@ -825,6 +870,8 @@ export function createVisualSync({
       const mat = new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.92 });
       root = new THREE.Mesh(geo, mat);
       root.userData.isVFX = true;
+      root.userData.ownsGeometry = true;
+      root.userData.ownsMaterial = true;
     }
     projectilesGroup.add(root);
     rec = { root, type: pr.type };
@@ -847,20 +894,27 @@ export function createVisualSync({
     return { x, y };
   }
 
-  function syncAllVisuals(dt) {
+  function syncAllVisuals(dt, alpha = 1.0) {
     const ctx = getContext();
     const { matchState, localPlayerId, inTitleMode, activeLookDevPreset, elapsedSec, ui, lp } = ctx;
     if (!matchState) return;
     instantiationBudget.active = true;
     instantiationBudget.used = 0;
     try {
-      syncAllVisualsInner(dt, ctx);
+      syncAllVisualsInner(dt, ctx, Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1.0)));
     } finally {
       instantiationBudget.active = false;
     }
   }
 
-  function syncAllVisualsInner(dt, ctx) {
+  function lerpAngleRad(a, b, t) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+
+  function syncAllVisualsInner(dt, ctx, alpha = 1.0) {
     const { matchState, localPlayerId, inTitleMode, activeLookDevPreset, elapsedSec, ui, lp } = ctx;
     const nowMs = performance.now();
     const uiScreen = String(ui?.getScreen?.() || 'TITLE').toUpperCase();
@@ -930,6 +984,14 @@ export function createVisualSync({
           pitch = interp.pitch;
           roll = interp.roll;
         }
+      } else if (!inTitleMode && alpha < 0.999 && Array.isArray(p.prevPos)) {
+        _tmpInterpPos[0] = p.prevPos[0] + (p.pos[0] - p.prevPos[0]) * alpha;
+        _tmpInterpPos[1] = p.prevPos[1] + (p.pos[1] - p.prevPos[1]) * alpha;
+        _tmpInterpPos[2] = p.prevPos[2] + (p.pos[2] - p.prevPos[2]) * alpha;
+        pos = _tmpInterpPos;
+        if (Number.isFinite(p.prevYaw)) yaw = lerpAngleRad(p.prevYaw, p.yaw, alpha);
+        if (Number.isFinite(p.prevPitch)) pitch = p.prevPitch + (p.pitch - p.prevPitch) * alpha;
+        if (Number.isFinite(p.prevRoll)) roll = p.prevRoll + (p.roll - p.prevRoll) * alpha;
       }
 
       floatingOrigin.worldToSceneVec(pos, _tmpScenePos);
@@ -1164,7 +1226,8 @@ export function createVisualSync({
       }
     }
 
-    const activeEnemyIds = new Set();
+    _activeEnemyIds.clear();
+    const activeEnemyIds = _activeEnemyIds;
     const lpPos = lp?.pos || null;
     let eliteCrestUsed = 0;
     for (let i = 0; i < matchState.enemies.length; i++) {
@@ -1174,11 +1237,13 @@ export function createVisualSync({
       if (!rec) continue;
       const isBoss = e.archetype === 'charybdis_leviathan' || e.archetype === 'kraken_core';
       let outOfFogRange = false;
-      if (!isBoss && lpPos && e.pos) {
+      let distSqToLp = 0;
+      if (lpPos && e.pos) {
         const dx = e.pos[0] - lpPos[0];
         const dy = e.pos[1] - lpPos[1];
         const dz = e.pos[2] - lpPos[2];
-        outOfFogRange = dx * dx + dy * dy + dz * dz > 145 * 145;
+        distSqToLp = dx * dx + dy * dy + dz * dz;
+        if (!isBoss) outOfFogRange = distSqToLp > 145 * 145;
       }
       rec.root.visible = e.alive && !inTitleMode && !outOfFogRange;
       if (!e.alive || inTitleMode || outOfFogRange) {
@@ -1186,8 +1251,21 @@ export function createVisualSync({
         vfx.setOverdriveAuraState(e.id, false);
         continue;
       }
+      const isFarEnemy = !isBoss && distSqToLp > 65 * 65;
+      const farStepDt = isFarEnemy ? ((rec._farAnimDt || 0) + dt) : dt;
+      const doFarStep = !isFarEnemy || farStepDt >= 0.05;
+      if (isFarEnemy) rec._farAnimDt = doFarStep ? 0 : farStepDt;
 
-      floatingOrigin.worldToSceneVec(e.pos, _tmpScenePos);
+      let ePos = e.pos;
+      let eYaw = e.yaw;
+      if (!inTitleMode && alpha < 0.999 && Array.isArray(e.prevPos)) {
+        _tmpInterpPos[0] = e.prevPos[0] + (e.pos[0] - e.prevPos[0]) * alpha;
+        _tmpInterpPos[1] = e.prevPos[1] + (e.pos[1] - e.prevPos[1]) * alpha;
+        _tmpInterpPos[2] = e.prevPos[2] + (e.pos[2] - e.prevPos[2]) * alpha;
+        ePos = _tmpInterpPos;
+        if (Number.isFinite(e.prevYaw)) eYaw = lerpAngleRad(e.prevYaw, e.yaw, alpha);
+      }
+      floatingOrigin.worldToSceneVec(ePos, _tmpScenePos);
       const vibRem = victimHitstopTimers.get(e.id) || 0;
       if (vibRem > 0) {
         const nextVib = Math.max(0, vibRem - (dt || 0.016));
@@ -1200,14 +1278,14 @@ export function createVisualSync({
       }
       rec.root.position.copy(_tmpScenePos);
       rec.root.rotation.order = 'YXZ';
-      rec.root.rotation.set(e.pitch * 0.65, e.yaw, Math.sin(e.animPhase) * 0.08);
+      rec.root.rotation.set(e.pitch * 0.65, eYaw, Math.sin(e.animPhase) * 0.08);
 
-      if (rec.shadow) {
+      if (rec.shadow && doFarStep) {
         const gy = sampleSeabedHeight(e.pos[0], e.pos[2], matchState.seed);
         rec.shadow.syncToActor(_tmpScenePos, gy - floatingOrigin.originY, 20.0);
       }
 
-      if (rec.animCtrl) {
+      if (rec.animCtrl && doFarStep) {
         const clipMap = {
           stagger: 'hit_stagger',
           telegraph: 'harpoon_cast',
@@ -1227,7 +1305,7 @@ export function createVisualSync({
         };
         const clipName = clipMap[e.animState] || 'move';
         rec.animCtrl.play(clipName, { fadeSec: 0.16, timeScale: e.staggerTimer > 0 ? 0.55 : 1.0 });
-        rec.animCtrl.mixer.update(dt);
+        rec.animCtrl.mixer.update(farStepDt);
         sessionClipsPlayed.add(clipName);
       }
 
@@ -1274,6 +1352,7 @@ export function createVisualSync({
         actorsGroup.remove(rec.root);
         if (rec.shadow?.mesh) actorsGroup.remove(rec.shadow.mesh);
         vfx.detachOverdriveAura(id);
+        disposeVisualRoot(rec.root, rec.animCtrl, rec.shadow);
         enemyVisuals.delete(id);
       }
     }
@@ -1297,7 +1376,8 @@ export function createVisualSync({
       }
     }
 
-    const activeProjIds = new Set();
+    _activeProjIds.clear();
+    const activeProjIds = _activeProjIds;
     for (let i = 0; i < matchState.projectiles.length; i++) {
       const pr = matchState.projectiles[i];
       activeProjIds.add(pr.id);
@@ -1308,6 +1388,15 @@ export function createVisualSync({
       const vLen = Math.hypot(pr.vel[0], pr.vel[1], pr.vel[2]) || 1;
       _tmpFwd.set(pr.vel[0] / vLen, pr.vel[1] / vLen, pr.vel[2] / vLen);
       rec.root.lookAt(_tmpScenePos.x + _tmpFwd.x, _tmpScenePos.y + _tmpFwd.y, _tmpScenePos.z + _tmpFwd.z);
+
+      if (!inTitleMode && lpPos && pr.ownerTeam && pr.ownerTeam !== (lp?.team || 'alpha')) {
+        const wx = pr.pos[0] - lpPos[0];
+        const wy = pr.pos[1] - lpPos[1];
+        const wz = pr.pos[2] - lpPos[2];
+        if (wx * wx + wy * wy + wz * wz < 14 * 14) {
+          audioStudio?.playProjectileWhizby?.(pr.pos, vLen, pr.id);
+        }
+      }
 
       if (
         pr.type === 'torpedo' ||
@@ -1333,6 +1422,7 @@ export function createVisualSync({
     for (const [id, rec] of projectileVisuals.entries()) {
       if (!activeProjIds.has(id)) {
         projectilesGroup.remove(rec.root);
+        disposeVisualRoot(rec.root, null, null);
         projectileVisuals.delete(id);
       }
     }
@@ -1543,8 +1633,7 @@ export function createVisualSync({
         });
         if (ev.ownerId === localPlayerId) {
           ui?.pulseCrosshairRecoil?.();
-          const recoilAmt = ev.type === 'depth_mortar' || ev.type === 'torpedo' ? 0.032 : ev.type === 'plasma_lance' ? 0.024 : 0.014;
-          cameraCtrl?.addRecoilKick?.(recoilAmt, (Math.random() - 0.5) * 0.006);
+          // Single authoritative camera recoil kick lives in v8_event_dispatch.mjs (zero double kick!)
         }
       } else if (ev.kind === 'campaign_stage_advance') {
         if (ev.pos) sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.25, '#22d3ee');
@@ -1579,7 +1668,7 @@ export function createVisualSync({
         vfx.spawnCavitationImpact(_tmpFxPos, camera, { colorHex: '#22d3ee', isCrit: true, scale: 2.4 });
         cameraRig.addTrauma(0.55 * userScreenShake);
         inputCtrl.triggerGamepadRumble(0.8, 0.5, 190);
-        fixedEngine.triggerHitStop(70);
+        // Selective hitstop handled inside sim_step.mjs (zero double-stacking with fixedEngine!)
         if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
         if (ev.attackerId === localPlayerId || !ev.attackerId) {
           ui?.flashHitmarker?.({ isCrit: true, isKill: false });
@@ -1613,13 +1702,12 @@ export function createVisualSync({
         if (ev.staggeredNow) {
           cameraRig.addTrauma(0.45 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.65, 0.35, 160);
-          fixedEngine.triggerHitStop(60);
           if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
           ui?.flashContextualPrompt('HULL STAGGER', 1800);
         }
         if (ev.attackerId === localPlayerId && ev.damage > 0) {
           cameraRig.addTrauma((isHeavy ? 0.32 : 0.12) * userScreenShake);
-          const isCrit = Boolean(ev.directCore || ev.staggeredNow || ev.rearFlank);
+          const isCrit = Boolean(ev.directCore || ev.staggeredNow || ev.flankCrit || ev.rearFlank);
           ui?.flashHitmarker?.({ isCrit, isKill: Boolean(ev.killed) });
           audioStudio.playHitmarker?.(isCrit, Boolean(ev.killed));
           const sc = projectWorldToScreen(ev.pos, 1.8);
@@ -1629,7 +1717,7 @@ export function createVisualSync({
               y: sc.y,
               amount: ev.damage,
               isCrit,
-              label: ev.killed ? `KO ${Math.round(ev.damage)}` : ev.shieldBroken ? 'SHIELD BREAK' : '',
+              label: ev.killed ? `KO ${Math.round(ev.damage)}` : ev.shieldBroken ? 'SHIELD BREAK' : ev.flankCrit ? 'FLANK CRIT' : '',
               color: ev.killed ? '#EF4444' : isCrit ? '#FBBF24' : '#F8FAFC',
             });
           }
@@ -1708,7 +1796,6 @@ export function createVisualSync({
         if (ev.playerId === localPlayerId) {
           cameraRig.addTrauma(0.48 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.85, 0.45, 165);
-          fixedEngine.triggerHitStop(ev.hitStopMs || 75);
           if (ev.attackerId) victimHitstopTimers.set(ev.attackerId, 0.065);
           ui?.flashHitmarker?.({ isCrit: true, isKill: false });
           ui?.flashContextualPrompt('COUNTER-PULSE PARRY!', 1700);
@@ -1732,7 +1819,6 @@ export function createVisualSync({
         if (ev.attackerId === localPlayerId) {
           cameraRig.addTrauma(0.52 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.8, 0.5, 175);
-          fixedEngine.triggerHitStop(65);
           if (ev.targetId) victimHitstopTimers.set(ev.targetId, 0.065);
           ui?.flashContextualPrompt('HARPOON SLAM!', 1600);
           const sc = projectWorldToScreen(ev.pos, 2.2);
@@ -1762,7 +1848,7 @@ export function createVisualSync({
           floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
           vfx.spawnHarpoonLatchSparks?.(_tmpFxPos, true);
         }
-        ui?.flashContextualPrompt(ev.magLocked ? 'MAG-LOCK ANCHORED' : 'MAG-LOCK RELEASED', 1100);
+        ui?.flashContextualPrompt((ev.locked ?? ev.magLocked) ? 'MAG-LOCK ANCHORED' : 'MAG-LOCK RELEASED', 1100);
       } else if (ev.kind === 'landmark_entered' && ev.playerId === localPlayerId && ev.name) {
         ui?.flashContextualPrompt(String(ev.name).toUpperCase(), 2400);
       } else if (ev.kind === 'brine_damage' && ev.playerId === localPlayerId) {
@@ -1771,12 +1857,12 @@ export function createVisualSync({
         floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
         const pingHex = ev.pingType === 'attack' ? '#ef4444' : ev.pingType === 'regroup' ? '#10b981' : ev.pingType === 'relic' ? '#fbbf24' : '#22d3ee';
         vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: pingHex, scale: 1.8, sparkCount: 10 });
-      } else if ((ev.kind === 'dive_bell_bank_start' || ev.kind === 'dive_bell_descend' || ev.kind === 'dive_bell_bank_complete') && ev.pos) {
+      } else if ((ev.kind === 'dive_bell_started' || ev.kind === 'dive_bell_bank_start' || ev.kind === 'dive_bell_descend' || ev.kind === 'dive_bell_banked' || ev.kind === 'dive_bell_bank_complete') && ev.pos) {
         floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
         const bellHex = ev.kind === 'dive_bell_descend' ? '#34d399' : '#fbbf24';
         vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: bellHex, scale: 2.6, sparkCount: 20 });
         sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.4, bellHex);
-      } else if ((ev.kind === 'cursed_relic_pickup' || ev.kind === 'cursed_synergy_trigger') && ev.pos) {
+      } else if ((ev.kind === 'cursed_relic_collected' || ev.kind === 'cursed_relic_pickup' || ev.kind === 'cursed_synergy_trigger') && ev.pos) {
         floatingOrigin.worldToSceneVec(ev.pos, _tmpFxPos);
         vfx.spawnShockwaveAndSparks?.(_tmpFxPos, camera, { colorHex: '#e879f9', scale: 2.0, sparkCount: 14 });
         sharedUniforms?.triggerBiolumPulse?.(ev.pos, 1.35, '#e879f9');

@@ -49,11 +49,24 @@ export function applyHudExclusion(x, y, w, h, rects, vpW, vpH, pad = 14) {
   return { x: Math.round(mx), y: Math.round(my), hidden };
 }
 
+let _exclCacheRects = [];
+let _exclCacheAtMs = 0;
+let _exclCacheW = 0;
+let _exclCacheH = 0;
+export function invalidateHudExclusionCache() { _exclCacheAtMs = 0; }
+
 /**
  * Collect padded exclusion DOMRects for active corner/edge HUD chrome inside #hud-safezone.
+ * Cached for 250ms per viewport size so 60 Hz HUD updates perform zero forced layout reflow!
  */
 export function collectActiveHudExclusionRects(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc) return [];
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const vw = typeof window !== 'undefined' ? window.innerWidth || 0 : 0;
+  const vh = typeof window !== 'undefined' ? window.innerHeight || 0 : 0;
+  if (_exclCacheAtMs > 0 && nowMs - _exclCacheAtMs < 250 && vw === _exclCacheW && vh === _exclCacheH) {
+    return _exclCacheRects;
+  }
   const selectors = [
     '#ir-v8-obj',
     '#ir-v8-comms[data-active="true"]',
@@ -79,6 +92,10 @@ export function collectActiveHudExclusionRects(doc = typeof document !== 'undefi
       out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
     }
   }
+  _exclCacheRects = out;
+  _exclCacheAtMs = nowMs;
+  _exclCacheW = vw;
+  _exclCacheH = vh;
   return out;
 }
 

@@ -7,8 +7,8 @@
 export const V8_HUD_STYLE_ID = 'ironreef-v8-hud-styles';
 
 const HUD_CSS = `
-.ir-v8-hud { position:fixed; top:0; bottom:0; left:50%; transform:translateX(-50%); width:min(100vw,calc(100vh * 16 / 9)); pointer-events:none; z-index:46; font-family:'Chakra Petch',system-ui,sans-serif; color:#F2EFE9; display:none; }
-.ir-v8-hud[data-safezone="true"] { position:absolute; inset:0; left:0; transform:none; width:100%; height:100%; }
+.ir-v8-hud { --ir-primary:#22D3EE; --ir-accent:#F59E0B; --ir-danger:#EF4444; --ir-safe:#5EEAD4; position:fixed; top:0; bottom:0; left:50%; transform:translateX(-50%) scale(var(--ir-hud-scale,1)); width:min(100vw,calc(100vh * 16 / 9)); pointer-events:none; z-index:46; font-family:'Chakra Petch',system-ui,sans-serif; color:#F2EFE9; display:none; }
+.ir-v8-hud[data-safezone="true"] { position:absolute; inset:0; left:0; transform:scale(var(--ir-hud-scale,1)); transform-origin:center center; width:100%; height:100%; }
 .ir-v8-hud[data-visible="true"] { display:block; }
 .ir-v8-obj { position:absolute; top:14px; left:18px; max-width:min(360px,28%); padding:10px 14px; background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.40); border-left:3px solid #F59E0B; clip-path:polygon(0% 0%,calc(100% - 10px) 0%,100% 10px,100% 100%,10px 100%,0% calc(100% - 10px)); }
 .ir-v8-obj-act { font-family:'Orbitron',sans-serif; font-size:12px; font-weight:800; letter-spacing:0.08em; color:#FDE68A; }
@@ -56,12 +56,12 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
   el.dataset.visible = 'false';
   el.dataset.safezone = String(mountEl.id === 'hud-safezone');
   el.innerHTML = `
-    <div class="ir-v8-obj" id="ir-v8-obj">
+    <div class="ir-v8-obj" id="ir-v8-obj" aria-live="polite">
       <div class="ir-v8-obj-act" id="ir-v8-obj-act">ACT I · M1 · FIRST LIGHT</div>
       <div class="ir-v8-obj-step" id="ir-v8-obj-step">Ping Active Sonar [Q] to scan the reef basin</div>
       <div class="ir-v8-obj-dist" id="ir-v8-obj-dist">OUTPOST SOLIS · 88M</div>
     </div>
-    <div class="ir-v8-comms" id="ir-v8-comms" data-active="false">
+    <div class="ir-v8-comms" id="ir-v8-comms" data-active="false" role="status" aria-live="polite">
       <img class="ir-v8-comms-img" id="ir-v8-comms-img" src="./assets/portraits/char_vane.png" alt="Speaker" />
       <div class="ir-v8-comms-body">
         <div class="ir-v8-comms-spk" id="ir-v8-comms-spk">HANDLER VANE</div>
@@ -125,7 +125,11 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       refs.commsBox.dataset.active = 'true';
       commsRemSec = durationSec;
     },
-    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true } = {}) {
+    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null } = {}) {
+      if (keyLabels && refs.keysPill) {
+        const nextK = `[${keyLabels.map || 'M'}] MAP · [${keyLabels.journal || 'J'}] JOURNAL · [${keyLabels.vent || 'R'}] VENT · [${keyLabels.anchor || 'C'}] ANCHOR`;
+        if (refs.keysPill.textContent !== nextK) refs.keysPill.textContent = nextK;
+      }
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const dt = lastTickMs > 0 ? Math.min(0.25, (now - lastTickMs) / 1000) : 0.016;
       lastTickMs = now;

@@ -209,7 +209,7 @@ export function createV8BathymetricMap({
       const fz = -Math.cos(yaw);
       const ang = Math.atan2(fz, fx);
       ctx.save();
-      ctx.translate(pp.x - 16, pp.y - 12);
+      ctx.translate(pp.x, pp.y);
       ctx.rotate(ang);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -259,6 +259,13 @@ export function createV8BathymetricMap({
       onSetCustomWaypoint([Math.round(wx), Math.round(wy), Math.round(wz)]);
       render();
     });
+    canvas.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      onSetCustomWaypoint(null);
+      render();
+    });
+    canvas.setAttribute('tabindex', '0');
+    canvas.setAttribute('aria-label', 'Bathymetric sonar map. Click to pin waypoint, right-click to clear.');
     render();
   }
 

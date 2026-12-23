@@ -12,6 +12,13 @@ import {
   stepShieldTender,
 } from './v2_boss_kraken.mjs';
 import { assignEliteMutator, stepV3BotSquadBehavior } from './v3_pack_ai.mjs';
+import {
+  applyBoidsSeparationAndAvoidance,
+  checkLineOfSight3D,
+  isPointInSiltCloud,
+  stepPerceptionState,
+  tryAcquireAttackToken,
+} from './v10_ai_director.mjs';
 
 export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = false, mutatorId = null } = {}) {
   const spec = ENEMY_ARCHETYPES[archetypeId] || ENEMY_ARCHETYPES.manta_drone;
@@ -110,6 +117,10 @@ export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = fa
  */
 export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, emitAcousticFn, extraCtx = {}) {
   if (!enemy.alive) return;
+  if (enemy.hitStopTimer > 0) {
+    enemy.hitStopTimer = Math.max(0, enemy.hitStopTimer - dt);
+    return;
+  }
   const spec = ENEMY_ARCHETYPES[enemy.archetype];
   stepStaggerTimers(enemy, dt);
 
@@ -191,18 +202,37 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         if (!isKrakenBossStage && p.pos[1] > -95.0) continue;
       }
       const d = Math.hypot(p.pos[0] - enemy.pos[0], p.pos[1] - enemy.pos[1], p.pos[2] - enemy.pos[2]);
-      // Kelp canopy provides 45% shorter enemy detection radius; Cursed Relics expand aggro (especially Elites)
+      // Kelp canopy provides 45% shorter detection; silt clouds cut detection by 65%; Cursed Relics expand aggro
+      const inSilt = isPointInSiltCloud(p.pos, extraCtx.siltClouds) || isPointInSiltCloud(enemy.pos, extraCtx.siltClouds);
       const curseAggro =
         enemy.archetype === 'kraken_core'
           ? 1.0
           : enemy.isElite
             ? (p.curseAggroMult || 1.0)
             : 1.0 + ((p.curseAggroMult || 1.0) - 1.0) * 0.45;
-      const effectiveAggro = (p.inKelpCanopy ? baseAggro * 0.55 : baseAggro) * curseAggro;
-      if (d < effectiveAggro && d < bestDist * curseAggro) {
+      const stealthMult = (p.inKelpCanopy ? 0.55 : 1.0) * (inSilt ? 0.35 : 1.0);
+      const effectiveAggro = baseAggro * stealthMult * curseAggro;
+      const hasLos =
+        !extraCtx.tokenPool ||
+        enemy.archetype === 'kraken_core' ||
+        enemy.archetype === 'charybdis_leviathan' ||
+        d < 22 ||
+        checkLineOfSight3D(enemy.pos, p.pos, extraCtx.seed || worldSeed, extraCtx.colliders, 4);
+      if (d < effectiveAggro && d < bestDist * curseAggro && hasLos) {
         bestDist = d;
         target = p;
       }
+    }
+  }
+  if (extraCtx.tokenPool && enemy.archetype !== 'kraken_core' && enemy.archetype !== 'charybdis_leviathan') {
+    const alreadyEngaged = enemy.ramActiveTimer > 0 || enemy.ramTelegraphTimer > 0 || enemy.telegraphTimer > 0 || (target && bestDist < 35);
+    if (alreadyEngaged) {
+      enemy.alertState = 'COMBAT';
+      enemy.alertMeter = 1.0;
+      enemy.searchTimer = 10.0;
+    } else {
+      stepPerceptionState(enemy, Boolean(target), bestDist, baseAggro, dt);
+      if (enemy.alertState === 'SUSPICIOUS') target = null;
     }
   }
 
@@ -266,11 +296,13 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     enemy.pitch = clamp(Math.asin(clamp(dirY, -0.85, 0.85)), -0.75, 0.75);
 
     if (enemy.archetype === 'manta_drone') {
-      // Aggressive 3D flanker with periodic 0.7s ram telegraph -> 0.45s high-speed 28 m/s ram
+      // Aggressive 3D flanker with periodic 0.7s ram telegraph (final 30% aim-locked!) -> 0.45s high-speed 28 m/s ram
       enemy.ramCooldown = Math.max(0, (enemy.ramCooldown || 0) - dt);
       if (enemy.ramTelegraphTimer > 0) {
         enemy.ramTelegraphTimer = Math.max(0, enemy.ramTelegraphTimer - dt);
-        enemy.ramDir = [dirX, dirY, dirZ];
+        if (enemy.ramTelegraphTimer > 0.7 * 0.30) {
+          enemy.ramDir = [dirX, dirY, dirZ];
+        }
         desiredVel = [-dirX * 3.5, dirY * 2.0, -dirZ * 3.5];
         enemy.telegraphType = 'parryable';
         enemy.animState = 'ram_telegraph';
@@ -293,11 +325,17 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
           enemy.ramCooldown = 5.5;
         }
       } else if (dist < 56 && enemy.ramCooldown <= 0 && !(enemy.jammedTimer > 0)) {
-        enemy.ramTelegraphTimer = 0.7;
-        enemy.ramDir = [dirX, dirY, dirZ];
-        desiredVel = [-dirX * 3.5, dirY * 2.0, -dirZ * 3.5];
-        enemy.telegraphType = 'parryable';
-        enemy.animState = 'ram_telegraph';
+        const canRam = !extraCtx.tokenPool || tryAcquireAttackToken(extraCtx.tokenPool, enemy.id, 'melee', { isElite: enemy.isElite, rng: extraCtx.rng });
+        if (canRam) {
+          enemy.ramTelegraphTimer = 0.7;
+          enemy.ramDir = [dirX, dirY, dirZ];
+          desiredVel = [-dirX * 3.5, dirY * 2.0, -dirZ * 3.5];
+          enemy.telegraphType = 'parryable';
+          enemy.animState = 'ram_telegraph';
+        } else {
+          desiredVel = [-dirZ * spec.cruiseSpeedMps * 0.75, dirY * 2.0, dirX * spec.cruiseSpeedMps * 0.75];
+          enemy.animState = 'flank';
+        }
       } else {
         enemy.patrolAngle += dt * 1.45;
         const flankSign = enemy.packOrder?.type === 'flank_arc' ? (enemy.packOrder.flankSign || 1) : 1;
@@ -345,8 +383,17 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       ];
       enemy.animState = enemy.vortexTimer > 0 ? 'vortex' : dist > 65 ? 'charge' : 'prowl';
 
-      // Phase 2+ Maelstrom Vortex every 14s (5.0s duration + 6-orb radial shock ring at end)
-      if ((enemy.phase || 1) >= 2) {
+      // Phase 2+ Maelstrom Vortex every 14s (5.0s duration + 3D helical 6-orb ring + 2.5s exhaust punish window)
+      if ((enemy.phase || 1) >= 2 && !enemy._p2TransitionEmitted) {
+        enemy._p2TransitionEmitted = true;
+        extraCtx.onBossEvent?.({ kind: 'leviathan_phase', enemy, phase: 2 });
+        emitAcousticFn?.({ type: 'leviathan_roar', origin: enemy.pos, radiusM: 760, sourceTeam: 'wild', sourceId: enemy.id, strength: 2.0 });
+      }
+      if (enemy.postVortexExhaustTimer > 0) {
+        enemy.postVortexExhaustTimer = Math.max(0, enemy.postVortexExhaustTimer - dt);
+        enemy.animState = 'exhaust_window';
+        desiredVel[0] *= 0.25; desiredVel[1] *= 0.25; desiredVel[2] *= 0.25;
+      } else if ((enemy.phase || 1) >= 2) {
         if (enemy.vortexTimer > 0) {
           enemy.vortexTimer = Math.max(0, enemy.vortexTimer - dt);
           enemy.telegraphType = 'unblockable';
@@ -356,8 +403,11 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
           if (enemy.vortexTimer <= 0 && spawnProjectileFn && !(enemy.jammedTimer > 0)) {
             for (let k = 0; k < 6; k++) {
               const ang = (k / 6) * Math.PI * 2;
-              spawnProjectileFn(enemy, [Math.cos(ang), 0, Math.sin(ang)], 'plasma_orb', 'parryable');
+              const elevY = k % 2 === 0 ? 0.16 : -0.14;
+              const nrm = Math.hypot(Math.cos(ang), elevY, Math.sin(ang)) || 1;
+              spawnProjectileFn(enemy, [Math.cos(ang) / nrm, elevY / nrm, Math.sin(ang) / nrm], 'plasma_orb', 'parryable');
             }
+            enemy.postVortexExhaustTimer = 2.5;
           }
         } else {
           enemy.vortexCooldown = Math.max(0, (enemy.vortexCooldown ?? 10.0) - dt);
@@ -400,36 +450,66 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
 
     // Combat firing & Siren Angler telegraph (halted while EMP-jammed!)
     enemy.fireCooldown = Math.max(0, enemy.fireCooldown - dt);
+    const computeAimDir = (projSpd = 68) => {
+      if (!extraCtx.tokenPool || !Array.isArray(target.vel)) return [dirX, dirY, dirZ];
+      const leadT = clamp((dist / Math.max(20, projSpd)) * 0.65, 0, 0.75);
+      const lx = target.pos[0] + target.vel[0] * leadT - enemy.pos[0];
+      const ly = target.pos[1] + target.vel[1] * leadT - enemy.pos[1];
+      const lz = target.pos[2] + target.vel[2] * leadT - enemy.pos[2];
+      const ll = Math.hypot(lx, ly, lz) || 1;
+      return [lx / ll, ly / ll, lz / ll];
+    };
+    const canFireRanged = () =>
+      !extraCtx.tokenPool ||
+      enemy.archetype === 'charybdis_leviathan' ||
+      tryAcquireAttackToken(extraCtx.tokenPool, enemy.id, 'ranged', { isElite: enemy.isElite, rng: extraCtx.rng });
     if (enemy.jammedTimer > 0) {
       enemy.telegraphTimer = 0;
     } else if (dist <= spec.attackRangeM) {
       if (enemy.archetype === 'siren_angler') {
         if (enemy.telegraphTimer > 0) {
-          enemy.telegraphDir = [dirX, dirY, dirZ];
+          // Final 30% aim-lock freeze so player dodges are honestly rewarded
+          if (enemy.telegraphTimer > spec.telegraphSec * 0.30) {
+            enemy.telegraphDir = computeAimDir(95);
+          }
           enemy.telegraphType = 'parryable';
           enemy.telegraphTimer -= dt;
           if (enemy.telegraphTimer <= 0) {
             if (spawnProjectileFn) spawnProjectileFn(enemy, [...enemy.telegraphDir], 'shock_lance', 'parryable');
             enemy.fireCooldown = spec.fireCooldownSec;
           }
-        } else if (enemy.fireCooldown <= 0) {
+        } else if (enemy.fireCooldown <= 0 && canFireRanged()) {
           enemy.telegraphTimer = spec.telegraphSec;
-          enemy.telegraphDir = [dirX, dirY, dirZ];
+          enemy.telegraphDir = computeAimDir(95);
           enemy.telegraphType = 'parryable';
         }
       } else if (enemy.archetype === 'dredge_walker') {
-        if (enemy.fireCooldown <= 0) {
+        if (enemy.mortarWindupTimer > 0) {
+          enemy.mortarWindupTimer = Math.max(0, enemy.mortarWindupTimer - dt);
+          enemy.telegraphType = 'unblockable';
+          if (enemy.mortarWindupTimer <= 0) {
+            if (spawnProjectileFn) spawnProjectileFn(enemy, [...(enemy.mortarDir || computeAimDir(44))], 'enemy_mortar', 'unblockable');
+            enemy.fireCooldown = spec.fireCooldownSec;
+          }
+        } else if (enemy.fireCooldown <= 0 && canFireRanged()) {
           enemy.mortarCounter = (enemy.mortarCounter || 0) + 1;
           const projType = enemy.mortarCounter % 2 === 0 ? 'enemy_mortar' : 'enemy_bolt';
           const tType = projType === 'enemy_mortar' ? 'unblockable' : 'parryable';
-          enemy.telegraphType = tType;
-          if (spawnProjectileFn) spawnProjectileFn(enemy, [dirX, dirY, dirZ], projType, tType);
-          enemy.fireCooldown = spec.fireCooldownSec;
+          const aimD = computeAimDir(projType === 'enemy_mortar' ? 44 : 62);
+          if (projType === 'enemy_mortar' && extraCtx.windupTelegraphs) {
+            enemy.mortarWindupTimer = 0.80;
+            enemy.mortarDir = aimD;
+            enemy.telegraphType = 'unblockable';
+          } else {
+            enemy.telegraphType = tType;
+            if (spawnProjectileFn) spawnProjectileFn(enemy, aimD, projType, tType);
+            enemy.fireCooldown = spec.fireCooldownSec;
+          }
         }
-      } else if (enemy.fireCooldown <= 0) {
+      } else if (enemy.fireCooldown <= 0 && canFireRanged()) {
         const pType = enemy.archetype === 'charybdis_leviathan' ? 'plasma_orb' : 'enemy_bolt';
         if (spawnProjectileFn) {
-          spawnProjectileFn(enemy, [dirX, dirY, dirZ], pType, 'parryable');
+          spawnProjectileFn(enemy, computeAimDir(pType === 'plasma_orb' ? 48 : 66), pType, 'parryable');
         }
         enemy.fireCooldown = spec.fireCooldownSec;
       }
@@ -472,11 +552,14 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     enemy.animState = 'patrol';
   }
 
-  // Smooth hydrodynamic acceleration (snappier during Manta ram burst)
+  // Smooth hydrodynamic acceleration (snappier during Manta ram burst) + Boids separation & collider avoidance
   const blend = ramBurstActive ? clamp(dt * 18.0, 0, 1) : clamp(dt * 3.2, 0, 1);
   enemy.vel[0] += (desiredVel[0] - enemy.vel[0]) * blend;
   enemy.vel[1] += (desiredVel[1] - enemy.vel[1]) * blend;
   enemy.vel[2] += (desiredVel[2] - enemy.vel[2]) * blend;
+  if (extraCtx.tokenPool && enemy.archetype !== 'charybdis_leviathan' && enemy.archetype !== 'kraken_core') {
+    applyBoidsSeparationAndAvoidance(enemy, extraCtx.allEnemies, extraCtx.colliders, dt);
+  }
 
   enemy.pos[0] += enemy.vel[0] * dt;
   enemy.pos[1] += enemy.vel[1] * dt;
@@ -644,7 +727,7 @@ export function computeAIMechControl(mech, state, dt) {
     // STRICT LEASHED ESCORT AI (18-45m around human player):
     // Supports combat & revives, honors G pings, and STRICTLY NEVER cracks vaults, collects relics,
     // scans story beacons, or initiates uncommanded extractions!
-    const leashExceeded = leaderAlive && distToLeader > 45.0;
+    const leashExceeded = leaderAlive && distToLeader > 36.0;
     const escortFormationPos = leaderAlive
       ? (() => {
           const ang = (mech.slotIndex || 1) * 1.75 + 0.6;
@@ -665,8 +748,8 @@ export function computeAIMechControl(mech, state, dt) {
           activePing.type === 'attack' &&
           Array.isArray(activePing.pos) &&
           Math.hypot(e.pos[0] - activePing.pos[0], e.pos[1] - activePing.pos[1], e.pos[2] - activePing.pos[2]) < 95;
-        // Engage only threats near the human leader (<= 65m), close self-defense (<= 48m), or explicitly pinged!
-        if (dLeader > 65 && d > 48 && !inAttackPing) continue;
+        // Engage only threats near the human leader (<= 48m), close self-defense (<= 36m), or explicitly pinged!
+        if (dLeader > 48 && d > 36 && !inAttackPing) continue;
         let priorityBonus = e.staggerTimer > 0 ? 45 : 0;
         if (e.archetype === 'shield_tender') priorityBonus += 125;
         if (e.archetype === 'leech_swarmer' && e.latchedTargetId) priorityBonus += 90;
@@ -909,6 +992,10 @@ export function computeAIMechControl(mech, state, dt) {
     control.interactBeacon = rescueDist < 18.0;
   } else if (combatTarget) {
     control.surge = dist > 42 ? 0.95 : dist < 20 ? -0.55 : 0.25;
+    if (isEscortWingman && leaderAlive && distToLeader > 32.0) {
+      const towardLeader = dx * (humanLeader.pos[0] - mech.pos[0]) + dz * (humanLeader.pos[2] - mech.pos[2]);
+      if (towardLeader < 0) control.surge = Math.min(control.surge, 0.0);
+    }
     control.strafe = Math.sin(state.timeSec * 1.6 + (mech.slotIndex || 0) * 2.1) * 0.85;
     if (dist > 65 && mech.capacitor > 55 && mech.boostCooldown <= 0) {
       control.boost = true;
@@ -937,7 +1024,7 @@ export function computeAIMechControl(mech, state, dt) {
     // Escort leash cruise: hold smooth 18-32m formation around human player, never interactBeacon on objectives
     control.surge = dist > 12 ? 0.92 : dist > 5 ? 0.35 : 0.0;
     control.interactBeacon = false;
-    if (dist > 40 && mech.capacitor > 50 && mech.boostCooldown <= 0) {
+    if (dist > 22 && mech.capacitor > 30 && mech.boostCooldown <= 0) {
       control.boost = true;
     }
   } else {
@@ -949,7 +1036,7 @@ export function computeAIMechControl(mech, state, dt) {
   }
 
   // Quick-Boost evade incoming Siren telegraph, Manta ram telegraph, or Charybdis Vortex
-  if (threatEvade && mech.boostCooldown <= 0 && mech.capacitor >= spec.boostCost) {
+  if (threatEvade && !(isEscortWingman && leaderAlive && distToLeader > 36.0) && mech.boostCooldown <= 0 && mech.capacitor >= spec.boostCost) {
     control.boost = true;
     control.strafe = (mech.slotIndex || 0) % 2 === 0 ? 1.0 : -1.0;
   }

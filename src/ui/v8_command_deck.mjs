@@ -6,8 +6,10 @@
 import { V8_DIVE_BELLS, V8_STORY_MISSIONS } from '../sim/v8_open_world_campaign.mjs';
 import { MECH_LIVERIES } from '../sim/constants.mjs';
 import { V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from '../sim/v8_weapon_ballistics.mjs';
+import { HARD_SINKS, WORLD_TIERS, advanceWorldTier, getHardSinkCost } from '../sim/v10_economy_and_endgame.mjs';
 import { createV8BathymetricMap } from './v8_bathymetric_map.mjs';
-import { bindV8JournalAudioButtons, buildV8JournalHtml } from './v8_story_journal.mjs';
+import { bindV8JournalAudioButtons, buildV8AudioLogsListHtml, buildV8JournalHtml } from './v8_story_journal.mjs';
+import { ModalFocusStack } from './v10_focus_and_gamepad_nav.mjs';
 
 export const V8_DECK_STYLE_ID = 'ironreef-v8-deck-styles';
 
@@ -104,6 +106,10 @@ export function createV8CommandDeck({
   onSetWaypoint = () => {},
   onPlayAudioLog = () => {},
   onOpenLegacyScreen = () => {},
+  onStartOperation = () => {},
+  onStartTraining = () => {},
+  onPurchaseSink = () => {},
+  onSetWorldTier = () => {},
   onClose = () => {},
   onTabAudio = () => {},
 } = {}) {
@@ -114,6 +120,9 @@ export function createV8CommandDeck({
 
   let opened = false;
   let activeTab = 'map';
+  let journalSearch = '';
+  let activeLogKey = null;
+  const focusStack = new ModalFocusStack();
   const mapCtrl = createV8BathymetricMap({
     onSelectFastTravel: (bellId) => { onFastTravel(bellId); close(); },
     onSetCustomWaypoint: (wp) => { onSetWaypoint(wp); renderBody(); },
@@ -126,12 +135,13 @@ export function createV8CommandDeck({
   el.dataset.tab = 'map';
   el.innerHTML = `
     <div class="ir-v8-deck-top">
-      <div class="ir-v8-tabs">
-        <button class="ir-v8-tab" data-v8tab="map" type="button">MAP</button>
-        <button class="ir-v8-tab" data-v8tab="journal" type="button">JOURNAL</button>
-        <button class="ir-v8-tab" data-v8tab="hangar" type="button">HANGAR</button>
-        <button class="ir-v8-tab" data-v8tab="mp" type="button">CO-OP &amp; 2V2</button>
-        <button class="ir-v8-tab" data-v8tab="settings" type="button">SETTINGS</button>
+      <div class="ir-v8-tabs" role="tablist" aria-label="Command Deck Tabs">
+        <button class="ir-v8-tab" role="tab" data-v8tab="map" type="button">MAP</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="journal" type="button">JOURNAL</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="hangar" type="button">HANGAR</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="ops" type="button">OPS</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="mp" type="button">CO-OP &amp; 2V2</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="settings" type="button">SETTINGS</button>
       </div>
       <button class="ir-v8-close" id="ir-v8-deck-close" type="button">CLOSE &nbsp;<span style="border:1px solid rgba(103,232,249,0.55);padding:1px 6px;border-radius:2px;font-size:11px;">ESC</span></button>
     </div>
@@ -161,6 +171,18 @@ export function createV8CommandDeck({
     for (const b of tabBtns) b.dataset.active = String(b.dataset.v8tab === activeTab);
   }
 
+  function refreshJournalLogsInPlace(q) {
+    journalSearch = q;
+    const listEl = bodyEl.querySelector('.ir-v8-logs-list');
+    const countEl = bodyEl.querySelector('[data-journal-log-count]');
+    const bundle = buildV8AudioLogsListHtml({ v8Campaign: getSnapshot()?.v8Campaign || {}, searchQuery: journalSearch, activeLogKey });
+    if (countEl) countEl.textContent = `${bundle.matchedCount}/${bundle.totalCount}`;
+    if (listEl) {
+      listEl.innerHTML = bundle.html;
+      bindV8JournalAudioButtons(listEl, (k, meta) => { activeLogKey = activeLogKey === k ? null : k; onPlayAudioLog(k, meta); refreshJournalLogsInPlace(journalSearch); });
+    }
+  }
+
   function renderBody() {
     const snap = getSnapshot() || {};
     const v8 = snap.v8Campaign || {};
@@ -175,26 +197,61 @@ export function createV8CommandDeck({
           <div class="ir-v8-map-canvas-wrap" id="ir-v8-map-slot"></div>
           <div class="ir-v8-bell-bar">${bellsHtml}</div>
         </div>
-        <div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8 })}</div>
+        <div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>
       `;
       mapCtrl.mount(bodyEl.querySelector('#ir-v8-map-slot'));
       mapCtrl.render(snap);
       for (const b of bodyEl.querySelectorAll('[data-bell-id]')) {
         b.addEventListener('click', () => { onFastTravel(b.dataset.bellId); close(); });
       }
-      bindV8JournalAudioButtons(bodyEl, onPlayAudioLog);
+      bindV8JournalAudioButtons(bodyEl, (k, meta) => { activeLogKey = activeLogKey === k ? null : k; onPlayAudioLog(k, meta); refreshJournalLogsInPlace(journalSearch); }, refreshJournalLogsInPlace);
     } else if (activeTab === 'journal') {
       const listHtml = V8_STORY_MISSIONS.map((m, idx) => {
         const done = (v8.completedMissionIds || []).includes(m.id);
         const now = idx === (v8.activeMissionIndex || 0) && !done;
-        return `<div class="ir-v8-j-card" style="border-left-color:${done ? '#22D3EE' : now ? '#F59E0B' : '#334155'}">
+        return `<div class="ir-v8-j-card" style="border-inline-start-color:${done ? '#22D3EE' : now ? '#F59E0B' : '#334155'}">
           <div class="ir-v8-j-eyebrow">${m.act} · ${m.code} · ${done ? 'COMPLETE' : now ? 'ACTIVE' : 'PENDING'}</div>
           <div class="ir-v8-j-title">${m.title}</div>
           <p class="ir-v8-j-sum">${m.summary}</p>
         </div>`;
       }).join('');
-      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8 })}</div>`;
-      bindV8JournalAudioButtons(bodyEl, onPlayAudioLog);
+      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>`;
+      bindV8JournalAudioButtons(bodyEl, (k, meta) => { activeLogKey = activeLogKey === k ? null : k; onPlayAudioLog(k, meta); refreshJournalLogsInPlace(journalSearch); }, refreshJournalLogsInPlace);
+    } else if (activeTab === 'ops') {
+      const ops = [
+        ['op_1_sunlit_shelf', 'OP 01 · REEF RECLAMATION', 'Guided Sunlit Shelf raid & Cartel Interceptor'],
+        ['op_2_dreadnought_purge', 'OP 02 · GRAVEYARD PURGE', 'Minefield clear & AEGIS KRAKEN-CORE'],
+        ['op_3_charybdis_abyss', 'OP 03 · PROJECT CHARYBDIS', 'Basalt descent & Trench Leviathan'],
+        ['op_4_apex_boss_raid', 'OP 04 · 4P APEX RAID', 'Dual-boss Kraken + Charybdis gauntlet'],
+        ['endless_abyss', 'ENDLESS ABYSS', 'Escalating push-your-luck survival loop'],
+      ];
+      const curTier = Math.max(1, Number(snap.worldTier || v8.worldTier || 1));
+      const profForCost = snap.profile || { sinkInventory: v8.sinkInventory || {} };
+      const inv = profForCost.sinkInventory || {};
+      const ownMap = { REPAIR_KIT_PACK: [inv.repairKits || 0, 6], RELIC_PURIFICATION_INSURANCE: [inv.relicInsurance || 0, 3], AUGMENT_REROLL_TOKEN: [inv.rerollTokens || 0, 9], WEAPON_OVERCLOCK_TIER: [inv.overclockTier || 0, 3], PRESTIGE_RANK_RESET: [inv.prestigeRank || 0, 10] };
+      const bank = Number(v8.salvage || profForCost.salvageBank || 0);
+      const sinksHtml = Object.values(HARD_SINKS).map((sk) => {
+        const dynCost = getHardSinkCost(profForCost, sk.id);
+        const [owned, maxCap] = ownMap[sk.id] || [0, 99];
+        const disabled = owned >= maxCap || bank < dynCost;
+        return `<button class="ir-v8-bell-btn" data-sink-id="${sk.id}" ${disabled ? 'disabled' : ''} type="button" style="text-align:start;width:100%;margin-bottom:6px;">${sk.label} (${owned}/${maxCap}) · ${owned >= maxCap ? 'MAX' : `${dynCost} CR`}</button>`;
+      }).join('');
+      const wtHtml = WORLD_TIERS.map((wt) => `<button class="ir-v8-pill" data-wt="${wt.tier}" data-active="${curTier === wt.tier}" ${(wt.unlockRequiresCampaign && !v8.campaignCompleted) ? 'disabled' : ''} type="button">${wt.label}</button>`).join('');
+      const canAscend = Boolean(v8.campaignCompleted && curTier < WORLD_TIERS.length);
+      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">
+        <div class="ir-v8-j-card"><div class="ir-v8-j-sub">EXPEDITION OPERATIONS &amp; TRAINING</div>
+          ${ops.map(([id, title, desc]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.18);"><div><strong style="color:#F8FAFC;">${title}</strong><div style="font-size:12px;color:#CBD5E1;">${desc}</div></div><button class="ir-v8-bell-btn" data-op-id="${id}" type="button">DEPLOY</button></div>`).join('')}
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;"><div><strong style="color:#67E8F9;">DROP PROLOGUE &amp; TRAINING</strong><div style="font-size:12px;color:#CBD5E1;">90s guided dive-bell controls tutorial</div></div><button class="ir-v8-bell-btn" data-start-training="true" type="button">TRAIN</button></div>
+        </div></div>
+        <div class="ir-v8-map-right">
+          <div class="ir-v8-j-card"><div class="ir-v8-j-sub">ABYSSAL ASCENSION · SALVAGE ${bank} CR</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">${wtHtml}</div><button class="ir-v8-bell-btn" data-wt-ascend="true" ${canAscend ? '' : 'disabled'} type="button" style="width:100%;margin-top:8px;">${canAscend ? 'ASCEND WORLD TIER' : 'CAMPAIGN REQUIRED TO ASCEND'}</button></div>
+          <div class="ir-v8-j-card"><div class="ir-v8-j-sub">HARD SALVAGE SINKS</div>${sinksHtml}</div>
+        </div>`;
+      for (const b of bodyEl.querySelectorAll('[data-op-id]')) b.addEventListener('click', () => { close(); onStartOperation(b.dataset.opId); });
+      bodyEl.querySelector('[data-start-training]')?.addEventListener('click', () => { close(); onStartTraining(); });
+      for (const b of bodyEl.querySelectorAll('[data-wt]')) b.addEventListener('click', () => { onSetWorldTier(Number(b.dataset.wt)); renderBody(); });
+      bodyEl.querySelector('[data-wt-ascend]')?.addEventListener('click', () => { onSetWorldTier(advanceWorldTier(curTier, Boolean(v8.campaignCompleted))); renderBody(); });
+      for (const b of bodyEl.querySelectorAll('[data-sink-id]')) b.addEventListener('click', () => { onPurchaseSink(b.dataset.sinkId); renderBody(); });
     } else if (activeTab === 'hangar') {
       const frameId = snap.selectedFrameId || 'breaker';
       const eq = snap.equippedWeapons || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
@@ -264,17 +321,19 @@ export function createV8CommandDeck({
 
   function open(tab = 'map') {
     opened = true;
-    activeTab = tab === 'hangar' || tab === 'journal' ? tab : 'map';
+    activeTab = tab === 'hangar' || tab === 'journal' || tab === 'ops' ? tab : 'map';
     el.dataset.open = 'true';
     el.dataset.tab = activeTab;
     syncTabButtons();
     renderBody();
+    focusStack.push('v8_deck', el, close);
   }
 
   function close() {
     if (!opened) return;
     opened = false;
     el.dataset.open = 'false';
+    focusStack.pop('v8_deck');
     onClose();
   }
 
@@ -285,6 +344,6 @@ export function createV8CommandDeck({
     isOpen: () => opened,
     getTab: () => activeTab,
     refresh: renderBody,
-    destroy() { el.remove(); },
+    destroy() { focusStack.pop('v8_deck'); focusStack.detach(); el.remove(); },
   };
 }

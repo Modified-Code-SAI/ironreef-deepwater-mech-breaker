@@ -47,6 +47,10 @@ export function encodeBinaryInput(seq, input = {}) {
   if (input.interactBeacon) flags |= 1 << 9;
   if (input.releaseTether) flags |= 1 << 10;
   if (input.toggleFloodlight) flags |= 1 << 11;
+  if (input.steamVent) flags |= 1 << 12;
+  if (input.hydroLaunch) flags |= 1 << 13;
+  if (input.contextualMagLock) flags |= 1 << 14;
+  if (input.ping) flags |= 1 << 15;
   dv.setUint16(8, flags, true);
 
   dv.setInt16(10, clampI16(Math.round((Number(input.surge) || 0) * 1000)), true);
@@ -80,6 +84,10 @@ export function decodeBinaryInput(arrayBuffer) {
       interactBeacon: !!(flags & (1 << 9)),
       releaseTether: !!(flags & (1 << 10)),
       toggleFloodlight: !!(flags & (1 << 11)),
+      steamVent: !!(flags & (1 << 12)),
+      hydroLaunch: !!(flags & (1 << 13)),
+      contextualMagLock: !!(flags & (1 << 14)),
+      hasPing: !!(flags & (1 << 15)),
       surge: dv.getInt16(10, true) / 1000,
       strafe: dv.getInt16(12, true) / 1000,
       heave: dv.getInt16(14, true) / 1000,
@@ -122,6 +130,7 @@ function encodeMetaExtras(snap, players, enemies) {
     if (e.lz) ex.lz = e.lz;
     if (Array.isArray(e.wn)) ex.wn = e.wn;
     if (Array.isArray(e.py)) ex.py = e.py;
+    if (Array.isArray(e.ev)) ex.ev = e.ev;
     if (Object.keys(ex).length) { hasEnExtra = true; enExtra.push([i, ex]); }
   }
   const meta = {};
@@ -320,7 +329,7 @@ export function decodeBinarySnapshot(arrayBuffer) {
         const e = snap.en[idx]; if (!e) continue;
         if (ex.a) e.an = ex.a; if (ex.t) e.tg = ex.t; if (ex.m) e.em = ex.m;
         if (ex.d) e.td = ex.d; if (ex.l) e.lt = ex.l; if (ex.v) e.vx = ex.v;
-        if (ex.la) e.la = ex.la; if (ex.lz) e.lz = ex.lz; if (ex.wn) e.wn = ex.wn; if (ex.py) e.py = ex.py;
+        if (ex.la) e.la = ex.la; if (ex.lz) e.lz = ex.lz; if (ex.wn) e.wn = ex.wn; if (ex.py) e.py = ex.py; if (ex.ev) e.ev = ex.ev;
       }
     }
     if (meta.vl) snap.vl = meta.vl.map(([id, p, sv, wp, cl]) => ({ id, p, sv, wp, cl }));

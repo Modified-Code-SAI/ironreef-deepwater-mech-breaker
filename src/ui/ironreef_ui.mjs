@@ -56,13 +56,30 @@ import {
   getLocale,
   getTextDir,
   initI18n,
+  setLocale,
+  setTextDir,
   t,
 } from '../i18n/index.mjs';
+import { ModalFocusStack } from './v10_focus_and_gamepad_nav.mjs';
+import { evaluateAchievements } from '../sim/v5_synergies_and_progression.mjs';
 import {
   AUDIO_DYNAMIC_RANGE_ORDER,
   AUDIO_DYNAMIC_RANGE_PRESETS,
   normalizeDynamicRangePreset,
 } from '../audio/v5_dynamic_range_and_bus.mjs';
+import {
+  DEFAULT_DEVICE_SETTINGS,
+  HARDWARE_SETTING_KEYS,
+  LEGACY_V8_SAVE_KEY,
+  buildPortableExportPayload,
+  loadDeviceSettings,
+  loadLegacyV8IfPresent,
+  resetAllCampaignKeys,
+  saveDeviceSettings,
+  splitSettingsAndProfile,
+} from '../sim/v10_save_manager.mjs';
+import { computePolynomialUpgradeCost } from '../sim/v10_economy_and_endgame.mjs';
+import { normalizeV8SaveState } from '../sim/v8_loadouts_and_save.mjs';
 
 const { MATCH_MODES, MECH_FRAMES, SALVAGE_UPGRADES } = SimConstants;
 
@@ -204,8 +221,21 @@ const DEFAULT_PROFILE = Object.freeze({
   volume: 0.85,
   musicVolume: 0.72,
   sfxVolume: 0.90,
+  voVolume: 0.95,
+  uiVolume: 0.75,
+  ambienceVolume: 0.80,
   audioDynamicRange: 'full_cinema',
+  monoMix: false,
+  tinnitusNotchHz: 0,
+  soundRadar: false,
+  subtitleScale: 1.0,
+  reducedMotion: false,
   reducedFlash: false,
+  locale: 'en-US',
+  textDir: 'ltr',
+  unlockedAchievements: [],
+  sinkInventory: { repairKits: 0, relicInsurance: 0, rerollTokens: 0, overclockTier: 0, prestigeRank: 0 },
+  v8Campaign: null,
   mouseSensitivity: 1.0,
   invertPitch: false,
   screenShake: 1.0, // 1.0 | 0.5 | 0.0
@@ -238,8 +268,17 @@ export function loadIronreefProfile() {
       return structuredClone(DEFAULT_PROFILE);
     }
     const verified = loadProfileVerified(window.localStorage, STORAGE_KEY);
-    if (!verified.rawProfile) return structuredClone(DEFAULT_PROFILE);
-    const parsed = verified.rawProfile;
+    const devSettingsRes = loadDeviceSettings(window.localStorage);
+    const devSettings = devSettingsRes.settings || DEFAULT_DEVICE_SETTINGS;
+    const legacyV8 = loadLegacyV8IfPresent(window.localStorage);
+    if (!verified.rawProfile && devSettingsRes.status === 'empty' && !legacyV8) return structuredClone(DEFAULT_PROFILE);
+    const parsed = { ...(verified.rawProfile || {}) };
+    for (const hk of HARDWARE_SETTING_KEYS) {
+      if (devSettingsRes.status !== 'empty' && devSettings[hk] !== undefined && devSettings[hk] !== null) {
+        if (hk === 'pointerLock' && parsed.pointerLockMigratedV5 !== true && parsed.pointerLock === false) continue;
+        parsed[hk] = devSettings[hk];
+      }
+    }
 
     const parsedMods = {};
     if (parsed?.unlockedMods && typeof parsed.unlockedMods === 'object') {
@@ -356,8 +395,28 @@ export function loadIronreefProfile() {
       volume: Math.max(0, Math.min(1, Number(parsed?.volume ?? 0.85))),
       musicVolume: Math.max(0, Math.min(1, Number(parsed?.musicVolume ?? 0.72))),
       sfxVolume: Math.max(0, Math.min(1, Number(parsed?.sfxVolume ?? 0.90))),
+      voVolume: Math.max(0, Math.min(1, Number(parsed?.voVolume ?? 0.95))),
+      uiVolume: Math.max(0, Math.min(1, Number(parsed?.uiVolume ?? 0.75))),
+      ambienceVolume: Math.max(0, Math.min(1, Number(parsed?.ambienceVolume ?? 0.80))),
       audioDynamicRange: normalizeDynamicRangePreset(parsed?.audioDynamicRange || DEFAULT_PROFILE.audioDynamicRange),
+      monoMix: parsed?.monoMix === true,
+      tinnitusNotchHz: [0, 2500, 4000, 6000].includes(Number(parsed?.tinnitusNotchHz)) ? Number(parsed.tinnitusNotchHz) : 0,
+      soundRadar: parsed?.soundRadar === true,
+      subtitleScale: [1.0, 1.25, 1.5, 1.75, 2.0].includes(Number(parsed?.subtitleScale)) ? Number(parsed.subtitleScale) : 1.0,
+      reducedMotion: parsed?.reducedMotion === true,
       reducedFlash: parsed?.reducedFlash === true,
+      locale: parsed?.locale === 'pseudo' ? 'pseudo' : 'en-US',
+      textDir: parsed?.textDir === 'rtl' ? 'rtl' : 'ltr',
+      unlockedAchievements: Array.isArray(parsed?.unlockedAchievements) ? Array.from(new Set(parsed.unlockedAchievements.filter((x) => typeof x === 'string'))) : [],
+      sinkInventory: (parsed?.sinkInventory && typeof parsed.sinkInventory === 'object')
+        ? {
+            repairKits: Math.max(0, Math.round(Number(parsed.sinkInventory.repairKits) || 0)),
+            relicInsurance: Math.max(0, Math.round(Number(parsed.sinkInventory.relicInsurance) || 0)),
+            rerollTokens: Math.max(0, Math.round(Number(parsed.sinkInventory.rerollTokens) || 0)),
+            overclockTier: Math.max(0, Math.min(3, Math.round(Number(parsed.sinkInventory.overclockTier) || 0))),
+            prestigeRank: Math.max(0, Math.round(Number(parsed.sinkInventory.prestigeRank) || 0)),
+          }
+        : { repairKits: 0, relicInsurance: 0, rerollTokens: 0, overclockTier: 0, prestigeRank: 0 },
       mouseSensitivity,
       invertPitch: parsed?.invertPitch === true,
       screenShake,
@@ -372,8 +431,17 @@ export function loadIronreefProfile() {
       missionGuidance: typeof parsed?.missionGuidance === 'boolean' ? parsed.missionGuidance : DEFAULT_PROFILE.missionGuidance,
       wingmanMode: VALID_WINGMAN_MODES.includes(parsed?.wingmanMode) ? parsed.wingmanMode : DEFAULT_PROFILE.wingmanMode,
       onboardingDone: parsed?.onboardingDone === true,
+      v8Campaign: parsed?.v8Campaign
+        ? normalizeV8SaveState(parsed.v8Campaign)
+        : (legacyV8 ? normalizeV8SaveState(legacyV8) : null),
     };
-    if (!alreadyMigratedPlock && parsed?.pointerLock === false) {
+    if (legacyV8) {
+      saveProfileAtomic(window.localStorage, STORAGE_KEY, normalized);
+      try {
+        window.localStorage.removeItem(LEGACY_V8_SAVE_KEY);
+        window.localStorage.removeItem(`${LEGACY_V8_SAVE_KEY}.bak`);
+      } catch (_) {}
+    } else if (!alreadyMigratedPlock && parsed?.pointerLock === false) {
       saveProfileAtomic(window.localStorage, STORAGE_KEY, normalized);
     }
     return normalized;
@@ -384,6 +452,11 @@ export function loadIronreefProfile() {
 
 export function resetIronreefProfile() {
   const fresh = structuredClone(DEFAULT_PROFILE);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      resetAllCampaignKeys(window.localStorage);
+    }
+  } catch (_) {}
   saveIronreefProfile(fresh);
   return fresh;
 }
@@ -391,7 +464,9 @@ export function resetIronreefProfile() {
 export function saveIronreefProfile(profile) {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
-    return saveProfileAtomic(window.localStorage, STORAGE_KEY, profile);
+    const { settings, profile: portable } = splitSettingsAndProfile(profile);
+    saveDeviceSettings(window.localStorage, settings);
+    return saveProfileAtomic(window.localStorage, STORAGE_KEY, portable);
   } catch (_) {
     return false;
   }
@@ -400,7 +475,7 @@ export function saveIronreefProfile(profile) {
 export function getUpgradeCost(upgradeId, currentTier) {
   const spec = SALVAGE_UPGRADES[upgradeId];
   if (!spec) return 9999;
-  return Math.round(spec.baseCost * (1 + currentTier * 0.65));
+  return computePolynomialUpgradeCost(spec.baseCost, currentTier);
 }
 
 // Custom inline SVG vector skill & reticle icons (zero emojis)
@@ -521,7 +596,10 @@ export function createIronreefUI({
   };
   const profile = loadIronreefProfile();
   initI18n();
+  if (typeof window !== 'undefined' && !window.location?.search?.includes('lang=') && profile.locale) setLocale(profile.locale);
+  if (typeof window !== 'undefined' && !window.location?.search?.includes('dir=') && profile.textDir) setTextDir(profile.textDir);
   applyDocumentDirection(document);
+  const modalFocus = new ModalFocusStack();
   const flashGuard = new HardingFlashGuard({ reducedFlash: profile.reducedFlash === true, maxPerSec: 3 });
   let activeInputDevice = 'kbm';
   let screen = 'TITLE'; // 'TITLE' | 'MECH_BAY' | 'ONLINE' | 'PLAYING' | 'PAUSED' | 'RESULT'
@@ -1906,6 +1984,12 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-volume"><span>MASTER AUDIO: 85%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-music"><span>MUSIC VOL: 72%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-sfx"><span>SFX VOL: 90%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-vo"><span>VO VOL: 95%</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-ui"><span>UI VOL: 75%</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-amb"><span>AMBIENCE VOL: 80%</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-mono"><span>MONO MIX: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-tinnitus"><span>TINNITUS NOTCH: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-locale"><span>LOCALE: EN-US</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-dynrange"><span>AUDIO RANGE: FULL CINEMA</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fullscreen"><span>FULLSCREEN: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
@@ -1926,6 +2010,9 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-hivis"><span>FOG RELIEF: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-mblur"><span>MOTION BLUR: 50%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-subs"><span>SUBTITLES: ON</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-subscale"><span>SUBTITLE SCALE: 100%</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-radar"><span>SOUND RADAR: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-rmotion"><span>REDUCED MOTION: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-rflash"><span>REDUCED FLASH: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-hudscale"><span>HUD SCALE: 100%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-shake"><span>SHAKE: 100%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
@@ -2076,6 +2163,9 @@ export function createIronreefUI({
     bestGrades: { ...profile.bestGrades },
     careerStats: { ...profile.careerStats },
     unlockedCodex: [...profile.unlockedCodex],
+    unlockedAchievements: Array.isArray(profile.unlockedAchievements) ? [...profile.unlockedAchievements] : [],
+    sinkInventory: profile.sinkInventory ? { ...profile.sinkInventory } : { repairKits: 0, relicInsurance: 0, rerollTokens: 0, overclockTier: 0, prestigeRank: 0 },
+    v8Campaign: profile.v8Campaign ? normalizeV8SaveState(profile.v8Campaign) : null,
   });
 
   const emitSettingsChange = () => {
@@ -2400,6 +2490,24 @@ export function createIronreefUI({
     if (musicBtn) musicBtn.textContent = `MUSIC VOL: ${Math.round((profile.musicVolume ?? 0.72) * 100)}%`;
     const sfxBtn = pauseBlade.querySelector('#ir-opt-sfx span');
     if (sfxBtn) sfxBtn.textContent = `SFX VOL: ${Math.round((profile.sfxVolume ?? 0.90) * 100)}%`;
+    const voSpan = pauseBlade.querySelector('#ir-opt-vo span');
+    if (voSpan) voSpan.textContent = `VO VOL: ${Math.round((profile.voVolume ?? 0.95) * 100)}%`;
+    const uiSpan = pauseBlade.querySelector('#ir-opt-ui span');
+    if (uiSpan) uiSpan.textContent = `UI VOL: ${Math.round((profile.uiVolume ?? 0.75) * 100)}%`;
+    const ambSpan = pauseBlade.querySelector('#ir-opt-amb span');
+    if (ambSpan) ambSpan.textContent = `AMBIENCE VOL: ${Math.round((profile.ambienceVolume ?? 0.80) * 100)}%`;
+    const monoSpan = pauseBlade.querySelector('#ir-opt-mono span');
+    if (monoSpan) monoSpan.textContent = `MONO MIX: ${profile.monoMix ? 'ON' : 'OFF'}`;
+    const tnSpan = pauseBlade.querySelector('#ir-opt-tinnitus span');
+    if (tnSpan) tnSpan.textContent = `TINNITUS NOTCH: ${profile.tinnitusNotchHz > 0 ? `${profile.tinnitusNotchHz} HZ` : 'OFF'}`;
+    const locSpan = pauseBlade.querySelector('#ir-opt-locale span');
+    if (locSpan) locSpan.textContent = `LOCALE: ${getLocale().toUpperCase()}${getTextDir() === 'rtl' ? ' RTL' : ''}`;
+    const ssSpan = pauseBlade.querySelector('#ir-opt-subscale span');
+    if (ssSpan) ssSpan.textContent = `SUBTITLE SCALE: ${Math.round((profile.subtitleScale || 1.0) * 100)}%`;
+    const srSpan = pauseBlade.querySelector('#ir-opt-radar span');
+    if (srSpan) srSpan.textContent = `SOUND RADAR: ${profile.soundRadar ? 'ON' : 'OFF'}`;
+    const rmSpan = pauseBlade.querySelector('#ir-opt-rmotion span');
+    if (rmSpan) rmSpan.textContent = `REDUCED MOTION: ${profile.reducedMotion ? 'ON' : 'OFF'}`;
     const drPreset = AUDIO_DYNAMIC_RANGE_PRESETS[normalizeDynamicRangePreset(profile.audioDynamicRange)];
     const drSpan = pauseBlade.querySelector('#ir-opt-dynrange span');
     if (drSpan) drSpan.textContent = `${t('options.audioRange')}: ${drPreset.label}`;
@@ -2469,7 +2577,12 @@ export function createIronreefUI({
 
   const setScreen = (rawNext) => {
     let next = String(rawNext || 'TITLE').toUpperCase();
-    if (next === 'PAUSE') next = 'PAUSED';
+    if (next === 'PAUSE' || next === 'OPTIONS' || next === 'SETTINGS') {
+      if (next === 'OPTIONS' || next === 'SETTINGS') {
+        try { setPauseTab('SYSTEM'); } catch (_) {}
+      }
+      next = 'PAUSED';
+    }
     const isComposite = next === 'LOOKDEV_COMPOSITE';
     if (screen !== next && next === 'PAUSED') previousScreen = screen;
     if (next !== 'MECH_BAY') codexOpen = false;
@@ -2518,6 +2631,16 @@ export function createIronreefUI({
     if (next === 'PAUSED') {
       resetConfirmArmed = false;
       renderPauseOptions();
+    }
+    const modalMap = { PAUSED: pauseBlade, MECH_BAY: mechBlade, ONLINE: onlineBlade, RESULT: resultBlade };
+    for (const key of ['PAUSED', 'MECH_BAY', 'ONLINE', 'RESULT']) {
+      if (key !== next) modalFocus.pop(`ir_${key}`);
+    }
+    if (modalMap[next]) {
+      modalFocus.push(`ir_${next}`, modalMap[next], () => {
+        if (next === 'PAUSED') setScreen(previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE');
+        else setScreen('TITLE');
+      });
     }
     onPauseChange(next === 'PAUSED');
   };
@@ -2979,9 +3102,57 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
+  const bindGainCycle = (id, key, fb) => {
+    pauseBlade.querySelector(id)?.addEventListener('click', () => {
+      onUiSound('confirm');
+      const opts = [0.95, 1.0, 0.65, 0.35, 0.0];
+      const cur = profile[key] ?? fb;
+      const idx = opts.findIndex((v) => Math.abs(v - cur) < 0.06);
+      profile[key] = opts[(idx + 1) % opts.length];
+      saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+    });
+  };
+  bindGainCycle('#ir-opt-vo', 'voVolume', 0.95);
+  bindGainCycle('#ir-opt-ui', 'uiVolume', 0.75);
+  bindGainCycle('#ir-opt-amb', 'ambienceVolume', 0.80);
+  pauseBlade.querySelector('#ir-opt-mono')?.addEventListener('click', () => {
+    onUiSound('confirm'); profile.monoMix = !profile.monoMix;
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+  pauseBlade.querySelector('#ir-opt-tinnitus')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const opts = [0, 2500, 4000, 6000];
+    profile.tinnitusNotchHz = opts[(opts.indexOf(Number(profile.tinnitusNotchHz) || 0) + 1) % opts.length];
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+  pauseBlade.querySelector('#ir-opt-locale')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const modes = [['en-US', 'ltr'], ['pseudo', 'ltr'], ['pseudo', 'rtl']];
+    const cur = modes.findIndex(([l, d]) => l === getLocale() && d === getTextDir());
+    const [nl, nd] = modes[(cur + 1) % modes.length];
+    profile.locale = nl; profile.textDir = nd;
+    setLocale(nl); setTextDir(nd); applyDocumentDirection(document);
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+  pauseBlade.querySelector('#ir-opt-subscale')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const opts = [1.0, 1.25, 1.5, 1.75, 2.0];
+    const idx = opts.findIndex((v) => Math.abs(v - (profile.subtitleScale || 1.0)) < 0.05);
+    profile.subtitleScale = opts[(idx + 1) % opts.length];
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+  pauseBlade.querySelector('#ir-opt-radar')?.addEventListener('click', () => {
+    onUiSound('confirm'); profile.soundRadar = !profile.soundRadar;
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+  pauseBlade.querySelector('#ir-opt-rmotion')?.addEventListener('click', () => {
+    onUiSound('confirm'); profile.reducedMotion = !profile.reducedMotion;
+    saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
+  });
+
   pauseBlade.querySelector('#ir-opt-export-save')?.addEventListener('click', () => {
     onUiSound('confirm');
-    const payload = exportProfileJson(getProfileSnapshot());
+    const payload = buildPortableExportPayload(getProfileSnapshot());
     try {
       if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
         const blob = new Blob([payload], { type: 'application/json' });
@@ -3282,7 +3453,32 @@ export function createIronreefUI({
       activeInputDevice = next;
       syncHudInputGlyphs(hudEl, activeInputDevice, getKeybinds?.() || null);
     },
-    exportSaveJson: () => exportProfileJson(getProfileSnapshot()),
+    exportSaveJson: () => buildPortableExportPayload(getProfileSnapshot()),
+    setSelectedFrame(frameId) {
+      if (!frameId || !MECH_FRAMES[frameId]) return false;
+      profile.selectedFrameId = frameId;
+      saveIronreefProfile(profile);
+      renderMechBay();
+      return true;
+    },
+    setSelectedLivery(liveryId) {
+      const liveries = getMechLiveries();
+      if (!liveryId || (Object.keys(liveries).length && !liveries[liveryId])) return false;
+      profile.selectedLiveryId = liveryId;
+      if (!profile.unlockedLiveries.includes(liveryId)) profile.unlockedLiveries.push(liveryId);
+      saveIronreefProfile(profile);
+      renderMechBay();
+      return true;
+    },
+    unlockLivery(liveryId) {
+      if (!liveryId) return false;
+      if (!profile.unlockedLiveries.includes(liveryId)) {
+        profile.unlockedLiveries.push(liveryId);
+        saveIronreefProfile(profile);
+        return true;
+      }
+      return false;
+    },
     importSaveJson(rawText) {
       const parsed = importProfileJson(rawText);
       if (!parsed.ok) return parsed;
@@ -3346,6 +3542,19 @@ export function createIronreefUI({
       renderTitleOperationPill();
       renderMechBay();
       return profile.salvageBank;
+    },
+
+    applySinkPurchase(salvageBank, sinkInventory) {
+      if (salvageBank != null && Number.isFinite(Number(salvageBank))) profile.salvageBank = Math.max(0, Math.round(Number(salvageBank)));
+      if (sinkInventory && typeof sinkInventory === 'object') profile.sinkInventory = { ...sinkInventory };
+      saveIronreefProfile(profile);
+      renderTitleOperationPill();
+      renderMechBay();
+    },
+
+    saveV8Campaign(v8State) {
+      profile.v8Campaign = v8State ? normalizeV8SaveState(v8State) : null;
+      return saveIronreefProfile(profile);
     },
 
     /**
@@ -3420,10 +3629,39 @@ export function createIronreefUI({
     } = {}) {
       if (!player || !state) return;
 
+      // Lazy cache all HUD DOM references once (zero per-frame querySelector overhead)
+      const c = hudEl._c || (hudEl._c = {
+        hullFill: hudEl.querySelector('#ir-hull-fill'),
+        hullTrail: hudEl.querySelector('#ir-hull-trail'),
+        capFill: hudEl.querySelector('#ir-cap-fill'),
+        alphaEl: hudEl.querySelector('#ir-score-alpha'),
+        bravoEl: hudEl.querySelector('#ir-score-bravo'),
+        cargoEl: hudEl.querySelector('#ir-cargo-val'),
+        depthFill: hudEl.querySelector('#ir-depth-fill'),
+        depthVal: hudEl.querySelector('#ir-depth-val'),
+        depthLimit: hudEl.querySelector('#ir-depth-limit'),
+        aimEl: hudEl.querySelector('#ir-aim-reticle'),
+        hdgEl: hudEl.querySelector('#ir-hdg-val'),
+        blipsGroup: hudEl.querySelector('#ir-hydro-blips'),
+        bossBar: hudEl.querySelector('#ir-boss-bar'),
+        bossName: hudEl.querySelector('#ir-boss-name'),
+        bossVortex: hudEl.querySelector('#ir-boss-vortex'),
+        bossSeg0: hudEl.querySelector('#ir-boss-seg-0'),
+        bossSeg1: hudEl.querySelector('#ir-boss-seg-1'),
+        bossSeg2: hudEl.querySelector('#ir-boss-seg-2'),
+        markersRoot: hudEl.querySelector('#ir-world-markers'),
+        ctxPromptEl: hudEl.querySelector('#ir-ctx-prompt'),
+        bellPromptEl: hudEl.querySelector('#ir-divebell-prompt'),
+        fpsPill: hudEl.querySelector('#ir-fps-pill'),
+        wMarkers: [0, 1, 2, 3].map((i) => {
+          const slot = hudEl.querySelector(`#ir-wmarker-${i}`);
+          return slot ? { slot, arc: slot.querySelector('.ir-wm-arc'), dot: slot.querySelector('.ir-wm-dot'), lbl: slot.querySelector('.ir-wmarker-lbl') } : null;
+        }),
+      });
+
       // 1. Hull Bar + 450ms white delayed lag-damage trail + Capacitor Bar
       const hpPct = Math.max(0, Math.min(100, (player.hp / Math.max(player.maxHp, 1)) * 100));
-      const hullFill = hudEl.querySelector('#ir-hull-fill');
-      const hullTrail = hudEl.querySelector('#ir-hull-trail');
+      const { hullFill, hullTrail } = c;
       hullFill.style.width = `${hpPct.toFixed(1)}%`;
       hullFill.dataset.low = String(hpPct < 28);
       if (hpPct < lastHpPct) {
@@ -3438,11 +3676,10 @@ export function createIronreefUI({
 
       const spec = MECH_FRAMES[player.frameId] || MECH_FRAMES.breaker;
       const capPct = Math.max(0, Math.min(100, (player.capacitor / Math.max(spec.maxCapacitor, 1)) * 100));
-      hudEl.querySelector('#ir-cap-fill').style.width = `${capPct.toFixed(1)}%`;
+      c.capFill.style.width = `${capPct.toFixed(1)}%`;
 
       // 2. Compact Salvage Score + Unbanked Cargo + 3 Inline SVG Reinforcement Pips
-      const alphaEl = hudEl.querySelector('#ir-score-alpha');
-      const bravoEl = hudEl.querySelector('#ir-score-bravo');
+      const { alphaEl, bravoEl, cargoEl } = c;
       const targetSalvage = state.targetSalvage || MATCH_MODES[state.mode]?.targetSalvage || 2200;
       const isEndless = state.operationId === 'endless_abyss';
       alphaEl.textContent = isEndless
@@ -3457,7 +3694,6 @@ export function createIronreefUI({
         bravoEl.style.display = 'none';
       }
 
-      const cargoEl = hudEl.querySelector('#ir-cargo-val');
       if (cargoEl) {
         const carried = Math.max(0, Math.round(player.carriedSalvage || 0));
         if (carried > 0) {
@@ -3479,9 +3715,8 @@ export function createIronreefUI({
       const maxScale = Math.max(600, ratedDepth * 1.25);
       const depthPct = Math.max(2, Math.min(100, (depthM / maxScale) * 100));
       const limitPct = Math.max(10, Math.min(95, (ratedDepth / maxScale) * 100));
-      const depthFill = hudEl.querySelector('#ir-depth-fill');
-      const depthVal = hudEl.querySelector('#ir-depth-val');
-      hudEl.querySelector('#ir-depth-limit').style.top = `${limitPct.toFixed(1)}%`;
+      const { depthFill, depthVal, depthLimit, aimEl } = c;
+      depthLimit.style.top = `${limitPct.toFixed(1)}%`;
       depthFill.style.height = `${depthPct.toFixed(1)}%`;
 
       let depthState = 'safe';
@@ -3505,25 +3740,28 @@ export function createIronreefUI({
           vigEl.style.opacity = '0';
         }
       }
-      const aimEl = hudEl.querySelector('#ir-aim-reticle');
       if (aimEl) {
         aimEl.style.display = !inLookDevMode && screen === 'PLAYING' ? 'block' : 'none';
       }
 
-      // 4. Top-edge Scrolling Cardinal & Degree Bearing Compass Tape
+      // 4. Top-edge Scrolling Cardinal & Degree Bearing Compass Tape (dirty-checked!)
       const deg = ((Math.round((-(player.yaw || 0) * 180) / Math.PI) % 360) + 360) % 360;
-      hudEl.querySelector('#ir-hdg-val').textContent = String(deg).padStart(3, '0');
-      const blipsGroup = hudEl.querySelector('#ir-hydro-blips');
+      const { hdgEl, blipsGroup, bossBar } = c;
+      if (hdgEl && hudEl._lastDeg !== deg) hdgEl.textContent = String(deg).padStart(3, '0');
       if (blipsGroup) {
-        blipsGroup.innerHTML = buildCardinalCompassSvg(deg, bearingBlips);
+        const bKey = `${deg}|${bearingBlips.length}|${bearingBlips.slice(0, 6).map((b) => `${b.kind}:${Math.round((b.relAngleRad || 0) * 18)}`).join(',')}`;
+        if (bKey !== hudEl._lastBlipsKey) {
+          hudEl._lastBlipsKey = bKey;
+          blipsGroup.innerHTML = buildCardinalCompassSvg(deg, bearingBlips);
+        }
       }
+      hudEl._lastDeg = deg;
 
       // 4b. Contextual Charybdis 3-Phase Boss Bar (hidden unless bossHud active & !inLookDevMode)
-      const bossBar = hudEl.querySelector('#ir-boss-bar');
       if (bossBar) {
         if (bossHud && bossHud.visible !== false && !inLookDevMode && screen === 'PLAYING') {
           bossBar.style.display = 'flex';
-          const nameEl = hudEl.querySelector('#ir-boss-name');
+          const nameEl = c.bossName;
           if (nameEl) {
             const cleanName = stripNonAsciiEmoji(bossHud.name || 'CHARYBDIS')
               .toUpperCase()
@@ -3532,7 +3770,7 @@ export function createIronreefUI({
               .join(' ');
             nameEl.textContent = cleanName || 'CHARYBDIS';
           }
-          const vortexEl = hudEl.querySelector('#ir-boss-vortex');
+          const vortexEl = c.bossVortex;
           if (vortexEl) {
             vortexEl.style.display = bossHud.vortexActive ? 'inline' : 'none';
           }
@@ -3543,16 +3781,16 @@ export function createIronreefUI({
           const s0 = Math.max(0, Math.min(1, ratio / 0.3)) * 100;
           const s1 = Math.max(0, Math.min(1, (ratio - 0.3) / 0.35)) * 100;
           const s2 = Math.max(0, Math.min(1, (ratio - 0.65) / 0.35)) * 100;
-          hudEl.querySelector('#ir-boss-seg-0').style.width = `${s0.toFixed(1)}%`;
-          hudEl.querySelector('#ir-boss-seg-1').style.width = `${s1.toFixed(1)}%`;
-          hudEl.querySelector('#ir-boss-seg-2').style.width = `${s2.toFixed(1)}%`;
+          c.bossSeg0.style.width = `${s0.toFixed(1)}%`;
+          c.bossSeg1.style.width = `${s1.toFixed(1)}%`;
+          c.bossSeg2.style.width = `${s2.toFixed(1)}%`;
         } else {
           bossBar.style.display = 'none';
         }
       }
 
       // 4c. Thin-Line 3D-to-Screen SVG World Markers (strictly hidden in LookDev or non-PLAYING)
-      const markersRoot = hudEl.querySelector('#ir-world-markers');
+      const markersRoot = c.markersRoot;
       if (markersRoot) {
         const allowMarkers = !inLookDevMode && screen === 'PLAYING' && Array.isArray(worldMarkers) && worldMarkers.length > 0;
         if (!allowMarkers) {
@@ -3573,7 +3811,15 @@ export function createIronreefUI({
           const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
           const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
           const isMob = vw <= 640;
-          const szRect = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+          const nowRectMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          let szRect = hudEl._cachedSzRect;
+          if (!szRect || hudEl._cachedSzW !== vw || hudEl._cachedSzH !== vh || nowRectMs - (hudEl._cachedSzAt || 0) > 400) {
+            szRect = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+            hudEl._cachedSzRect = szRect;
+            hudEl._cachedSzW = vw;
+            hudEl._cachedSzH = vh;
+            hudEl._cachedSzAt = nowRectMs;
+          }
           const szLeft = szRect.width > 80 ? szRect.left : 0;
           const szTop = szRect.height > 80 ? szRect.top : 0;
           const szRight = szRect.width > 80 ? szRect.right : vw;
@@ -3597,16 +3843,21 @@ export function createIronreefUI({
               rawCandidates.push({ id: i, origIndex: i, x: mx, y: my, width: 88, height: 58 });
             }
           }
-          const obstacles = [];
-          const ctxPromptEl = hudEl.querySelector('#ir-ctx-prompt');
-          if (ctxPromptEl && Number(ctxPromptEl.style.opacity || 0) > 0.05 && ctxPromptEl.getBoundingClientRect) {
-            const r = ctxPromptEl.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
-          }
-          const bellPromptEl = hudEl.querySelector('#ir-divebell-prompt');
-          if (bellPromptEl && bellPromptEl.style.display !== 'none' && bellPromptEl.getBoundingClientRect) {
-            const r = bellPromptEl.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
+          let obstacles = hudEl._cachedObs;
+          if (!obstacles || nowRectMs - (hudEl._cachedObsAt || 0) > 250) {
+            obstacles = [];
+            const ctxPromptEl = c.ctxPromptEl;
+            if (ctxPromptEl && Number(ctxPromptEl.style.opacity || 0) > 0.05 && ctxPromptEl.getBoundingClientRect) {
+              const r = ctxPromptEl.getBoundingClientRect();
+              if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
+            }
+            const bellPromptEl = c.bellPromptEl;
+            if (bellPromptEl && bellPromptEl.style.display !== 'none' && bellPromptEl.getBoundingClientRect) {
+              const r = bellPromptEl.getBoundingClientRect();
+              if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
+            }
+            hudEl._cachedObs = obstacles;
+            hudEl._cachedObsAt = nowRectMs;
           }
           const hudExclRects = collectActiveHudExclusionRects(document).map((r) => ({
             left: r.left - szLeft,
@@ -3617,8 +3868,9 @@ export function createIronreefUI({
           const solved = resolveHudMarkerOverlaps(rawCandidates, obstacles, { width: vw, height: vh, minX, maxX, minY, maxY });
           const solvedByIdx = new Map(solved.map((s) => [s.origIndex, s]));
           for (let i = 0; i < 4; i++) {
-            const slot = hudEl.querySelector(`#ir-wmarker-${i}`);
-            if (!slot) continue;
+            const wm = c.wMarkers[i];
+            if (!wm) continue;
+            const { slot, arc, dot, lbl } = wm;
             const m = worldMarkers[i];
             const pos = solvedByIdx.get(i);
             if (m && pos && m.visible !== false) {
@@ -3632,9 +3884,6 @@ export function createIronreefUI({
               slot.style.top = `${Math.round(clampedY - szTop)}px`;
               const col = m.color || kindColors[m.kind] || '#22D3EE';
               const prog = Math.max(0, Math.min(1, Number(m.progress) || 0));
-              const arc = slot.querySelector('.ir-wm-arc');
-              const dot = slot.querySelector('.ir-wm-dot');
-              const lbl = slot.querySelector('.ir-wmarker-lbl');
               if (arc) {
                 arc.setAttribute('stroke', col);
                 arc.setAttribute('stroke-dasharray', `${Math.round(prog * 113)} 114`);
@@ -3663,8 +3912,8 @@ export function createIronreefUI({
       v3HudCtrl.updateCenterReticle({ player, lockScreenPos, incomingThreatAngleRad, inLookDevMode, screen });
 
       // 7. Optional FPS Overlay
-      if (showFps) {
-        hudEl.querySelector('#ir-fps-pill').textContent = `${Math.round(fps)} FPS`;
+      if (showFps && c.fpsPill) {
+        c.fpsPill.textContent = `${Math.round(fps)} FPS`;
       }
     },
 
@@ -3727,6 +3976,20 @@ export function createIronreefUI({
           profile.unlockedLiveries.push('coral_vanguard');
         }
       }
+      try {
+        const achRes = evaluateAchievements(
+          profile.careerStats,
+          { victory, breachRips, kills, hydroGrazes, leviathanSlain, maxDepthM, timeSec, reinforcementsLeft, grade: gradeLetter },
+          profile.unlockedAchievements || []
+        );
+        if (Array.isArray(achRes?.unlockedIds)) {
+          profile.unlockedAchievements = achRes.unlockedIds;
+        } else if (Array.isArray(achRes)) {
+          const cur = new Set(profile.unlockedAchievements || []);
+          for (const item of achRes) cur.add(typeof item === 'string' ? item : item?.id);
+          profile.unlockedAchievements = Array.from(cur).filter(Boolean);
+        }
+      } catch (_) {}
       saveIronreefProfile(profile);
       renderTitleOperationPill();
 
@@ -3790,6 +4053,7 @@ export function createIronreefUI({
       if (hitVigTimer) clearTimeout(hitVigTimer);
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       for (const s of dmgPool) if (s.timer) clearTimeout(s.timer);
+      modalFocus.detach();
       titleDock?.destroy?.();
       hudEl.remove();
       root.remove();

@@ -3,6 +3,7 @@
 
 import { clamp } from './prng.mjs';
 import { V5_EXTRA_AUGMENTS, applySynergyModifiers } from './v5_synergies_and_progression.mjs';
+import { computeTagSetBonuses, rollAugmentDraftV10 } from './v10_economy_and_endgame.mjs';
 
 export const AUGMENT_RARITY_TIERS = Object.freeze({
   common: { id: 'common', label: 'COMMON', weightBase: 0.62, colorHex: '#38bdf8' },
@@ -237,56 +238,30 @@ export function computePlayerAugmentModifiers(player) {
     if (fx.directCoreBonus) mods.directCoreBonus += fx.directCoreBonus;
   }
 
-  return applySynergyModifiers(mods, list, player?.curseStacks || 0);
+  const out = applySynergyModifiers(mods, list, player?.curseStacks || 0);
+  const tagSet = computeTagSetBonuses(list, FIELD_AUGMENTS);
+  out.activeTagSets2pc = tagSet.activeTags2pc;
+  out.activeTagSets3pc = tagSet.activeTags3pc;
+  for (const [k, v] of Object.entries(tagSet.mods)) {
+    if (typeof out[k] === 'number') out[k] += v;
+  }
+  return out;
 }
 
 /**
- * Deterministic seeded pick-1-of-3 Field Augment draft generator.
- * Excludes already equipped augments when pool allows and scales tier odds with depth.
+ * Deterministic seeded pick-1-of-3 Field Augment draft generator (2-Stage PRD/Pity + +35% synergy affinity).
  */
 export function rollFieldAugmentDraft(rng, player = null, { depthM = 0, count = 3 } = {}) {
-  const rand = typeof rng === 'function' ? rng : () => 0.5;
-  const owned = new Set(Array.isArray(player?.augments) ? player.augments : []);
-  const effectiveDepth = Math.max(0, Number(depthM || player?.depthM || 0));
-  const depthFactor = clamp(effectiveDepth / 360, 0, 1);
+  return rollAugmentDraftV10(rng, player, FIELD_AUGMENTS, FIELD_AUGMENT_IDS, { depthM, count });
+}
 
-  let pool = FIELD_AUGMENT_IDS.filter((id) => !owned.has(id)).map((id) => FIELD_AUGMENTS[id]);
-  if (pool.length < count) {
-    pool = FIELD_AUGMENT_IDS.map((id) => FIELD_AUGMENTS[id]);
-  }
-
-  const rarityWeight = (rarity) => {
-    if (rarity === 'relic') return 0.12 + depthFactor * 0.34;
-    if (rarity === 'abyssal') return 0.30 + depthFactor * 0.24;
-    return Math.max(0.18, 0.58 - depthFactor * 0.30);
-  };
-
-  const working = [...pool];
-  const picks = [];
-  const targetCount = Math.min(count, working.length);
-
-  for (let k = 0; k < targetCount; k++) {
-    let totalW = 0;
-    for (let i = 0; i < working.length; i++) totalW += rarityWeight(working[i].rarity);
-    let r = rand() * totalW;
-    let chosenIdx = working.length - 1;
-    for (let i = 0; i < working.length; i++) {
-      r -= rarityWeight(working[i].rarity);
-      if (r <= 0) {
-        chosenIdx = i;
-        break;
-      }
-    }
-    const chosen = working.splice(chosenIdx, 1)[0];
-    picks.push({
-      id: chosen.id,
-      name: chosen.name,
-      rarity: chosen.rarity,
-      summary: chosen.summary,
-    });
-  }
-
-  return picks;
+export function rerollFieldAugmentDraft(rng, player, opts = {}) {
+  if (!player) return [];
+  if ((player.freeAugmentRerolls || 0) > 0) player.freeAugmentRerolls -= 1;
+  else if ((player.rerollTokens || 0) > 0) player.rerollTokens -= 1;
+  else return null;
+  player.pendingAugmentDraft = rollAugmentDraftV10(rng, player, FIELD_AUGMENTS, FIELD_AUGMENT_IDS, opts);
+  return player.pendingAugmentDraft;
 }
 
 /**

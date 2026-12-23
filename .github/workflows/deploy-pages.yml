@@ -30,12 +30,20 @@ jobs:
           cache: "npm"
       - name: Install dependencies (no lifecycle scripts)
         run: npm ci --ignore-scripts
-      - name: Verify zero .blend source executables committed
+      - name: Verify zero source executables (.blend/.fbx/.psd) committed
         run: |
-          if find . -path ./node_modules -prune -o -name '*.blend' -print -o -name '*.blend1' -print | grep -q .; then
-            echo "::error::Committed .blend/.blend1 files are forbidden in release repository."
+          if find . -path ./node_modules -prune -o \( -name '*.blend' -o -name '*.blend1' -o -name '*.fbx' -o -name '*.psd' \) -print | grep -q .; then
+            echo "::error::Committed binary authoring source files are forbidden in release repository."
             exit 1
           fi
+      - name: Check zero external CDN runtime imports
+        run: |
+          if grep -rnE "https?://(esm\.sh|cdn\.jsdelivr\.net|unpkg\.com|fonts\.googleapis\.com)" src/ index.html; then
+            echo "::error::External CDN runtime import detected."
+            exit 1
+          fi
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Run deterministic unit tests
         run: npm test
       - name: Build production dist bundle

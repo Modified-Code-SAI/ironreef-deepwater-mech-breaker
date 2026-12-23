@@ -122,7 +122,8 @@ export function stepUnderwaterBody(
   const surgeUpgradeMult = (1.0 + jetTier * 0.08) * (augMods?.thrustMult || 1.0) * (overdriveEffects?.speedMult || 1.0);
   const regenBonus = jetTier * 3.5;
   const maxCap = spec.maxCapacitor + (augMods?.maxCapBonus || 0);
-  const ratedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
+  const targetRatedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
+  const ratedDepth = Number.isFinite(body._openWorldRatedDepthM) ? body._openWorldRatedDepthM + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0) : targetRatedDepth;
   const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
 
   body.inKelpCanopy = !!inKelpCanopy;
@@ -164,10 +165,14 @@ export function stepUnderwaterBody(
 
   const targetYawRate = inputYaw * spec.turnRateRadSec;
   const targetPitchRate = inputPitch * spec.pitchRateRadSec;
-  body.yawRate += (targetYawRate - body.yawRate) * clamp(dt * 8.5, 0, 1);
-  body.pitchRate += (targetPitchRate - body.pitchRate) * clamp(dt * 8.0, 0, 1);
+  const expDamp = (k) => 1.0 - Math.exp(-k * dt);
+  body.yawRate += (targetYawRate - body.yawRate) * expDamp(8.5);
+  body.pitchRate += (targetPitchRate - body.pitchRate) * expDamp(8.0);
 
   body.yaw += body.yawRate * dt + directYaw;
+  // Wrap yaw cleanly into [-PI, +PI] to prevent float precision drift over long dives
+  if (body.yaw > Math.PI) body.yaw -= Math.PI * 2;
+  else if (body.yaw < -Math.PI) body.yaw += Math.PI * 2;
   body.pitch = clamp(body.pitch + body.pitchRate * dt + directPitch, -MAX_PITCH_RAD, MAX_PITCH_RAD);
 
   const effectiveYawRate =
@@ -300,9 +305,10 @@ export function stepUnderwaterBody(
       bf /= bLen;
     }
     const imp = spec.boostImpulseMps * surgeUpgradeMult;
-    body.vel[0] += (basis.right[0] * bx + basis.up[0] * by + basis.forward[0] * bf) * imp;
-    body.vel[1] += (basis.right[1] * bx + basis.up[1] * by + basis.forward[1] * bf) * imp;
-    body.vel[2] += (basis.right[2] * bx + basis.up[2] * by + basis.forward[2] * bf) * imp;
+    // Keep boost vertical component aligned to world +Y (matching worldHeaveAccY)
+    body.vel[0] += (basis.right[0] * bx + basis.forward[0] * bf) * imp;
+    body.vel[1] += (basis.right[1] * bx + by + basis.forward[1] * bf) * imp;
+    body.vel[2] += (basis.right[2] * bx + basis.forward[2] * bf) * imp;
   }
 
   // Capacitor regeneration (boosted near warm hydrothermal vents & Field Augments; dragged by Cursed Relics)
@@ -351,16 +357,24 @@ export function stepUnderwaterBody(
       };
 
   // Transform local acceleration back to world space + world-vertical hover heave + v8 hydro forces
-  let ax = basis.right[0] * accLocalX + basis.up[0] * accLocalY + basis.forward[0] * accLocalF;
+  // While seafloor_walk is active, project surge/strafe onto horizontal XZ plane so steep pitch never pops/slows walking.
+  const isWalkingMode = locoOut.locomotionMode === 'seafloor_walk';
+  const walkFwdX = -Math.sin(body.yaw);
+  const walkFwdZ = -Math.cos(body.yaw);
+  const walkRgtX = Math.cos(body.yaw);
+  const walkRgtZ = -Math.sin(body.yaw);
+  let ax = isWalkingMode
+    ? walkRgtX * accLocalX + walkFwdX * accLocalF
+    : basis.right[0] * accLocalX + basis.up[0] * accLocalY + basis.forward[0] * accLocalF;
   let ay =
-    basis.right[1] * accLocalX +
-    basis.up[1] * accLocalY +
-    basis.forward[1] * accLocalF +
+    (isWalkingMode ? 0 : basis.right[1] * accLocalX + basis.up[1] * accLocalY + basis.forward[1] * accLocalF) +
     worldHeaveAccY +
     locoOut.walkSeatingAccY +
     locoOut.bankLiftAccY +
     locoOut.surfaceWaveAccY;
-  let az = basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
+  let az = isWalkingMode
+    ? walkRgtZ * accLocalX + walkFwdZ * accLocalF
+    : basis.right[2] * accLocalX + basis.up[2] * accLocalY + basis.forward[2] * accLocalF;
 
   // Neutral buoyancy equilibrium (W = B when alive; negative sink in Brine Pools or if KO'd)
   if (!alive) {
@@ -369,15 +383,15 @@ export function stepUnderwaterBody(
     ay -= brineSinkAccel * (body.magLocked ? 0.15 : 1.0);
   }
 
-  // Mag-Lock electromagnetic brake clamps drift sharply against seafloor/hull
+  // Mag-Lock electromagnetic brake clamps drift sharply against seafloor/hull (dt-invariant)
   if (body.magLocked) {
-    const lockDamp = clamp(dt * 9.5, 0, 0.85);
+    const lockDamp = Math.min(0.85, 1.0 - Math.exp(-9.5 * dt));
     body.vel[0] *= 1 - lockDamp;
     body.vel[1] *= 1 - lockDamp;
     body.vel[2] *= 1 - lockDamp;
   }
 
-  // 7. Cabled Harpoon Spring-Tether Constraint (terrain slingshot or target reel-in)
+  // 7. Cabled Harpoon Spring-Tether Constraint (damped pendulum slingshot or target reel-in)
   if (body.tether && body.tether.active) {
     const ap = body.tether.anchorPos;
     const dx = ap[0] - body.pos[0];
@@ -395,9 +409,11 @@ export function stepUnderwaterBody(
       az += dirZ * pullAcc;
       body.tether.restLength = Math.max(5.5, dist - 22.0 * dt);
     } else if (dist > body.tether.restLength) {
-      // Elastic tensioned cable for canyon slingshot swings
+      // Critically damped tensioned cable for smooth canyon pendulum slingshot swings
       const stretch = dist - body.tether.restLength;
-      const tensionAcc = clamp(stretch * 36.0, 0, 85.0);
+      const radialSpeedOut = -(body.vel[0] * dirX + body.vel[1] * dirY + body.vel[2] * dirZ);
+      const dampAcc = radialSpeedOut > 0 ? radialSpeedOut * 6.5 : 0;
+      const tensionAcc = clamp(stretch * 36.0 + dampAcc, 0, 85.0);
       ax += dirX * tensionAcc;
       ay += dirY * tensionAcc;
       az += dirZ * tensionAcc;

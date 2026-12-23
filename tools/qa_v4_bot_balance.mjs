@@ -408,6 +408,7 @@ function runSingleEpisode({ strategy, ep }) {
   let nan = false;
   let maxMoved = 0;
   const deathBucketMap = {};
+  const playerDeathBucketMap = {};
   const aliveSet = new Set();
   for (const e of sim.enemies || []) if (e?.alive) aliveSet.add(e.id);
   let prevPlayerAlive = Boolean(lp?.alive);
@@ -431,6 +432,7 @@ function runSingleEpisode({ strategy, ep }) {
         if (prevPlayerAlive && !lp.alive && Array.isArray(lp.pos)) {
           const bk = `${Math.floor(lp.pos[0] / 4)},${Math.floor(lp.pos[2] / 4)}`;
           deathBucketMap[bk] = (deathBucketMap[bk] || 0) + 1;
+          playerDeathBucketMap[bk] = (playerDeathBucketMap[bk] || 0) + 1;
         }
         prevPlayerAlive = Boolean(lp.alive);
       }
@@ -450,6 +452,7 @@ function runSingleEpisode({ strategy, ep }) {
     stalled: maxMoved < 2.0,
     score: sim.teamScores.alpha,
     deathBucketMap,
+    playerDeathBucketMap,
   };
 }
 
@@ -647,13 +650,21 @@ export async function runGate2BalanceProof() {
   const masher = summarizeBatch('masher', masherRes);
   const restarts = runRestartParityCheck(100);
   const mergedBuckets = {};
+  const mergedPlayerBuckets = {};
   let totalDeaths = 0;
   let maxBucketCount = 0;
+  let totalPlayerDeaths = 0;
+  let maxPlayerBucketCount = 0;
   for (const r of skilledRes) {
     for (const [k, c] of Object.entries(r.deathBucketMap || {})) {
       mergedBuckets[k] = (mergedBuckets[k] || 0) + c;
       totalDeaths += c;
       if (mergedBuckets[k] > maxBucketCount) maxBucketCount = mergedBuckets[k];
+    }
+    for (const [k, c] of Object.entries(r.playerDeathBucketMap || {})) {
+      mergedPlayerBuckets[k] = (mergedPlayerBuckets[k] || 0) + c;
+      totalPlayerDeaths += c;
+      if (mergedPlayerBuckets[k] > maxPlayerBucketCount) maxPlayerBucketCount = mergedPlayerBuckets[k];
     }
   }
   const deathBuckets = {
@@ -662,6 +673,13 @@ export async function runGate2BalanceProof() {
     uniqueBuckets: Object.keys(mergedBuckets).length,
     maxBucketCount,
     maxZoneDeathShare: totalDeaths > 0 ? +(maxBucketCount / totalDeaths).toFixed(4) : 0,
+  };
+  const playerDeathBuckets = {
+    gridCellM: 4,
+    totalDeaths: totalPlayerDeaths,
+    uniqueBuckets: Object.keys(mergedPlayerBuckets).length,
+    maxBucketCount: maxPlayerBucketCount,
+    maxZoneDeathShare: totalPlayerDeaths > 0 ? +(maxPlayerBucketCount / totalPlayerDeaths).toFixed(4) : 0,
   };
 
   const checks = {
@@ -675,7 +693,7 @@ export async function runGate2BalanceProof() {
   };
   const pass = Object.values(checks).every(Boolean);
   const elapsedSec = +((Date.now() - t0) / 1000).toFixed(2);
-  const summary = { pass, elapsedSec, checks, idleSolo, escortLeash, skilled, masher, deathBuckets, restarts };
+  const summary = { pass, elapsedSec, checks, idleSolo, escortLeash, skilled, masher, deathBuckets, playerDeathBuckets, restarts };
   console.log(
     `[Gate 2] idleSoloWins=${idleSolo.winCount}/10(stg=${idleSolo.maxStageIndex}) escortStolen=${escortLeash.objectivesStolen}(avgD=${escortLeash.avgWingmanDistM}m,maxD=${escortLeash.maxWingmanDistM}m,endD=${escortLeash.endMaxWingmanDistM}m) skilled=${skilled.winRatePct}% masher=${masher.winRatePct}% nan=${skilled.nanCount + masher.nanCount} stalls=${skilled.stallCount} restarts=${restarts.clean}/100 (${elapsedSec}s) | PASS=${pass}`
   );

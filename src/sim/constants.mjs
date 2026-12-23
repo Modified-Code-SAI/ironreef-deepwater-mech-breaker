@@ -401,7 +401,7 @@ export const BLACK_BOX_CODEX = Object.freeze({
   log_sos_brine_pool: {
     id: 'log_sos_brine_pool',
     title: 'SOS-05: TOXIC BRINE HALOCLINE',
-    text: 'Hypersaline lakes pool inside abyssal basins, eating titanium hulls at 18 DPS while dragging unboosted frames under—yet 5x Hadal Artifacts glitter along their rims.',
+    text: 'Hypersaline lakes pool inside abyssal basins, eating titanium hulls at 18 DPS while dragging unboosted frames under—yet 6x Hadal Artifacts glitter along their rims.',
   },
   log_sos_hadal_caldera: {
     id: 'log_sos_hadal_caldera',

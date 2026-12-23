@@ -17,9 +17,9 @@ import { assignEliteMutator } from './v3_pack_ai.mjs';
 export { DEPTH_SHELVES, DEPTH_SHELF_ORDER, DIVE_BELL_HOLD_SEC, DIVE_BELL_RADIUS_M, getShelfTierForDepth };
 
 const BELL_ANCHOR_TEMPLATES = Object.freeze([
-  { id: 'bell_shelf_1_2', label: 'DIVE-BELL ALPHA', fromShelf: 'TIER_1_SHALLOW', toShelf: 'TIER_2_TWILIGHT', shelfTier: 1, targetDepthM: 112, cx: 20, cz: -135, bankMultiplier: 1.25 },
-  { id: 'bell_shelf_2_3', label: 'DIVE-BELL BRAVO', fromShelf: 'TIER_2_TWILIGHT', toShelf: 'TIER_3_HADAL', shelfTier: 2, targetDepthM: 265, cx: 110, cz: -245, bankMultiplier: 1.45 },
-  { id: 'bell_shelf_3_apex', label: 'DIVE-BELL APEX', fromShelf: 'TIER_3_HADAL', toShelf: 'TIER_3_HADAL', shelfTier: 3, targetDepthM: 410, cx: 195, cz: -355, bankMultiplier: 1.65 },
+  { id: 'bell_shelf_1_2', v8BellId: 'bell_alpha', label: 'DIVE-BELL ALPHA', fromShelf: 'TIER_1_SHALLOW', toShelf: 'TIER_2_TWILIGHT', shelfTier: 1, targetDepthM: 112, cx: 20, cz: -135, bankMultiplier: 1.25 },
+  { id: 'bell_shelf_2_3', v8BellId: 'bell_bravo', label: 'DIVE-BELL BRAVO', fromShelf: 'TIER_2_TWILIGHT', toShelf: 'TIER_3_HADAL', shelfTier: 2, targetDepthM: 265, cx: 110, cz: -245, bankMultiplier: 1.45 },
+  { id: 'bell_shelf_3_apex', v8BellId: 'bell_apex', label: 'DIVE-BELL APEX', fromShelf: 'TIER_3_HADAL', toShelf: 'TIER_3_HADAL', shelfTier: 3, targetDepthM: 410, cx: 195, cz: -355, bankMultiplier: 1.65 },
 ]);
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -46,7 +46,7 @@ export function createDiveBellState(seed = 1337, operationId = null) {
   const startShelf = getShelfTierForDepth(op?.spawnPos ? Math.abs(op.spawnPos[1]) : 16);
 
   const diveBells = BELL_ANCHOR_TEMPLATES.map((tpl) => ({
-    id: tpl.id, label: tpl.label, name: tpl.label, fromShelf: tpl.fromShelf, toShelf: tpl.toShelf,
+    id: tpl.id, v8BellId: tpl.v8BellId || tpl.id, label: tpl.label, name: tpl.label, fromShelf: tpl.fromShelf, toShelf: tpl.toShelf,
     shelfTier: tpl.shelfTier, targetDepthM: tpl.targetDepthM, depthM: tpl.targetDepthM,
     pos: locateBellSeabedAnchor(numSeed, tpl.targetDepthM, tpl.cx, tpl.cz),
     radiusM: DIVE_BELL_RADIUS_M, interactRadiusM: DIVE_BELL_RADIUS_M + 2,
@@ -129,6 +129,7 @@ function spawnDepthTierElites(state, bell, count, descentStage = 1) {
     const eid = `bell_elite_${state.nextEntityId ? state.nextEntityId++ : `${bell.id}_${descentStage}_${k}`}`;
     const ent = createEnemyEntity(eid, archetypes[k % archetypes.length], [ex, ey, ez], rng, { isElite: true });
     assignEliteMutator(ent, (state.seed || 1337) + descentStage * 97 + k * 31);
+    ent.useMutatorWindup = true;
     state.enemies?.push(ent);
     spawned.push(ent);
   }
@@ -184,7 +185,10 @@ function commitDiveBellAction(state, bell, action, initiator) {
   tier.elitesSpawnedFromDescent += elites.length;
   if (state.stats) state.stats.diveBellDescentsCount = (state.stats.diveBellDescentsCount || 0) + 1;
 
-  bell.status = 'cooldown'; bell.action = 'descend'; bell.cooldownSec = 22.0; bell.descentTriggeredCount++;
+    bell.status = 'cooldown'; bell.action = 'descend'; bell.cooldownSec = 22.0; bell.descentTriggeredCount++;
+    if (bell.v8BellId && state.v8Campaign && !state.v8Campaign.unlockedDiveBellIds.includes(bell.v8BellId)) {
+      state.v8Campaign.unlockedDiveBellIds.push(bell.v8BellId);
+    }
   emitBellAcoustic(state, { type: 'dive_bell_descend', origin: bell.pos, radiusM: 760, sourceTeam: team, sourceId: initiator?.id || bell.id, strength: 2.0 });
   pushBellEvent(state, {
     kind: 'dive_bell_descend', type: 'dive_bell_descend', audio: true, bellId: bell.id, team,
@@ -301,6 +305,9 @@ export function stepDiveBellGates(state, dt = 1 / 60) {
         state.stats.cursedRelicsExtractedCount = (state.stats.cursedRelicsExtractedCount || 0) + purifiedRelics;
       }
       bell.status = 'cooldown'; bell.cooldownSec = 20.0; bell.progressSec = 0; bell.ownerTeam = null; bell.ownerId = null; activeBellId = null;
+      if (bell.v8BellId && state.v8Campaign && !state.v8Campaign.unlockedDiveBellIds.includes(bell.v8BellId)) {
+        state.v8Campaign.unlockedDiveBellIds.push(bell.v8BellId);
+      }
       pushBellEvent(state, { kind: 'dive_bell_banked', type: 'dive_bell_banked', audio: true, bellId: bell.id, team, bankedSalvage: banked, multiplier: finalMult, purifiedRelics, pos: [...bell.pos] });
       pushBellEvent(state, { kind: 'extraction_complete', audio: false, zoneId: bell.id, team, bankedSalvage: banked, pos: [...bell.pos] });
     }

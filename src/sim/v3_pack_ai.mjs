@@ -206,12 +206,21 @@ export function stepAcousticPackCoordinator(state, dt = 1 / 60) {
 
     let hitAny = false;
     const radiusM = spec.id === 'brine_carapace' ? spec.novaRadiusM : spec.jamRadiusM;
+    if (e.useMutatorWindup) {
+      if ((e.mutatorWindupTimer || 0) > 0) {
+        if ((e.mutatorWindupTimer = Math.max(0, e.mutatorWindupTimer - dt)) > 0) { e.telegraphType = 'unblockable'; continue; }
+      } else if (alivePlayers.some((p) => Math.hypot(p.pos[0] - e.pos[0], p.pos[1] - e.pos[1], p.pos[2] - e.pos[2]) <= radiusM)) {
+        e.mutatorWindupTimer = 0.80; e.telegraphType = 'unblockable'; continue;
+      } else continue;
+    }
     for (let j = 0; j < alivePlayers.length; j++) {
       const p = alivePlayers[j];
-      const d = Math.hypot(p.pos[0] - e.pos[0], p.pos[1] - e.pos[1], p.pos[2] - e.pos[2]);
-      if (d <= radiusM) {
-        if (spec.id === 'brine_carapace') p.hp = Math.max(1, p.hp - spec.novaDamage);
-        else p.sonarJammedTimer = Math.max(p.sonarJammedTimer || 0, spec.jamDurationSec);
+      if (Math.hypot(p.pos[0] - e.pos[0], p.pos[1] - e.pos[1], p.pos[2] - e.pos[2]) <= radiusM) {
+        if (spec.id === 'brine_carapace') {
+          const dmg = Math.max(1, Math.round(spec.novaDamage * (p.overdriveShieldHp > 0 ? 0.5 : 1.0)));
+          p.hp = Math.max(1, p.hp - dmg); p.hitFlashTimer = Math.max(p.hitFlashTimer || 0, 0.16);
+          if (state.stats && p.slotIndex === 0) state.stats.damageTaken = (state.stats.damageTaken || 0) + dmg;
+        } else p.sonarJammedTimer = Math.max(p.sonarJammedTimer || 0, spec.jamDurationSec);
         hitAny = true;
       }
     }

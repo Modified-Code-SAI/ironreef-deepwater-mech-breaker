@@ -558,6 +558,15 @@ export class SlashRibbonTrail {
     this.mesh.visible = true;
     this.edgeMesh.visible = true;
   }
+
+  dispose() {
+    if (this.mesh?.parent) this.mesh.parent.remove(this.mesh);
+    if (this.edgeMesh?.parent) this.edgeMesh.parent.remove(this.edgeMesh);
+    try { this.mesh?.geometry?.dispose?.(); } catch (_) {}
+    try { this.mesh?.material?.map?.dispose?.(); } catch (_) {}
+    try { this.mesh?.material?.dispose?.(); } catch (_) {}
+    try { this.edgeMesh?.material?.dispose?.(); } catch (_) {}
+  }
 }
 
 /**

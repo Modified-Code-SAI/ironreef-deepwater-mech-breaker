@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "9.0.0",
-  "updated_at_utc": "2026-12-23T01:20:00Z",
+  "version": "10.0.0",
+  "updated_at_utc": "2026-12-23T05:15:00Z",
   "stage_0_contract": {
     "execution_mode": "full-studio-build",
     "license_mode": "commercial_public",
@@ -94,6 +94,25 @@
       "weathered_titanium_pbr_and_heroic_kinematics",
       "riot_5_tier_amber_cavitation_vfx",
       "cardinal_compass_4layer_vitals_hangar_livery_hillshaded_map"
+    ]
+  },
+  "v10_nonvisual_aaa_locks": {
+    "codename": "Abyssal Odyssey — Non-Visual AAA Overhaul",
+    "version": "10.0.0",
+    "package_json_version_lock": "7.0.0",
+    "strict_no_visual_changes": true,
+    "target_min_nonvisual_pillar_score": 9.0,
+    "pillars": [
+      "unified_atomic_crc32_saves_and_settings_separation",
+      "cohesive_open_world_campaign_dive_bells_and_operations",
+      "interpolated_3cs_spring_arm_camera_and_zero_gc_physics",
+      "selective_hitstop_full_input_buffer_ballistic_cover_and_synergies",
+      "attack_token_ai_director_fair_telegraphs_and_boss_choreography",
+      "polynomial_economy_hard_sinks_2stage_pity_and_ascension_endgame",
+      "unified_bus_broadcast_audio_vo_queue_and_spatial_acoustics",
+      "accessible_keybinds_gamepad_nav_focus_aria_xag_and_i18n",
+      "zero_leak_zero_reflow_binary_netcode_and_hardened_relay",
+      "honest_qa_gates_and_supply_chain_security"
     ]
   }
 }

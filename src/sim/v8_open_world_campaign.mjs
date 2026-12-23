@@ -4,6 +4,8 @@
 
 import { clamp, hashStringSeed } from './prng.mjs';
 import { sampleSeabedHeight } from './world_gen.mjs';
+import { createEnemyEntity } from './enemies.mjs';
+import { assignEliteMutator } from './v3_pack_ai.mjs';
 import {
   V8_CABLE_TRAILS,
   V8_CHARACTERS,
@@ -137,6 +139,7 @@ export function discoverWorldPoi(state, poiId, player = null) {
   }
   state.recentEvents?.push({
     kind: 'v8_poi_discovered', audio: true, poiId: poi.id, name: poi.name,
+    codexId: poi.codexId || null,
     blueprintId: poi.blueprintId, rewardSalvage: poi.rewardSalvage, pos: [...poi.pos],
   });
   emitStoryComms(state, poi.speakerId || 'vane', poi.voKey, `${poi.logTitle}: ${poi.logText}`, 84);
@@ -188,6 +191,22 @@ export function stepOpenWorldCampaign(state) {
     if (step.kind === 'kill_elite_or_enemies') {
       camp.baselineKills = state.stats?.enemiesSlainCount || 0;
       camp.baselineElites = state.stats?.elitesSlainCount || 0;
+      if (step.id === 'm2_s3_elite' && Array.isArray(state.enemies) && !state.enemies.some((e) => e.id === 'kestrel_vanguard')) {
+        const kvPos = getPoiWorldPos(findPoiById('poi_kelp_cathedral'), state.seed || camp.seed);
+        const kv = createEnemyEntity('kestrel_vanguard', 'manta_drone', [kvPos[0] + 10, kvPos[1] + 5, kvPos[2] - 8], state._rng, { isElite: true });
+        assignEliteMutator(kv, 'overcharged_capacitor');
+        kv.useMutatorWindup = true;
+        kv.campaignTag = 'kestrel_vanguard';
+        state.enemies.push(kv);
+      }
+    }
+    if (step.id === 'm6_s1_caldera' && Array.isArray(state.enemies) && !state.enemies.some((e) => e.id === 'kestrel_rival')) {
+      const cp = getPoiWorldPos(findPoiById('poi_charybdis_caldera'), state.seed || camp.seed);
+      const kr = createEnemyEntity('kestrel_rival', 'siren_angler', [cp[0] - 18, cp[1] + 8, cp[2] + 12], state._rng, { isElite: true });
+      assignEliteMutator(kr, 'sonar_jammer');
+      kr.useMutatorWindup = true;
+      kr.campaignTag = 'kestrel_rival';
+      state.enemies.push(kr);
     }
     if (step.voKey && !camp.unlockedAudioLogIds.includes(step.voKey)) camp.unlockedAudioLogIds.push(step.voKey);
     emitStoryComms(state, step.speakerId, step.voKey, step.dialogueText, 90);

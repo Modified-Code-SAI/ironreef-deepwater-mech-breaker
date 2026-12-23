@@ -11,6 +11,7 @@ import { setObstructionDitherFade } from '../rendering/v4_shader_freeze_guard.mj
 const _domeZenithTint = new THREE.Color('#5be3ee');
 const _domeAbyssTint = new THREE.Color('#031024');
 const _tmpScenePos = new THREE.Vector3();
+const _tmpInterpLpPos = [0, 0, 0];
 const _tmpCamDesired = new THREE.Vector3();
 const _tmpCamLook = new THREE.Vector3();
 const _tmpCamWorld = [0, 0, 0];
@@ -146,6 +147,8 @@ export function createCameraController({
   // Zero-allocation raycaster & uniform-only shader dither tracker (NEVER mutates mat.transparent!)
   const raycaster = new THREE.Raycaster();
   const rayHits = [];
+  const nearOccluders = [];
+  let ditherRayAccum = 0.066;
   const currentlyOccluding = new Set();
   const fadedMaterials = new Map(); // material -> { fade: number, origOpacity: number }
 
@@ -175,54 +178,72 @@ export function createCameraController({
       return;
     }
 
-    const candidates = Array.isArray(explicitOccluders)
-      ? explicitOccluders
-      : typeof getOccluderMeshes === 'function'
-        ? getOccluderMeshes()
-        : getSharedChunkManager()?.getOccluderMeshes?.() || null;
+    ditherRayAccum += dt;
+    if (ditherRayAccum >= 0.066) {
+      ditherRayAccum = 0;
+      const candidates = Array.isArray(explicitOccluders)
+        ? explicitOccluders
+        : typeof getOccluderMeshes === 'function'
+          ? getOccluderMeshes()
+          : getSharedChunkManager()?.getOccluderMeshes?.() || null;
 
-    currentlyOccluding.clear();
+      currentlyOccluding.clear();
 
-    if (candidates && candidates.length > 0) {
-      _tmpRayTarget.set(mechScenePos.x, mechScenePos.y + 2.2, mechScenePos.z);
-      _tmpRayDir.subVectors(_tmpRayTarget, camera.position);
-      const dist = _tmpRayDir.length();
-      if (dist > 1.8) {
-        _tmpRayDir.multiplyScalar(1.0 / dist);
-        raycaster.set(camera.position, _tmpRayDir);
-        raycaster.near = 0.2;
-        raycaster.far = Math.max(0.5, dist - 1.35);
-        rayHits.length = 0;
-        raycaster.intersectObjects(candidates, false, rayHits);
+      if (candidates && candidates.length > 0) {
+        _tmpRayTarget.set(mechScenePos.x, mechScenePos.y + 2.2, mechScenePos.z);
+        _tmpRayDir.subVectors(_tmpRayTarget, camera.position);
+        const dist = _tmpRayDir.length();
+        if (dist > 1.8) {
+          const maxR2 = (dist + 30.0) * (dist + 30.0);
+          const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+          nearOccluders.length = 0;
+          for (let i = 0; i < candidates.length; i++) {
+            const obj = candidates[i];
+            if (!obj || !obj.visible || !obj.matrixWorld) continue;
+            const e = obj.matrixWorld.elements;
+            const dx = e[12] - cx, dy = e[13] - cy, dz = e[14] - cz;
+            if (dx * dx + dy * dy + dz * dz <= maxR2) nearOccluders.push(obj);
+          }
+          if (nearOccluders.length > 0) {
+            _tmpRayDir.multiplyScalar(1.0 / dist);
+            raycaster.set(camera.position, _tmpRayDir);
+            raycaster.near = 0.2;
+            raycaster.far = Math.max(0.5, dist - 1.35);
+            rayHits.length = 0;
+            raycaster.intersectObjects(nearOccluders, false, rayHits);
 
-        for (let i = 0; i < rayHits.length; i++) {
-          const obj = rayHits[i].object;
-          if (!obj || !obj.isMesh || obj.isSkinnedMesh || obj.userData?.isVFX || obj.userData?.isCollider) continue;
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (let m = 0; m < mats.length; m++) {
-            const mat = mats[m];
-            if (!mat) continue;
-            currentlyOccluding.add(mat);
-            let rec = fadedMaterials.get(mat);
-            if (!rec) {
-              rec = {
-                fade: mat.transparent === true && typeof mat.opacity === 'number' ? mat.opacity : 1.0,
-                origOpacity: typeof mat.opacity === 'number' ? mat.opacity : 1.0,
-              };
-              fadedMaterials.set(mat, rec);
+            for (let i = 0; i < rayHits.length; i++) {
+              const obj = rayHits[i].object;
+              if (!obj || !obj.isMesh || obj.isSkinnedMesh || obj.userData?.isVFX || obj.userData?.isCollider) continue;
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (let m = 0; m < mats.length; m++) {
+                const mat = mats[m];
+                if (!mat) continue;
+                currentlyOccluding.add(mat);
+                if (!fadedMaterials.has(mat)) {
+                  fadedMaterials.set(mat, {
+                    fade: mat.transparent === true && typeof mat.opacity === 'number' ? mat.opacity : 1.0,
+                    origOpacity: typeof mat.opacity === 'number' ? mat.opacity : 1.0,
+                  });
+                }
+              }
             }
-            rec.fade += (0.26 - rec.fade) * Math.min(1, dt * 12.0);
-            applySafeMaterialFade(mat, rec.fade);
           }
         }
       }
     }
 
-    // Smoothly restore materials that are no longer obstructing the camera sightline (uniform-only!)
-    for (const [mat, rec] of Array.from(fadedMaterials.entries())) {
-      if (currentlyOccluding.has(mat)) continue;
+    // Smoothly fade active occluders & restore cleared ones every frame (60 Hz)
+    const expFade = Math.min(1, dt * 12.0);
+    const expRestore = 1.0 - Math.exp(-9.5 * dt);
+    for (const [mat, rec] of fadedMaterials) {
+      if (currentlyOccluding.has(mat)) {
+        rec.fade += (0.26 - rec.fade) * expFade;
+        applySafeMaterialFade(mat, rec.fade);
+        continue;
+      }
       const targetVal = mat.transparent === true ? rec.origOpacity : 1.0;
-      rec.fade += (targetVal - rec.fade) * Math.min(1, dt * 9.5);
+      rec.fade += (targetVal - rec.fade) * expRestore;
       if (Math.abs(rec.fade - targetVal) <= 0.015) {
         restoreMaterial(mat, rec);
       } else {
@@ -269,7 +290,7 @@ export function createCameraController({
 
   function updateGameplayCamera(
     dt,
-    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null } = {}
+    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null, alpha = 1.0 } = {}
   ) {
     if (!lp || !matchState) return;
 
@@ -280,7 +301,15 @@ export function createCameraController({
     fovBase = effectiveFovBase;
     shakeScale = effectiveShake;
 
-    floatingOrigin.worldToSceneVec(lp.pos, _tmpScenePos);
+    const a = THREE.MathUtils.clamp(Number.isFinite(alpha) ? alpha : 1.0, 0, 1);
+    let camLpPos = lp.pos;
+    if (!inTitleMode && a < 0.999 && Array.isArray(lp.prevPos)) {
+      _tmpInterpLpPos[0] = lp.prevPos[0] + (lp.pos[0] - lp.prevPos[0]) * a;
+      _tmpInterpLpPos[1] = lp.prevPos[1] + (lp.pos[1] - lp.prevPos[1]) * a;
+      _tmpInterpLpPos[2] = lp.prevPos[2] + (lp.pos[2] - lp.prevPos[2]) * a;
+      camLpPos = _tmpInterpLpPos;
+    }
+    floatingOrigin.worldToSceneVec(camLpPos, _tmpScenePos);
 
     if (inTitleMode) {
       gameplayLookSnapped = false;
@@ -326,20 +355,22 @@ export function createCameraController({
     if ((lp.overdriveTimer || 0) > 0) rawSurge = Math.max(rawSurge, 5.4);
     if (lp.inSlipstream || lp.inThermocline) rawSurge = Math.max(rawSurge, 6.4);
     if ((lp.boostActiveTimer || 0) > 0) rawSurge = 8.0;
+    const expF = (rate) => 1.0 - Math.exp(-rate * dt);
     const comfortFovMult = effectiveShake <= 0.05 ? 0.35 : 0.72 + motionBlurScale * 0.28;
     const slowMoFov = kineticSlowMoActive ? -3.5 : 0;
-    fovPunchDeg *= Math.max(0, 1 - dt * 11.0);
+    // Fast <100ms exponential punch decay capped to <= ±3.5 deg
+    fovPunchDeg = THREE.MathUtils.clamp(fovPunchDeg, -3.5, 3.5) * Math.exp(-32.0 * dt);
     const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov + fovPunchDeg;
-    smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * Math.min(1, dt * 6.8);
+    smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * expF(6.8);
 
     const targetFov = THREE.MathUtils.clamp(effectiveFovBase + smoothedFovDelta, 46, 100);
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7.5);
+    camera.fov += (targetFov - camera.fov) * expF(7.5);
     camera.updateProjectionMatrix();
 
     // Smooth over-the-shoulder offset (clears center reticle cleanly; [Tab] swaps left/right)
-    smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * Math.min(1, dt * 11.0);
-    recoilPitchKick *= Math.max(0, 1 - dt * 14.0);
-    recoilYawKick *= Math.max(0, 1 - dt * 14.0);
+    smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * expF(11.0);
+    recoilPitchKick *= Math.exp(-14.0 * dt);
+    recoilYawKick *= Math.exp(-14.0 * dt);
 
     const uwPull = camera.aspect > 2.1 ? Math.min(1.8, (camera.aspect - 2.1) * 1.15) : 0;
     const trailDist = (magLocked ? 7.8 : 8.7) + uwPull + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
@@ -427,12 +458,20 @@ export function createCameraController({
       _tmpCamDesired.z += horizBackZ * ease * 9.0;
     }
 
-    const followRate = magLocked ? 13.0 : 10.5;
+    // Split H/V damping + horizontal velocity look-ahead (1.4m cap) + asymmetric nearClear spring-arm ease-out
+    const velLookX = Array.isArray(lp.vel) ? THREE.MathUtils.clamp((lp.vel[0] || 0) * 0.075, -1.4, 1.4) : 0;
+    const velLookZ = Array.isArray(lp.vel) ? THREE.MathUtils.clamp((lp.vel[2] || 0) * 0.075, -1.4, 1.4) : 0;
+    _tmpCamDesired.x += velLookX;
+    _tmpCamDesired.z += velLookZ;
+    const followH = expF(magLocked ? 15.0 : 12.0);
+    const followV = expF(magLocked ? 8.5 : 5.5);
     if (!gameplayLookSnapped) {
       // Snap cleanly behind mech when entering gameplay (never chord-lerp through helmet/visor!)
       camera.position.copy(_tmpCamDesired);
     } else {
-      camera.position.lerp(_tmpCamDesired, Math.min(1, dt * followRate));
+      camera.position.x += (_tmpCamDesired.x - camera.position.x) * followH;
+      camera.position.z += (_tmpCamDesired.z - camera.position.z) * followH;
+      camera.position.y += (_tmpCamDesired.y - camera.position.y) * followV;
     }
     enforceMinCamClearance(camera.position);
     // Soft post-lerp clamp ensures zero seabed clip or surface breakthrough without sudden jolt
@@ -442,11 +481,7 @@ export function createCameraController({
 
     cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * (magLocked ? 2.4 : 1.6));
     const magStabilize = magLocked ? 0.45 : 1.0;
-    const shake = cameraRig.trauma * cameraRig.trauma * 0.42 * effectiveShake * magStabilize;
-    if (shake > 0.002) {
-      camera.position.x += Math.sin(elapsedSec * 47.0) * shake;
-      camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
-    }
+    const shakeSq = cameraRig.trauma * cameraRig.trauma * effectiveShake * magStabilize;
 
     const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP) + (camera.aspect > 2.1 ? 0.55 : 0) + (lp.walkBlend > 0.1 ? Math.abs(Math.sin(lp.stridePhase || 0)) * 0.12 * lp.walkBlend : 0);
     const lookDist = 26.0;
@@ -456,12 +491,12 @@ export function createCameraController({
       lookAnchorY + (basis.forward[1] + recoilPitchKick) * lookDist,
       _tmpScenePos.z + basis.forward[2] * lookDist + basis.right[2] * (lookShoulder + recoilYawKick * 12.0)
     );
-    // Gentle lock-on soft-orbit bias (18% pull toward locked hostile, never fights mouse yaw)
+    // Gentle lock-on soft-orbit bias (18% pull toward locked hostile, using true radiusM!)
     if (lp.lockTargetId && Array.isArray(matchState.enemies)) {
       const target = matchState.enemies.find((e) => e.id === lp.lockTargetId && e.alive);
       if (target && Array.isArray(target.pos)) {
         floatingOrigin.worldToSceneVec(target.pos, _tmpLockPos);
-        _tmpLockPos.y += (target.hitRadius || 2.0) * 0.45;
+        _tmpLockPos.y += (target.radiusM || 2.0) * 0.45;
         _tmpCamLook.lerp(_tmpLockPos, 0.18);
       }
     }
@@ -469,9 +504,18 @@ export function createCameraController({
       smoothedGameplayLookAt.copy(_tmpCamLook);
       gameplayLookSnapped = true;
     } else {
-      smoothedGameplayLookAt.lerp(_tmpCamLook, Math.min(1, dt * 20.0));
+      smoothedGameplayLookAt.lerp(_tmpCamLook, expF(20.0));
     }
     camera.lookAt(smoothedGameplayLookAt);
+    // Rotational trauma^2 shake ONLY (never mutates camera.position, keeping aim raycasts 100% jitter-free!)
+    if (shakeSq > 0.002) {
+      const sYaw = (Math.sin(elapsedSec * 41.3) * 0.65 + Math.sin(elapsedSec * 73.1) * 0.35) * shakeSq * 0.022;
+      const sPitch = (Math.cos(elapsedSec * 49.7) * 0.65 + Math.sin(elapsedSec * 83.9) * 0.35) * shakeSq * 0.018;
+      const sRoll = Math.sin(elapsedSec * 31.1) * shakeSq * 0.016;
+      camera.rotateY(sYaw);
+      camera.rotateX(sPitch);
+      camera.rotateZ(sRoll);
+    }
 
     updateObstructionDither(dt, _tmpScenePos, occluderMeshes);
   }

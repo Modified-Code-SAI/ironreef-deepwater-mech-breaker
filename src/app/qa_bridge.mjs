@@ -94,6 +94,7 @@ export function installQABridge({
   camera,
   vfx,
   chunkManager,
+  assetLoader = null,
   netcode,
   sharedUniforms,
   frameTimesMs,
@@ -197,6 +198,10 @@ export function installQABridge({
       reinforcements: st?.reinforcements ? { ...st.reinforcements } : { alpha: 3, bravo: 3 },
       triangles: perf.triangles,
       drawCalls: perf.drawCalls,
+      gpuMemory: {
+        geometries: renderer?.info?.memory?.geometries ?? 0,
+        textures: renderer?.info?.memory?.textures ?? 0,
+      },
       qualityTier: ctx.activeQualityTier || ctx.ui?.getProfile?.()?.quality || 'auto',
       // v4.0 Unfiltered Hitch Telemetry, SpotLight Pool, Controls, Campaign & Muzzle Convergence
       p50FrameMs: perf.p50FrameMs,
@@ -388,6 +393,7 @@ export function installQABridge({
         netStatus: netcode.getStatus(),
         rosterCount: netcode.getRoster().length,
         chunksStats: chunkManager.getStats(),
+        streamingIdle: assetLoader?.isStreamingIdle?.() ?? true,
       };
     },
     setLookDevCamera: handleSetLookDevCamera,

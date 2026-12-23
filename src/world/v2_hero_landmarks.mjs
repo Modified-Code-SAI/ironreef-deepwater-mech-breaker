@@ -127,12 +127,13 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     return false;
   }
 
-  function hydrateLandmarkParts(rec, allowLazyLoad) {
+  function hydrateLandmarkParts(rec, allowLazyLoad, budget) {
     const bp = LANDMARK_BLUEPRINTS[rec.spec.landmarkType];
-    if (!bp) return;
+    if (!bp || (budget && budget.remaining <= 0)) return;
     let added = false;
     for (let i = 0; i < bp.parts.length; i++) {
       if (rec.hydratedParts.has(i)) continue;
+      if (budget && budget.remaining <= 0) break;
       const part = bp.parts[i];
       if (!requestModelLazily(part.key, allowLazyLoad)) continue;
       const inst = activeAssetLoader.instantiateModel(part.key, {
@@ -145,14 +146,15 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       inst.root.traverse((o) => {
         if (!o.isMesh) return;
         if (o.userData?.isCollider) { o.visible = false; return; }
-        o.castShadow = enableShadows;
-        o.receiveShadow = true;
+        o.castShadow = enableShadows; o.receiveShadow = true;
         o.userData.isHeroLandmarkOccluder = true;
         rec.occluders.push(o);
       });
       rec.root.add(inst.root);
       rec.hydratedParts.add(i);
       added = true;
+      if (budget) budget.remaining--;
+      break;
     }
     if (added) rec.tris = countMeshTriangles(rec.root);
   }
@@ -231,6 +233,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
 
     const lmList = Array.isArray(simState.heroLandmarks) ? simState.heroLandmarks : [];
     const seenLm = new Set();
+    const hydrateBudget = { remaining: 1 };
     for (let i = 0; i < lmList.length; i++) {
       const lm = lmList[i];
       if (!lm || !lm.pos) continue;
@@ -240,7 +243,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       rec.root.visible = distXZ <= cullDistM + Math.min(35, lm.radiusM || 35);
       if (!rec.root.visible) continue;
       rec.root.position.set(lm.pos[0] - ox, lm.pos[1] - oy, lm.pos[2] - oz);
-      hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 45);
+      hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 45, hydrateBudget);
       for (let s = 0; s < rec.stripMats.length; s++) rec.stripMats[s].uniforms.uPulse.value = bioBoost;
       rec.cradleRing.rotation.y = t * 0.45 + i;
       rec.cradleField.setOpacity(Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost));
@@ -260,17 +263,14 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       rec.root.visible = distXZ <= cullDistM + 35;
       if (!rec.root.visible) continue;
       rec.root.position.set(b.pos[0] - ox, b.pos[1] - oy, b.pos[2] - oz);
-      if (!rec.hydratedGlb && requestModelLazily('prop_salvage_beacon', isActiveDive)) {
+      if (!rec.hydratedGlb && hydrateBudget.remaining > 0 && requestModelLazily('prop_salvage_beacon', isActiveDive)) {
         const inst = activeAssetLoader.instantiateModel('prop_salvage_beacon', {
           isActor: false, applyUnderwater: true, sandSkirtHeight: 0.45,
         });
         if (inst?.root) {
           inst.root.scale.setScalar(0.85);
-          inst.root.traverse((o) => {
-            if (o.isMesh && !o.userData?.isCollider) o.castShadow = enableShadows;
-          });
-          rec.root.add(inst.root);
-          rec.hydratedGlb = true;
+          inst.root.traverse((o) => { if (o.isMesh && !o.userData?.isCollider) o.castShadow = enableShadows; });
+          rec.root.add(inst.root); rec.hydratedGlb = true; hydrateBudget.remaining--;
           rec.tris = countMeshTriangles(rec.root);
         }
       }
@@ -306,16 +306,25 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
 
   function setAssetLoader(loader) { activeAssetLoader = loader || activeAssetLoader; }
 
-  function dispose() {
-    stripGeo.dispose(); sosBeamGeo.dispose();
+  function disposeClonedMats(root) {
+    root.traverse?.((o) => {
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+    });
+  }
+  function clearMatchEntities() {
     for (const rec of landmarks.values()) {
       for (const m of rec.stripMats) m.dispose();
-      rec.cradleField.dispose();
+      rec.cradleField.dispose(); disposeClonedMats(rec.root); group.remove(rec.root);
     }
-    for (const rec of sosNodes.values()) { rec.beamMat.dispose(); rec.ringField.dispose(); }
-    landmarks.clear(); sosNodes.clear();
+    for (const rec of sosNodes.values()) {
+      rec.beamMat.dispose(); rec.ringField.dispose(); disposeClonedMats(rec.root); group.remove(rec.root);
+    }
+    landmarks.clear(); sosNodes.clear(); pendingKeys.clear();
+  }
+  function dispose() {
+    clearMatchEntities(); stripGeo.dispose(); sosBeamGeo.dispose();
     if (group.parent) group.parent.remove(group);
   }
-
-  return { group, sync, getOccluderMeshes, getTriangleCount, setQualityTier, setAssetLoader, dispose };
+  return { group, sync, getOccluderMeshes, getTriangleCount, setQualityTier, setAssetLoader, clearMatchEntities, dispose };
 }

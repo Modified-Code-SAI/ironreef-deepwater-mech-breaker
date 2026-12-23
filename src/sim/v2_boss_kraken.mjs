@@ -246,6 +246,9 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
       boss.laserAngle = (boss.laserAngle || 0) + dt * (boss.phase >= 3 ? 0.85 : 0.62);
       boss.telegraphType = 'unblockable';
       boss.animState = 'laser_grid';
+      if (boss.laserActiveTimer <= 0) {
+        boss.postLaserExhaustTimer = 2.8;
+      }
     } else if (boss.laserWindupTimer > 0) {
       boss.laserWindupTimer = Math.max(0, boss.laserWindupTimer - dt);
       boss.telegraphType = 'unblockable';
@@ -269,13 +272,23 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
     }
   }
 
-  // Gold Parryable Targeting Lance Sweeps (faster in Phase 3!)
+  // Gold Parryable Targeting Lance Sweeps — mutexed with laser_grid so telegraphType is never overwritten!
+  // Includes final 30% aim-lock freeze for fair dodge timing and 2.8s post-laser exhaust punish window.
   boss.fireCooldown = Math.max(0, (boss.fireCooldown || 0) - dt);
-  if (boss.jammedTimer > 0) {
+  if (boss.postLaserExhaustTimer > 0) {
+    boss.postLaserExhaustTimer = Math.max(0, boss.postLaserExhaustTimer - dt);
+    boss.animState = 'exhaust_window';
+    boss.telegraphTimer = 0;
+  } else if (boss.jammedTimer > 0) {
+    boss.telegraphTimer = 0;
+  } else if (boss.laserActiveTimer > 0 || boss.laserWindupTimer > 0) {
     boss.telegraphTimer = 0;
   } else if (dist <= spec.attackRangeM) {
+    const startupTotal = boss.phase >= 3 ? 0.78 : spec.telegraphSec;
     if (boss.telegraphTimer > 0) {
-      boss.telegraphDir = [dirX, dirY, dirZ];
+      if (boss.telegraphTimer > startupTotal * 0.30) {
+        boss.telegraphDir = [dirX, dirY, dirZ];
+      }
       boss.telegraphTimer -= dt;
       boss.telegraphType = 'parryable';
       boss.animState = 'lance_telegraph';
@@ -284,7 +297,7 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
         boss.fireCooldown = boss.phase >= 3 ? 1.55 : spec.fireCooldownSec;
       }
     } else if (boss.fireCooldown <= 0) {
-      boss.telegraphTimer = boss.phase >= 3 ? 0.78 : spec.telegraphSec;
+      boss.telegraphTimer = startupTotal;
       boss.telegraphDir = [dirX, dirY, dirZ];
       boss.telegraphType = 'parryable';
       boss.animState = 'lance_telegraph';

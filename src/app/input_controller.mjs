@@ -86,6 +86,9 @@ export function createInputController({
   getMuzzleWorldHint = null,
 } = {}) {
   const keys = new Set();
+  let keysLocked = false;
+  let glyphOverride = null;
+  let lastDeviceSwitchMs = 0;
   let keybinds = loadKeybinds();
   let activeInputDevice = 'kbm';
   const callbacks = {
@@ -199,11 +202,21 @@ export function createInputController({
       const pads = navigator.getGamepads();
       const pad = Array.from(pads || []).find((p) => p && p.connected);
       if (!pad) return out;
-      const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
+      const dz = (v) => {
+        const av = Math.abs(v);
+        if (av < 0.14) return 0;
+        const n = Math.min(1, (av - 0.14) / (0.95 - 0.14));
+        return Math.sign(v) * n * n; // radial deadzone + quadratic precision curve
+      };
       const axes = pad.axes || [];
       const btns = pad.buttons || [];
-      if (axes.some((a) => Math.abs(a) > 0.18) || btns.some((b) => b && (b.pressed || b.value > 0.4))) {
-        activeInputDevice = detectControllerFamily(pad.id);
+      const nowGlyphMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!glyphOverride && (axes.some((a) => Math.abs(a) > 0.25) || btns.some((b) => b && (b.pressed || b.value > 0.45)))) {
+        const fam = detectControllerFamily(pad.id);
+        if (fam !== activeInputDevice && nowGlyphMs - lastDeviceSwitchMs >= 180) {
+          activeInputDevice = fam;
+          lastDeviceSwitchMs = nowGlyphMs;
+        }
       }
       const pressed = (idx) => !!(btns[idx] && (btns[idx].pressed || btns[idx].value > 0.35));
       const edgePressed = (idx) => {
@@ -266,12 +279,30 @@ export function createInputController({
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     const code = e.code;
     const isRepeat = !!e.repeat;
+    const flags = getFlags();
+    const gameplayBlocked = Boolean(flags.inTitleMode || flags.isPaused || flags.deckOpen);
     keys.add(code);
-    activeInputDevice = 'kbm';
+    if (!glyphOverride && !gameplayBlocked) {
+      const nowG = getNowMs();
+      if (activeInputDevice !== 'kbm' && nowG - lastDeviceSwitchMs >= 180) {
+        activeInputDevice = 'kbm';
+        lastDeviceSwitchMs = nowG;
+      }
+    }
+
+    if (code === keybinds.openMap && !isRepeat) {
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
+    }
+    if (code === keybinds.openJournal && !isRepeat) {
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('journal'); }
+    }
+    if (code === keybinds.commandDeck && !isRepeat) {
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
+    }
+    if (gameplayBlocked) return;
 
     if (code === keybinds.shoulderSwap && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode && !flags.isPaused && !flags.onboardingActive) {
+      if (!flags.onboardingActive) {
         e.preventDefault();
         callbacks.onToggleShoulder?.();
       }
@@ -283,38 +314,21 @@ export function createInputController({
     if (code === keybinds.sonar) oneShotSonar = true;
     if (code === keybinds.torpedo) oneShotTorpedo = true;
     if (code === keybinds.interact) oneShotInteract = true;
-    if (code === 'KeyR' || code === keybinds.steamVent) {
-      oneShotReleaseTether = true;
-      if (!isRepeat) oneShotSteamVent = true;
-    }
-    if (code === 'Space' && !isRepeat) oneShotHydroLaunch = true;
+    if (code === keybinds.releaseTether && !isRepeat) oneShotReleaseTether = true;
+    if (code === keybinds.steamVent && !isRepeat) oneShotSteamVent = true;
+    if (code === keybinds.ascend && !isRepeat) oneShotHydroLaunch = true;
     if (code === keybinds.floodlight) oneShotFloodlight = true;
     if (code === keybinds.parry && !isRepeat) oneShotParry = true;
     if (code === keybinds.overdrive && !isRepeat) oneShotOverdrive = true;
-    if ((code === keybinds.magLock || code === keybinds.anchorBrace || code === 'KeyC') && !isRepeat) magLockToggled = !magLockToggled;
-    if (code === keybinds.openMap && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
-    }
-    if (code === keybinds.openJournal && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('journal'); }
-    }
-    if (code === keybinds.commandDeck && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
-    }
+    if ((code === keybinds.magLock || code === keybinds.anchorBrace) && !isRepeat) magLockToggled = !magLockToggled;
     if (code === keybinds.bankBell && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode && !flags.isPaused && flags.nearDiveBell) queuedDiveBellAction = 'bank';
+      if (flags.nearDiveBell) queuedDiveBellAction = 'bank';
     }
     if (code === keybinds.ping && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode && !flags.isPaused) onQuickPingToggle();
+      onQuickPingToggle();
     }
     if (code === keybinds.guidance && !isRepeat) {
-      const flags = getFlags();
-      if (!flags.inTitleMode && !flags.isPaused) callbacks.onToggleGuidance?.();
+      callbacks.onToggleGuidance?.();
     }
     if (!isRepeat && (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')) {
       const flags = getFlags();
@@ -534,8 +548,11 @@ export function createInputController({
 
   window.addEventListener('pointermove', (e) => {
     const flags = getFlags();
-    if (flags.inTitleMode || flags.isPaused) return;
-    const sens = Number(flags.userMouseSensitivity) || 1.0;
+    if (flags.inTitleMode || flags.isPaused || flags.deckOpen) return;
+    const fovScale = Number.isFinite(flags.userFov)
+      ? Math.tan((Math.max(48, Math.min(92, flags.userFov)) * Math.PI) / 360) / Math.tan((62 * Math.PI) / 360)
+      : 1.0;
+    const sens = (Number(flags.userMouseSensitivity) || 1.0) * fovScale;
     const pitchSign = flags.userInvertPitch ? -1 : 1;
 
     if (isPointerLocked()) {
@@ -569,9 +586,9 @@ export function createInputController({
       onQuickPingSelect(pad.pingType);
     }
 
-    let surge = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-    let strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-    let heave = (keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') ? 1 : 0);
+    let surge = (keys.has(keybinds.forward) ? 1 : 0) - (keys.has(keybinds.backward) ? 1 : 0);
+    let strafe = (keys.has(keybinds.right) ? 1 : 0) - (keys.has(keybinds.left) ? 1 : 0);
+    let heave = (keys.has(keybinds.ascend) ? 1 : 0) - (keys.has(keybinds.dive) ? 1 : 0);
     let yawDelta = (keys.has('ArrowLeft') ? 0.85 : 0) - (keys.has('ArrowRight') ? 0.85 : 0);
     let pitchDelta = ((keys.has('ArrowUp') ? 0.7 : 0) - (keys.has('ArrowDown') ? 0.7 : 0)) * pitchSign;
 
@@ -618,7 +635,7 @@ export function createInputController({
 
     // v3 Dive-Bell gate: suppress continuous interactBeacon spam near a bell; resolve tap vs hold instead
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const interactHeld = keys.has('KeyF') || pad.interactBeacon;
+    const interactHeld = keys.has(keybinds.interact) || pad.interactBeacon;
     let diveBellAction = queuedDiveBellAction;
     let interactBeacon = oneShotInteract || interactHeld;
     if (flags.nearDiveBell && !flags.inTitleMode) {
@@ -681,7 +698,7 @@ export function createInputController({
       interactBeacon,
       toggleFloodlight: oneShotFloodlight,
       parry: oneShotParry || pad.parry,
-      magLock: magLockToggled || keys.has('KeyZ'),
+      magLock: magLockToggled || keys.has(keybinds.magLock) || keys.has(keybinds.anchorBrace),
       contextualMagLock,
       overdrive: oneShotOverdrive || pad.overdrive,
       steamVent: oneShotSteamVent,
@@ -747,7 +764,11 @@ export function createInputController({
       saveKeybinds(keybinds);
       return { ...keybinds };
     },
-    getActiveInputDevice: () => activeInputDevice,
+    getActiveInputDevice: () => glyphOverride || activeInputDevice,
+    setGlyphOverride: (fam) => {
+      glyphOverride = !fam || fam === 'auto' ? null : String(fam).toLowerCase();
+      return glyphOverride || activeInputDevice;
+    },
     queueAugmentPick: (idxOrId) => { queuedAugmentPick = idxOrId; },
     queueQuickPing: (pingObj) => { queuedQuickPing = pingObj; },
     queueDiveBellAction: (action) => { queuedDiveBellAction = action || null; },

@@ -1,12 +1,10 @@
-// Ironreef v8.0 "Abyssal Odyssey" — Unified Runtime Bridge (<= 310 LOC).
-// Wires Snell's Window, Silt & Bubbles, Living Ecosystem (Mantas/Whales/POIs/Cables),
-// Riot 5-Tier Weapon VFX, Procedural Kinematics, 4-Layer Audio, Title Screen,
-// Command Deck (Map/Journal/Hangar), and Diegetic Bathysphere HUD cleanly into main.mjs.
-
+// Ironreef v8.0 "Abyssal Odyssey" — Unified Runtime Bridge (<= 350 LOC).
 import { V8_STORY_MISSIONS, fastTravelToDiveBell, getActiveV8Guidance, setCustomMapWaypoint } from '../sim/v8_open_world_campaign.mjs';
 import { resolvePlayerWeapons } from '../sim/v8_weapon_ballistics.mjs';
 import { createDefaultV8SaveState, extractV8SaveFromMatchState, normalizeV8SaveState } from '../sim/v8_loadouts_and_save.mjs';
-import { MECH_FRAMES } from '../sim/constants.mjs';
+import { sampleSeabedHeight } from '../sim/world_gen.mjs';
+import { LEGACY_V8_SAVE_KEY, loadLegacyV8IfPresent, loadUnifiedSlot, saveUnifiedSlot } from '../sim/v10_save_manager.mjs';
+import { purchaseHardSink } from '../sim/v10_economy_and_endgame.mjs';
 import { createSnellWindowSurface } from '../rendering/v8_snell_surface.mjs';
 import { V8SiltAndBubbleSystem } from '../rendering/v8_silt_and_bubbles.mjs';
 import { V8WeaponVFXSystem } from '../rendering/v8_weapon_vfx.mjs';
@@ -15,34 +13,38 @@ import { createV8LayeredAudio } from '../audio/v8_layered_audio.mjs';
 import { createV8TitleScreen } from '../ui/v8_title_screen.mjs';
 import { createV8CommandDeck } from '../ui/v8_command_deck.mjs';
 import { createV8DiegeticHud } from '../ui/v8_diegetic_hud.mjs';
+import { createV10AccessibilityOverlays } from '../ui/v10_focus_and_gamepad_nav.mjs';
 import { applyV8MechKinematics, cacheV8KinematicsRig } from './v8_mech_kinematics.mjs';
 import { dispatchV8SimEvents } from './v8_event_dispatch.mjs';
 
-const V8_SAVE_KEY = 'ironreef_v8_odyssey_v1';
-
-export function loadV8OdysseySave() {
-  if (typeof localStorage === 'undefined') return createDefaultV8SaveState();
-  try {
-    const raw = localStorage.getItem(V8_SAVE_KEY);
-    return raw ? normalizeV8SaveState(JSON.parse(raw)) : createDefaultV8SaveState();
-  } catch (_) {
-    return createDefaultV8SaveState();
-  }
+function clearLegacyV8Keys(storage) {
+  try { storage?.removeItem?.(LEGACY_V8_SAVE_KEY); storage?.removeItem?.(`${LEGACY_V8_SAVE_KEY}.bak`); } catch (_) {}
 }
-
-export function saveV8OdysseySave(save) {
-  if (typeof localStorage === 'undefined' || !save) return;
-  try { localStorage.setItem(V8_SAVE_KEY, JSON.stringify(save)); } catch (_) {}
+export function loadV8OdysseySave(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage) return createDefaultV8SaveState();
+  try {
+    const legacy = loadLegacyV8IfPresent(storage), unified = loadUnifiedSlot(storage, 1);
+    const resolved = unified.data?.v8Campaign ? normalizeV8SaveState(unified.data.v8Campaign) : createDefaultV8SaveState();
+    if (legacy) { saveUnifiedSlot(storage, 1, unified.data || {}, resolved); clearLegacyV8Keys(storage); }
+    return resolved;
+  } catch (_) { return createDefaultV8SaveState(); }
+}
+export function saveV8OdysseySave(save, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  if (!storage || !save) return;
+  try { saveUnifiedSlot(storage, 1, loadUnifiedSlot(storage, 1).data || {}, normalizeV8SaveState(save)); clearLegacyV8Keys(storage); } catch (_) {}
 }
 
 export function createV8RuntimeBridge({
   scene, floatingOrigin, sharedUniforms, audioStudio, actorsGroup, assetLoader = null,
   getMatchState = () => null, getLocalPlayer = () => null, getUiScreen = () => 'TITLE',
   isInTitleMode = () => true, isPaused = () => false, cameraCtrl = null, getSelectedLivery = () => 'pelagic_standard',
+  getMissionGuidance = () => true, getProfileSnapshot = () => null,
   onContinueExpedition = () => {}, onNewCampaign = () => {}, onOpenLegacyScreen = () => {},
   onSelectFrame = () => {}, onSelectLivery = () => {}, onPauseForDeck = () => {}, onResumeFromDeck = () => {},
+  onMissionReward = () => {}, onStartOperation = () => {}, onStartTraining = () => {}, getKeybinds = () => null, onSaveV8Campaign = null,
 } = {}) {
   const saved = loadV8OdysseySave();
+  const commitV8Save = (s) => (typeof onSaveV8Campaign === 'function' ? onSaveV8Campaign(s) : saveV8OdysseySave(s));
   let layeredAudio = null;
   let audioInitTried = false;
   let whaleTimer = 18.0;
@@ -57,24 +59,29 @@ export function createV8RuntimeBridge({
   const mountEl = typeof document !== 'undefined' ? (document.getElementById('hud-safezone') || document.body) : null;
   const overlayRoot = typeof document !== 'undefined' ? document.body : null;
   const diegeticHud = createV8DiegeticHud({ mountEl });
+  const a11yOverlays = createV10AccessibilityOverlays({ mountEl: overlayRoot });
+
+  let lastHideDockState = null;
+  let checkpointTimer = 0;
+  let cachedSafezoneEl = null;
 
   function ensureLayeredAudio() {
     if (audioInitTried || !audioStudio?.ctx) return;
     audioInitTried = true;
-    layeredAudio = createV8LayeredAudio(
-      audioStudio.ctx,
-      audioStudio._wetLowpass || audioStudio.ctx.destination,
-      audioStudio._masterGain || audioStudio.ctx.destination
-    );
+  const wetDest = audioStudio.submix?.wetExterior || audioStudio._wetLowpass || audioStudio.ctx.destination;
+  const dryDest = audioStudio.submix?.dryCockpit || audioStudio.ctx.destination;
+  layeredAudio = createV8LayeredAudio(audioStudio.ctx, wetDest, dryDest, { uiBus: audioStudio.submix?.uiBus || dryDest, voiceBudget: audioStudio.voiceBudget || null });
+    audioStudio.v8Layered = layeredAudio;
+    audioStudio.setSeabedSampler?.(sampleSeabedHeight, 1337);
     layeredAudio.preloadAll().catch(() => {});
   }
 
   function persistFromMatch(st) {
-    const ext = extractV8SaveFromMatchState(st);
+    const ext = extractV8SaveFromMatchState(st, saved);
     if (!ext) return;
     ext.equippedWeaponsByFrame = saved.equippedWeaponsByFrame;
     Object.assign(saved, ext);
-    saveV8OdysseySave(saved);
+    commitV8Save(saved);
   }
 
   const commandDeck = createV8CommandDeck({
@@ -82,12 +89,14 @@ export function createV8RuntimeBridge({
     getSnapshot: () => {
       const st = getMatchState();
       const lp = getLocalPlayer();
-      const frameId = lp?.frameId || 'breaker';
+      const prof = getProfileSnapshot() || {};
+      const frameId = lp?.frameId || prof.selectedFrameId || 'breaker';
       return {
-        v8Campaign: st?.v8Campaign || saved,
+        v8Campaign: { ...(st?.v8Campaign || saved), salvage: prof.salvageBank ?? 0, codexUnlocked: prof.unlockedCodex || [], careerStats: prof.careerStats || {} },
+        profile: prof,
         player: lp,
         selectedFrameId: frameId,
-        selectedLiveryId: getSelectedLivery() || 'pelagic_standard',
+        selectedLiveryId: getSelectedLivery() || prof.selectedLiveryId || 'pelagic_standard',
         equippedWeapons: saved.equippedWeaponsByFrame[frameId] || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' },
         baseRatedDepthM: 150,
       };
@@ -111,19 +120,31 @@ export function createV8RuntimeBridge({
       if (!saved.equippedWeaponsByFrame[fid]) saved.equippedWeaponsByFrame[fid] = { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
       if (slot === 'primary') { saved.equippedWeaponsByFrame[fid].primary = weaponId; if (lp) lp.equippedPrimaryId = weaponId; }
       else if (slot === 'ordnance') { saved.equippedWeaponsByFrame[fid].ordnance = weaponId; if (lp) lp.equippedOrdnanceId = weaponId; }
-      saveV8OdysseySave(saved);
+      commitV8Save(saved);
       layeredAudio?.playMapPing();
     },
-    onFastTravel: (bellId) => {
-      const st = getMatchState(), lp = getLocalPlayer();
-      if (st && lp && fastTravelToDiveBell(st, lp, bellId)) { layeredAudio?.playFastTravel(); persistFromMatch(st); }
-    },
-    onSetWaypoint: (wp) => {
-      const st = getMatchState();
-      if (st) { setCustomMapWaypoint(st, wp); layeredAudio?.playMapPing(); ecosystem.triggerAcousticGuide(); persistFromMatch(st); }
-    },
-    onPlayAudioLog: (voKey) => { audioStudio?.unlock?.(); audioStudio?.v5Player?.playVoiceOver?.(voKey); },
+    onFastTravel: (bellId) => { const st = getMatchState(), lp = getLocalPlayer(); if (st && lp && fastTravelToDiveBell(st, lp, bellId)) { layeredAudio?.playFastTravel(); persistFromMatch(st); } },
+    onSetWaypoint: (wp) => { const st = getMatchState(); if (st) { setCustomMapWaypoint(st, wp); layeredAudio?.playMapPing(); ecosystem.triggerAcousticGuide(); persistFromMatch(st); } },
+    onPlayAudioLog: (voKey, meta = {}) => { audioStudio?.unlock?.(); audioStudio?.v5Player?.playVoiceOver?.(voKey, meta); },
     onOpenLegacyScreen: (scr) => onOpenLegacyScreen(scr),
+    onStartOperation: (opId) => onStartOperation(opId),
+    onStartTraining: () => onStartTraining(),
+    onPurchaseSink: (sinkId) => {
+      const prof = getProfileSnapshot();
+      if (!prof) return;
+      const res = purchaseHardSink(prof, sinkId);
+      if (!res.ok) return;
+      const st = getMatchState(), lp = getLocalPlayer();
+      if (st) st.sinkInventory = { ...res.sinkInventory };
+      if (lp) Object.assign(lp, res.sinkInventory);
+      onMissionReward({ salvage: 0, sinkUpdated: true, salvageBank: res.salvageBank, sinkInventory: res.sinkInventory });
+      layeredAudio?.playMapPing?.();
+    },
+    onSetWorldTier: (wt) => {
+      const st = getMatchState();
+      if (st) { st.worldTier = Math.max(1, Math.min(4, wt)); saved.worldTier = st.worldTier; persistFromMatch(st); }
+      layeredAudio?.playMapPing?.();
+    },
     onClose: () => { layeredAudio?.playDeckClose(); onResumeFromDeck(); },
     onTabAudio: () => layeredAudio?.playMapPing(),
   });
@@ -134,7 +155,7 @@ export function createV8RuntimeBridge({
     onNewCampaign: () => {
       ensureLayeredAudio(); layeredAudio?.playDeckOpen();
       const fresh = createDefaultV8SaveState();
-      Object.assign(saved, fresh); saveV8OdysseySave(saved); onNewCampaign(fresh);
+      Object.assign(saved, fresh); commitV8Save(saved); onNewCampaign(fresh);
     },
     onOpenHangar: () => { ensureLayeredAudio(); layeredAudio?.playDeckOpen(); commandDeck.open('hangar'); },
     onOpenMultiplayer: () => { ensureLayeredAudio(); layeredAudio?.playDeckOpen(); onOpenLegacyScreen('ONLINE'); },
@@ -142,34 +163,39 @@ export function createV8RuntimeBridge({
     onHover: () => layeredAudio?.playMapPing?.(),
   });
 
-  // Hangar 360-deg click-and-drag mech yaw inspection (resets smoothly when switching away from Hangar)
+  // Hangar 360-deg click-and-drag mech yaw inspection (cleaned up in destroy())
+  let dragActive = false;
+  let dragLastX = 0;
+  const onPtrDown = (ev) => {
+    if (!commandDeck.isOpen() || commandDeck.getTab() !== 'hangar') return;
+    if (ev.target && ev.target.closest?.('.ir-v8-hangar-pane, .ir-v8-deck-top')) return;
+    dragActive = true;
+    dragLastX = ev.clientX || 0;
+  };
+  const onPtrMove = (ev) => {
+    if (!dragActive) return;
+    const dx = (ev.clientX || 0) - dragLastX;
+    dragLastX = ev.clientX || 0;
+    globalThis.__ironreefHangarYawOffset = (Number(globalThis.__ironreefHangarYawOffset) || 0) + dx * 0.008;
+  };
+  const onPtrUp = () => { dragActive = false; };
+  const onEscKey = (ev) => {
+    if (ev.code === 'Escape' && commandDeck.isOpen()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      commandDeck.close();
+    }
+  };
   if (typeof window !== 'undefined') {
-    let dragActive = false;
-    let dragLastX = 0;
-    window.addEventListener('pointerdown', (ev) => {
-      if (!commandDeck.isOpen() || commandDeck.getTab() !== 'hangar') return;
-      if (ev.target && ev.target.closest?.('.ir-v8-hangar-pane, .ir-v8-deck-top')) return;
-      dragActive = true;
-      dragLastX = ev.clientX || 0;
-    });
-    window.addEventListener('pointermove', (ev) => {
-      if (!dragActive) return;
-      const dx = (ev.clientX || 0) - dragLastX;
-      dragLastX = ev.clientX || 0;
-      globalThis.__ironreefHangarYawOffset = (Number(globalThis.__ironreefHangarYawOffset) || 0) + dx * 0.008;
-    });
-    window.addEventListener('pointerup', () => { dragActive = false; });
-    window.addEventListener('keydown', (ev) => {
-      if (ev.code === 'Escape' && commandDeck.isOpen()) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        commandDeck.close();
-      }
-    }, true);
+    window.addEventListener('pointerdown', onPtrDown);
+    window.addEventListener('pointermove', onPtrMove);
+    window.addEventListener('pointerup', onPtrUp);
+    window.addEventListener('keydown', onEscKey, true);
   }
 
   function hideLegacyTitleDock(hide) {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || lastHideDockState === hide) return;
+    lastHideDockState = hide;
     const dock = document.querySelector('#ir-v3-dock, .ir-v3-dock');
     if (dock) { dock.style.opacity = hide ? '0' : ''; dock.style.visibility = hide ? 'hidden' : ''; }
     const blade = dock?.closest('.ir-blade, .ir-title-blade, [data-screen="TITLE"]');
@@ -213,14 +239,19 @@ export function createV8RuntimeBridge({
     }
 
     const showHud = !inTitle && !isPaused() && !deckOpen;
-    if (typeof document !== 'undefined') {
-      const sz = document.getElementById('hud-safezone');
-      if (sz) diegeticHud.ensureMountedIn?.(sz);
+    audioStudio?.setPausedDuck?.(Boolean(isPaused() || deckOpen));
+    if (typeof document !== 'undefined' && !cachedSafezoneEl) {
+      cachedSafezoneEl = document.getElementById('hud-safezone');
+      if (cachedSafezoneEl) diegeticHud.ensureMountedIn?.(cachedSafezoneEl);
     }
     diegeticHud.setVisible(showHud);
 
     if (lp && showHud) {
       ensureLayeredAudio();
+      if (st?.v8Campaign?.active && (checkpointTimer += dt) >= 20.0) {
+        checkpointTimer = 0;
+        persistFromMatch(st);
+      }
     }
     if (lp) {
       sharedUniforms?.uPlayerWorldPos?.value?.set(lp.pos[0], lp.pos[1], lp.pos[2]);
@@ -258,13 +289,16 @@ export function createV8RuntimeBridge({
         globalThis.__ironreefHangarYawOffset = 0;
       }
       if (showHud) {
-        diegeticHud.update({ guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: true });
+        const kb = getKeybinds?.();
+        const fmt = (c, fb) => (c ? String(c).replace(/^Key|^Digit/, '') : fb);
+        const keyLabels = kb ? { map: fmt(kb.openMap, 'M'), journal: fmt(kb.openJournal, 'J'), vent: fmt(kb.steamVent, 'R'), anchor: fmt(kb.anchorBrace, 'C') } : null;
+        diegeticHud.update({ guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: Boolean(getMissionGuidance()), keyLabels });
       }
     }
 
     dispatchV8SimEvents({
       events: frameEvents, lp, st, floatingOrigin, weaponVfx, siltBubbles, ecosystem,
-      diegeticHud, audioStudio, layeredAudio, cameraCtrl, findLocalMechRoot, rigCache, persistFromMatch,
+      diegeticHud, audioStudio, layeredAudio, cameraCtrl, findLocalMechRoot, rigCache, persistFromMatch, onMissionReward,
     });
     weaponVfx.update(dt, elapsedSec);
     siltBubbles.update(dt, elapsedSec);
@@ -283,6 +317,20 @@ export function createV8RuntimeBridge({
     openCommandDeck: (tab = 'map') => { ensureLayeredAudio(); commandDeck.open(tab); layeredAudio?.playDeckOpen(); onPauseForDeck(); },
     closeCommandDeck: () => commandDeck.close(),
     triggerAcousticGuide: () => ecosystem.triggerAcousticGuide(),
+    setA11ySettings: ({ subtitles = true, subtitleScale = 1.0, soundRadar = false } = {}) => {
+      a11yOverlays.setSubtitlesEnabled?.(subtitles !== false);
+      a11yOverlays.setSubtitleStyle?.({ scale: subtitleScale });
+      a11yOverlays.setSoundRadarEnabled?.(Boolean(soundRadar));
+    },
+    destroy: () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pointerdown', onPtrDown);
+        window.removeEventListener('pointermove', onPtrMove);
+        window.removeEventListener('pointerup', onPtrUp);
+        window.removeEventListener('keydown', onEscKey, true);
+      }
+      commandDeck.destroy?.(); titleScreen.destroy?.(); diegeticHud.destroy?.(); a11yOverlays.destroy?.();
+    },
     getStats: () => ({
       snellVisible: snell.mesh.visible, deckOpen: commandDeck.isOpen(), deckTab: commandDeck.getTab(),
       layeredAudioLoaded: layeredAudio?.loadedCount?.() || 0,

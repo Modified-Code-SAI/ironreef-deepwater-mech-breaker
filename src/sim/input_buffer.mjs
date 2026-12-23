@@ -62,11 +62,12 @@ export function consumeBufferedAction(buf, action) {
 export function canCancelRecovery(player, action) {
   if (!player || !player.alive) return false;
   if (action !== 'parry' && action !== 'boost') return false;
-  return (player.primaryFireCooldown || 0) > 0 || (player.primaryFireAnimTimer || 0) > 0;
+  return (player.primaryCooldown || 0) > 0 || (player.primaryFireCooldown || 0) > 0 || (player.primaryFireAnimTimer || 0) > 0;
 }
 
 export function applyRecoveryCancel(player, buf, action) {
   if (!canCancelRecovery(player, action)) return false;
+  player.primaryCooldown = 0;
   player.primaryFireCooldown = 0;
   player.primaryFireAnimTimer = 0;
   if (buf) buf.cancelCount = (buf.cancelCount || 0) + 1;

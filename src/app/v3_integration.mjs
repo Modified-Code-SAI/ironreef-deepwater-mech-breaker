@@ -192,8 +192,8 @@ export function createV3Integration({
       const rec = telegraphSeen.get(e.id) || { type: null, cooldown: 0 };
       rec.cooldown = Math.max(0, rec.cooldown - dt);
       const tg = e.alive ? e.telegraphType || null : null;
-      const isEliteLike = e.isElite || e.mutator || e.eliteMutator || e.telegraphFlag || e.telegraphUnblockable !== undefined;
-      if (tg && tg !== rec.type && isEliteLike && rec.cooldown <= 0) {
+      // Emit pre-attack telegraph audio cues for ALL enemy archetypes & bosses (not just elites!)
+      if (tg && tg !== rec.type && rec.cooldown <= 0) {
         const d = Math.hypot(e.pos[0] - lp.pos[0], e.pos[1] - lp.pos[1], e.pos[2] - lp.pos[2]);
         if (d <= TELEGRAPH_RANGE_M) {
           audioStudio?.playEliteTelegraph?.(telegraphIsUnblockable(e), e.pos);

@@ -456,7 +456,11 @@ export function createAAARenderPipeline({
           slowAccumSec = Math.max(0.0, slowAccumSec - rawDtSec * 0.5);
         }
       }
-      finishPass.uniforms.uTime.value = elapsedSec;
+      if (renderer.info) {
+        renderer.info.autoReset = false;
+        renderer.info.reset();
+      }
+      finishPass.uniforms.uTime.value = elapsedSec % 3600.0;
       composer.render();
     },
     getPerfSnapshot(fps = Math.round(1000 / Math.max(emaFrameMs, 1)), p95FrameMs = +emaFrameMs.toFixed(2)) {
@@ -1475,9 +1479,11 @@ export function applyCharacterWarmRimShader(rootOrMat, {
  * Soft Feathered Grounded Contact Shadow Blob (replaces ugly flat colored rings under characters' feet
  * and anchors characters cleanly onto decks/terrain without needing expensive SAOPass!).
  */
+let _sharedContactShadowTex = null;
+let _sharedContactShadowGeo = null;
+
 export function createGroundedContactShadow(radius = 0.72, { opacity = 0.48, yOffset = 0.025 } = {}) {
-  let tex = null;
-  if (typeof document !== 'undefined') {
+  if (!_sharedContactShadowTex && typeof document !== 'undefined') {
     const c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
@@ -1488,12 +1494,14 @@ export function createGroundedContactShadow(radius = 0.72, { opacity = 0.48, yOf
     g.addColorStop(1.0, 'rgba(8, 10, 16, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 128, 128);
-    tex = new THREE.CanvasTexture(c);
+    _sharedContactShadowTex = new THREE.CanvasTexture(c);
   }
-  const geo = new THREE.CircleGeometry(radius, 32);
-  geo.rotateX(-Math.PI / 2);
+  if (!_sharedContactShadowGeo) {
+    _sharedContactShadowGeo = new THREE.CircleGeometry(1.0, 32);
+    _sharedContactShadowGeo.rotateX(-Math.PI / 2);
+  }
   const mat = new THREE.MeshBasicMaterial({
-    map: tex,
+    map: _sharedContactShadowTex,
     color: 0x000000,
     transparent: true,
     opacity,
@@ -1501,7 +1509,8 @@ export function createGroundedContactShadow(radius = 0.72, { opacity = 0.48, yOf
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(_sharedContactShadowGeo, mat);
+  mesh.scale.setScalar(radius);
   mesh.position.y = yOffset;
   mesh.userData.isShadowCatcher = true;
   return {
@@ -1510,7 +1519,7 @@ export function createGroundedContactShadow(radius = 0.72, { opacity = 0.48, yOf
       const air = Math.max(0.0, actorPos.y - groundY);
       const t = Math.max(0.0, 1.0 - air / maxAirHeight);
       mesh.position.set(actorPos.x, groundY + yOffset, actorPos.z);
-      mesh.scale.setScalar(0.55 + 0.45 * t);
+      mesh.scale.setScalar(radius * (0.55 + 0.45 * t));
       mat.opacity = opacity * t * t;
       mesh.visible = t > 0.03;
     },

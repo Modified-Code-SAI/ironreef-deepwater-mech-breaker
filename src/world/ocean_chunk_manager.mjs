@@ -1611,6 +1611,14 @@ export class OceanChunkManager {
       }
     }
     this._chunks.delete(key);
+    if (this._pendingPropHydrations?.length && this._loadedSectors) {
+      let w = 0;
+      for (let i = 0; i < this._pendingPropHydrations.length; i++) {
+        const it = this._pendingPropHydrations[i];
+        if (it && this._loadedSectors.has(it.sectorKey)) this._pendingPropHydrations[w++] = it;
+      }
+      this._pendingPropHydrations.length = w;
+    }
   }
 
   _updateSectors(focusWorldX, focusWorldZ, { immediate = false } = {}) {
@@ -1716,6 +1724,8 @@ export class OceanChunkManager {
     const wx = Array.isArray(focusWorldPos) ? focusWorldPos[0] : (focusWorldPos?.x ?? 0);
     const wy = Array.isArray(focusWorldPos) ? focusWorldPos[1] : (focusWorldPos?.y ?? -20);
     const wz = Array.isArray(focusWorldPos) ? focusWorldPos[2] : (focusWorldPos?.z ?? 0);
+    this._lastFocusWorldX = wx;
+    this._lastFocusWorldZ = wz;
 
     // 1. Evaluate 4-ring Quadtree desired chunks using active desktop quality-tier LOD profile
     const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
@@ -1816,8 +1826,24 @@ export class OceanChunkManager {
    * for camera obstruction dithering raycasts.
    */
   getOccluderMeshes() {
-    const out = this.heroLandmarkManager ? this.heroLandmarkManager.getOccluderMeshes() : [];
+    if (!this._occluderCache) this._occluderCache = [];
+    const out = this._occluderCache;
+    out.length = 0;
+    if (this.heroLandmarkManager) {
+      const h = this.heroLandmarkManager.getOccluderMeshes();
+      for (let i = 0; i < h.length; i++) out.push(h[i]);
+    }
+    const fx = this._lastFocusWorldX;
+    const fz = this._lastFocusWorldZ;
+    const hasFocus = Number.isFinite(fx) && Number.isFinite(fz);
+    const sectorSize = 256;
     for (const sectorRec of this._loadedSectors.values()) {
+      if (hasFocus && typeof sectorRec.sx === 'number' && typeof sectorRec.sz === 'number') {
+        const scx = (sectorRec.sx + 0.5) * sectorSize;
+        const scz = (sectorRec.sz + 0.5) * sectorSize;
+        const dx = scx - fx, dz = scz - fz;
+        if (dx * dx + dz * dz > 268 * 268) continue;
+      }
       for (let i = 0; i < sectorRec.meshes.length; i++) {
         const m = sectorRec.meshes[i];
         if (!m.visible) continue;
@@ -2063,6 +2089,11 @@ export class OceanChunkManager {
       activeChunks: this._chunks.size,
       inFlightChunks: this._inFlightKeys.size,
       queuedUploads: this._uploadQueue.length,
+      pendingHydrations:
+        (this._pendingPropHydrations?.length || 0) +
+        (this._pendingScatterHydrations?.length || 0) +
+        (this._pendingModelIngests?.length || 0) +
+        (this._pendingTextureSwaps?.length || 0),
       lastUploadMs: +this._lastUploadMs.toFixed(2),
       activeSectors: this._loadedSectors.size,
       loadedPropTemplates: Array.from(this._propTemplates.keys()),
@@ -2074,6 +2105,38 @@ export class OceanChunkManager {
       totalWorldTriangles: triStats.totalWorldTriangles,
       triangleStats: triStats,
     };
+  }
+
+  resetForMatch(newSeed) {
+    this.heroLandmarkManager?.clearMatchEntities?.();
+    const s = newSeed >>> 0;
+    if (s !== this.seed) {
+      this.seed = s;
+      for (const key of Array.from(this._chunks.keys())) this._disposeChunk(key);
+      for (const sectorRec of this._loadedSectors.values()) {
+        if (sectorRec.group) {
+          sectorRec.group.traverse?.((o) => {
+            const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+            for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+          });
+          if (sectorRec.group.parent) sectorRec.group.parent.remove(sectorRec.group);
+        } else if (Array.isArray(sectorRec.meshes)) {
+          for (const mesh of sectorRec.meshes) {
+            mesh.traverse?.((o) => {
+              const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+              for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+            });
+            if (mesh.parent) mesh.parent.remove(mesh);
+          }
+        }
+      }
+      this._loadedSectors.clear();
+      this._inFlightKeys.clear();
+      this._queuedUploadKeys.clear();
+      this._uploadQueue.length = 0;
+      if (Array.isArray(this._pendingPropHydrations)) this._pendingPropHydrations.length = 0;
+      if (Array.isArray(this._pendingScatterHydrations)) this._pendingScatterHydrations.length = 0;
+    }
   }
 
   dispose() {

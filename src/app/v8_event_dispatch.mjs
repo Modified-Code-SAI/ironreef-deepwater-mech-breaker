@@ -19,6 +19,7 @@ export function dispatchV8SimEvents({
   findLocalMechRoot,
   rigCache,
   persistFromMatch,
+  onMissionReward = null,
 }) {
   if (!Array.isArray(events) || events.length === 0) return;
   const ox = floatingOrigin?.originX || 0;
@@ -91,9 +92,22 @@ export function dispatchV8SimEvents({
       });
       if (ev.voKey) {
         audioStudio?.unlock?.();
-        audioStudio?.v5Player?.playVoiceOver?.(ev.voKey);
+        audioStudio?.v5Player?.playVoiceOver?.(ev.voKey, { speaker: ev.speaker || '', text: ev.text || '' });
       }
+    } else if (ev.kind === 'sink_inventory_sync' && ev.sinkInventory) {
+      onMissionReward?.({ sinkUpdated: true, salvageBank: null, sinkInventory: ev.sinkInventory });
+    } else if (ev.kind === 'repair_kit_used' && ev.playerId === lp?.id) {
+      layeredAudio?.playFastTravel?.();
     } else if (ev.kind === 'v8_poi_discovered' || ev.kind === 'v8_mission_complete' || ev.kind === 'v8_bell_unlocked') {
+      if (ev.kind === 'v8_mission_complete') {
+        onMissionReward?.({ salvage: ev.rewardSalvage || 0, liveryId: ev.unlocks?.liveryId || null });
+        layeredAudio?.playFastTravel?.();
+      } else if (ev.kind === 'v8_poi_discovered') {
+        onMissionReward?.({ salvage: ev.rewardSalvage || 0, codexId: ev.codexId || null });
+        layeredAudio?.playMapPing?.();
+      } else if (ev.kind === 'v8_bell_unlocked') {
+        layeredAudio?.playDeckOpen?.();
+      }
       persistFromMatch(st);
     }
   }

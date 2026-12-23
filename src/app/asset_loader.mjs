@@ -319,6 +319,7 @@ export function createAssetLoader({
   const lowGpuQueue = [];
   let gpuQueueRunning = false;
   let biomeStreamChain = Promise.resolve();
+  let biomeStreamsPending = 0;
 
   function pumpGpuQueue() {
     if (gpuQueueRunning) return;
@@ -535,6 +536,7 @@ export function createAssetLoader({
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
         for (const m of mats) {
+          m.userData = { ...(m.userData || {}), isClonedInstance: true };
           if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
             const isHeroActor = isActor && !isEnemy;
             const isOpticGlass = /OpticGlass/i.test(String(m.name || ''));
@@ -779,37 +781,42 @@ export function createAssetLoader({
     if (tiersToQueue.length === 0) return Promise.resolve(false);
 
     const runStaggeredTiers = async () => {
-      for (const tier of tiersToQueue) {
-        const spec = BIOME_STREAM_TIERS[tier];
-        if (!spec) continue;
-        // Stream Tier-1 vista models FIRST so Carrier IX & all 4 reef props hydrate in <1.5s post-boot!
-        if (tier === 1) {
-          for (const key of spec.models) {
-            if (modelCache.has(key)) continue;
-            await yieldIdleMs(35);
-            await ensureModelLoaded(key, { priority: false });
-          }
-          for (const url of spec.textures) {
-            if (baseTextureCache.has(url)) continue;
-            await yieldIdleMs(35);
-            await ensureTextureLoaded(url, { priority: false });
-          }
-        } else {
-          for (const url of spec.textures) {
-            if (baseTextureCache.has(url)) continue;
-            await yieldIdleMs(40);
-            await ensureTextureLoaded(url, { priority: false });
-          }
-          for (const key of spec.models) {
-            if (modelCache.has(key)) continue;
-            await yieldIdleMs(70);
-            await ensureModelLoaded(key, { priority: false });
+      try {
+        for (const tier of tiersToQueue) {
+          const spec = BIOME_STREAM_TIERS[tier];
+          if (!spec) continue;
+          // Stream Tier-1 vista models FIRST so Carrier IX & all 4 reef props hydrate in <1.5s post-boot!
+          if (tier === 1) {
+            for (const key of spec.models) {
+              if (modelCache.has(key)) continue;
+              await yieldIdleMs(35);
+              await ensureModelLoaded(key, { priority: false });
+            }
+            for (const url of spec.textures) {
+              if (baseTextureCache.has(url)) continue;
+              await yieldIdleMs(35);
+              await ensureTextureLoaded(url, { priority: false });
+            }
+          } else {
+            for (const url of spec.textures) {
+              if (baseTextureCache.has(url)) continue;
+              await yieldIdleMs(40);
+              await ensureTextureLoaded(url, { priority: false });
+            }
+            for (const key of spec.models) {
+              if (modelCache.has(key)) continue;
+              await yieldIdleMs(70);
+              await ensureModelLoaded(key, { priority: false });
+            }
           }
         }
+        return true;
+      } finally {
+        biomeStreamsPending = Math.max(0, biomeStreamsPending - 1);
       }
-      return true;
     };
     for (const tier of tiersToQueue) streamedTiers.add(tier);
+    biomeStreamsPending++;
     biomeStreamChain = biomeStreamChain.then(runStaggeredTiers, runStaggeredTiers).catch(() => false);
     return biomeStreamChain;
   }
@@ -842,6 +849,13 @@ export function createAssetLoader({
     baseTextureCache,
     getManifest: () => manifestData,
     getStreamedTiers: () => Array.from(streamedTiers),
+    isStreamingIdle: () =>
+      inFlightModels.size === 0 &&
+      inFlightTextures.size === 0 &&
+      highGpuQueue.length === 0 &&
+      lowGpuQueue.length === 0 &&
+      !gpuQueueRunning &&
+      biomeStreamsPending === 0,
     setCompileContext: ({ scene: nextScene = null, camera: nextCamera = null } = {}) => {
       if (nextScene) compileScene = nextScene;
       if (nextCamera) compileCamera = nextCamera;

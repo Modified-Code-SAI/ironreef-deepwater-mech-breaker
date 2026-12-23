@@ -72,6 +72,7 @@ export function evaluateV8HydroLocomotion(body, control, worldSample, clearanceY
   if (wantsLaunch && (body.locomotionMode === 'seafloor_walk' || body.coyoteGroundTimer > 0) && body.launchGraceTimer <= 0) {
     body.launchGraceTimer = HYDRO_LAUNCH_GRACE_SEC;
     body.coyoteGroundTimer = 0;
+    body._hydroLaunchActive = true;
     body.locomotionMode = 'hydro_glide';
     if (body.vel[1] < HYDRO_LAUNCH_IMPULSE_MPS * 0.72) {
       body.vel[1] = Math.max(body.vel[1] + HYDRO_LAUNCH_IMPULSE_MPS * 0.78, HYDRO_LAUNCH_IMPULSE_MPS);
@@ -81,6 +82,15 @@ export function evaluateV8HydroLocomotion(body, control, worldSample, clearanceY
       pos: [body.pos[0], clearanceY - 0.8, body.pos[2]],
       intensity: 1.0,
     };
+  } else if (body._hydroLaunchActive && heaveIn <= 0.1 && body.vel[1] > 6.0 && !control?.boost) {
+    // Variable jump/launch cut on early Space release for crisp vertical control
+    body.vel[1] *= 0.55;
+    body._hydroLaunchActive = false;
+  } else if (body.vel[1] <= 2.0) {
+    body._hydroLaunchActive = false;
+  }
+  if (hydroLaunchEvent) {
+    // already transitioned above
   } else if (
     alive &&
     !staggered &&

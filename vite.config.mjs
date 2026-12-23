@@ -34,7 +34,7 @@ function copyDirRecursive(srcDir, dstDir) {
     const dst = path.join(dstDir, entry.name);
     if (entry.isDirectory()) {
       copyDirRecursive(src, dst);
-    } else if (entry.isFile() && !entry.name.endsWith('.blend') && !entry.name.endsWith('.blend1')) {
+    } else if (entry.isFile() && !/\.(blend\d*|fbx|psd|xcf|kra)$/i.test(entry.name)) {
       fs.copyFileSync(src, dst);
     }
   }
@@ -54,6 +54,11 @@ function ironreefAssetsPlugin() {
           res.end('Bad Request');
           return;
         }
+        if (rel.includes('\0') || rel.includes('\\')) {
+          res.statusCode = 400;
+          res.end('Bad Request');
+          return;
+        }
         const resolved = path.resolve(ASSETS_ROOT, rel);
         if (!resolved.startsWith(ASSETS_ROOT + path.sep) && resolved !== ASSETS_ROOT) {
           res.statusCode = 403;
@@ -61,9 +66,17 @@ function ironreefAssetsPlugin() {
           return;
         }
         if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
-          const ext = path.extname(resolved).toLowerCase();
+          const realAsset = fs.realpathSync(resolved);
+          const realRoot = fs.realpathSync(ASSETS_ROOT);
+          if (!realAsset.startsWith(realRoot + path.sep) && realAsset !== realRoot) {
+            res.statusCode = 403;
+            res.end('Forbidden');
+            return;
+          }
+          const ext = path.extname(realAsset).toLowerCase();
           res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-          fs.createReadStream(resolved).pipe(res);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          fs.createReadStream(realAsset).pipe(res);
           return;
         }
         next();
@@ -85,6 +98,10 @@ function ironreefAssetsPlugin() {
         fs.copyFileSync(nojekyllSrc, path.join(distDir, '.nojekyll'));
       } else {
         fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
+      }
+      for (const legalFile of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+        const srcLegal = path.resolve(__dirname, legalFile);
+        if (fs.existsSync(srcLegal)) fs.copyFileSync(srcLegal, path.join(distDir, legalFile));
       }
     },
   };

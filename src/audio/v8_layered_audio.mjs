@@ -10,7 +10,7 @@ export const V8_SFX_KEYS = Object.freeze([
   'surface_wave_lap', 'ui_deck_open', 'ui_deck_close', 'ui_map_ping', 'ui_fast_travel',
 ]);
 
-export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './assets/audio/sfx_v8/' } = {}) {
+export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './assets/audio/sfx_v8/', uiBus = null, voiceBudget = null } = {}) {
   const buffers = new Map();
   const lastPlayed = new Map();
   let activeVoices = 0;
@@ -78,12 +78,18 @@ export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './as
       panner.positionZ.value = worldPos[2] || 0;
       src.connect(g); g.connect(panner); panner.connect(wetBus || audioCtx.destination);
     } else {
-      src.connect(g); g.connect((dry ? dryBus : wetBus) || audioCtx.destination);
+      src.connect(g); g.connect((dry ? (uiBus || dryBus) : wetBus) || audioCtx.destination);
     }
 
     activeVoices++;
+    const vId = voiceBudget?.register?.({
+      priority: dry ? 72 : 50,
+      startedAt: Date.now(),
+      stop: () => { try { src.stop(); src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {} },
+    });
     src.onended = () => {
       activeVoices = Math.max(0, activeVoices - 1);
+      voiceBudget?.release?.(vId);
       try { src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {}
     };
     src.start(audioCtx.currentTime + Math.max(0, delaySec));

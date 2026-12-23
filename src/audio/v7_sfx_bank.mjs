@@ -33,17 +33,24 @@ export const V7_SFX_GROUPS = Object.freeze({
   ui_deploy: ['ui_deploy'],
 });
 
-export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/audio/sfx/' } = {}) {
+export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/audio/sfx/', sharedReverb = null, voiceBudget = null } = {}) {
   const buffers = new Map();
   const lastPlayed = new Map();
   const lastGroupPlayMs = new Map();
-  const GROUP_COOLDOWN_MS = { autocannon: 45, hit_armor: 45, hit_crit: 45, hydro_graze: 55 }; // groupKey -> string[] (last 3)
+  const GROUP_COOLDOWN_MS = { autocannon: 45, hit_armor: 45, hit_crit: 45, hydro_graze: 55 };
   let loading = false;
   let loaded = false;
 
-  // Build synthetic abyssal impulse response ConvolverNode once (lightweight 1.4s ocean decay)
+  // Reuse parent IronreefAudioStudio ConvolverNode when provided (eliminates duplicate 1.4s IR convolution!)
   let reverbSend = null;
-  if (audioCtx && wetBus && typeof audioCtx.createConvolver === 'function') {
+  if (audioCtx && wetBus && sharedReverb) {
+    try {
+      const sendGain = audioCtx.createGain();
+      sendGain.gain.value = 0.22;
+      sendGain.connect(sharedReverb);
+      reverbSend = sendGain;
+    } catch (_) { reverbSend = null; }
+  } else if (audioCtx && wetBus && typeof audioCtx.createConvolver === 'function') {
     try {
       const len = Math.floor(audioCtx.sampleRate * 1.4);
       const ir = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
@@ -152,8 +159,14 @@ export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/
     }
 
     const startAt = audioCtx.currentTime + Math.max(0, delaySec);
+    const vId = voiceBudget?.register?.({
+      priority: dry ? 80 : groupKey === 'breach_rip' || groupKey === 'charybdis_roar' || groupKey === 'mine_detonate' ? 90 : 48,
+      startedAt: Date.now(),
+      stop: () => { try { src.stop(); src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {} },
+    });
     src.start(startAt);
     src.onended = () => {
+      voiceBudget?.release?.(vId);
       try { src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {}
     };
     recordTransient(groupKey);

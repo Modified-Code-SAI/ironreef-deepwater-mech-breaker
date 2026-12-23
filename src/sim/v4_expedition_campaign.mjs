@@ -126,6 +126,7 @@ function ensureOp1Interceptor(state, camp) {
   const basePos = arch?.pos ? [arch.pos[0] + 12, Math.min(-24, arch.pos[1] + 12), arch.pos[2] - 8] : [-24, -68, -118];
   const ent = createEnemyEntity('op1_cartel_interceptor', 'manta_drone', basePos, state._rng || (() => 0.42), { isElite: true });
   assignEliteMutator(ent, 'overcharged_capacitor');
+  ent.useMutatorWindup = true;
   if (state.soloEnemyScale && state.soloEnemyScale < 1) {
     ent.maxHp = Math.round(ent.maxHp * state.soloEnemyScale);
     ent.hp = ent.maxHp;

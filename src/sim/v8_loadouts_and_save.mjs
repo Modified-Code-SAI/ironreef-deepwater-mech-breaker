@@ -1,8 +1,36 @@
 // Pure deterministic v8.0 Profile Loadout & Open-World Campaign Save Schema Extension.
-// Backward-compatible with XR-130 CRC32 atomic save envelopes (v5_save_profile.mjs).
+// Compatible with XR-130 CRC32 atomic save envelopes (v5_save_profile.mjs & v10_save_manager.mjs).
 // Zero DOM / Zero Three.js dependencies.
 
 import { FRAME_DEFAULT_WEAPONS, V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from './v8_weapon_ballistics.mjs';
+
+function sanitizeVec3(arr) {
+  if (!Array.isArray(arr) || arr.length !== 3) return null;
+  const x = Number(arr[0]);
+  const y = Number(arr[1]);
+  const z = Number(arr[2]);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+  return [x, y, z];
+}
+
+function normalizeCheckpoint(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const playerPos = sanitizeVec3(raw.playerPos);
+  if (!playerPos) return null;
+  return {
+    playerPos,
+    hp: Number.isFinite(Number(raw.hp)) ? Math.max(1, Math.min(5000, Math.round(Number(raw.hp)))) : null,
+    frameId: typeof raw.frameId === 'string' && FRAME_DEFAULT_WEAPONS[raw.frameId] ? raw.frameId : 'breaker',
+    augments: Array.isArray(raw.augments) ? raw.augments.filter((a) => typeof a === 'string').slice(0, 24) : [],
+    carriedSalvage: Number.isFinite(Number(raw.carriedSalvage)) ? Math.max(0, Math.round(Number(raw.carriedSalvage))) : 0,
+    cursedRelics: Array.isArray(raw.cursedRelics) ? raw.cursedRelics.slice(0, 12) : [],
+    krakenSlain: Boolean(raw.krakenSlain),
+    leviathanSlain: Boolean(raw.leviathanSlain),
+    kestrelDefeated: Boolean(raw.kestrelDefeated),
+    worldTier: Math.max(1, Math.min(4, Math.floor(Number(raw.worldTier) || 1))),
+    seed: Number.isFinite(Number(raw.seed)) ? (Number(raw.seed) >>> 0) : 1337,
+  };
+}
 
 export function createDefaultV8SaveState() {
   return {
@@ -17,6 +45,8 @@ export function createDefaultV8SaveState() {
     lastDockedBellId: 'dry_dock_hub',
     customWaypoint: null,
     ratedDepthBonusM: 0,
+    worldTier: 1,
+    midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
       breaker: { primary: FRAME_DEFAULT_WEAPONS.breaker.primary, ordnance: FRAME_DEFAULT_WEAPONS.breaker.ordnance },
       goliath: { primary: FRAME_DEFAULT_WEAPONS.goliath.primary, ordnance: FRAME_DEFAULT_WEAPONS.goliath.ordnance },
@@ -38,29 +68,51 @@ export function normalizeV8SaveState(raw) {
       ordnance: V8_ORDNANCE_WEAPONS[row.ordnance] ? row.ordnance : fDef.ordnance,
     };
   }
-  const uniq = (arr, fallback) => {
-    const out = Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.length > 0) : [...fallback];
-    return Array.from(new Set([...fallback, ...out]));
+  const uniq = (arr, fallback, cap = 64) => {
+    const out = Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64) : [...fallback];
+    return Array.from(new Set([...fallback, ...out])).slice(0, cap);
   };
+  const bonusRaw = Number(raw.ratedDepthBonusM);
   return {
     activeMissionIndex: Math.max(0, Math.min(5, Math.floor(Number(raw.activeMissionIndex) || 0))),
     activeStepIndex: Math.max(0, Math.min(4, Math.floor(Number(raw.activeStepIndex) || 0))),
-    completedMissionIds: Array.isArray(raw.completedMissionIds) ? raw.completedMissionIds.filter((x) => typeof x === 'string') : [],
-    discoveredPoiIds: uniq(raw.discoveredPoiIds, ['poi_dry_dock']),
-    unlockedDiveBellIds: uniq(raw.unlockedDiveBellIds, ['dry_dock_hub']),
-    unlockedWeaponIds: uniq(raw.unlockedWeaponIds, ['twin_autocannon', 'acoustic_torpedo']),
-    unlockedAudioLogIds: uniq(raw.unlockedAudioLogIds, ['v8_poi_dock']),
+    completedMissionIds: Array.isArray(raw.completedMissionIds)
+      ? Array.from(new Set(raw.completedMissionIds.filter((x) => typeof x === 'string' && x.length <= 64))).slice(0, 16)
+      : [],
+    discoveredPoiIds: uniq(raw.discoveredPoiIds, ['poi_dry_dock'], 32),
+    unlockedDiveBellIds: uniq(raw.unlockedDiveBellIds, ['dry_dock_hub'], 8),
+    unlockedWeaponIds: uniq(raw.unlockedWeaponIds, ['twin_autocannon', 'acoustic_torpedo'], 16),
+    unlockedAudioLogIds: uniq(raw.unlockedAudioLogIds, ['v8_poi_dock'], 64),
     campaignCompleted: Boolean(raw.campaignCompleted),
-    lastDockedBellId: typeof raw.lastDockedBellId === 'string' ? raw.lastDockedBellId : 'dry_dock_hub',
-    customWaypoint: Array.isArray(raw.customWaypoint) && raw.customWaypoint.length === 3 ? raw.customWaypoint.map(Number) : null,
-    ratedDepthBonusM: Math.max(0, Math.min(400, Number(raw.ratedDepthBonusM) || 0)),
+    lastDockedBellId: typeof raw.lastDockedBellId === 'string' && raw.lastDockedBellId.length <= 48 ? raw.lastDockedBellId : 'dry_dock_hub',
+    customWaypoint: sanitizeVec3(raw.customWaypoint),
+    ratedDepthBonusM: Number.isFinite(bonusRaw) ? Math.max(0, Math.min(500, bonusRaw)) : 0,
+    worldTier: Math.max(1, Math.min(4, Math.floor(Number(raw.worldTier) || 1))),
+    midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
   };
 }
 
-export function extractV8SaveFromMatchState(state) {
+export function extractV8SaveFromMatchState(state, existingSave = null) {
   const c = state?.v8Campaign;
   if (!c) return null;
+  const lp = state?.players?.find((p) => p?.isHuman) || state?.players?.[0];
+  const stats = state?.stats || {};
+  const midDiveCheckpoint = lp && Array.isArray(lp.pos)
+    ? {
+        playerPos: [lp.pos[0], lp.pos[1], lp.pos[2]],
+        hp: Math.max(1, Math.round(lp.hp || 1)),
+        frameId: lp.frameId || 'breaker',
+        augments: Array.isArray(lp.augments) ? lp.augments.slice(0, 24) : [],
+        carriedSalvage: Math.max(0, Math.round(lp.carriedSalvage || 0)),
+        cursedRelics: Array.isArray(lp.cursedRelics) ? lp.cursedRelics.slice(0, 12) : [],
+        krakenSlain: Boolean(stats.krakenSlain),
+        leviathanSlain: Boolean(stats.leviathanSlain),
+        kestrelDefeated: Boolean(stats.kestrelDefeated),
+        worldTier: Math.max(1, Math.min(4, Math.floor(Number(state.worldTier) || 1))),
+        seed: (state.seed >>> 0) || 1337,
+      }
+    : existingSave?.midDiveCheckpoint || null;
   return normalizeV8SaveState({
     activeMissionIndex: c.activeMissionIndex,
     activeStepIndex: c.activeStepIndex,
@@ -73,5 +125,8 @@ export function extractV8SaveFromMatchState(state) {
     lastDockedBellId: c.lastDockedBellId,
     customWaypoint: c.customWaypoint,
     ratedDepthBonusM: c.ratedDepthBonusM,
+    worldTier: state.worldTier || c.worldTier || existingSave?.worldTier || 1,
+    midDiveCheckpoint,
+    equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,
   });
 }

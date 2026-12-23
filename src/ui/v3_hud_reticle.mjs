@@ -138,8 +138,38 @@ export function deriveShelfAndRelicHudState(player, state) {
 }
 
 export function createV3HudReticleController({ hudEl } = {}) {
+  let _cache = null;
+  let _cachedSzRect = null;
+  let _cachedSzW = 0;
+  let _cachedSzH = 0;
+  let _cachedSzAt = 0;
+  const getCache = () => {
+    if (_cache || !hudEl) return _cache;
+    const ret = hudEl.querySelector('#ir-lock-reticle');
+    _cache = {
+      cds: [0, 1, 2, 3, 4, 5].map((i) => hudEl.querySelector(`#ir-cd-${i}`)),
+      parrySlot: hudEl.querySelector('#ir-slot-4'),
+      odSlot: hudEl.querySelector('#ir-slot-5'),
+      odBar: hudEl.querySelector('#ir-od-charge-bar'),
+      magBadge: hudEl.querySelector('#ir-badge-mag'),
+      ripBadge: hudEl.querySelector('#ir-badge-rip'),
+      shelfEl: hudEl.querySelector('#ir-shelf-pill'),
+      relicEl: hudEl.querySelector('#ir-relic-pill'),
+      bellEl: hudEl.querySelector('#ir-divebell-prompt'),
+      ret,
+      diamond: ret?.querySelector('#ir-ret-diamond') || null,
+      core: ret?.querySelector('#ir-ret-core') || null,
+      staggerBg: ret?.querySelector('#ir-ret-stagger-bg') || null,
+      arc: ret?.querySelector('#ir-ret-stagger-arc') || null,
+      parryTick: ret?.querySelector('#ir-ret-parry-tick') || null,
+      odRing: ret?.querySelector('#ir-ret-od-ring') || null,
+      threatTick: ret?.querySelector('#ir-ret-threat') || null,
+    };
+    return _cache;
+  };
   const updateCore6Dock = ({ player, spec, lockScreenPos } = {}) => {
     if (!hudEl || !player || !spec) return;
+    const c = getCache();
     const pb = player.parryBuffer;
     const odAct = (player.overdriveTimer || 0) > 0;
     const odCharge = Math.max(0, Math.min(100, Number(player.overdriveCharge) || 0));
@@ -153,7 +183,7 @@ export function createV3HudReticleController({ hudEl } = {}) {
     ];
     for (let i = 0; i < 6; i++) {
       const [rem, maxCd] = cds[i];
-      const el = hudEl.querySelector(`#ir-cd-${i}`);
+      const el = c?.cds[i];
       if (!el) continue;
       if (rem > 0.08 && maxCd > 0.25) {
         el.style.display = 'flex';
@@ -161,30 +191,29 @@ export function createV3HudReticleController({ hudEl } = {}) {
         el.textContent = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
       } else el.style.display = 'none';
     }
-    const parrySlot = hudEl.querySelector('#ir-slot-4');
+    const parrySlot = c?.parrySlot;
     if (parrySlot) { parrySlot.dataset.active = String(Boolean(pb?.isActive || pb?.isWardGrace)); parrySlot.dataset.ready = String(Boolean(pb?.isActive)); }
-    const odSlot = hudEl.querySelector('#ir-slot-5');
+    const odSlot = c?.odSlot;
     if (odSlot) { odSlot.dataset.active = String(odAct); odSlot.dataset.ready = String(odCharge >= 99 || odAct); }
-    const odBar = hudEl.querySelector('#ir-od-charge-bar');
+    const odBar = c?.odBar;
     if (odBar) odBar.style.height = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
-    const magBadge = hudEl.querySelector('#ir-badge-mag');
+    const magBadge = c?.magBadge;
     if (magBadge) {
       const canMag = Boolean(player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5));
       magBadge.style.display = canMag ? 'inline-block' : 'none';
       magBadge.dataset.tone = player.magLocked ? 'amber' : '';
     }
-    const ripBadge = hudEl.querySelector('#ir-badge-rip');
+    const ripBadge = c?.ripBadge;
     if (ripBadge) ripBadge.style.display = lockScreenPos?.staggered ? 'inline-block' : 'none';
   };
 
   const updateShelfAndRelicPill = ({ player, state, inLookDevMode = false, screen = 'PLAYING' } = {}) => {
     if (!hudEl || !player) return;
+    const c = getCache();
     const info = deriveShelfAndRelicHudState(player, state);
-    const shelfEl = hudEl.querySelector('#ir-shelf-pill');
-    if (shelfEl) { shelfEl.textContent = info.shelfLabel; shelfEl.dataset.shelf = String(info.shelfIndex); }
-    const relicEl = hudEl.querySelector('#ir-relic-pill');
-    if (relicEl) { relicEl.textContent = info.relicText; relicEl.dataset.cursed = info.cursedTone; }
-    const bellEl = hudEl.querySelector('#ir-divebell-prompt');
+    if (c?.shelfEl) { c.shelfEl.textContent = info.shelfLabel; c.shelfEl.dataset.shelf = String(info.shelfIndex); }
+    if (c?.relicEl) { c.relicEl.textContent = info.relicText; c.relicEl.dataset.cursed = info.cursedTone; }
+    const bellEl = c?.bellEl;
     const showBell = Boolean(bellEl && info.nearDiveBell && !inLookDevMode && screen === 'PLAYING');
     hudEl.dataset.divebellVisible = String(showBell);
     if (bellEl) {
@@ -194,12 +223,10 @@ export function createV3HudReticleController({ hudEl } = {}) {
   };
 
   const updateCenterReticle = ({ player, lockScreenPos, incomingThreatAngleRad, inLookDevMode, screen } = {}) => {
-    const ret = hudEl?.querySelector('#ir-lock-reticle');
+    const c = getCache();
+    const ret = c?.ret;
     if (!ret) return;
-    const diamond = ret.querySelector('#ir-ret-diamond'), core = ret.querySelector('#ir-ret-core');
-    const staggerBg = ret.querySelector('#ir-ret-stagger-bg'), arc = ret.querySelector('#ir-ret-stagger-arc');
-    const parryTick = ret.querySelector('#ir-ret-parry-tick'), odRing = ret.querySelector('#ir-ret-od-ring');
-    const threatTick = ret.querySelector('#ir-ret-threat');
+    const { diamond, core, staggerBg, arc, parryTick, odRing, threatTick } = c;
     const hasLock = Boolean(lockScreenPos && lockScreenPos.visible !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
     const hasThreat = incomingThreatAngleRad != null && Number.isFinite(incomingThreatAngleRad) && !inLookDevMode && screen === 'PLAYING';
     if (threatTick) { threatTick.setAttribute('transform', `rotate(${hasThreat ? Math.round((incomingThreatAngleRad * 180) / Math.PI) : 0} 42 42)`); threatTick.setAttribute('opacity', hasThreat ? '0.95' : '0'); }
@@ -215,7 +242,12 @@ export function createV3HudReticleController({ hudEl } = {}) {
     if (hasLock) {
       const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
-      const sz = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (!_cachedSzRect || _cachedSzW !== vw || _cachedSzH !== vh || nowMs - _cachedSzAt > 400) {
+        _cachedSzRect = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+        _cachedSzW = vw; _cachedSzH = vh; _cachedSzAt = nowMs;
+      }
+      const sz = _cachedSzRect;
       const szL = sz.width > 80 ? sz.left : 0;
       const szT = sz.height > 80 ? sz.top : 0;
       const szR = sz.width > 80 ? sz.right : vw;

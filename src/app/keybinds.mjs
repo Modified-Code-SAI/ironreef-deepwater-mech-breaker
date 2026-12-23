@@ -22,6 +22,7 @@ export const DEFAULT_KEYBINDS = Object.freeze({
   floodlight: 'KeyL',
   moodCycle: 'KeyT',
   steamVent: 'KeyR',
+  releaseTether: 'KeyU',
   anchorBrace: 'KeyC',
   openMap: 'KeyM',
   openJournal: 'KeyJ',

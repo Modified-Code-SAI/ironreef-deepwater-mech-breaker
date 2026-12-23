@@ -38,6 +38,12 @@ import {
   encodeBinarySnapshot,
 } from './binary_codec.mjs';
 import {
+  decodeBinaryPacket,
+  decodeRedundantInputBundle,
+  encodeRedundantInputBundle,
+  isBinaryIronreefPacket,
+} from './v10_netcode_runtime.mjs';
+import {
   ClientPredictionRingBuffer,
   InputTickCreditBucket,
   LobbyStateController,
@@ -46,6 +52,7 @@ import {
 import { TransportAdapter, resolveTransportConfig } from './transport_adapter.mjs';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no O/0/I/1
+const UTF8_DECODER = new TextDecoder();
 export const PEER_ID_PREFIX = 'ironreef-dwmb-v1-';
 export const DEFAULT_ICE_SERVERS = DEFAULT_HARDENED_STUN_SERVERS;
 export {
@@ -248,6 +255,9 @@ export class RoomNetcodeManager {
     onIceStatusChange = null,
     onCatchupApplied = null,
     turnConfig = null,
+    transportAdapter = null,
+    searchStr = undefined,
+    relayUrl = '',
   } = {}) {
     this.clientId = makeClientUid();
     this.role = 'offline'; // 'offline' | 'host' | 'client'
@@ -299,7 +309,10 @@ export class RoomNetcodeManager {
     this.creditBucket = new InputTickCreditBucket();
     this.predictionRing = new ClientPredictionRingBuffer(128);
     this.lobby = new LobbyStateController('p1');
-    this.transportAdapter = new TransportAdapter();
+    this.transportAdapter = transportAdapter || new TransportAdapter({ searchStr, relayUrl });
+    this._relayHostId = null;
+    this._lastRelaySnapSeq = 0;
+    this._bindTransportAdapter();
 
     // Connected peers map: peerClientId -> { clientId, playerId, slotIndex, team, name, frameId, transport, reliableConn, unreliableConn, lastSeenMs, pingMs, latestControl, lastSeq }
     this.peers = new Map();
@@ -335,6 +348,7 @@ export class RoomNetcodeManager {
   attachMatchState(state, { applyCatchup = false } = {}) {
     this.matchState = state || null;
     if (state) {
+      if ((state.tick || 0) === 0) this.lagCompBuffer?.clear?.();
       this.mode = state.mode || this.mode;
       this.seed = state.seed ?? this.seed;
       if (state.operationId) this.operationId = state.operationId;
@@ -389,6 +403,124 @@ export class RoomNetcodeManager {
   // Transport Opening (BroadcastChannel + Safe Dynamic PeerJS WebRTC)
   // -------------------------------------------------------------------------
 
+  _bindTransportAdapter() {
+    if (!this.transportAdapter) return;
+    this.transportAdapter.onJsonMessage?.((env) => this._handleRelayJson(env));
+    this.transportAdapter.onBinaryMessage?.((buf) => this._handleRelayBinary(buf));
+    this.transportAdapter.onStateChange?.(() => { this._updateTransportLabel(); this._emitStatus(); });
+  }
+
+  _handleRelayJson(envelope) {
+    if (!envelope || typeof envelope !== 'object') return;
+    if (envelope.t === 'welcome') {
+      this._relayHostId = envelope.hostId || null;
+      this._iceStatus = 'CLOUD RELAY';
+      this._emitStatus();
+      return;
+    }
+    if (envelope.t === 'host_promoted') {
+      this._relayHostId = envelope.hostId || null;
+      if (this.role === 'client' && envelope.hostId === this.clientId) {
+        this._promoteAfterHostTimeout(nowClockMs(), { reason: 'relay_host_promoted', allowLobby: true });
+        this._broadcastToClients({
+          type: 'roster_sync',
+          senderId: this.clientId,
+          mode: this.mode,
+          operationId: this.operationId,
+          contractId: this.contractId,
+          wingmanMode: this.wingmanMode,
+          seed: this.seed,
+          roster: this.getRoster(),
+        }, true);
+      } else if (this.role === 'client' && this.roomCode) {
+        this._sendToHost({
+          type: 'join_request',
+          senderId: this.clientId,
+          clientId: this.clientId,
+          frameId: this.localFrameId,
+          playerName: this.localPlayerName,
+          sentAt: nowClockMs(),
+        }, true);
+      }
+      return;
+    }
+    if (envelope.t === 'peer_left') {
+      if (this.role === 'host' && envelope.peerId && this.peers.has(envelope.peerId)) {
+        const peer = this.peers.get(envelope.peerId);
+        this.peers.delete(envelope.peerId);
+        this._handoffSlotToAI?.(peer.playerId);
+        this._emitRoster();
+      }
+      return;
+    }
+    if (envelope.from && envelope.raw !== undefined) {
+      if (envelope.from === this.clientId) return;
+      let inner = envelope.raw;
+      if (typeof inner === 'string') {
+        try { inner = JSON.parse(inner); } catch (_) { return; }
+      }
+      if (!inner || typeof inner !== 'object') return;
+      inner._verifiedFrom = envelope.from;
+      this._handleMessage(inner, 'cloud_relay', null);
+      return;
+    }
+    if (envelope.type && envelope.senderId !== this.clientId) {
+      this._handleMessage(envelope, 'cloud_relay', null);
+    }
+  }
+
+  _handleRelayBinary(buf) {
+    if (!buf) return;
+    const u8 = buf instanceof ArrayBuffer ? new Uint8Array(buf) : (ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : null);
+    if (!u8 || u8.byteLength < 4) return;
+    let verifiedFrom = null;
+    let payloadBuf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+    if (u8.byteLength >= 5 && u8[0] === 0x49 && u8[1] === 0x52 && u8[2] === 0x58) {
+      const idLen = u8[3];
+      if (4 + idLen <= u8.byteLength) {
+        verifiedFrom = UTF8_DECODER.decode(u8.subarray(4, 4 + idLen));
+        if (verifiedFrom === this.clientId) return;
+        payloadBuf = u8.buffer.slice(u8.byteOffset + 4 + idLen, u8.byteOffset + u8.byteLength);
+      }
+    }
+    if (isBinaryIronreefPacket(payloadBuf)) {
+      const dec = decodeBinaryPacket(payloadBuf);
+      if (dec?.kind === 'snapshot') {
+        this._handleMessage({
+          type: 'world_snapshot',
+          senderId: verifiedFrom || this._relayHostId || 'relay_host',
+          _verifiedFrom: verifiedFrom,
+          snapSeq: ++this._lastRelaySnapSeq,
+          snapshot: dec.snapshot,
+        }, 'cloud_relay', null);
+      } else if (dec?.kind === 'input' && this.role === 'host') {
+        if (!verifiedFrom) return;
+        this._handleMessage({
+          type: 'client_input',
+          senderId: verifiedFrom,
+          clientId: verifiedFrom,
+          _verifiedFrom: verifiedFrom,
+          seq: dec.seq,
+          control: dec.input || dec.control || {},
+        }, 'cloud_relay', null);
+      }
+      return;
+    }
+    if (this.role === 'host' && verifiedFrom) {
+      const frames = decodeRedundantInputBundle(payloadBuf);
+      for (let i = 0; i < frames.length; i++) {
+        this._handleMessage({
+          type: 'client_input',
+          senderId: verifiedFrom,
+          clientId: verifiedFrom,
+          _verifiedFrom: verifiedFrom,
+          seq: frames[i].seq,
+          control: frames[i].input || frames[i].control || {},
+        }, 'cloud_relay', null);
+      }
+    }
+  }
+
   _openBroadcastChannel(roomCode) {
     this._closeBroadcastChannel();
     const channelName = `ironreef-room-${roomCode}`;
@@ -425,17 +557,8 @@ export class RoomNetcodeManager {
     if (typeof this._peerJsLoader === 'function') {
       return await this._peerJsLoader();
     }
-    if (!this.enablePeerJS) return null;
-    if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') {
-      return null;
-    }
-    try {
-      const mod = await import('https://esm.sh/peerjs@1.5.4');
-      return mod?.Peer || mod?.default?.Peer || mod?.default || null;
-    } catch (_) {
-      // Safe fallback when offline, CSP-restricted, or in headless sandbox
-      return null;
-    }
+    // Zero external CDN imports; use self-hosted loader, WebSocket relay, or BroadcastChannel.
+    return null;
   }
 
   async _initPeerJS(peerIdOrUndefined) {
@@ -584,6 +707,24 @@ export class RoomNetcodeManager {
     if (!conn) return;
     const isStateChannel = conn.label === 'ironreef-state' || conn.reliable === false;
     conn.on('data', (msg) => {
+      if (msg instanceof ArrayBuffer || ArrayBuffer.isView(msg)) {
+        const buf = msg instanceof ArrayBuffer ? msg : msg.buffer.slice(msg.byteOffset, msg.byteOffset + msg.byteLength);
+        const owner = Array.from(this.peers.values()).find((p) => p.unreliableConn === conn || p.reliableConn === conn);
+        if (!owner) return;
+        const bundle = decodeRedundantInputBundle(buf);
+        const nowMs = nowClockMs();
+        for (let i = 0; i < bundle.length; i++) {
+          const item = bundle[i];
+          if (item && typeof item.seq === 'number' && item.seq > owner.lastSeq) {
+            this._handleMessage(
+              { type: 'client_input', senderId: owner.clientId, clientId: owner.clientId, seq: item.seq, control: item.input, sentAt: nowMs },
+              'webrtc',
+              { conn, isStateChannel }
+            );
+          }
+        }
+        return;
+      }
       if (!msg || typeof msg !== 'object') return;
       this._handleMessage(msg, 'webrtc', { conn, isStateChannel });
     });
@@ -646,6 +787,14 @@ export class RoomNetcodeManager {
         });
         this._hostUnreliableConn = stateConn;
         stateConn.on('data', (msg) => {
+          if (isBinaryIronreefPacket(msg)) {
+            const dec = decodeBinaryPacket(msg);
+            if (dec?.kind === 'snapshot' && dec.snapshot) {
+              this._lastHostPacketAt = nowClockMs();
+              this._ingestSnapshot(dec.snapshot, this._lastHostPacketAt);
+            }
+            return;
+          }
           if (msg && typeof msg === 'object') this._handleMessage(msg, 'webrtc', { conn: stateConn, isStateChannel: true });
         });
         stateConn.on('close', () => {
@@ -664,8 +813,10 @@ export class RoomNetcodeManager {
 
   _updateTransportLabel() {
     const hasBc = !!this._bc;
+    const hasRelay = Boolean(this.transportAdapter?.isConnected?.());
     const hasRtc = this._peerReady || !!this._hostReliableConn || Array.from(this.peers.values()).some((p) => p.reliableConn || p.unreliableConn);
-    if (hasBc && hasRtc) this._transport = 'hybrid';
+    if (hasRelay) this._transport = 'cloud_relay';
+    else if (hasBc && hasRtc) this._transport = 'hybrid';
     else if (hasRtc) this._transport = 'webrtc';
     else if (hasBc) this._transport = 'broadcast';
     else this._transport = 'offline';
@@ -738,6 +889,9 @@ export class RoomNetcodeManager {
     }
 
     this._openBroadcastChannel(code);
+    if (this.transportAdapter?.getMode?.() === 'cloud_relay') {
+      this.transportAdapter.connectCloudRelay(code, this.clientId);
+    }
     this._updateTransportLabel();
     this._startHeartbeatLoop();
 
@@ -783,6 +937,9 @@ export class RoomNetcodeManager {
     this._hostPeerId = `${PEER_ID_PREFIX}${code}`;
 
     this._openBroadcastChannel(code);
+    if (this.transportAdapter?.getMode?.() === 'cloud_relay') {
+      this.transportAdapter.connectCloudRelay(code, this.clientId);
+    }
     this._updateTransportLabel();
 
     const sendJoinReq = () => {
@@ -898,6 +1055,8 @@ export class RoomNetcodeManager {
     }
 
     this._closeBroadcastChannel();
+    this.transportAdapter?.close?.();
+    this._relayHostId = null;
     this._closePeerJS();
     this.peers.clear();
     this._recentPrunedPeers.clear();
@@ -1095,6 +1254,10 @@ export class RoomNetcodeManager {
   // -------------------------------------------------------------------------
 
   _sendToPeer(peerInfo, msg, reliable = true) {
+    if (this.transportAdapter?.isConnected?.()) {
+      this.transportAdapter.sendJson({ ...msg, targetId: peerInfo.clientId });
+      return;
+    }
     let sentRtc = false;
     const conn = reliable
       ? peerInfo.reliableConn || peerInfo.unreliableConn
@@ -1113,6 +1276,10 @@ export class RoomNetcodeManager {
   }
 
   _broadcastToClients(msg, reliable = true) {
+    if (this.transportAdapter?.isConnected?.()) {
+      this.transportAdapter.sendJson(msg);
+      return;
+    }
     let needsBc = false;
     for (const peerInfo of this.peers.values()) {
       const conn = reliable
@@ -1137,6 +1304,10 @@ export class RoomNetcodeManager {
   }
 
   _sendToHost(msg, reliable = true) {
+    if (this.transportAdapter?.isConnected?.()) {
+      this.transportAdapter.sendJson(msg);
+      return;
+    }
     let sentRtc = false;
     const conn = reliable
       ? this._hostReliableConn || this._hostUnreliableConn
@@ -1162,6 +1333,23 @@ export class RoomNetcodeManager {
   _handleMessage(msg, viaTransport, rtcMeta) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.targetId && msg.targetId !== this.clientId) return;
+    if (viaTransport === 'cloud_relay' && msg._verifiedFrom) {
+      msg.senderId = msg._verifiedFrom;
+      if (this.role === 'host') {
+        msg.clientId = msg._verifiedFrom;
+      } else if (this.role === 'client' && this._relayHostId && msg._verifiedFrom !== this._relayHostId) {
+        const hostOnly =
+          msg.type === 'world_snapshot' ||
+          msg.type === 'join_ack' ||
+          msg.type === 'join_denied' ||
+          msg.type === 'roster_sync' ||
+          msg.type === 'room_config' ||
+          msg.type === 'catchup_sync' ||
+          msg.type === 'host_handoff' ||
+          msg.type === 'host_closed';
+        if (hostOnly) return;
+      }
+    }
 
     const nowMs = nowClockMs();
 
@@ -1173,7 +1361,9 @@ export class RoomNetcodeManager {
           const slot = this._assignSlotForClient(cid, msg.frameId, msg.playerName);
           if (!slot) {
             const deny = { type: 'join_denied', senderId: this.clientId, targetId: cid, reason: 'ROOM_FULL' };
-            if (rtcMeta?.conn?.open) {
+            if (this.transportAdapter?.isConnected?.()) {
+              this.transportAdapter.sendJson(deny);
+            } else if (rtcMeta?.conn?.open) {
               try { rtcMeta.conn.send(deny); } catch (_) {}
             } else if (this._bc) {
               try { this._bc.postMessage(deny); } catch (_) {}
@@ -1252,6 +1442,9 @@ export class RoomNetcodeManager {
           const peerInfo = this.peers.get(cid) || this._reattachActivePeer(cid, msg, viaTransport, rtcMeta, nowMs);
           if (!peerInfo) return;
           peerInfo.lastSeenMs = nowMs;
+          if (this.creditBucket && !this.creditBucket.allow?.(cid, nowMs)) {
+            return; // anti-speedhack input rate cap
+          }
           if (viaTransport === 'webrtc' && rtcMeta?.conn && rtcMeta.isStateChannel) {
             peerInfo.unreliableConn = rtcMeta.conn;
           }
@@ -1603,17 +1796,33 @@ export class RoomNetcodeManager {
       if (fullV3.v4Campaign) v3.v4Campaign = fullV3.v4Campaign;
       if (fullV3.wingmanMode) v3.wingmanMode = fullV3.wingmanMode;
     }
-    this._broadcastToClients(
-      {
-        type: 'world_snapshot',
-        senderId: this.clientId,
-        sentAt: nowMs,
-        snapSeq: ++this._snapSeq,
-        snapshot,
-        ...(v3 ? { v3 } : {}),
-      },
-      true
-    );
+    const snapMsg = {
+      type: 'world_snapshot',
+      senderId: this.clientId,
+      sentAt: nowMs,
+      snapSeq: ++this._snapSeq,
+      snapshot,
+      ...(v3 ? { v3 } : {}),
+    };
+    const binSnap = this.peers.size > 0 || this.transportAdapter?.isConnected?.() ? encodeBinarySnapshot(snapshot) : null;
+    if (binSnap && this.transportAdapter?.isConnected?.()) {
+      this.transportAdapter.sendBinary(binSnap);
+      return true;
+    }
+    let sentAnyUnreliable = false;
+    for (const peerInfo of this.peers.values()) {
+      if (binSnap && peerInfo.unreliableConn?.open) {
+        try {
+          peerInfo.unreliableConn.send(binSnap);
+          sentAnyUnreliable = true;
+        } catch (_) {}
+      }
+    }
+    if (!sentAnyUnreliable) {
+      this._broadcastToClients(snapMsg, true);
+    } else if (this._bc) {
+      try { this._bc.postMessage(snapMsg); } catch (_) {}
+    }
     return true;
   }
 
@@ -1671,6 +1880,8 @@ export class RoomNetcodeManager {
       releaseTether: !!control?.releaseTether,
       interactBeacon: !!control?.interactBeacon,
       toggleFloodlight: !!control?.toggleFloodlight,
+      steamVent: !!control?.steamVent,
+      hydroLaunch: !!control?.hydroLaunch,
       parry: !!control?.parry,
       magLock: !!control?.magLock,
       contextualMagLock: !!control?.contextualMagLock,
@@ -1699,22 +1910,32 @@ export class RoomNetcodeManager {
     if (this.pendingInputs.length > 90) {
       this.pendingInputs.splice(0, this.pendingInputs.length - 90);
     }
-
-    this._sendToHost(
-      {
-        type: 'client_input',
-        senderId: this.clientId,
-        clientId: this.clientId,
-        roomCode: this.roomCode,
-        playerId: this.localPlayerId,
-        frameId: this.localFrameId,
-        playerName: this.localPlayerName,
-        seq: useSeq,
-        control: compactControl,
-        sentAt: nowMs,
-      },
-      false
-    );
+    this.predictionRing?.push?.(useSeq, compactControl);
+    const pkt = {
+      type: 'client_input',
+      senderId: this.clientId,
+      clientId: this.clientId,
+      roomCode: this.roomCode,
+      playerId: this.localPlayerId,
+      frameId: this.localFrameId,
+      playerName: this.localPlayerName,
+      seq: useSeq,
+      control: compactControl,
+      sentAt: nowMs,
+    };
+    if (this.transportAdapter?.isConnected?.()) {
+      const bundle = encodeRedundantInputBundle(this.pendingInputs.slice(-3));
+      if (bundle) this.transportAdapter.sendBinary(bundle);
+      else this.transportAdapter.sendJson(pkt);
+      return useSeq;
+    }
+    this._sendToHost(pkt, false);
+    if (this._hostUnreliableConn?.open) {
+      try {
+        const bundle = encodeRedundantInputBundle(this.pendingInputs.slice(-3));
+        if (bundle) this._hostUnreliableConn.send(bundle);
+      } catch (_) {}
+    }
     return useSeq;
   }
 
@@ -1886,7 +2107,7 @@ export class RoomNetcodeManager {
         this._pushInterpSample(se.id, {
           timeMs: receivedAtMs,
           pos: [se.p[0], se.p[1], se.p[2]],
-          vel: [0, 0, 0],
+          vel: Array.isArray(se.ev) ? [se.ev[0], se.ev[1], se.ev[2]] : [0, 0, 0],
           yaw: se.r[0],
           pitch: se.r[1],
           roll: 0,

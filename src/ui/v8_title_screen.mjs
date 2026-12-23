@@ -2,11 +2,13 @@
 // Full-bleed live sunlit Dry-Dock & coral-reef vista on right 62%; minimal frosted obsidian-glass
 // menu column on left 34% with prominent amber CONTINUE EXPEDITION CTA & clean nav links.
 
+import { t } from '../i18n/index.mjs';
+
 export const V8_TITLE_STYLE_ID = 'ironreef-v8-title-styles';
 
 const TITLE_CSS = `
 .ir-v8-title { position:fixed; top:0; bottom:0; left:50%; transform:translateX(-50%); width:min(100vw,calc(100vh * 16 / 9)); pointer-events:none; z-index:48; font-family:'Chakra Petch',system-ui,sans-serif; color:#F2EFE9; }
-.ir-v8-title-col { pointer-events:auto; position:absolute; top:0; left:0; bottom:0; width:min(460px,36%); min-width:300px; padding:clamp(36px,7vh,88px) clamp(28px,3.2vw,52px); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:20px; background:linear-gradient(90deg,rgba(4,12,24,0.92) 0%,rgba(5,15,28,0.80) 56%,rgba(5,15,28,0.28) 82%,rgba(5,15,28,0.0) 100%); }
+.ir-v8-title-col { pointer-events:auto; position:absolute; top:0; inset-inline-start:0; bottom:0; width:min(460px,36%); min-width:300px; padding:clamp(36px,7vh,88px) clamp(28px,3.2vw,52px); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:20px; background:linear-gradient(90deg,rgba(4,12,24,0.92) 0%,rgba(5,15,28,0.80) 56%,rgba(5,15,28,0.28) 82%,rgba(5,15,28,0.0) 100%); }
 .ir-v8-wordmark { font-family:'Orbitron',sans-serif; font-size:clamp(36px,4.2vw,56px); font-weight:900; letter-spacing:0.14em; line-height:0.95; color:#F5F8FB; text-shadow:0 0 28px rgba(34,211,238,0.34); }
 .ir-v8-subtitle { display:flex; align-items:center; gap:8px; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.32em; color:#67E8F9; margin-top:-12px; }
 .ir-v8-sub-dot { width:7px; height:7px; border-radius:50%; background:#22D3EE; box-shadow:0 0 10px #22D3EE; animation:irV8Ping 2.2s ease-in-out infinite; flex-shrink:0; }
@@ -56,14 +58,14 @@ export function createV8TitleScreen({
       <div class="ir-v8-subtitle"><span class="ir-v8-sub-dot" aria-hidden="true"></span>ABYSSAL ODYSSEY</div>
       <div class="ir-v8-accent-rule" aria-hidden="true"></div>
       <button class="ir-v8-cta" id="ir-v8-btn-continue" type="button" data-primary="true">
-        <span id="ir-v8-cta-label">CONTINUE EXPEDITION</span>
+        <span id="ir-v8-cta-label">${t('v8.continue')}</span>
         <span class="ir-v8-cta-sub" id="ir-v8-cta-sub">ACT I · FIRST LIGHT ON THE SHELF · -24M</span>
       </button>
       <nav class="ir-v8-nav" aria-label="Main Menu">
-        <button class="ir-v8-link" id="ir-v8-btn-new" type="button">NEW CAMPAIGN</button>
-        <button class="ir-v8-link" id="ir-v8-btn-hangar" type="button">MECH HANGAR</button>
-        <button class="ir-v8-link" id="ir-v8-btn-mp" type="button">CO-OP &amp; 2V2</button>
-        <button class="ir-v8-link" id="ir-v8-btn-settings" type="button">SETTINGS</button>
+        <button class="ir-v8-link" id="ir-v8-btn-new" type="button">${t('v8.newCampaign')}</button>
+        <button class="ir-v8-link" id="ir-v8-btn-hangar" type="button">${t('v8.hangar')}</button>
+        <button class="ir-v8-link" id="ir-v8-btn-mp" type="button">${t('v8.multiplayer')}</button>
+        <button class="ir-v8-link" id="ir-v8-btn-settings" type="button">${t('options.title')}</button>
       </nav>
       <div class="ir-v8-foot" id="ir-v8-foot">PILOT RANK 1 · 450 CR</div>
     </div>
@@ -90,7 +92,7 @@ export function createV8TitleScreen({
       const lbl = el.querySelector('#ir-v8-cta-label');
       const sub = el.querySelector('#ir-v8-cta-sub');
       const foot = el.querySelector('#ir-v8-foot');
-      if (lbl) lbl.textContent = hasProgress ? 'CONTINUE EXPEDITION' : 'START CAMPAIGN';
+      if (lbl) lbl.textContent = t(hasProgress ? 'v8.continue' : 'v8.startCampaign');
       if (sub) sub.textContent = missionLine;
       if (foot) foot.textContent = rankLine;
     },

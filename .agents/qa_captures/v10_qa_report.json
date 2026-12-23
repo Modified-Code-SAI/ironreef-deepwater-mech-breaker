@@ -1,0 +1,441 @@
+{
+  "version": "10.0.0",
+  "generatedAt": "2026-12-23T05:36:29.794Z",
+  "generatedAtIso": "2026-12-23T05:36:29.794Z",
+  "pass": true,
+  "consoleErrors": 0,
+  "consoleErrorCount": 0,
+  "errors": [],
+  "externalRequests": [],
+  "settingsNonSoftLock": {
+    "settingsState": {
+      "screen": "PAUSED",
+      "pauseVisible": true
+    },
+    "afterSettingsEsc": "TITLE",
+    "pass": true
+  },
+  "commandDeck": {
+    "mapTabOpen": true,
+    "hasSearchBox": true,
+    "journalSearchFocusRetained": true,
+    "hasOpsTab": true
+  },
+  "accessibility": {
+    "reducedMotionCssPresent": true
+  },
+  "viewportsTested": {
+    "1280x720": true,
+    "1920x1080": true,
+    "2560x1440": true,
+    "5120x1440": true
+  },
+  "all4ViewportsPass": true,
+  "viewport1080pPass": true,
+  "guidanceToggle": {
+    "before": "block",
+    "after": "none",
+    "changed": true
+  },
+  "perf": {
+    "avgWorkMs": 5.41,
+    "p95WorkMs": 7.6,
+    "maxWorkMs": 11,
+    "avgFrameMs": 16.59,
+    "p95FrameMs": 7.6,
+    "p95RafIntervalMs": 20.4,
+    "hitchesOver50ms": 0,
+    "drawCalls": 155,
+    "triangles": 312239,
+    "audioTransients": 64,
+    "hasSubtitleRegion": true,
+    "hasObjAriaLive": true
+  },
+  "avgWorkMs": 5.41,
+  "p95WorkMs": 7.6,
+  "p95FrameMs": 7.6,
+  "p95FrameMsDefinition": "p95 active frame CPU+render work time (ms); vsync rAF interval separately reported as p95RafIntervalMs",
+  "p95RafIntervalMs": 20.4,
+  "heapSlopeMbPerRestart": 0.0433,
+  "gpuGeometryDrift": 0,
+  "gpuTextureDrift": 0,
+  "memory": {
+    "heapSamplesMb": [
+      256.616,
+      256.724,
+      256.855,
+      256.853,
+      256.873,
+      256.83
+    ],
+    "drawCallSamples": [
+      340,
+      335,
+      340,
+      340,
+      340,
+      335
+    ],
+    "gpuGeometrySamples": [
+      297,
+      297,
+      297,
+      297,
+      297,
+      297
+    ],
+    "gpuTextureSamples": [
+      411,
+      411,
+      411,
+      411,
+      411,
+      411
+    ],
+    "rotatingSeedResetOk": true,
+    "heapSlopeMbPerRestart": 0.0433,
+    "gpuGeometryDrift": 0,
+    "gpuTextureDrift": 0,
+    "gpuMemory": {
+      "geometries": 297,
+      "textures": 411,
+      "gpuGeometryDrift": 0,
+      "gpuTextureDrift": 0
+    }
+  },
+  "rtl": {
+    "dir": "rtl",
+    "lang": "en-XA",
+    "ctaText": "[!!! ŚŦĀŔŦ ČĀMPĀĪƓŅ — 12345 !!!]",
+    "ctaLocalized": true
+  },
+  "multiplayer": {
+    "roomCode": "EPNP",
+    "failoverPassed": true
+  },
+  "episodes": 100,
+  "skilledWinRate": 0.87,
+  "randomWinRate": 0,
+  "stallRate": 0,
+  "nanCount": 0,
+  "maxZoneDeathShare": 0.05,
+  "playerDeathBuckets": {
+    "gridCellM": 4,
+    "totalDeaths": 20,
+    "uniqueBuckets": 20,
+    "maxBucketCount": 1,
+    "maxZoneDeathShare": 0.05
+  },
+  "restartsClean": 100,
+  "gate2": {
+    "pass": true,
+    "elapsedSec": 130.65,
+    "checks": {
+      "idleSoloZeroWinsStage0": true,
+      "escortLeashZeroAutonomy": true,
+      "skilledWinGe60": true,
+      "masherWinLe20": true,
+      "zeroNaN": true,
+      "zeroStalls": true,
+      "restarts100Clean": true
+    },
+    "idleSolo": {
+      "episodes": 10,
+      "simulatedSec": 90,
+      "winCount": 0,
+      "anyExtractionUnlocked": false,
+      "maxStageIndex": 0,
+      "nanCount": 0,
+      "details": [
+        {
+          "ep": 6,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 4,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 9,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 2,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 8,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 1,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 7,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 0,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 5,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 3,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        }
+      ],
+      "pass": true
+    },
+    "escortLeash": {
+      "episodes": 5,
+      "simulatedSec": 60,
+      "winCount": 0,
+      "objectivesStolen": 0,
+      "avgWingmanDistM": 25,
+      "maxWingmanDistM": 60.4,
+      "endMaxWingmanDistM": 37.3,
+      "nanCount": 0,
+      "details": [
+        {
+          "ep": 1,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 25.3,
+          "epMaxDistM": 60.4,
+          "endDistM": 26.1,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 0,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 28.4,
+          "epMaxDistM": 52.5,
+          "endDistM": 37.3,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 2,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 23.8,
+          "epMaxDistM": 50.8,
+          "endDistM": 25.5,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 4,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 23.3,
+          "epMaxDistM": 48.7,
+          "endDistM": 24.8,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 3,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 24.2,
+          "epMaxDistM": 51.8,
+          "endDistM": 23.1,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        }
+      ],
+      "pass": true
+    },
+    "skilled": {
+      "strategy": "skilled",
+      "episodes": 100,
+      "wins": 87,
+      "winRatePct": 87,
+      "nanCount": 0,
+      "stallCount": 0,
+      "avgScore": 11555,
+      "byOp": {
+        "op_1_sunlit_shelf": {
+          "episodes": 25,
+          "wins": 20,
+          "winRatePct": 80,
+          "avgStage": 2.76
+        },
+        "op_2_dreadnought_purge": {
+          "episodes": 25,
+          "wins": 24,
+          "winRatePct": 96,
+          "avgStage": 2.88
+        },
+        "op_3_charybdis_abyss": {
+          "episodes": 25,
+          "wins": 19,
+          "winRatePct": 76,
+          "avgStage": 2.28
+        },
+        "op_4_apex_boss_raid": {
+          "episodes": 25,
+          "wins": 24,
+          "winRatePct": 96,
+          "avgStage": 2.92
+        }
+      }
+    },
+    "masher": {
+      "strategy": "masher",
+      "episodes": 100,
+      "wins": 0,
+      "winRatePct": 0,
+      "nanCount": 0,
+      "stallCount": 0,
+      "avgScore": 89,
+      "byOp": {
+        "op_1_sunlit_shelf": {
+          "episodes": 25,
+          "wins": 0,
+          "winRatePct": 0,
+          "avgStage": 0
+        },
+        "op_2_dreadnought_purge": {
+          "episodes": 25,
+          "wins": 0,
+          "winRatePct": 0,
+          "avgStage": 0
+        },
+        "op_3_charybdis_abyss": {
+          "episodes": 25,
+          "wins": 0,
+          "winRatePct": 0,
+          "avgStage": 0
+        },
+        "op_4_apex_boss_raid": {
+          "episodes": 25,
+          "wins": 0,
+          "winRatePct": 0,
+          "avgStage": 0
+        }
+      }
+    },
+    "deathBuckets": {
+      "gridCellM": 4,
+      "totalDeaths": 2718,
+      "uniqueBuckets": 1916,
+      "maxBucketCount": 11,
+      "maxZoneDeathShare": 0.004
+    },
+    "playerDeathBuckets": {
+      "gridCellM": 4,
+      "totalDeaths": 20,
+      "uniqueBuckets": 20,
+      "maxBucketCount": 1,
+      "maxZoneDeathShare": 0.05
+    },
+    "restarts": {
+      "clean": 100,
+      "total": 100,
+      "pass": true
+    }
+  }
+}

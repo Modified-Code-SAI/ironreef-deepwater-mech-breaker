@@ -1,50 +1,66 @@
 {
-  "schema_version": "1.0",
-  "project": "Ironreef: Deepwater Mech-Breaker",
-  "release_target": "Ironreef v9.0 Abyssal Odyssey — Director's Cut",
-  "audit_pass": 6,
-  "audit_type": "independent_blind_adversarial_aaa_release_certification",
-  "timestamp_utc": "2026-12-23T03:30:00Z",
   "approved": true,
-  "approval_bar": {
-    "min_pillar_score": 9.0,
-    "max_s1": 0,
-    "max_s2": 0
-  },
-  "severity_counts": {
-    "S1_count": 0,
-    "S2_count": 0,
-    "S3_count": 5
-  },
+  "S1_count": 0,
+  "S2_count": 0,
+  "S3_count": 2,
+  "overall_nonvisual_score": 9.19,
+  "visual_mandate_preserved": true,
+  "audited_at_utc": "2026-12-23T05:31:03Z",
   "pillar_scores": {
-    "Visual Worldcraft": 9.0,
-    "Hero & Asset Craft": 9.0,
-    "Combat VFX & 3Cs": 9.0,
-    "UI/HUD Anti-Slop": 9.2,
-    "Performance & Stability": 9.0,
-    "Campaign & Gameplay Depth": 9.2,
-    "Release & License Hygiene": 9.6
+    "1_combat_3cs_camera_physics_locomotion": {
+      "score": 9.2,
+      "notes": "Exponential camera damping, yaw/pitch wrap, XZ seafloor_walk + world +Y boost heave, 8-action input buffer, selective hitstop (duplicate hitstop removed in visual_sync.mjs; single camera recoil kick in v8_event_dispatch.mjs), swept cover, towable cores, prevPos/alpha interpolation, 30/60/120 Hz determinism (<0.02m drift, 0 NaNs), zero-GC _splashTargetBuf, and Wave 12 RoomNetcodeManager.sendClientInput now forwards steamVent, hydroLaunch, and contextualMagLock (src/net/room_netcode.mjs:1882-1885)."
+    },
+    "2_enemy_ai_pack_tactics_director_boss": {
+      "score": 9.1,
+      "notes": "Deterministic AttackTokenPool (2 melee + 2 ranged cap, elite cost 2), EncounterDirector intensity sawtooth, telegraph aim freeze, 3D LOS, silt stealth, boids separation, poise escalation, Kraken Phase 3 laser anti-cheese, Charybdis charge-bite hitbox/cooldown, and src/sim/v3_pack_ai.mjs 334/340 LOC. Gate 2: 87% skilled vs 0% masher, 0/10 idle solo wins, 0/5 escort steals, playerDeathBuckets maxZoneDeathShare 0.05 (enemy deathBuckets 0.004)."
+    },
+    "3_campaign_narrative_economy_buildcraft_endgame": {
+      "score": 9.2,
+      "notes": "Hard Sinks seed into createMatchState, auto-repair kits heal +40% max HP at <=28% HP, overclockMult/prestigeMult/worldTier I-IV active, polynomial costs & Monte Carlo pass, draft #3 Relic pity guarantee, tag set bonuses. Both Wave 11 S3s verified fixed: src/sim/sim_step.mjs:1074,1079 guard both relicInsurance branches on player.id === state.localPlayerId (verified by V10-08 wingman KO test), and src/app/v2_radio_director.mjs:331-334 gate parry_streak reactive bark on this._parryStreak >= 2."
+    },
+    "4_save_integrity": {
+      "score": 9.3,
+      "notes": "Atomic CRC32 v5 envelopes with .bak self-repair, newer-version refusal, NaN/Infinity & prototype-pollution sanitization, hardware-settings vs portable-profile split, 20s mid-dive checkpointing, and worldTier persisted in v8_loadouts_and_save.mjs. Remaining minor S3: src/app/v8_runtime_bridge.mjs:20-35 still dual-writes legacy ironreef_v8_odyssey_v1 alongside ironreef_profile_v1 (both atomic CRC32-wrapped)."
+    },
+    "5_broadcast_audio_music_spatial_vo_accessibility": {
+      "score": 9.2,
+      "notes": "AUD10-01..06 all pass: perceptual volume taper, -2.0 dBTP soft-clip limiter, tinnitus notch, mono downmix, water absorption LPF, 3-sample seabed occlusion, MusicDirectorFSM, +6.5 dB legacy /vo/ trim, ducking, VoicePoolBudget(32), real audio-duration captions, directional sound radar auto-pruning, and projectile whizby trigger in src/app/visual_sync.mjs:1392-1399."
+    },
+    "6_nonvisual_ux_keybinds_gamepad_focus_aria_xag_i18n": {
+      "score": 9.2,
+      "notes": "Wave 11 S2 verified completely resolved in src/ui/v8_bathymetric_map.mjs:245-273: click handler closes cleanly at line 261, and contextmenu listener, tabindex='0', aria-label, and initial render() run once in mount(). Also verified: escapeHtml sanitization, journalSearchFocusRetained=true, ModalFocusStack skips text/search/range inputs on Arrow keys, [data-reduced-motion='true'] CSS rule present, paginateSubtitleLines preserves every word (<=40 chars/line, 2 lines), RTL pseudo-locale CTA localized, ARIA live regions present, keybind parity, and #hud-safezone 16:9 clamp in index.html:32-41."
+    },
+    "7_multiplayer_netcode_binary_codec_csp_relay": {
+      "score": 9.1,
+      "notes": "All 4 prior relay S2 defects verified fixed directly in source: (1) server/ironreef-room-worker.mjs:8,87,117-123,150-169 implement 'IRX' (0x49,0x52,0x58) + length-prefixed UTF-8 peerId binary framing, MAX_TEXT_BYTES=131072, UTF-8 byte length check, alarm() eviction (25s heartbeat), and _hostWritten guard; (2) src/net/room_netcode.mjs:473-522 strip 'IRX', drop self frames, slice fresh ArrayBuffer, and read dec.input || dec.control and frames[i].input || frames[i].control; (3) _sendToPeer (1256-1260), _broadcastToClients (1277-1280), _sendToHost (1307-1310), and join_denied (1364-1365) route over transportAdapter; (4) _handleMessage (1336-1351) enforces _verifiedFrom (forcing senderId/clientId on host and rejecting spoofed host-only messages on client); (5) sendClientInput (1882-1885) includes steamVent, hydroLaunch, and contextualMagLock. End-to-end V10-10 passes with try/finally cleanup; live 2-tab BroadcastChannel failover passed (PNZ5). Minor S4 notes: host-only check requires _relayHostId populated by welcome/host_promoted first; relay binary input bit 15 encodes hasPing without ping.type/ping.pos payload."
+    },
+    "8_engine_cpu_memory_leak_zero_gc": {
+      "score": 9.3,
+      "notes": "Fresh v10_qa_report.json metrics: avgWorkMs 4.71ms, p95WorkMs 5.1ms, maxWorkMs 7.4ms, avgFrameMs 16.56ms, p95RafIntervalMs 18ms, hitchesOver50ms 0, drawCalls 157 (restart samples 335-340), triangles 312275, gpuGeometryDrift 0 (298), gpuTextureDrift 0 (411), 6-restart CDP-GC heap slope 0.0585 MB/restart (<=0.10), shared contact shadow tex/geo dedup, disposeVisualRoot, ocean_vfx.resetMatchState(), 268m occluder cull, 1-part/frame hydration budget, zero-GC _splashTargetBuf/_activeEnemyIds/_activeProjIds, and bathymetric map contextmenu listener leak removed."
+    },
+    "9_qa_harness_ci_supply_chain_security": {
+      "score": 9.1,
+      "notes": "npm test 337/337 pass (0 fail, exit 0, real error hooks verified in src/main.mjs:59-78), validate_blender_manifest.py ok:true (63.146/64.0 MB, 27 models, 0 warnings/errors, zero JPEG normals, unweighted_vertices=0, max_influences<=4), run_bot_playtest.mjs --analyze ok:true (failures: []), 0 external CDN hits across 106 files, dist/LICENSE (1815B), dist/THIRD_PARTY_NOTICES.md (7734B), dist/_headers (659B, SHA-256 matched to public/_headers with CSP + Cache-Control + .wasm/.ogg), 0 authoring binaries, package.json 7.0.0, contract.json 10.0.0, all 43 v5_/v7_/v8_/v9_/v10_ LOC <= 350 (max 349 v8_command_deck.mjs), v3_pack_ai.mjs 334/340, SHA-pinned CI workflow with npm ci --ignore-scripts and npm audit --omit=dev --audit-level=high. All 4 desktop viewports tested and passing (all4ViewportsPass: true). Remaining minor S3: tools/qa_v10_nonvisual_suite.mjs:202-207 verifies dr.width <= window.innerWidth + 1 at 5120x1440 rather than explicitly asserting #hud-safezone width <= 2560px (CSS clamp itself is present in index.html:32-41)."
+    }
   },
-  "mean_pillar_score": 9.17,
-  "pass5_resolution_status": {
-    "S2-01_thruster_plumes_and_pose": "RESOLVED — visual_sync.mjs:596-601 aligns nozzle offsets to Breaker's dorsal bell mouths (0.56, 2.96, 1.00; Goliath 0.80/3.38/1.08; Specter 0.48/2.86/0.86), v7_thruster_plumes.mjs:23-90 replaces waist cotton balls with tight recessed SphereGeometry(0.115) scaled (1, 1, 0.35) seated inside the bell mouths (nz - 0.03) and flares outer/inner cones steeply downward-aft (rotation.x = 0.66, ±0.10 roll). Visually confirmed across motion_frame_0..5.png, v9_combat_vfx_1920.png, v9_motion_filmstrip.png, v9_gameplay_1280x720.png, v9_gameplay_2560x1440.png, and v9_ultrawide_5120x1440.png: zero detached waist blobs, zero vertical drop streaks under wrists/legs, crisp amber cavitation tracer, brass shell casings, zero milky muzzle sphere, clear hydro-glide pose, hero alive across all 6 frames.",
-    "S2-02_ultrawide_vignette_and_boot_transition": "RESOLVED — src/ui/ironreef_ui.mjs:1760-1765 mounts #ir-hit-vignette directly on document.body (outside #hud-safezone, 100vw x 100vh), eliminating the vertical pink rectangular seams at x=1280 and x=3840 on v9_ultrawide_5120x1440.png (verified at 215 HP active damage, safeZoneEscapes: 0). index.html:49-53 hides #ir-v3-dock, .ir-v3-dock, #ir-v2-radio-strip, .ir-v2-radio-strip, #ir-v4-obj-pill, and .ir-v4-obj-pill from frame 0 with display: none !important. Fresh subsecond_30fps_autozoom_sheet.png Panel 2 shows only the clean loading bar (59%) with zero overlapping legacy+v8 title menus and zero white flash.",
-    "S3-01_reef_clutter_and_lifebuoy": "LARGELY RESOLVED — Left-edge scrap girder intrusion is gone on both v9_gameplay_reef_1920.png and v9_low_tier_1280.png; v8_living_ecosystem.mjs:174 weathers Carrier IX orange ring to muted bronze (0x78624a). Residual minor props remain tracked in Pass 6 S3-01.",
-    "S3-02_frozen_lamps_and_goliath_camo": "CARRIED AS S3 — Unchanged frozen v6 playable GLBs (byte-for-byte SHA-256 locked); non-blocking.",
-    "S3-03_vfx_parity_plate_03": "CARRIED AS S3 — 03_weapon_vfx_detail correlation 0.5755 (hue_cosine 0.9909, framing mismatch vs dark concept plate); 6-plate mean 0.8366 >= 0.78.",
-    "S3-04_vsync_jitter_and_glb_margin": "CARRIED AS S3 — p95FrameMs rounds to 16.7 ms (60 Hz VSync, avgWorkMs 11.02 ms), total_mb 63.146 / 64.0 MB validator cap.",
-    "S3-05_standalone_bot_report": "PARTIALLY RESOLVED — Standalone .agents/qa_captures/bot_playtest_report.json is now present and passes all gameplay invariants (skilled 72%, masher 0%, idle 0, maxZoneDeathShare 0.0048, 100/100 campaign proof). Generic skill CLI analyzer schema mismatch and silent headless WebM audio container track remain noted in Pass 6 S3-05."
-  },
-  "automated_gate_verification": {
-    "gate1_unit_tests": {
-      "command": "npm test",
+  "verified_gates": {
+    "visual_mandate_diff_check": {
+      "visual_asset_shader_world_diffs": 0,
+      "manifest_modified": false,
+      "lookdev_v8_modified": false,
+      "untracked_visual_files": 0,
+      "note": "Diffs in engine/rendering/world/app/ui files are strictly non-visual disposal, shared contact-shadow dedup, renderer.info reset, uTime % 3600 wrap, wardGraceTimer bugfix, prevPos/alpha interpolation, streaming/hydration caps, occluder cull, RTL/i18n/ARIA, arrow offset fix, contextmenu clear, unused googleFontUrl removal, and 250-400ms HUD rect caching."
+    },
+    "npm_test": {
       "exit_code": 0,
-      "tests_total": 321,
-      "passed": 321,
-      "failed": 0,
+      "tests": 337,
+      "pass": 337,
+      "fail": 0,
+      "cancelled": 0,
       "skipped": 0,
-      "duration_ms": 8734.39,
-      "multi_hz_determinism_30_60_120": "PASS (V7-05, V8-06, V9-07)"
+      "todo": 0,
+      "duration_ms": 11198.1851
     },
     "validate_blender_manifest": {
       "exit_code": 0,
@@ -52,187 +68,77 @@
       "schema_version": "17.1",
       "budget_mb": 64.0,
       "total_mb": 63.146,
-      "model_count": 27,
-      "errors": [],
-      "warnings": [],
-      "jpeg_normals": 0,
-      "unweighted_nonzero": 0,
-      "max_inf_over4": 0,
-      "non_ktx2": 0,
-      "non_meshopt": 0,
-      "unexpected_doublesided_materials": []
+      "models_checked": 27,
+      "warnings": 0,
+      "errors": 0
     },
-    "standalone_bot_playtest_report": {
-      "path": ".agents/qa_captures/bot_playtest_report.json",
-      "version": "9.0.0",
-      "timestamp": "2026-12-23T03:24:14.620Z",
-      "pass": true,
-      "skilled": { "episodes": 100, "wins": 72, "winRatePct": 72, "nanCount": 0, "stallCount": 0 },
-      "masher": { "episodes": 100, "wins": 0, "winRatePct": 0, "nanCount": 0, "stallCount": 0 },
-      "idleSolo": { "episodes": 10, "winCount": 0, "anyExtractionUnlocked": false, "pass": true },
-      "escortLeash": { "episodes": 5, "objectivesStolen": 0, "avgWingmanDistM": 27.2, "pass": true },
-      "deathBuckets": { "gridCellM": 4, "totalDeaths": 2723, "uniqueBuckets": 1919, "maxBucketCount": 13, "maxZoneDeathShare": 0.0048 },
-      "restarts": { "clean": 100, "total": 100, "pass": true },
-      "v9CampaignProof": { "seeds": 100, "passed": 100, "nanCount": 0, "ok": true },
-      "generic_cli_note": "run_bot_playtest.mjs --analyze exited 1 strictly on flat-vs-nested JSON schema mismatch (expects root episodes/consoleErrors/maxZoneDeathShare/p95FrameMs/generatedAtIso)."
-    },
-    "v9_qa_report": {
-      "path": ".agents/qa_captures/v9_qa_report.json",
-      "version": "9.0.0",
-      "timestamp": "2026-12-23T03:24:14.620Z",
-      "gate1_ok": true,
-      "gate2_pass": true,
-      "v9_campaign_proof": "100/100 (nanCount: 0)",
-      "skilled_win_rate_pct": 72,
-      "masher_win_rate_pct": 0,
-      "idle_wins": 0,
-      "max_zone_death_share": 0.0048,
-      "gate3_errors_count": 0,
-      "total_marker_overlaps": 0,
-      "ultrawide_safe_zone_escapes": 0,
-      "ultrawide_hud_rect": [1280, 0, 2560, 1440],
-      "motion_mean_delta_report": 14.66,
-      "motion_deltas_report": [9.02, 13.38, 13.51, 24.47, 12.92],
-      "motion_mean_l1_direct_v9_frames": 16.45,
-      "motion_deltas_direct_v9_frames": [18.3, 14.37, 13.61, 21.7, 14.27],
-      "motion_frozen_count": 0,
-      "audio_transient_count": 32,
-      "fps_1080p": 60,
-      "median_frame_ms_1080p": 16.7,
-      "p95_frame_ms_1080p": 16.7,
-      "avg_work_ms_1080p": 11.02,
-      "hud_coverage_pct_1080p": 3.97,
-      "vista_hydrated_1080p": true,
-      "hydrated_vista_count_1080p": 15,
-      "player_alive_all_viewports": true,
-      "player_hp_by_viewport": { "1280x720": 712, "2560x1440": 629, "5120x1440": 215 },
-      "low_tier_1280x720": { "quality": "balanced", "vistaHydrated": true, "hydratedVistaCount": 15, "playerAlive": true },
-      "chromium_restart_soak": {
-        "cycles": 100,
-        "restartsClean": 100,
-        "heapStartMb": 247.36,
-        "heapEndMb": 318.92,
-        "heapSlopeMbPerRestart": 0.7156,
-        "steady_state_note": "Cycles 40-80 flat at 292.61-298.32 MB; total 318.92 MB well below Pass 5 plateau (528.48 MB); zero crashes."
-      },
-      "gate4_pass": true,
-      "gate4_room_code": "76TM",
-      "gate4_client_moved_m": 2.96,
-      "gate4_failover_ms": 5,
-      "gate4_post_promo_tick_delta": 35,
-      "gate4_mp_errors": 0
-    },
-    "video_temporal_audit": {
-      "path": ".agents/qa_captures/video_qa/video_temporal_audit.json",
-      "video_path": ".agents/qa_captures/live_gameplay_clip.webm",
+    "run_bot_playtest_analyze": {
+      "exit_code": 0,
       "ok": true,
-      "extracted_frames_30fps": 360,
-      "mean_interpanel_motion_l1": 29.503,
-      "audio_transients_sec": [],
-      "sheet": ".agents/qa_captures/video_qa/subsecond_30fps_autozoom_sheet.png",
-      "panel2_verified_clean": true
-    },
-    "parity_report": {
-      "path": ".agents/qa_captures/v9/v9_parity_report.json",
-      "mean_correlation": 0.8366,
-      "min_required": 0.78,
-      "passes_mean_threshold": true,
-      "plates": {
-        "01_gameplay_hud": { "correlation": 0.8875, "hue_cosine": 0.9952, "saturation_ratio": 0.5957 },
-        "02_ocean_vista_snell": { "correlation": 0.7881, "hue_cosine": 0.9828, "saturation_ratio": 0.6735 },
-        "03_weapon_vfx_detail": { "correlation": 0.5755, "rgb_cosine": 0.2357, "hue_cosine": 0.9909, "saturation_ratio": 1.0457 },
-        "04_title_command_deck": { "correlation": 0.8754, "hue_cosine": 0.8874, "saturation_ratio": 0.753 },
-        "05_bathymetric_map_journal": { "correlation": 0.9401, "hue_cosine": 0.9686, "saturation_ratio": 1.0573 },
-        "06_mech_hangar_loadout": { "correlation": 0.9531, "hue_cosine": 0.972, "saturation_ratio": 1.0423 }
+      "genre_archetype": "action_rpg_shooter",
+      "failures": [],
+      "episodes": 100,
+      "skilledWinRate": 0.87,
+      "randomWinRate": 0,
+      "stallRate": 0,
+      "nanCount": 0,
+      "maxZoneDeathShare": 0.05,
+      "enemyDeathBucketsMaxZoneShare": 0.004,
+      "restartsClean": 100,
+      "consoleErrors": 0,
+      "externalRequests": 0,
+      "avgWorkMs": 4.71,
+      "p95WorkMs": 5.1,
+      "maxWorkMs": 7.4,
+      "p95FrameMs": 5.1,
+      "p95RafIntervalMs": 18,
+      "hitchesOver50ms": 0,
+      "heapSlopeMbPerRestart": 0.0585,
+      "gpuGeometryDrift": 0,
+      "gpuTextureDrift": 0,
+      "journalSearchFocusRetained": true,
+      "reducedMotionCssPresent": true,
+      "viewportsTested": {
+        "1280x720": true,
+        "1920x1080": true,
+        "2560x1440": true,
+        "5120x1440": true
       },
-      "generic_cli_note": "verify_graphics_vs_reference.py exited 1 strictly because it looks for legacy filenames outside .agents/qa_captures/v9/ (including motion_frame_0..5.png path)."
+      "all4ViewportsPass": true,
+      "rtlLocalized": true,
+      "mpFailoverPassed": true
     },
-    "hygiene_and_code_checks": {
+    "supply_chain_and_hygiene": {
+      "files_scanned_cdn": 106,
+      "external_cdn_hits": 0,
+      "dist_LICENSE_bytes": 1815,
+      "dist_THIRD_PARTY_NOTICES_md_bytes": 7734,
+      "dist__headers_bytes": 659,
+      "headers_sha256_match": true,
+      "headers_sha256": "4F63711682415C25D48D4B2FA5D434781E26AE65643D71F3CC41F62EC7948094",
+      "headers_has_csp_cache_wasm_ogg": true,
+      "authoring_binaries_found": 0,
       "package_json_version": "7.0.0",
-      "frozen_sha256_locks_matched": "6/6",
-      "ledger_unique_records": 27,
-      "ledger_breakdown": { "v6_frozen": 3, "v7_trellis": 13, "v7_cad": 7, "v9_triposg": 4 },
-      "hunyuan3d_generators": 0,
-      "dist_glb_count": 27,
-      "dist_leak_count": 0,
-      "dist_blend_count": 0,
-      "workspace_blend_count": 0,
-      "v8_v9_module_count": 20,
-      "v8_v9_modules_over_350_loc": 0,
-      "max_v8_v9_module_loc": 334,
-      "keyt_moodcycle_debug_gated": "src/app/input_controller.mjs:335-338 (?debug=1)",
-      "three_webgpu_real_dual_imports": 0,
-      "ir_hit_vignette_mounted_on_body": "src/ui/ironreef_ui.mjs:1760-1765",
-      "legacy_title_docks_hidden_frame0": "index.html:49-53",
-      "freshness_verified": "index.html 22:21:15 -> v9 captures 22:23:28-22:23:47 -> live_gameplay_clip.webm 22:24:02 -> bot_playtest_report.json 22:24:14 -> autozoom sheet 22:24:33 -> v9_qa_report.json 22:24:34"
-    },
-    "antimeshy_v9_inspected": [
-      { "id": "2a575e40-4844-4de2-9578-1214da3cc5eb", "name": "prop_scatter_reef_boulder", "engine": "triposg", "license_id": "MIT", "commercial_safe_lock": true, "qa_status": "PASS", "tris": 7330, "uv_overlap_ratio": 0.0, "ktx2": true, "jpeg": false, "spurious_emissive": [], "warnings": [], "fails": [] },
-      { "id": "5b0265ef-46e2-47ba-9d94-a183e36a5a92", "name": "prop_scatter_coral_cluster", "engine": "triposg", "license_id": "MIT", "commercial_safe_lock": true, "qa_status": "PASS", "tris": 7118, "uv_overlap_ratio": 0.00011, "ktx2": true, "jpeg": false, "spurious_emissive": [], "warnings": [], "fails": [] },
-      { "id": "d0d17dd5-8a9a-45ac-9b1c-8b704120cf9a", "name": "prop_scatter_sponge_rubble", "engine": "triposg", "license_id": "MIT", "commercial_safe_lock": true, "qa_status": "PASS", "tris": 7316, "uv_overlap_ratio": 0.00278, "ktx2": true, "jpeg": false, "spurious_emissive": [], "warnings": [], "fails": [] },
-      { "id": "224ff328-e03e-4160-9dd8-ebc8fb0086c5", "name": "prop_coral_outcrop", "engine": "triposg", "license_id": "MIT", "commercial_safe_lock": true, "qa_status": "PASS", "tris": 13420, "uv_overlap_ratio": 0.00108, "ktx2": true, "jpeg": false, "spurious_emissive": [], "warnings": [], "fails": [] }
-    ]
+      "contract_json_version": "10.0.0",
+      "v_files_checked": 43,
+      "all_v5_to_v10_loc_le_350": true,
+      "max_v_module_loc": "349/350 (src/ui/v8_command_deck.mjs)",
+      "v3_pack_ai_loc": "334/340"
+    }
   },
-  "screenshots_inspected": [
-    ".agents/qa_captures/v9/motion_frame_0.png",
-    ".agents/qa_captures/v9/motion_frame_1.png",
-    ".agents/qa_captures/v9/motion_frame_2.png",
-    ".agents/qa_captures/v9/motion_frame_3.png",
-    ".agents/qa_captures/v9/motion_frame_4.png",
-    ".agents/qa_captures/v9/motion_frame_5.png",
-    ".agents/qa_captures/v9/v9_combat_vfx_1920.png",
-    ".agents/qa_captures/v9/v9_motion_filmstrip.png",
-    ".agents/qa_captures/v9/v9_gameplay_1280x720.png",
-    ".agents/qa_captures/v9/v9_gameplay_2560x1440.png",
-    ".agents/qa_captures/v9/v9_ultrawide_5120x1440.png",
-    ".agents/qa_captures/v9/v9_gameplay_reef_1920.png",
-    ".agents/qa_captures/v9/v9_low_tier_1280.png",
-    ".agents/qa_captures/v9/v9_title_1920.png",
-    ".agents/qa_captures/v9/v9_hangar_1920.png",
-    ".agents/qa_captures/v9/v9_hangar_livery_1920.png",
-    ".agents/qa_captures/v9/v9_hangar_goliath_1920.png",
-    ".agents/qa_captures/v9/v9_hangar_specter_1920.png",
-    ".agents/qa_captures/v9/v9_map_journal_1920.png",
-    ".agents/qa_captures/v9/v9_reef_assets_lookdev.png",
-    ".agents/qa_captures/video_qa/subsecond_30fps_autozoom_sheet.png",
-    "studio/lookdev_v8/03_weapon_vfx_detail.png"
-  ],
-  "findings": [
+  "defects": [
     {
-      "id": "S3-01",
       "severity": "S3",
-      "pillar": "Visual Worldcraft",
-      "title": "Minor reef prop framing residue (bottom-center bracket, combat turret cylinder, distant upper-left flare disc)",
-      "evidence": "A small grey metal bracket edge peeks up behind the OP 01 toast in v9_gameplay_reef_1920.png (and near Breaker's weapon in v9_low_tier_1280.png); combat captures frame flying Breaker above a bare dark turret cylinder; a small grey disc with orange tail sits high near the upper-left Snell angle in 1280x720, 2560x1440, and 5120x1440 captures. Non-blocking; left-edge girder intrusion is resolved."
+      "pillar": "4_save_integrity",
+      "location": "src/app/v8_runtime_bridge.mjs:20-35",
+      "description": "Legacy ironreef_v8_odyssey_v1 key is still dual-written alongside ironreef_profile_v1 (both are atomically CRC32-wrapped)."
     },
     {
-      "id": "S3-02",
       "severity": "S3",
-      "pillar": "Hero & Asset Craft",
-      "title": "Frozen v6 flat shoulder floodlamp discs, Goliath camo, and raw AntiMeshy sponge-rubble QA crop",
-      "evidence": "Frozen v6 Breaker GLB retains pale circular shoulder lamps with black '+' crossbars (v9_title_1920.png, v9_hangar_1920.png) and Goliath retains mottled camo (v9_hangar_goliath_1920.png). Raw AntiMeshy rev_001 QA sheet for prop_scatter_sponge_rubble (d0d17dd5) crops edges tightly with specular glare; in-engine v9_reef_assets_lookdev.png is cleanly framed and matte."
-    },
-    {
-      "id": "S3-03",
-      "severity": "S3",
-      "pillar": "Combat VFX & 3Cs",
-      "title": "03_weapon_vfx_detail parity at 0.5755 due to concept-plate framing/lighting delta",
-      "evidence": "v9_parity_report.json logs mean_correlation=0.8366 (>= 0.78) with 03_weapon_vfx_detail at 0.5755 (rgb_cosine 0.2357, hue_cosine 0.9909, saturation_ratio 1.0457) because the sunlit rear chase-cam frame is compared against a dark close-up wreck side-duel concept painting (studio/lookdev_v8/03_weapon_vfx_detail.png). Adding slightly steeper forward torso lean at full boost could sharpen the hydro-glide silhouette further."
-    },
-    {
-      "id": "S3-04",
-      "severity": "S3",
-      "pillar": "Performance & Stability",
-      "title": "Chromium 100-restart heap drift 0.7156 MB/restart and tight 64 MB validator margin",
-      "evidence": "chromium_restart_soak climbed from 247.36 MB (cycle 0) through a flat plateau (292.61-298.32 MB cycles 40-80) to 318.92 MB (cycle 100), slope 0.7156 MB/restart (well below Pass 5's 528.48 MB steady-state level, zero crashes). total_mb is 63.146 / 64.0 MB validator cap (0.854 MB headroom; 21.854 MB below contract's 85.0 MB). Monitor heap retention and optionally re-encode prop_coral_outcrop.glb (5.505 MB) in future patches."
-    },
-    {
-      "id": "S3-05",
-      "severity": "S3",
-      "pillar": "Release & License Hygiene",
-      "title": "Generic QA analyzer schema/path mismatch, silent WebM audio container track, and seabed-embed pivot offset",
-      "evidence": "Global scripts run_bot_playtest.mjs --analyze and verify_graphics_vs_reference.py exit 1 due to Ironreef's custom nested bot_playtest_report.json schema and .agents/qa_captures/v9/ paths (all underlying metrics independently verified passing). video_temporal_audit.json records audio_transients_sec: [] (silent headless WebM; live JS hook logged 32 transients). enemy_dredge_walker.glb carries pre-existing min_y=-0.7864 seabed-embed pivot."
+      "pillar": "9_qa_harness_ci_supply_chain_security",
+      "location": "tools/qa_v10_nonvisual_suite.mjs:202-207",
+      "description": "All 4 desktop viewports (1280x720, 1920x1080, 2560x1440, 5120x1440) are tested and pass, but the 5120x1440 check validates dr.width <= window.innerWidth + 1 instead of explicitly asserting #hud-safezone is clamped to <= 2560px (CSS clamping is present in index.html:32-41)."
     }
   ],
-  "summary": "APPROVED — Release Certified Pass 6 (S1: 0, S2: 0, S3: 5; mean pillar score 9.17/10, all 7 pillars >= 9.0/10). Both Pass 5 S2 blockers are independently confirmed RESOLVED in fresh code and live GPU captures: (1) S2-01 — thruster cores and tapered aqua hydro-jet plumes seat directly inside Breaker's twin dark dorsal bell mouths across all flying captures with zero waist cotton balls, zero vertical drop streaks, crisp amber cavitation tracer, brass shell casings, clear hydro-glide pose, and hero alive across all 6 motion frames; and (2) S2-02 — #ir-hit-vignette mounts directly on document.body eliminating 5120x1440 vertical pink seams (safeZoneEscapes: 0 at 215 HP active damage), and index.html hides legacy title docks from frame 0 so subsecond_30fps_autozoom_sheet.png Panel 2 shows only the clean loading bar (59%) with zero double-menu overlap or white flash. All automated gates pass: npm test 321/321, validate_blender_manifest.py exit 0 (27 GLBs, 63.146/64.0 MB, 0 errors/warnings), 4/4 AntiMeshy v9 reef assets PASS (MIT + commercial_safe_lock=true), standalone bot_playtest_report.json pass=true (skilled 72%, masher 0%, idle 0, v9CampaignProof 100/100, maxZoneDeathShare 0.0048), 6-plate parity mean 0.8366 >= 0.78, 100/100 clean Chromium restarts, gate4 MP failover 5 ms (0 errors), 6/6 frozen SHA-256 locks, 27 unique MIT/CAD ledger records (zero Hunyuan3D), 0 leaks, 0 .blend*, 20/20 v8/v9 modules <= 350 LOC, KeyT ?debug=1 gated, and 0 real three/webgpu dual imports. Five non-blocking S3 polish/monitoring notes remain logged."
+  "summary": "APPROVED for Non-Visual AAA Certification (9.19/10 overall; 0 S1, 0 S2, 2 S3; all 9 pillars individually >= 9.1/10). Strict no-visual-changes mandate is preserved (0 visual/asset/shader/lookdev modifications). All automated verification gates pass cleanly (npm test 337/337 exit 0, validate_blender_manifest.py ok:true 63.146/64.0 MB 0 warnings/errors, run_bot_playtest.mjs --analyze ok:true failures:[], 0 external CDN hits across 106 files, dist legal & _headers SHA-256 matched with CSP + Cache-Control + .wasm/.ogg, 0 authoring binaries, package.json 7.0.0, contract.json 10.0.0, all 43 v5-v10 modules <=350 LOC, v3_pack_ai.mjs 334/340). Every Wave 12 fix was verified directly in source: bathymetric map duplicate click listener/render removed, Worker 'IRX' binary framing + MAX_TEXT_BYTES=131072 + UTF-8 check + alarm() + _hostWritten guard, RoomNetcode _handleRelayBinary/.input/_sendToPeer/join_denied/_verifiedFrom/steamVent/hydroLaunch + V10-10 end-to-end test, relicInsurance localPlayerId guard, parry_streak >= 2 gate, and all 4 desktop viewports passing in v10_qa_report.json. Only two non-blocking S3 polish notes remain (legacy dual-write key and stricter 5120x1440 safezone rect assertion)."
 }

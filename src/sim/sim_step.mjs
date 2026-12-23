@@ -102,6 +102,7 @@ import {
 } from './v5_synergies_and_progression.mjs';
 import {
   createDynamicEventsState,
+  detonateTowableReactorCore,
   stepDynamicOceanEvents,
 } from './v5_dynamic_events.mjs';
 import { applyWorldSnapshotCore, encodeWorldSnapshotCore } from './snapshot_codec.mjs';
@@ -114,8 +115,28 @@ import {
   stepProjectileUnderwaterPhysics,
   stepWeaponHeatAndVent,
 } from './v8_weapon_ballistics.mjs';
+import {
+  applyBoidsSeparationAndAvoidance,
+  createAttackTokenPool,
+  createEncounterDirectorState,
+  isPointInSiltCloud,
+  stepAttackTokenPool,
+  stepEncounterDirector,
+} from './v10_ai_director.mjs';
+import {
+  applySlotCModuleEffectsOnAction,
+  applySynergyOnBreachRip,
+  applySynergyPostHitEffects,
+  checkCharybdisChargeBite,
+  checkKrakenTiltedLaserHit,
+  checkProjectileCoverHit,
+  escalateEntityPoise,
+  getEffectiveHitRadius,
+} from './v10_combat_and_boss_polish.mjs';
+import { getWorldTierSpec } from './v10_economy_and_endgame.mjs';
 
 const CODEX_UNLOCK_ORDER = Object.keys(BLACK_BOX_CODEX);
+const _splashTargetBuf = [];
 
 function isEscortAIWingman(player, state) {
   if (!player || player.isHuman) return false;
@@ -383,6 +404,13 @@ function loadSectorIntoState(state, sx, sz) {
       if (soloScale < 1.0 && ent.archetype !== 'charybdis_leviathan' && ent.archetype !== 'kraken_core') {
         ent.maxHp = Math.max(80, Math.round(ent.maxHp * soloScale));
         ent.hp = ent.maxHp;
+      }
+      if ((state.worldTier || 1) > 1) {
+        const wt = getWorldTierSpec(state.worldTier);
+        ent.maxHp = Math.round(ent.maxHp * wt.enemyHpMult);
+        ent.hp = ent.maxHp;
+        ent.damageMult = (ent.damageMult || 1.0) * wt.enemyDmgMult;
+        ent.salvageMult = (ent.salvageMult || 1.0) * wt.salvageMult;
       }
       state.enemies.push(ent);
     }
@@ -791,8 +819,55 @@ export function createMatchState({
   state.slowMoTimer = 0;
   state.slowMoScale = 1.0;
   // Initialize v8.0 Seamless Open-World Campaign (active when launched from Odyssey campaign mode)
-  state.v8Campaign = createOpenWorldCampaignState(numericSeed, null);
-  state.v8Campaign.active = Boolean(arguments[0]?.openWorldCampaign);
+  const opts = arguments[0] || {};
+  state.v8Campaign = createOpenWorldCampaignState(numericSeed, opts.savedV8Campaign || null);
+  state.v8Campaign.active = Boolean(opts.openWorldCampaign);
+  state.worldTier = Math.max(1, Math.min(4, Math.floor(Number(opts.worldTier || opts.savedV8Campaign?.worldTier || 1))));
+  state.localPlayerId = localPlayerId;
+  const wtSpec = getWorldTierSpec(state.worldTier);
+  state.worldTierSpec = wtSpec;
+  const rawInv = opts.sinkInventory && typeof opts.sinkInventory === 'object' ? opts.sinkInventory : null;
+  state.sinkInventory = {
+    repairKits: Math.max(0, Math.round(Number(rawInv?.repairKits) || 0)),
+    relicInsurance: Math.max(0, Math.round(Number(rawInv?.relicInsurance) || 0)),
+    rerollTokens: Math.max(0, Math.round(Number(rawInv?.rerollTokens) || 0)),
+    overclockTier: Math.max(0, Math.min(3, Math.round(Number(rawInv?.overclockTier) || 0))),
+    prestigeRank: Math.max(0, Math.round(Number(rawInv?.prestigeRank) || 0)),
+  };
+  for (let i = 0; i < state.players.length; i++) {
+    const pl = state.players[i];
+    if (!pl) continue;
+    if (pl.id === localPlayerId || pl.isHuman) {
+      pl.repairKits = state.sinkInventory.repairKits;
+      pl.relicInsurance = state.sinkInventory.relicInsurance;
+      pl.rerollTokens = state.sinkInventory.rerollTokens;
+      pl.overclockTier = state.sinkInventory.overclockTier;
+      pl.prestigeRank = state.sinkInventory.prestigeRank;
+    }
+  }
+  if (state.worldTier > 1) {
+    for (let i = 0; i < state.enemies.length; i++) {
+      const en = state.enemies[i];
+      if (!en) continue;
+      en.maxHp = Math.round(en.maxHp * wtSpec.enemyHpMult);
+      en.hp = en.maxHp;
+      en.damageMult = (en.damageMult || 1.0) * wtSpec.enemyDmgMult;
+      en.salvageMult = (en.salvageMult || 1.0) * wtSpec.salvageMult;
+    }
+  }
+  // Restore mid-dive checkpoint only when explicitly requested with openWorldCampaign
+  const ck = opts.savedV8Campaign?.midDiveCheckpoint;
+  if (state.v8Campaign.active && opts.restoreCheckpoint && ck && Array.isArray(ck.playerPos) && state.players[0]) {
+    state.players[0].pos[0] = Number(ck.playerPos[0]) || state.players[0].pos[0];
+    state.players[0].pos[1] = Number(ck.playerPos[1]) || state.players[0].pos[1];
+    state.players[0].pos[2] = Number(ck.playerPos[2]) || state.players[0].pos[2];
+    if (Number.isFinite(ck.hp) && ck.hp > 0) state.players[0].hp = Math.min(state.players[0].maxHp, ck.hp);
+    if (Array.isArray(ck.augments)) state.players[0].augments = ck.augments.slice(0, 24);
+    if (Number.isFinite(ck.carriedSalvage)) state.players[0].carriedSalvage = ck.carriedSalvage;
+    if (ck.krakenSlain) state.stats.krakenSlain = true;
+    if (ck.leviathanSlain) state.stats.leviathanSlain = true;
+    if (ck.kestrelDefeated) state.stats.kestrelDefeated = true;
+  }
 
   return state;
 }
@@ -995,7 +1070,21 @@ function handlePlayerDowned(state, player, attackerId, attackerTeam) {
   player.respawnTimer = BLEEDOUT_RESPAWN_SEC;
   clearPlayerCursedRelics(player);
 
-  const dropVal = Math.round((player.carriedSalvage || 0) * 0.5);
+  let dropRatio = 0.5;
+  if (player.id === state.localPlayerId && (state.sinkInventory?.relicInsurance || 0) > 0) {
+    state.sinkInventory.relicInsurance = Math.max(0, state.sinkInventory.relicInsurance - 1);
+    player.relicInsurance = state.sinkInventory.relicInsurance;
+    dropRatio = 0.4;
+    pushEvent(state, { kind: 'sink_inventory_sync', sinkInventory: { ...state.sinkInventory } });
+  } else if (player.id === state.localPlayerId && (player.relicInsurance || 0) > 0) {
+    player.relicInsurance = Math.max(0, player.relicInsurance - 1);
+    dropRatio = 0.4;
+    if (state.sinkInventory) {
+      state.sinkInventory.relicInsurance = player.relicInsurance;
+      pushEvent(state, { kind: 'sink_inventory_sync', sinkInventory: { ...state.sinkInventory } });
+    }
+  }
+  const dropVal = Math.round((player.carriedSalvage || 0) * dropRatio);
   player.carriedSalvage = Math.max(0, (player.carriedSalvage || 0) - dropVal);
   if (dropVal > 0) {
     const drop = {
@@ -1022,10 +1111,12 @@ function handlePlayerDowned(state, player, attackerId, attackerTeam) {
 function handleEnemyKilled(state, enemy, killerId, killerTeam) {
   const spec = ENEMY_ARCHETYPES[enemy.archetype];
   const baseReward = spec?.salvageReward || 150;
-  const totalReward = Math.round(baseReward * (enemy.salvageMult || 1.0));
+  const killerRef = (killerTeam === 'alpha' || killerTeam === 'bravo') ? state.players.find((pl) => pl.id === killerId) : null;
+  const prestigeMult = 1.0 + (killerRef?.prestigeRank || state.sinkInventory?.prestigeRank || 0) * 0.10;
+  const totalReward = Math.round(baseReward * (enemy.salvageMult || 1.0) * prestigeMult);
 
   if (killerTeam === 'alpha' || killerTeam === 'bravo') {
-    const killer = state.players.find((pl) => pl.id === killerId);
+    const killer = killerRef;
     if (killer) killer.kills++;
 
     if (enemy.archetype === 'charybdis_leviathan') {
@@ -1073,6 +1164,7 @@ function handleEnemyKilled(state, enemy, killerId, killerTeam) {
         state.stats.elitesSlainCount = (state.stats.elitesSlainCount || 0) + 1;
         advanceContract(state, 'graveyard_clear', 1, killerTeam);
       }
+      state.stats.enemiesSlainCount = (state.stats.enemiesSlainCount || 0) + 1;
     }
   }
 }
@@ -1085,13 +1177,19 @@ function applyPostHitEffects(state, target, pr, res) {
   } else if (target.kind === 'player' && target.slotIndex === 0) {
     state.stats.damageTaken = (state.stats.damageTaken || 0) + (res.damage || 0);
   }
-  if (res.staggeredNow) state.stats.staggerBreaksCount++;
-  if (res.hitStopMs > 0) {
-    const attackerIsHuman =
-      target.isHuman || state.players.some((pl) => pl.id === pr.ownerId && pl.isHuman);
-    if (attackerIsHuman) {
-      state.hitStopTimer = Math.max(state.hitStopTimer, res.hitStopMs / 1000);
-    }
+  if (res.staggeredNow && target.kind === 'enemy') {
+    state.stats.staggerBreaksCount++;
+    escalateEntityPoise(target);
+  }
+  const attacker = pr?.ownerId ? state.players.find((pl) => pl.id === pr.ownerId) : null;
+  if (attacker) {
+    const aSpec = MECH_FRAMES[attacker.frameId] || MECH_FRAMES.breaker;
+    const aMods = computePlayerAugmentModifiers(attacker);
+    applySynergyPostHitEffects({ attacker, target, res, augMods: aMods, maxCap: aSpec.maxCapacitor + aMods.maxCapBonus });
+  }
+  if (res.staggeredNow && target.kind !== 'enemy') state.stats.staggerBreaksCount++;
+  if (res.hitStopMs > 0 && target.kind === 'enemy') {
+    target.hitStopTimer = Math.max(target.hitStopTimer || 0, Math.min(0.085, res.hitStopMs / 1000));
   }
 
   // Burn DoT from Goliath plasma_lance / Thermal Slag Cores
@@ -1190,9 +1288,14 @@ function detonateSeaMine(state, mine, triggeredBy = 'proximity', attackerTeam = 
   });
 }
 
-function fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control = null) {
+function fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control = null, customCfg = null) {
+  const spd = customCfg ? customCfg.speedMps : spec.primary.speedMps;
+  const dmg = customCfg ? customCfg.damage : spec.primary.damage;
+  const res = customCfg ? customCfg.resonance : spec.primary.resonance;
+  const rngM = customCfg ? customCfg.rangeM : spec.primary.rangeM;
+  const pierce = customCfg ? (customCfg.pierceShieldFactor || 0.25) : 0;
   const muzzlePos = resolveMuzzleWorldPos(p, basis, 'primary', control?.muzzleWorldHint);
-  const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spec.primary.speedMps, lockTarget, control?.aimWorldPoint);
+  const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spd, lockTarget, control?.aimWorldPoint);
   p.primaryFireAnimTimer = 0.42;
   p.animState = 'attack_primary';
   state.projectiles.push({
@@ -1202,16 +1305,18 @@ function fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMul
     team: p.team,
     pos: [...muzzlePos],
     prevPos: [...muzzlePos],
-    vel: [aimDir[0] * spec.primary.speedMps, aimDir[1] * spec.primary.speedMps, aimDir[2] * spec.primary.speedMps],
-    damage: spec.primary.damage * dmgMult,
-    resonance: spec.primary.resonance * resMult,
-    flankCritMult: hasMod(p, 'specter_hunter_rail') ? 1.65 : 1.35,
-    pierceShieldFactor: 0,
+    vel: [aimDir[0] * spd, aimDir[1] * spd, aimDir[2] * spd],
+    dragK: customCfg ? customCfg.dragK : 0.0022,
+    minSpeedMps: customCfg ? customCfg.minSpeedMps : 68,
+    damage: dmg * dmgMult,
+    resonance: res * resMult,
+    flankCritMult: hasMod(p, 'specter_hunter_rail') ? 1.65 : (customCfg ? customCfg.flankCritMult : 1.35),
+    pierceShieldFactor: pierce,
     age: 0,
-    maxAge: spec.primary.rangeM / spec.primary.speedMps,
+    maxAge: rngM / spd,
     radius: 0.75,
     targetId: null,
-    _grazedBy: new Set(),
+    _grazedBy: null,
   });
   state.stats.whiffVfxCount++;
   pushEvent(state, {
@@ -1318,14 +1423,47 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     syncStreamedSectors(state);
   }
 
-  // Resolve controls once per tick so reboot / extraction interactions can read them cleanly
-  const resolvedControls = new Map();
+  // Lazy init v10 AI Token Pool & Encounter Director (zero breaking schema impact)
+  if (!state.tokenPool) state.tokenPool = createAttackTokenPool();
+  if (!state.encounterDirector) state.encounterDirector = createEncounterDirectorState();
+  stepAttackTokenPool(state.tokenPool, dt);
+  stepEncounterDirector(state.encounterDirector, state.escalation, Math.min(1, state.projectiles.length * 0.08), dt);
+
+  // Zero-GC persistent resolvedControls Map + save prevPos/prevAngles for smooth render interpolation
+  if (!state._resolvedControls) state._resolvedControls = new Map();
+  const resolvedControls = state._resolvedControls;
+  resolvedControls.clear();
   for (let i = 0; i < state.players.length; i++) {
     const p = state.players[i];
-    const ctrl = p.alive
+    if (p.prevPos) { p.prevPos[0] = p.pos[0]; p.prevPos[1] = p.pos[1]; p.prevPos[2] = p.pos[2]; }
+    else p.prevPos = [p.pos[0], p.pos[1], p.pos[2]];
+    p.prevYaw = p.yaw; p.prevPitch = p.pitch; p.prevRoll = p.roll;
+    const raw = p.alive
       ? inputMap[p.id] || (!p.isHuman ? computeAIMechControl(p, state, dt) : {})
       : {};
+    // Ensure ALL 8 buffered actions can execute when ready (never silently dropped)
+    const buf = p.inputBuffer;
+    const ctrl = (p.alive && buf && buf.timers)
+      ? {
+          ...raw,
+          boost: Boolean(raw.boost || buf.timers.boost > 0),
+          parry: Boolean(raw.parry || buf.timers.parry > 0),
+          fireHarpoon: Boolean(raw.fireHarpoon || (buf.timers.fireHarpoon > 0 && p.harpoonCooldown <= 0)),
+          fireTorpedo: Boolean(raw.fireTorpedo || (buf.timers.fireTorpedo > 0 && p.torpedoCooldown <= 0)),
+          fireSonar: Boolean(raw.fireSonar || (buf.timers.fireSonar > 0 && p.sonarCooldown <= 0)),
+          overdrive: Boolean(raw.overdrive || (buf.timers.overdrive > 0 && (p.overdriveCharge || 0) >= 100)),
+          steamVent: Boolean(raw.steamVent || buf.timers.steamVent > 0),
+          hydroLaunch: Boolean(raw.hydroLaunch || buf.timers.hydroLaunch > 0),
+        }
+      : raw;
     resolvedControls.set(p.id, ctrl);
+  }
+  for (let i = 0; i < state.enemies.length; i++) {
+    const en = state.enemies[i];
+    if (!en) continue;
+    if (en.prevPos) { en.prevPos[0] = en.pos[0]; en.prevPos[1] = en.pos[1]; en.prevPos[2] = en.pos[2]; }
+    else en.prevPos = [en.pos[0], en.pos[1], en.pos[2]];
+    en.prevYaw = en.yaw || 0;
   }
 
   // 1. Step all Diver-Mechs (human inputs or deterministic AI pilots)
@@ -1405,6 +1543,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
     const control = resolvedControls.get(p.id) || {};
     if (control.toggleFloodlight) p.floodlightOn = !p.floodlightOn;
+    if (p.hitStopTimer > 0) {
+      p.hitStopTimer = Math.max(0, p.hitStopTimer - dt);
+      continue;
+    }
 
     // v2.0 Step Parry Buffer, Overdrive Surge timer, Augment selection & v3.0 Cursed Relic state
     const augMods = computePlayerAugmentModifiers(p);
@@ -1419,6 +1561,21 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     p.parryBuffer.step(dt);
     p.brineEmitCooldown = Math.max(0, (p.brineEmitCooldown || 0) - dt);
     p.quickPingCooldown = Math.max(0, (p.quickPingCooldown || 0) - dt);
+
+    // Emergency Hard-Sink Repair Kit (+40% max HP when critically damaged)
+    if (p.alive && p.hp > 0 && p.hp <= p.maxHp * 0.28 && (p.repairKits || 0) > 0) {
+      p.repairKits = Math.max(0, (p.repairKits || 0) - 1);
+      p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.40));
+      if (state.sinkInventory && p.id === state.localPlayerId) {
+        state.sinkInventory.repairKits = p.repairKits;
+        pushEvent(state, { kind: 'sink_inventory_sync', sinkInventory: { ...state.sinkInventory } });
+      }
+      pushEvent(state, { kind: 'repair_kit_used', audio: true, playerId: p.id, pos: [...p.pos], remaining: p.repairKits });
+    }
+    if (state.sinkInventory && p.id === state.localPlayerId && Number.isFinite(p.rerollTokens) && p.rerollTokens < (state.sinkInventory.rerollTokens || 0)) {
+      state.sinkInventory.rerollTokens = Math.max(0, p.rerollTokens);
+      pushEvent(state, { kind: 'sink_inventory_sync', sinkInventory: { ...state.sinkInventory } });
+    }
 
     if (p.overdriveTimer > 0) {
       p.overdriveTimer = Math.max(0, p.overdriveTimer - dt);
@@ -1483,7 +1640,20 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     const wantsBoost = Boolean(control.boost || hasBufferedAction(p.inputBuffer, 'boost'));
     if (wantsBoost && p.staggerTimer <= 0 && p.boostCooldown <= 0 && p.capacitor >= 18) {
       applyRecoveryCancel(p, p.inputBuffer, 'boost');
-      if (!control.boost) consumeBufferedAction(p.inputBuffer, 'boost');
+      control.boost = true;
+      consumeBufferedAction(p.inputBuffer, 'boost');
+      // Slot-C Module: breaker_sonic_ram damages nearby foes when launching a quick-boost
+      const ramMod = applySlotCModuleEffectsOnAction(p, 'boost');
+      if (ramMod) {
+        for (let ei = 0; ei < state.enemies.length; ei++) {
+          const en = state.enemies[ei];
+          if (!en || !en.alive) continue;
+          const d = Math.hypot(en.pos[0] - p.pos[0], en.pos[1] - p.pos[1], en.pos[2] - p.pos[2]);
+          if (d <= ramMod.radiusM + (en.radiusM || 2.0)) {
+            applyCombatHit(en, { rawDamage: ramMod.damage, resonanceImpact: ramMod.resonance, attackerTeam: p.team, attackerId: p.id, isTorpedo: false });
+          }
+        }
+      }
     }
 
     // Counter-Pulse Hydro-Parry activation (cancels primary recovery & shatters latched Leech-Swarmers!)
@@ -1569,6 +1739,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
+    p._openWorldRatedDepthM = state.v8Campaign?.active ? 150 + (state.v8Campaign.ratedDepthBonusM || 0) : null;
     const physOut = stepUnderwaterBody(p, control, world, dt, {
       alive: true,
       staggered: p.staggerTimer > 0,
@@ -1701,7 +1872,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     p.harpoonAnimTimer = Math.max(0, (p.harpoonAnimTimer || 0) - dt);
     p.animPhase += dt * (1.2 + Math.min(3.5, physOut.speed * 0.14));
     if (p.staggerTimer > 0) p.animState = 'hit_stagger';
-    else if (p.parryBuffer && (p.parryBuffer.activeTimer > 0 || p.parryBuffer.wardTimer > 0)) p.animState = 'parry';
+    else if (p.parryBuffer && (p.parryBuffer.activeTimer > 0 || p.parryBuffer.wardGraceTimer > 0)) p.animState = 'parry';
     else if (p.harpoonAnimTimer > 0) p.animState = 'harpoon_cast';
     else if (p.primaryFireAnimTimer > 0) p.animState = 'attack_primary';
     else if (p.boostActiveTimer > 0) p.animState = 'boost';
@@ -1832,7 +2003,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
     const winchTier = p.upgrades?.resonance_winch || 0;
-    const dmgMult = (1.0 + winchTier * 0.09) * augMods.primaryDamageMult * odEffects.damageMult;
+    const overclockMult = 1.0 + (p.overclockTier || 0) * 0.04;
+    const dmgMult = (1.0 + winchTier * 0.09) * augMods.primaryDamageMult * odEffects.damageMult * overclockMult;
     const resMult = (1.0 + winchTier * 0.12) * augMods.resonanceMult;
     const fireRateMult = (p.magLocked ? augMods.magLockFireRateMult : 1.0) * odEffects.fireRateMult;
 
@@ -1854,16 +2026,18 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       p.capacitor -= primaryCapCost;
       p.primaryFireAnimTimer = 0.42;
       p.animState = 'attack_primary';
-      addWeaponHeat(p, primCfg ? primCfg.heatPerShot : v8Weapons.primary.heatPerShot);
+      if (!odEffects.freePrimaryCap) {
+        addWeaponHeat(p, primCfg ? primCfg.heatPerShot : v8Weapons.primary.heatPerShot);
+      }
 
       if ((useCustomPrimary && primCfg.id === 'thermal_plasma_lance') || (!useCustomPrimary && p.frameId === 'goliath')) {
         const w = primCfg || v8Weapons.primary;
         p.primaryCooldown = (primCfg ? w.cooldownSec : spec.primary.cooldownSec) / fireRateMult;
-        const muzzlePos = resolveMuzzleWorldPos(p, basis, 'primary', control.muzzleWorldHint);
-        const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spec.primary.speedMps, lockTarget, control.aimWorldPoint);
-        const slagMult = hasMod(p, 'goliath_slag_injector') ? 1.35 : 1.0;
         const spd = primCfg ? w.speedMps : spec.primary.speedMps;
-        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps);
+        const muzzlePos = resolveMuzzleWorldPos(p, basis, 'primary', control.muzzleWorldHint);
+        const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spd, lockTarget, control.aimWorldPoint);
+        const slagMult = hasMod(p, 'goliath_slag_injector') ? 1.35 : 1.0;
+        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps * (p.recoilSpreadMult || 1.0));
         state.projectiles.push({
           id: `proj_${state.nextEntityId++}`,
           type: 'plasma_lance',
@@ -1877,14 +2051,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           damage: (primCfg ? w.damage : spec.primary.damage) * dmgMult,
           resonance: (primCfg ? w.resonance : spec.primary.resonance) * resMult,
           pierceShieldFactor: clamp(0.7 + augMods.shieldPierceBonus, 0, 1),
-          directCoreBonus: augMods.directCoreBonus,
+          directCoreBonus: (augMods.directCoreBonus || 0) + (p.parryDirectCoreTimer > 0 ? 0.25 : 0),
           burnDuration: 3.5,
           burnDps: 22 * slagMult,
           age: 0,
           maxAge: (primCfg ? w.rangeM : spec.primary.rangeM) / spd,
           radius: 1.1,
           targetId: null,
-          _grazedBy: new Set(),
+          _grazedBy: null,
         });
         state.stats.whiffVfxCount++;
         pushEvent(state, {
@@ -1900,8 +2074,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         p.primaryCooldown = (primCfg ? primCfg.cooldownSec : spec.primary.cooldownSec * 2.8) / fireRateMult;
         p.burstQueue = 2;
         p.burstTimer = 0.055;
-        fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control);
-        applyWeaponRecoilImpulse(p, basis.forward, v8Weapons.primary.recoilMps);
+        fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control, primCfg);
+        applyWeaponRecoilImpulse(p, basis.forward, v8Weapons.primary.recoilMps * (p.recoilSpreadMult || 1.0));
         if (odEffects.flankCritMult > 1.0 && state.projectiles.length > 0) {
           state.projectiles[state.projectiles.length - 1].flankCritMult = Math.max(
             state.projectiles[state.projectiles.length - 1].flankCritMult || 1.35,
@@ -1917,10 +2091,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         p.primaryCooldown = baseCd / fireRateMult;
         p.barrelSide = -(p.barrelSide || 1);
         const barrelSlot = p.barrelSide > 0 ? 'primary' : 'primaryAlt';
-        const muzzlePos = resolveMuzzleWorldPos(p, basis, barrelSlot, control.muzzleWorldHint);
-        const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spec.primary.speedMps, lockTarget, control.aimWorldPoint);
         const spd = primCfg ? w.speedMps : spec.primary.speedMps;
-        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps);
+        const muzzlePos = resolveMuzzleWorldPos(p, basis, barrelSlot, control.muzzleWorldHint);
+        const aimDir = resolveMuzzleAimDir(muzzlePos, p, basis, spd, lockTarget, control.aimWorldPoint);
+        applyWeaponRecoilImpulse(p, aimDir, w.recoilMps * (p.recoilSpreadMult || 1.0));
         state.projectiles.push({
           id: `proj_${state.nextEntityId++}`,
           type: 'cavitation_bolt',
@@ -1934,12 +2108,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           damage: (primCfg ? w.damage : spec.primary.damage) * dmgMult,
           resonance: (primCfg ? w.resonance : spec.primary.resonance) * resMult,
           pierceShieldFactor: augMods.shieldPierceBonus,
-          directCoreBonus: augMods.directCoreBonus,
+          directCoreBonus: (augMods.directCoreBonus || 0) + (p.parryDirectCoreTimer > 0 ? 0.25 : 0),
           age: 0,
           maxAge: (primCfg ? w.rangeM : spec.primary.rangeM) / spd,
           radius: 0.9,
           targetId: null,
-          _grazedBy: new Set(),
+          _grazedBy: null,
         });
         state.stats.whiffVfxCount++;
         pushEvent(state, {
@@ -1974,13 +2148,13 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         augMods,
         maxCap: spec.maxCapacitor + augMods.maxCapBonus,
       });
-      state.hitStopTimer = Math.max(state.hitStopTimer, rip.hitStopMs / 1000);
+      // abyssal_leech: ANY Breach Rip extends active Overdrive Surge
+      applySynergyOnBreachRip(p, augMods);
+      tEntity.hitStopTimer = Math.max(tEntity.hitStopTimer || 0, Math.min(0.095, rip.hitStopMs / 1000));
+      p.hitStopTimer = Math.max(p.hitStopTimer || 0, 0.032);
       if (rip.killed) {
         state.slowMoTimer = 0.18;
         state.slowMoScale = 0.35;
-        if (augMods.breachOverdriveExtendSec > 0 && p.overdriveTimer > 0) {
-          p.overdriveTimer += augMods.breachOverdriveExtendSec;
-        }
         pushEvent(state, { kind: 'slowmo_trigger', type: 'slowmo_trigger', reason: 'breach_rip_kill', durationSec: 0.18, timeScale: 0.35 });
       }
       p.carriedSalvage += rip.salvageRipped;
@@ -2024,7 +2198,20 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           } else {
             p.tether = null;
           }
-        } else if (p.tether.targetType === 'mine') {
+        } else if (p.tether.targetType === 'reactor_core') {
+        const rc = (state.v5Events?.reactorCores || []).find((c) => c.id === p.tether.targetId && c.alive);
+        if (!rc || p.tether.age > 8.0) {
+          if (rc) rc.towedByPlayerId = null;
+          p.tether = null;
+        } else {
+          rc.towedByPlayerId = p.id;
+          const towTarget = [p.pos[0] + basis.forward[0] * 12, p.pos[1] + basis.forward[1] * 8, p.pos[2] + basis.forward[2] * 12];
+          rc.pos[0] += (towTarget[0] - rc.pos[0]) * clamp(dt * 5.0, 0, 1);
+          rc.pos[1] += (towTarget[1] - rc.pos[1]) * clamp(dt * 5.0, 0, 1);
+          rc.pos[2] += (towTarget[2] - rc.pos[2]) * clamp(dt * 5.0, 0, 1);
+          p.tether.anchorPos = [...rc.pos];
+        }
+      } else if (p.tether.targetType === 'mine') {
           // Tow-Harpoon / Mine-Whip flings towed sea mine toward aim direction (great vs Kraken-Core!)
           const mine = state.seaMines.find((m) => m.id === p.tether.targetId && m.alive);
           if (mine) {
@@ -2040,6 +2227,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
             stepTowedPayload(can, p.pos, basis.forward, dt, { release: true, throwSpeedMps: 42.0 });
           }
           p.tether = null;
+        } else if (p.tether.targetType === 'reactor_core') {
+          const rc = (state.v5Events?.reactorCores || []).find((c) => c.id === p.tether.targetId && c.alive);
+          if (rc) {
+            rc.pos[0] += basis.forward[0] * 14;
+            rc.pos[1] += basis.forward[1] * 10;
+            rc.pos[2] += basis.forward[2] * 14;
+            detonateTowableReactorCore(state, rc.id, p.team, p.id);
+          }
+          p.tether = null;
         }
       } else if (ripCandidate && p.harpoonCooldown <= 0 && p.capacitor >= spec.harpoon.capacitorCost) {
         // Core-6 Streamlined Contextual Harpoon Breach Rip directly onto nearby staggered foe!
@@ -2049,7 +2245,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         p.animState = 'harpoon_cast';
         runBreachRipOn(ripCandidate);
       } else if (p.harpoonCooldown <= 0 && p.capacitor >= spec.harpoon.capacitorCost) {
-        p.harpoonCooldown = spec.harpoon.cooldownSec * augMods.harpoonCdMult;
+        const harpMod = applySlotCModuleEffectsOnAction(p, 'harpoon');
+        const bonusRangeM = harpMod?.rangeBonusM || 0;
+        const cdRefund = harpMod?.cdRefundFrac || 0;
+        p.harpoonCooldown = spec.harpoon.cooldownSec * augMods.harpoonCdMult * (1 - cdRefund);
         p.capacitor -= spec.harpoon.capacitorCost;
         p.harpoonAnimTimer = 0.55;
         p.animState = 'harpoon_cast';
@@ -2067,7 +2266,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           damage: spec.harpoon.damage * dmgMult,
           resonance: spec.harpoon.resonance * resMult,
           age: 0,
-          maxAge: HARPOON_MAX_RANGE_M / spec.harpoon.speedMps,
+          maxAge: (HARPOON_MAX_RANGE_M + bonusRangeM) / spec.harpoon.speedMps,
           radius: 1.35,
           targetId: lockTarget ? lockTarget.id : null,
           _grazedBy: new Set(),
@@ -2127,7 +2326,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               });
               state.stats.harpoonSlamsCount = (state.stats.harpoonSlamsCount || 0) + 1;
               addOverdriveCharge(p, 16, augMods);
-              if (slam.hitStopMs > 0 && p.isHuman) state.hitStopTimer = Math.max(state.hitStopTimer, slam.hitStopMs / 1000);
+              if (slam.hitStopMs > 0) tEntity.hitStopTimer = Math.max(tEntity.hitStopTimer || 0, Math.min(0.085, slam.hitStopMs / 1000));
               if (slam.surfaceType === 'sea_mine' && slam.mine && slam.mine.alive) {
                 detonateSeaMine(state, slam.mine, p.id, p.team);
               }
@@ -2161,6 +2360,19 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           stepTowedPayload(can, p.pos, basis.forward, dt);
           p.tether.anchorPos = [...can.pos];
         }
+      } else if (p.tether.targetType === 'reactor_core') {
+        const rc = (state.v5Events?.reactorCores || []).find((c) => c.id === p.tether.targetId && c.alive);
+        if (!rc || p.tether.age > 8.0) {
+          if (rc) rc.towedByPlayerId = null;
+          p.tether = null;
+        } else {
+          rc.towedByPlayerId = p.id;
+          const towTarget = [p.pos[0] + basis.forward[0] * 12, p.pos[1] + basis.forward[1] * 8, p.pos[2] + basis.forward[2] * 12];
+          rc.pos[0] += (towTarget[0] - rc.pos[0]) * clamp(dt * 5.0, 0, 1);
+          rc.pos[1] += (towTarget[1] - rc.pos[1]) * clamp(dt * 5.0, 0, 1);
+          rc.pos[2] += (towTarget[2] - rc.pos[2]) * clamp(dt * 5.0, 0, 1);
+          p.tether.anchorPos = [...rc.pos];
+        }
       } else if (p.tether.targetType === 'mine') {
         const mine = state.seaMines.find((m) => m.id === p.tether.targetId && m.alive);
         if (!mine || p.tether.age > 5.0) {
@@ -2190,10 +2402,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       applyWeaponRecoilImpulse(p, basis.forward, ordCfg.recoilMps);
 
       if ((useCustomOrd && ordCfg.id === 'depth_charge_mortar') || (!useCustomOrd && p.frameId === 'goliath')) {
-        // 3-round gravity-arcing 15m AoE Depth-Charge Mortar
+        // 3-round gravity-arcing Depth-Charge Mortar (uses custom ordCfg stats when Hangar-equipped + magma module!)
         const slagMod = hasMod(p, 'goliath_slag_injector');
-        for (let k = 0; k < spec.torpedo.count; k++) {
-          const lateral = (k - (spec.torpedo.count - 1) * 0.5) * 2.2;
+        const magmaMod = applySlotCModuleEffectsOnAction(p, 'mortar');
+        const oCount = useCustomOrd ? ordCfg.count : spec.torpedo.count;
+        const oSpd = useCustomOrd ? ordCfg.speedMps : spec.torpedo.speedMps;
+        const oDmg = useCustomOrd ? ordCfg.damage : spec.torpedo.damage;
+        const oRes = useCustomOrd ? ordCfg.resonance : spec.torpedo.resonance;
+        const oSplash = (useCustomOrd ? ordCfg.splashRadiusM : spec.torpedo.splashRadiusM) + (magmaMod?.bonusRadiusM || 0);
+        const oGrav = useCustomOrd ? (ordCfg.gravityY || 14.5) : 14.5;
+        for (let k = 0; k < oCount; k++) {
+          const lateral = (k - (oCount - 1) * 0.5) * 2.2;
           const spreadYaw = (k - 1) * 0.08;
           const lx = basis.forward[0] + basis.right[0] * spreadYaw;
           const ly = basis.forward[1] + 0.32;
@@ -2210,33 +2429,35 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               p.pos[2] + basis.right[2] * lateral + basis.forward[2] * 2.4,
             ],
             prevPos: [...p.pos],
-            vel: [
-              (lx / lLen) * spec.torpedo.speedMps,
-              (ly / lLen) * spec.torpedo.speedMps,
-              (lz / lLen) * spec.torpedo.speedMps,
-            ],
-            gravity: 14.5,
-            speed: spec.torpedo.speedMps,
-            damage: spec.torpedo.damage * dmgMult,
-            resonance: spec.torpedo.resonance * resMult,
-            splashRadiusM: spec.torpedo.splashRadiusM,
+            vel: [(lx / lLen) * oSpd, (ly / lLen) * oSpd, (lz / lLen) * oSpd],
+            gravity: oGrav,
+            speed: oSpd,
+            damage: oDmg * dmgMult,
+            resonance: oRes * resMult,
+            splashRadiusM: oSplash,
             pierceShieldFactor: 0.45,
-            burnDuration: slagMod ? 3.5 : 0,
-            burnDps: slagMod ? 28 : 0,
+            burnDuration: magmaMod ? magmaMod.burnDuration : slagMod ? 3.5 : 0,
+            burnDps: magmaMod ? magmaMod.burnDps : slagMod ? 28 : 0,
             age: 0,
             maxAge: 5.5,
             radius: 1.35,
             targetId: null,
-            _grazedBy: new Set(),
+            _grazedBy: null,
           });
         }
         state.stats.whiffVfxCount++;
         pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'depth_mortar', pos: [...p.pos], ownerId: p.id });
       } else if ((useCustomOrd && ordCfg.id === 'emp_shock_mine') || (!useCustomOrd && p.frameId === 'specter')) {
-        // 2-round EMP Resonance Torpedo (12m AoE, or 16m with specter_phase_cloak, jams + breaks shields)
+        // 2-round EMP Resonance Torpedo (uses custom ordCfg stats when Hangar-equipped!)
         const cloakMod = hasMod(p, 'specter_phase_cloak');
-        for (let k = 0; k < spec.torpedo.count; k++) {
-          const lateral = (k - (spec.torpedo.count - 1) * 0.5) * 2.2;
+        const oCount = useCustomOrd ? ordCfg.count : spec.torpedo.count;
+        const oSpd = useCustomOrd ? ordCfg.speedMps : spec.torpedo.speedMps;
+        const oDmg = useCustomOrd ? ordCfg.damage : spec.torpedo.damage;
+        const oRes = useCustomOrd ? ordCfg.resonance : spec.torpedo.resonance;
+        const oSplash = (useCustomOrd ? ordCfg.splashRadiusM : spec.torpedo.splashRadiusM) + (cloakMod ? 4 : 0);
+        const oTurn = useCustomOrd ? (ordCfg.homingTurnRate || 2.2) : spec.torpedo.turnRateRad;
+        for (let k = 0; k < oCount; k++) {
+          const lateral = (k - (oCount - 1) * 0.5) * 2.2;
           state.projectiles.push({
             id: `proj_${state.nextEntityId++}`,
             type: 'emp_torpedo',
@@ -2248,30 +2469,32 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               p.pos[2] + basis.right[2] * lateral + basis.forward[2] * 2.5,
             ],
             prevPos: [...p.pos],
-            vel: [
-              basis.forward[0] * spec.torpedo.speedMps,
-              basis.forward[1] * spec.torpedo.speedMps,
-              basis.forward[2] * spec.torpedo.speedMps,
-            ],
-            speed: spec.torpedo.speedMps,
-            turnRate: spec.torpedo.turnRateRad,
-            damage: spec.torpedo.damage * dmgMult,
-            resonance: spec.torpedo.resonance * resMult,
-            splashRadiusM: cloakMod ? spec.torpedo.splashRadiusM + 4 : spec.torpedo.splashRadiusM,
-            empJamSec: cloakMod ? 5.2 : 4.0,
+            vel: [basis.forward[0] * oSpd, basis.forward[1] * oSpd, basis.forward[2] * oSpd],
+            speed: oSpd,
+            turnRate: oTurn,
+            damage: oDmg * dmgMult,
+            resonance: oRes * resMult,
+            splashRadiusM: oSplash,
+            empJamSec: cloakMod ? 5.2 : (useCustomOrd ? (ordCfg.empJamSec || 4.0) : 4.0),
             age: 0,
             maxAge: 5.5,
             radius: 1.4,
             targetId: lockTarget ? lockTarget.id : null,
-            _grazedBy: new Set(),
+            _grazedBy: null,
           });
         }
         state.stats.whiffVfxCount++;
         pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'emp_torpedo', pos: [...p.pos], ownerId: p.id });
       } else {
-        // Breaker: 2-round homing Siege Torpedo Salvo (11m AoE, 2-stage cold-eject -> ignition)
-        for (let k = 0; k < spec.torpedo.count; k++) {
-          const lateral = (k - (spec.torpedo.count - 1) * 0.5) * 2.4;
+        // Breaker: 2-round homing Siege Torpedo Salvo (uses custom ordCfg stats when Hangar-equipped!)
+        const oCount = useCustomOrd ? ordCfg.count : spec.torpedo.count;
+        const oSpd = useCustomOrd ? ordCfg.speedMps : spec.torpedo.speedMps;
+        const oDmg = useCustomOrd ? ordCfg.damage : spec.torpedo.damage;
+        const oRes = useCustomOrd ? ordCfg.resonance : spec.torpedo.resonance;
+        const oSplash = useCustomOrd ? ordCfg.splashRadiusM : spec.torpedo.splashRadiusM;
+        const oCold = useCustomOrd ? (ordCfg.coldLaunchSec || 0.24) : 0.24;
+        for (let k = 0; k < oCount; k++) {
+          const lateral = (k - (oCount - 1) * 0.5) * 2.4;
           const coldSpd = 20;
           state.projectiles.push({
             id: `proj_${state.nextEntityId++}`,
@@ -2284,24 +2507,20 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               p.pos[2] + basis.right[2] * lateral + basis.forward[2] * 2.5,
             ],
             prevPos: [...p.pos],
-            vel: [
-              basis.forward[0] * coldSpd,
-              basis.forward[1] * coldSpd,
-              basis.forward[2] * coldSpd,
-            ],
-            coldLaunchSec: 0.24,
+            vel: [basis.forward[0] * coldSpd, basis.forward[1] * coldSpd, basis.forward[2] * coldSpd],
+            coldLaunchSec: oCold,
             stage: 'cold_eject',
             dragK: 0.0012,
-            speed: spec.torpedo.speedMps,
+            speed: oSpd,
             turnRate: Math.max(2.8, spec.torpedo.turnRateRad || 2.8),
-            damage: spec.torpedo.damage * dmgMult,
-            resonance: spec.torpedo.resonance * resMult,
-            splashRadiusM: spec.torpedo.splashRadiusM,
+            damage: oDmg * dmgMult,
+            resonance: oRes * resMult,
+            splashRadiusM: oSplash,
             age: 0,
             maxAge: 5.5,
             radius: 1.4,
             targetId: lockTarget ? lockTarget.id : null,
-            _grazedBy: new Set(),
+            _grazedBy: null,
           });
         }
         state.stats.whiffVfxCount++;
@@ -2453,8 +2672,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           if (vault.winchProgress >= 1.0) {
             vault.claimed = true;
             state.stats.vaultsCrackedCount = (state.stats.vaultsCrackedCount || 0) + 1;
-            const instantShare = Math.round(vault.salvageValue * 0.2);
-            const cargoShare = vault.salvageValue - instantShare;
+            const vaultPrestige = 1.0 + (p.prestigeRank || state.sinkInventory?.prestigeRank || 0) * 0.10;
+            const vaultVal = Math.round(vault.salvageValue * vaultPrestige);
+            const instantShare = Math.round(vaultVal * 0.2);
+            const cargoShare = vaultVal - instantShare;
             state.teamScores[p.team] = (state.teamScores[p.team] || 0) + instantShare;
             p.carriedSalvage += cargoShare;
             advanceContract(state, 'black_box_sweep', 1, p.team);
@@ -2688,14 +2909,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         if (ex.progressSec >= (ex.durationSec || EXTRACTION_WINCH_SEC)) {
           let totalCargo = 0;
           let maxAugExtractBonus = 0;
+          let maxPrestigeBonus = 0;
           for (let k = 0; k < defenders.length; k++) {
             totalCargo += defenders[k].carriedSalvage || 0;
             defenders[k].carriedSalvage = 0;
             clearPlayerCursedRelics(defenders[k]);
             const dMods = computePlayerAugmentModifiers(defenders[k]);
             if (dMods.extractionMultBonus > maxAugExtractBonus) maxAugExtractBonus = dMods.extractionMultBonus;
+            const prb = (defenders[k].prestigeRank || 0) * 0.10;
+            if (prb > maxPrestigeBonus) maxPrestigeBonus = prb;
           }
-          const banked = Math.round(totalCargo * (1.25 + maxAugExtractBonus));
+          const banked = Math.round(totalCargo * (1.25 + maxAugExtractBonus) * (1.0 + maxPrestigeBonus));
           state.teamScores[ex.ownerTeam] = (state.teamScores[ex.ownerTeam] || 0) + banked;
           state.stats.extractionsCount++;
           const finishedTeam = ex.ownerTeam;
@@ -2729,8 +2953,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   // 1b2. v3.0 Physical Dive-Bell Extraction Gates (Bank 28s holdout vs Descend escalation)
   stepDiveBellGates(state, dt);
 
-  // 1b3. v4.0 Multi-Stage Expedition Campaign progression, Story Beacons & Extraction Unlock
-  stepExpeditionCampaign(state, dt, resolvedControls);
+  // 1b3. v4.0 Multi-Stage Expedition Campaign progression (ONLY in legacy Operations mode, never split-brain in Open World)
+  if (!state.v8Campaign?.active) {
+    stepExpeditionCampaign(state, dt, resolvedControls);
+  }
   // 1b4. v8.0 Seamless Open-World Campaign & 12+ POI discovery
   if (state.v8Campaign?.active) stepOpenWorldCampaign(state);
 
@@ -2867,6 +3093,12 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         allEnemies: state.enemies,
         operationId: state.operationId,
         campaignStageIndex: state.v4Campaign?.stageIndex || 0,
+        windupTelegraphs: true,
+        tokenPool: state.tokenPool,
+        siltClouds: state.v5Events?.siltClouds,
+        colliders: state.landmarkColliders,
+        seed: state.seed,
+        rng: state._rng,
         onBossEvent: (evt) => pendingBossEvents.push(evt),
         onLeechDrain: ({ enemy, target, capDrain, hpDamage }) => {
           if (!target || !target.alive) return;
@@ -2934,12 +3166,41 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    // AEGIS KRAKEN-CORE Phase 2+ rotating crimson UNBLOCKABLE Containment Laser Grid check
+    // Charybdis telegraphed charge bite/ram contact hitbox
+    if (e.alive && e.archetype === 'charybdis_leviathan') {
+      for (let j = 0; j < state.players.length; j++) {
+        const pl = state.players[j];
+        if (!pl.alive) continue;
+        const bite = checkCharybdisChargeBite(e, pl, dt);
+        if (bite) {
+          const tMods = computePlayerAugmentModifiers(pl);
+          const bRes = applyCombatHit(pl, {
+            rawDamage: bite.damage * (e.damageMult || 1),
+            resonanceImpact: bite.resonance,
+            attackerTeam: 'wild',
+            attackerId: e.id,
+            hitDir: bite.hitDir,
+            telegraphType: bite.telegraphType,
+            augMods: tMods,
+          });
+          if (bRes.parried && bRes.parryResult) {
+            applyParrySuccessRewards(state, pl, e, bRes.parryResult, tMods, { instantReflect: true });
+          } else {
+            pl.vel[0] += bite.hitDir[0] * bite.knockback;
+            pl.vel[1] += bite.hitDir[1] * bite.knockback * 0.5;
+            pl.vel[2] += bite.hitDir[2] * bite.knockback;
+            if (bRes.killed) handlePlayerDowned(state, pl, e.id, 'wild');
+          }
+        }
+      }
+    }
+
+    // AEGIS KRAKEN-CORE Phase 2+ rotating crimson UNBLOCKABLE Containment Laser Grid (Phase 3 vertical tilt!)
     if (e.alive && e.archetype === 'kraken_core' && e.laserActiveTimer > 0) {
       for (let j = 0; j < state.players.length; j++) {
         const pl = state.players[j];
         if (!pl.alive) continue;
-        if (checkKrakenLaserGridHit(e, pl.pos, pl.radiusM || 1.65)) {
+        if (checkKrakenTiltedLaserHit(e, pl.pos, pl.radiusM || 1.65)) {
           const lRes = applyCombatHit(pl, {
             rawDamage: 72 * dt * (e.damageMult || 1),
             resonanceImpact: 14 * dt,
@@ -3040,6 +3301,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     const projPhys = stepProjectileUnderwaterPhysics(pr, dt, prTargets);
     if (projPhys.ignitedNow) {
       pushEvent(state, { kind: 'torpedo_ignite', audio: true, type: pr.type, pos: [...pr.pos], ownerId: pr.ownerId });
+    }
+
+    // Ballistic Cover Check: destructible coral pillars (silt stealth clouds!), reactor cores, solid landmarks
+    if (pr.type !== 'harpoon') {
+      const coverHit = checkProjectileCoverHit(state, pr);
+      if (coverHit?.blocked) {
+        pushEvent(state, { kind: 'impact', audio: true, type: pr.type, pos: coverHit.pos, damage: 0, coverKind: coverHit.kind });
+        continue;
+      }
     }
 
     // Seabed hit check (harpoons latch onto terrain; mortars/torpedoes detonate AoE splash!)
@@ -3145,18 +3415,53 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       continue;
     }
 
-    // Swept CCD hit check against valid targets (including Charybdis multi-segment spine & weak nodes)
+    // Harpoon latch onto v5 dynamic unstable Reactor Cores
+    if (pr.type === 'harpoon' && Array.isArray(state.v5Events?.reactorCores)) {
+      let hitRc = null;
+      for (let k = 0; k < state.v5Events.reactorCores.length; k++) {
+        const rc = state.v5Events.reactorCores[k];
+        if (!rc || !rc.alive || !rc.pos) continue;
+        if (segmentSphereHit(pr.prevPos, pr.pos, rc.pos, (rc.radiusM || 2.1) + pr.radius) >= 0) {
+          hitRc = rc;
+          break;
+        }
+      }
+      if (hitRc) {
+        const owner = state.players.find((pl) => pl.id === pr.ownerId);
+        if (owner && owner.alive) {
+          hitRc.towedByPlayerId = owner.id;
+          owner.tether = {
+            active: true,
+            targetType: 'reactor_core',
+            targetId: hitRc.id,
+            anchorPos: [...hitRc.pos],
+            restLength: 12,
+            reeling: false,
+            age: 0,
+          };
+          pushEvent(state, { kind: 'harpoon_latch', audio: true, ownerId: owner.id, targetId: hitRc.id, pos: [...hitRc.pos] });
+          continue;
+        }
+      }
+    }
+
+    // Swept CCD hit check against valid targets (zero-GC candidate iteration + hitbox asymmetry)
     let hitEntity = null;
     let hitSegIndex = -1;
     let hitWeakNode = null;
-    const candidates =
-      pr.team === 'wild'
-        ? state.players
-        : [...state.enemies, ...(state.mode === 'pvpve_2v2' ? state.players : [])];
+    const isWildProj = pr.team === 'wild';
+    const checkPlayers = isWildProj || state.mode === 'pvpve_2v2';
+    const totalCandCount = isWildProj
+      ? state.players.length
+      : state.enemies.length + (checkPlayers ? state.players.length : 0);
 
-    for (let c = 0; c < candidates.length; c++) {
-      const target = candidates[c];
-      if (!target.alive || target.id === pr.ownerId || target.team === pr.team) continue;
+    for (let c = 0; c < totalCandCount; c++) {
+      const target = isWildProj
+        ? state.players[c]
+        : c < state.enemies.length
+          ? state.enemies[c]
+          : state.players[c - state.enemies.length];
+      if (!target || !target.alive || target.id === pr.ownerId || target.team === pr.team) continue;
 
       // Hydro-Graze boost dodge check against hostile projectiles passing within 4.5m!
       if (target.kind === 'player' && target.grazeWindowTimer > 0 && pr.team !== target.team) {
@@ -3228,8 +3533,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         }
       }
 
-      // Check primary sphere
-      const tHit = segmentSphereHit(pr.prevPos, pr.pos, target.pos, target.radiusM + pr.radius);
+      // Check primary sphere with AAA hitbox asymmetry (player hurtbox 0.85x, player shot 1.15x)
+      const effTargetR = getEffectiveHitRadius(target, pr.team);
+      const tHit = segmentSphereHit(pr.prevPos, pr.pos, target.pos, effTargetR + pr.radius);
       if (tHit >= 0) {
         hitEntity = target;
         hitSegIndex = 0;
@@ -3347,7 +3653,16 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
         // Splash damage around direct hit for Torpedoes, EMP Torpedoes, and Mortars
         if (pr.splashRadiusM > 0) {
-          const splashHits = applySplashDamage(pr.pos, pr.splashRadiusM, candidates, {
+          let splashList = state.enemies;
+          if (isWildProj) {
+            splashList = state.players;
+          } else if (checkPlayers) {
+            _splashTargetBuf.length = 0;
+            for (let si = 0; si < state.enemies.length; si++) _splashTargetBuf.push(state.enemies[si]);
+            for (let si = 0; si < state.players.length; si++) _splashTargetBuf.push(state.players[si]);
+            splashList = _splashTargetBuf;
+          }
+          const splashHits = applySplashDamage(pr.pos, pr.splashRadiusM, splashList, {
             rawDamage: pr.damage * 0.75,
             resonanceImpact: pr.resonance * 0.75,
             attackerTeam: pr.team,
@@ -3450,7 +3765,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
   if (state.matchStatus === 'active') {
     // v4.0 Victory Gate: Campaign ops NEVER auto-win on salvage quota; requires voluntary player Dive-Bell extraction!
-    if (canCompleteOperationVictory(state)) {
+    // Open-World Campaign (v8) NEVER auto-ends on legacy OP 01 completion rules.
+    if (!state.v8Campaign?.active && canCompleteOperationVictory(state)) {
       state.matchStatus = 'victory';
       state.winnerTeam =
         state.mode === 'pvpve_2v2' &&

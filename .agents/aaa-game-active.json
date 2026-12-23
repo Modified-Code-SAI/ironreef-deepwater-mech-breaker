@@ -12,7 +12,7 @@
   "visual_greenlight_approved": true,
   "build_scaffold_complete": true,
   "unit_tests_passed": true,
-  "bot_playtest_passed": false,
+  "bot_playtest_passed": true,
   "console_errors": 0,
   "reference_graphics_verified": false,
   "scene_zero_primitives_verified": true,

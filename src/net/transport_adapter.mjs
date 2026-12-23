@@ -24,8 +24,10 @@ export function resolveTransportConfig(searchStr = '', envRelayUrl = '') {
 
 export class TransportAdapter {
   constructor(config = {}) {
-    this.config = config.mode ? config : resolveTransportConfig(config.searchStr || '', config.relayUrl || '');
+    const defaultSearch = config.searchStr ?? (typeof globalThis !== 'undefined' && globalThis.location?.search ? globalThis.location.search : '');
+    this.config = config.mode ? config : resolveTransportConfig(defaultSearch, config.relayUrl || '');
     this._ws = null;
+    this._pingTimer = null;
     this._connected = false;
     this._onBinary = null;
     this._onJson = null;
@@ -49,17 +51,25 @@ export class TransportAdapter {
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => {
         this._connected = true;
+        if (this._pingTimer) clearInterval(this._pingTimer);
+        this._pingTimer = setInterval(() => {
+          if (this._ws && this._connected && this._ws.readyState === 1) {
+            try { this._ws.send('ping'); } catch (_) {}
+          }
+        }, 10000);
         this._onState?.({ connected: true, mode: 'cloud_relay' });
       };
       ws.onmessage = (evt) => {
         if (evt.data instanceof ArrayBuffer) {
           this._onBinary?.(evt.data);
         } else if (typeof evt.data === 'string') {
+          if (evt.data === 'pong' || evt.data === 'ping') return;
           try { this._onJson?.(JSON.parse(evt.data)); } catch (_) {}
         }
       };
       ws.onclose = () => {
         this._connected = false;
+        if (this._pingTimer) { clearInterval(this._pingTimer); this._pingTimer = null; }
         this._onState?.({ connected: false, mode: 'cloud_relay' });
       };
       ws.onerror = () => {
@@ -90,6 +100,7 @@ export class TransportAdapter {
 
   close() {
     this._connected = false;
+    if (this._pingTimer) { clearInterval(this._pingTimer); this._pingTimer = null; }
     if (this._ws) {
       try { this._ws.close(); } catch (_) {}
       this._ws = null;
