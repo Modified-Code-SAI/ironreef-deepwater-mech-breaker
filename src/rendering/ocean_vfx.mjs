@@ -84,8 +84,10 @@ export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
           // Expanding sleek underwater cavitation refraction ripple (thin realistic caustic ring, zero opaque donut)
           float ringR = mix(0.24, 0.88, uProgress);
           float bandW = mix(0.085, 0.032, uProgress);
-          float mainRing = exp(-pow((r - ringR) / max(bandW, 0.01), 2.0));
-          float innerRing = exp(-pow((r - ringR * 0.74) / max(bandW * 0.65, 0.01), 2.0)) * 0.34;
+          float dMain = (r - ringR) / max(bandW, 0.01);
+          float mainRing = exp(-(dMain * dMain));
+          float dIn = (r - ringR * 0.74) / max(bandW * 0.65, 0.01);
+          float innerRing = exp(-(dIn * dIn)) * 0.34;
           float edgeMask = 1.0 - smoothstep(0.84, 0.99, r);
 
           // Chromatic water-refraction edge shift (cyan outer, white-gold hot crest)
@@ -434,7 +436,7 @@ function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
 
-  const haloGeo = new THREE.SphereGeometry(0.22, 12, 8);
+  const haloGeo = new THREE.SphereGeometry(0.10, 12, 8);
   const slots = [];
   let cursor = 0;
   for (let i = 0; i < count; i++) {
@@ -949,7 +951,7 @@ export class OceanVFXSystem {
           col = mix(uFogColor, col, colorMerge);
 
           // Smoothly fade surface canopy to exact 0.0 in deep water (zero abyssal glow at -450m!)
-          float depthFade = smoothstep(140.0, 15.0, max(-uCameraWorldPos.y, 0.0));
+          float depthFade = 1.0 - smoothstep(15.0, 140.0, max(-uCameraWorldPos.y, 0.0));
           float smoothAlpha = horizonFade * horizonFade;
           float alpha = clamp(smoothAlpha * (0.20 + 0.54 * snellWindow) * depthFade, 0.0, 0.80);
           if (alpha < 0.006) discard;
@@ -1043,7 +1045,7 @@ export class OceanVFXSystem {
 
           // Keep motes submerged below ocean surface Y=0
           float worldY = scenePos.y + uOriginOffset.y;
-          float submergedMask = smoothstep(0.0, -2.5, worldY);
+          float submergedMask = 1.0 - smoothstep(-2.5, 0.0, worldY);
 
           float dist = length(rel);
           float distFade = (1.0 - smoothstep(halfBox * 0.55, halfBox * 0.96, dist)) * smoothstep(3.2, 7.5, dist);
@@ -1183,7 +1185,7 @@ export class OceanVFXSystem {
           vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
           float lobe = 0.5 + 0.28 * sin(ruv.x * 11.5 + vPhase) * cos(ruv.y * 10.5 - vPhase)
                      + 0.22 * cos((ruv.x - ruv.y) * 16.0 + uTime * 0.9);
-          float radialSoft = smoothstep(0.50, 0.06, r + (0.5 - lobe) * 0.14);
+          float radialSoft = 1.0 - smoothstep(0.06, 0.50, r + (0.5 - lobe) * 0.14);
 
           float fadeIn = smoothstep(0.0, 0.14, vAge01);
           float fadeOut = 1.0 - smoothstep(0.52, 1.0, vAge01);
@@ -1192,7 +1194,7 @@ export class OceanVFXSystem {
           // Dense dark volcanic sulfide mineral smoke + intense 1800K magma under-illumination near mouth (vAge01 < 0.30)
           vec3 darkCore = vec3(0.032, 0.036, 0.048);
           vec3 mineralRim = vec3(0.11, 0.13, 0.16);
-          vec3 smokeCol = mix(mineralRim, darkCore, smoothstep(0.45, 0.04, r));
+          vec3 smokeCol = mix(mineralRim, darkCore, 1.0 - smoothstep(0.04, 0.45, r));
 
           float mouthGlow = (1.0 - smoothstep(0.0, 0.30, vAge01)) * vHeat01 * smoothstep(0.08, 0.48, uv.y + 0.38);
           smokeCol += vec3(1.18, 0.42, 0.06) * mouthGlow * 1.35;
@@ -1698,10 +1700,11 @@ export class OceanVFXSystem {
     return attachV7MechThrusters(this._thrusters, mechId, mechRoot, createVolumetricBeamMaterial, opts);
   }
 
-  updateMechThrusters(mechId, speedMps = 0, boostActive = false, colorHex = '#38bdf8', dt = 0.016, scenePos = null) {
+  updateMechThrusters(mechId, speedMps = 0, boostActive = false, colorHex = '#38bdf8', dt = 0.016, scenePos = null, hovering = false) {
     updateV7MechThrusters(this._thrusters, mechId, {
       speedMps,
       boostActive,
+      hovering,
       colorHex,
       dt,
       elapsedSec: this._elapsedSec,
@@ -1757,7 +1760,7 @@ export class OceanVFXSystem {
       this._mechWakes.set(mechId, pair);
     }
 
-    const active = speedMps > 2.6 || isBoosting;
+    const active = speedMps > 5.2 || isBoosting;
     if (!active) {
       pair.left.pushSample(_vA, _vB, false);
       pair.right.pushSample(_vA, _vB, false);
@@ -1774,17 +1777,17 @@ export class OceanVFXSystem {
     const ry = Array.isArray(rightDir) ? rightDir[1] : rightDir.y;
     const rz = Array.isArray(rightDir) ? rightDir[2] : rightDir.z;
 
-    const width = isBoosting ? 0.68 : THREE.MathUtils.clamp(speedMps * 0.026, 0.22, 0.52);
-    const backDist = 1.45;
-    const jetHeight = 2.55;
+    const width = isBoosting ? 0.34 : THREE.MathUtils.clamp(speedMps * 0.018, 0.14, 0.28);
+    const backDist = 1.15;
+    const jetHeight = 2.94;
 
     // Left thruster nozzle wake
-    _vA.set(px - fx * backDist - rx * 0.88, py + jetHeight, pz - fz * backDist - rz * 0.88);
+    _vA.set(px - fx * backDist - rx * 0.56, py + jetHeight, pz - fz * backDist - rz * 0.56);
     _vB.set(_vA.x - rx * width, _vA.y - width * 0.25, _vA.z - rz * width);
     pair.left.pushSample(_vA, _vB, true);
 
     // Right thruster nozzle wake
-    _vA.set(px - fx * backDist + rx * 0.88, py + jetHeight, pz - fz * backDist + rz * 0.88);
+    _vA.set(px - fx * backDist + rx * 0.56, py + jetHeight, pz - fz * backDist + rz * 0.56);
     _vB.set(_vA.x + rx * width, _vA.y - width * 0.25, _vA.z + rz * width);
     pair.right.pushSample(_vA, _vB, true);
   }
@@ -1793,6 +1796,8 @@ export class OceanVFXSystem {
    * Update 64-segment cavitation ribbon wake behind homing torpedoes or harpoon darts (zero-GC pooled).
    */
   updateProjectileWake(projId, scenePos, velDir, { hex = '#38bdf8', edgeHex = '#ffffff', halfWidth = 0.24 } = {}) {
+    // Sleek supercavitating vapor thread (55% tighter than v8 to prevent fuzzy corner smears)
+    halfWidth = Math.min(Number(halfWidth) || 0.11, projId && String(projId).includes('torp') ? 0.14 : 0.11);
     let rec = this._projectileWakes.get(projId);
     if (!rec) {
       let trail = this._freeProjectileWakes.pop();
@@ -2042,15 +2047,26 @@ export class OceanVFXSystem {
     const col = hex || colorHex || '#22d3ee';
     const sc = Number.isFinite(scale) && scale > 0 ? scale : 1.0;
     const waveScale = Math.min(3.8, (isCrit ? 2.15 : 1.35) * Math.min(2.0, 0.72 + sc * 0.28) * Math.max(0.75, radius / 5.5));
+    // Riot 5-tier 4-phase impact: hot amber-white core spike + crisp sparks + buoyant bubbles
     this.vfxPool.spawnBurst(scenePos, {
-      hex: isCrit ? '#fde68a' : '#bae6fd',
-      hdrBoost: isCrit ? 2.4 : 1.55,
-      count: isCrit ? 26 : Math.min(24, Math.round(14 * Math.min(sc, 1.6))),
+      hex: '#1c1917',
+      hdrBoost: 0.5,
+      count: Math.min(10, isCrit ? 8 : 5),
+      speed: 2.2,
+      spread: 0.6,
+      upBias: 0.4,
+      lifeSec: 0.32,
+      gravity: 0.2,
+    });
+    this.vfxPool.spawnBurst(scenePos, {
+      hex: isCrit ? '#fde68a' : '#ffedd5',
+      hdrBoost: isCrit ? 2.4 : 1.75,
+      count: isCrit ? 24 : Math.min(20, Math.round(12 * Math.min(sc, 1.5))),
       speed: (isCrit ? 8.2 : 5.4) * Math.min(1.35, 0.8 + sc * 0.2),
-      spread: 1.05,
-      upBias: 1.55,
-      lifeSec: 0.68,
-      gravity: 1.85, // Buoyant cavitation bubbles drift upward!
+      spread: 1.0,
+      upBias: 1.65,
+      lifeSec: 0.62,
+      gravity: 1.85,
     });
     if (this.refractionShockwaves) {
       this.refractionShockwaves.spawn(scenePos, camera, {
@@ -2095,43 +2111,37 @@ export class OceanVFXSystem {
    * Crisp zero-allocation directional underwater weapon muzzle flash + forward cavitation sparks & bubble puff
    * oriented along barrel aim vector `dir` directly at the barrel tip socket.
    */
-  spawnMuzzleFlash(scenePos, camera = null, { colorHex = '#38bdf8', scale = 1.0, dir = null } = {}) {
+  spawnMuzzleFlash(scenePos, camera = null, { colorHex = '#ff9e2c', scale = 1.0, dir = null } = {}) {
     if (!scenePos) return;
     const sc = Number.isFinite(scale) && scale > 0 ? scale : 1.0;
+    const flashCol = colorHex === '#38bdf8' ? '#ff9e2c' : colorHex;
     if (this.muzzleFlashes) {
       this.muzzleFlashes.spawn(scenePos, dir, {
-        colorHex,
-        scale: 1.28 * sc,
-        durationSec: 0.165,
-      });
-    }
-    if (this.refractionShockwaves) {
-      this.refractionShockwaves.spawn(scenePos, camera, {
-        colorHex,
-        scale: 0.64 * sc,
-        durationSec: 0.18,
+        colorHex: flashCol,
+        scale: 0.92 * sc,
+        durationSec: 0.115,
       });
     }
     if (this.velocitySparks) {
       this.velocitySparks.spawn(scenePos, {
-        colorHex,
-        count: Math.max(8, Math.round(11 * sc)),
-        speed: 16.0 * sc,
+        colorHex: '#fbbf24',
+        count: Math.max(9, Math.round(11 * sc)),
+        speed: 17.5 * sc,
         scale: 0.92 * sc,
-        lifeSec: 0.28,
-        gravity: 0.55,
+        lifeSec: 0.22,
+        gravity: 0.45,
         dir,
-        coneSpread: 0.36,
+        coneSpread: 0.30,
       });
     }
     this.vfxPool.spawnBurst(scenePos, {
       hex: '#e0f2fe',
-      hdrBoost: 2.55,
-      count: Math.max(5, Math.round(7 * sc)),
-      speed: 3.8,
-      spread: 0.68,
-      upBias: 1.15,
-      lifeSec: 0.42,
+      hdrBoost: 1.15,
+      count: Math.max(3, Math.round(4 * sc)),
+      speed: 2.8,
+      spread: 0.48,
+      upBias: 1.05,
+      lifeSec: 0.36,
       gravity: 1.9,
     });
   }
@@ -2273,60 +2283,61 @@ export class OceanVFXSystem {
           varying vec2 vUv;
           void main() {
             float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-            float core = pow(ndotv, 1.55);
+            float core = pow(max(ndotv, 0.0001), 1.55);
             float rim = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 1.85);
+            float axialFade = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.74, 1.0, vUv.y));
             float pulse = 1.0 + sin(uTime * uPulseFreq + vUv.y * 12.0) * uPulseAmp;
-            vec3 col = mix(uRimCol * 1.55, uCoreCol * 2.35, core) * pulse;
-            col += uRimCol * rim * 1.35 * pulse;
-            float alpha = clamp((0.42 + core * 0.64 + rim * 0.48) * uOpacity, 0.0, 0.99);
+            vec3 col = mix(uRimCol * 1.08, uCoreCol * 1.38, core) * pulse;
+            col += uRimCol * rim * 0.85 * pulse;
+            float alpha = clamp((0.28 + core * 0.48 + rim * 0.36) * axialFade * uOpacity, 0.0, 0.78);
             if (alpha < 0.01) discard;
-            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.8)), alpha);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(1.85)), alpha);
           }
         `,
       });
 
-    // Geometries aligned along +Z (matching Object3D.lookAt(pos + velDir) in src/main.mjs)
-    const cavOuterGeo = new THREE.CylinderGeometry(0.038, 0.125, 2.35, 10, 1, false);
+    // Geometries aligned along +Z (slimmed open-ended tracers so zero cream-white bars blow out bloom)
+    const cavOuterGeo = new THREE.CylinderGeometry(0.018, 0.055, 1.35, 10, 1, true);
     cavOuterGeo.rotateX(Math.PI * 0.5);
-    const cavCoreGeo = new THREE.CylinderGeometry(0.022, 0.068, 1.9, 8, 1, false);
+    const cavCoreGeo = new THREE.CylinderGeometry(0.010, 0.028, 1.05, 8, 1, true);
     cavCoreGeo.rotateX(Math.PI * 0.5);
-    cavCoreGeo.translate(0, 0, 0.12);
+    cavCoreGeo.translate(0, 0, 0.08);
 
-    const plasmaOuterGeo = new THREE.CylinderGeometry(0.065, 0.175, 2.8, 10, 1, false);
+    const plasmaOuterGeo = new THREE.CylinderGeometry(0.026, 0.072, 1.55, 10, 1, true);
     plasmaOuterGeo.rotateX(Math.PI * 0.5);
-    const plasmaCoreGeo = new THREE.CylinderGeometry(0.036, 0.095, 2.35, 8, 1, false);
+    const plasmaCoreGeo = new THREE.CylinderGeometry(0.014, 0.038, 1.22, 8, 1, true);
     plasmaCoreGeo.rotateX(Math.PI * 0.5);
-    plasmaCoreGeo.translate(0, 0, 0.14);
+    plasmaCoreGeo.translate(0, 0, 0.10);
 
-    const railNeedleGeo = new THREE.CylinderGeometry(0.022, 0.068, 3.6, 8, 1, false);
+    const railNeedleGeo = new THREE.CylinderGeometry(0.012, 0.032, 2.0, 8, 1, true);
     railNeedleGeo.rotateX(Math.PI * 0.5);
-    const railSheathGeo = new THREE.CylinderGeometry(0.055, 0.13, 3.1, 8, 1, true);
+    const railSheathGeo = new THREE.CylinderGeometry(0.026, 0.062, 1.7, 8, 1, true);
     railSheathGeo.rotateX(Math.PI * 0.5);
-    railSheathGeo.translate(0, 0, -0.15);
+    railSheathGeo.translate(0, 0, -0.10);
 
-    const mortarOrbGeo = new THREE.SphereGeometry(0.46, 16, 12);
-    const mortarRimGeo = new THREE.TorusGeometry(0.64, 0.065, 8, 24);
+    const mortarOrbGeo = new THREE.SphereGeometry(0.36, 16, 12);
+    const mortarRimGeo = new THREE.TorusGeometry(0.52, 0.048, 8, 24);
 
-    const empBodyGeo = new THREE.SphereGeometry(0.42, 16, 12);
-    empBodyGeo.scale(0.82, 0.82, 2.35);
-    const empAuraGeo = new THREE.TorusGeometry(0.58, 0.055, 8, 24);
+    const empBodyGeo = new THREE.SphereGeometry(0.32, 16, 12);
+    empBodyGeo.scale(0.82, 0.82, 2.05);
+    const empAuraGeo = new THREE.TorusGeometry(0.46, 0.042, 8, 24);
 
-    const lanceCoreGeo = new THREE.CylinderGeometry(0.035, 0.115, 3.6, 10, 1, false);
+    const lanceCoreGeo = new THREE.CylinderGeometry(0.018, 0.048, 1.9, 10, 1, true);
     lanceCoreGeo.rotateX(Math.PI * 0.5);
-    const lanceSheathGeo = new THREE.CylinderGeometry(0.09, 0.24, 3.2, 10, 1, true);
+    const lanceSheathGeo = new THREE.CylinderGeometry(0.042, 0.105, 1.65, 10, 1, true);
     lanceSheathGeo.rotateX(Math.PI * 0.5);
 
-    const plasmaOrbGeo = new THREE.SphereGeometry(0.58, 16, 12);
-    const plasmaOrbHaloGeo = new THREE.SphereGeometry(0.76, 14, 10);
+    const plasmaOrbGeo = new THREE.SphereGeometry(0.44, 16, 12);
+    const plasmaOrbHaloGeo = new THREE.SphereGeometry(0.60, 14, 10);
 
     const mats = {
-      cavAlphaOuter: makeFresnelGlowMat({ coreHex: '#e0f2fe', rimHex: '#22d3ee', pulseFreq: 18.0, pulseAmp: 0.12, opacity: 0.90 }),
-      cavBravoOuter: makeFresnelGlowMat({ coreHex: '#fef3c7', rimHex: '#f59e0b', pulseFreq: 18.0, pulseAmp: 0.12, opacity: 0.90 }),
-      cavCore: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthWrite: false, blending: THREE.AdditiveBlending }),
-      plasmaOuter: makeFresnelGlowMat({ coreHex: '#fde68a', rimHex: '#f97316', pulseFreq: 22.0, pulseAmp: 0.20, opacity: 0.94 }),
-      plasmaCore: new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.98, depthWrite: false, blending: THREE.AdditiveBlending }),
-      railNeedle: new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.98, depthWrite: false, blending: THREE.AdditiveBlending }),
-      railSheath: makeFresnelGlowMat({ coreHex: '#67e8f9', rimHex: '#06b6d4', pulseFreq: 28.0, pulseAmp: 0.18, opacity: 0.65 }),
+      cavAlphaOuter: makeFresnelGlowMat({ coreHex: '#fde68a', rimHex: '#f59e0b', pulseFreq: 18.0, pulseAmp: 0.10, opacity: 0.74 }),
+      cavBravoOuter: makeFresnelGlowMat({ coreHex: '#fed7aa', rimHex: '#ea580c', pulseFreq: 18.0, pulseAmp: 0.10, opacity: 0.74 }),
+      cavCore: new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending }),
+      plasmaOuter: makeFresnelGlowMat({ coreHex: '#fdba74', rimHex: '#ea580c', pulseFreq: 22.0, pulseAmp: 0.16, opacity: 0.76 }),
+      plasmaCore: new THREE.MeshBasicMaterial({ color: 0xfed7aa, transparent: true, opacity: 0.76, depthWrite: false, blending: THREE.AdditiveBlending }),
+      railNeedle: new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.80, depthWrite: false, blending: THREE.AdditiveBlending }),
+      railSheath: makeFresnelGlowMat({ coreHex: '#38bdf8', rimHex: '#0284c7', pulseFreq: 28.0, pulseAmp: 0.15, opacity: 0.54 }),
       mortarFriendly: makeFresnelGlowMat({ coreHex: '#fef08a', rimHex: '#f97316', pulseFreq: 14.0, pulseAmp: 0.26, opacity: 0.95 }),
       mortarEnemy: makeFresnelGlowMat({ coreHex: '#fca5a5', rimHex: '#ef4444', pulseFreq: 16.0, pulseAmp: 0.30, opacity: 0.96 }),
       mortarRimFriendly: makeFresnelGlowMat({ coreHex: '#fbbf24', rimHex: '#ea580c', pulseFreq: 16.0, pulseAmp: 0.35, opacity: 0.78 }),
@@ -2445,8 +2456,8 @@ export class OceanVFXSystem {
     const buoyGeo = new THREE.SphereGeometry(1.15, 16, 12);
     buoyGeo.scale(1.0, 1.35, 1.0);
     const collarGeo = new THREE.CylinderGeometry(0.68, 0.82, 0.95, 12);
-    const beaconColGeo = new THREE.CylinderGeometry(0.65, 1.55, 68.0, 16, 1, true);
-    beaconColGeo.translate(0, 34.0, 0);
+    const beaconColGeo = new THREE.CylinderGeometry(0.12, 1.05, 12.0, 16, 1, true);
+    beaconColGeo.translate(0, 6.0, 0);
 
     const mineBodyGeo = new THREE.IcosahedronGeometry(1.05, 1);
     const mineHaloGeo = new THREE.SphereGeometry(1.75, 16, 12);
@@ -2481,7 +2492,8 @@ export class OceanVFXSystem {
             vec2 p = vUv * 2.0 - 1.0;
             float r = length(p);
             if (r > 1.0 || r < 0.72) discard;
-            float band = exp(-pow((r - 0.90) / 0.06, 2.0));
+            float dBand = (r - 0.90) / 0.06;
+            float band = exp(-(dBand * dBand));
             float ang = atan(p.y, p.x);
             float dash = 0.62 + 0.38 * smoothstep(-0.2, 0.4, sin(ang * 12.0 - uTime * 2.4));
             float alpha = clamp(band * dash * uOpacity, 0.0, 0.72);
@@ -2552,10 +2564,10 @@ export class OceanVFXSystem {
 
       const beaconMat = createVolumetricBeamMaterial({
         colorHex: '#f59e0b',
-        opacity: 0.16,
-        fresnelPower: 1.85,
-        axialStart: 0.04,
-        axialEnd: 0.94,
+        opacity: 0.09,
+        fresnelPower: 2.4,
+        axialStart: 0.08,
+        axialEnd: 0.76,
         isGodRay: false,
       });
       const beaconMesh = markVfx(new THREE.Mesh(beaconColGeo, beaconMat));
@@ -2897,19 +2909,19 @@ export class OceanVFXSystem {
           void main() {
             vec2 p = vUv * 2.0 - 1.0;
             float r = length(p);
-            if (r > 1.0 || r < 0.48) discard;
+            if (r > 1.0 || r < 0.72) discard;
             float ang = atan(p.y, p.x);
-            float outer = exp(-pow((r - 0.86) / 0.055, 2.0));
-            float inner = exp(-pow((r - 0.66) / 0.045, 2.0)) * 0.55;
-            // Parryable = gold 4-chevron counter-pulse crosshair; Unblockable = rapid crimson hazard teeth
+            float dOut = (r - 0.87) / 0.024;
+            float outer = exp(-(dOut * dOut));
+            // Crisp single segmented tactical chevron ring (eliminates blurry double orange donut!)
             float segFreq = mix(10.0, 4.0, uParryable);
             float spin = mix(-6.2, 3.8, uParryable);
-            float pattern = 0.58 + 0.42 * smoothstep(-0.1, 0.5, sin(ang * segFreq + uTime * spin));
-            float flash = 0.80 + 0.20 * sin(uTime * mix(16.0, 11.0, uParryable));
-            vec3 col = mix(uColor * 1.45, vec3(1.0, 0.98, 0.88), outer * 0.42) * flash;
-            float alpha = clamp((outer + inner) * pattern * uOpacity, 0.0, 0.88);
+            float pattern = smoothstep(0.14, 0.56, sin(ang * segFreq + uTime * spin));
+            float flash = 0.86 + 0.14 * sin(uTime * mix(16.0, 11.0, uParryable));
+            vec3 col = mix(uColor * 1.15, vec3(1.0, 0.98, 0.88), outer * 0.22) * flash;
+            float alpha = clamp(outer * pattern * uOpacity, 0.0, 0.54);
             if (alpha < 0.008) discard;
-            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(5.0)), alpha);
+            gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.4)), alpha);
           }
         `,
       });

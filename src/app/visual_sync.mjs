@@ -585,7 +585,7 @@ export function createVisualSync({
 
     const { sockets, aimBones } = cacheMechRigHandles(inst.root);
 
-    const shadow = createMechContactShadow(2.4);
+    const shadow = createMechContactShadow(2.05, { opacity: 0.82, yOffset: 0.04 });
     if (shadow?.mesh) actorsGroup.add(shadow.mesh);
 
     vfx.attachMechFloodlights(p.id, inst.root, {
@@ -594,9 +594,9 @@ export function createVisualSync({
       priority: isLocal ? 10 : 1,
     });
     vfx.attachMechThrusters?.(p.id, inst.root, {
-      offsetX: p.frameId === 'goliath' ? 0.85 : 0.60,
-      offsetY: p.frameId === 'goliath' ? 3.05 : 2.62,
-      offsetZ: 0.92,
+      offsetX: p.frameId === 'goliath' ? 0.80 : p.frameId === 'specter' ? 0.48 : 0.56,
+      offsetY: p.frameId === 'goliath' ? 3.38 : p.frameId === 'specter' ? 2.86 : 2.96,
+      offsetZ: p.frameId === 'goliath' ? 1.08 : p.frameId === 'specter' ? 0.86 : 1.00,
       colorHex: teamHex,
     });
     vfx.attachOverdriveAura(p.id, inst.root, {
@@ -942,9 +942,14 @@ export function createVisualSync({
       if (inTitleMode && p.id === localPlayerId) {
         // Grounded flush on the raised PBR Bathysphere Launch Gantry Pad (top y = groundY + 0.46, zero sand bleed!)
         _tmpScenePos.y = groundY + 0.46 - floatingOrigin.originY;
-        yaw = uiScreen === 'OPTIONS' ? -0.34 : uiScreen === 'MECH_BAY' ? -0.22 : -0.26;
+        const baseYaw = uiScreen === 'OPTIONS' ? -0.34 : uiScreen === 'MECH_BAY' ? -0.22 : -0.26;
+        yaw = baseYaw + (Number(globalThis.__ironreefHangarYawOffset) || 0);
         pitch = 0;
         roll = 0;
+      } else if (!inTitleMode && p.locomotionMode === 'seafloor_walk') {
+        // Eliminate ~0.25-0.4m visual air gap under boots during SEAFLOOR_WALK stride
+        const floorSceneY = groundY - floatingOrigin.originY;
+        _tmpScenePos.y = Math.min(_tmpScenePos.y, floorSceneY + 0.06);
       } else if (showOnlineSquad && p.id !== localPlayerId && heroAnchor) {
         const pad = ONLINE_SQUAD_PAD_OFFSETS[Math.min(ONLINE_SQUAD_PAD_OFFSETS.length - 1, onlineSlotCursor++)];
         const wx = heroAnchor.pos[0] + pad[0];
@@ -1082,6 +1087,9 @@ export function createVisualSync({
       }
 
       const teamCol = p.team === 'bravo' ? '#f59e0b' : '#22d3ee';
+      const seabedSceneY = groundY - floatingOrigin.originY;
+      const clearH = _tmpScenePos.y - seabedSceneY;
+      const isHovering = !inTitleMode && p.alive && (p.locomotionMode === 'hydro_glide' || clearH > 0.85);
       vfx.setFloodlightsEnabled(p.id, p.alive && p.floodlightOn);
       vfx.updateMechThrusters?.(
         p.id,
@@ -1089,10 +1097,11 @@ export function createVisualSync({
         !inTitleMode && p.boostActiveTimer > 0,
         teamCol,
         dt,
-        !inTitleMode ? _tmpScenePos : null
+        !inTitleMode ? _tmpScenePos : null,
+        isHovering
       );
-      vfx.updateMechWake(p.id, _tmpScenePos, _tmpFwd, _tmpRight, speedMps, p.boostActiveTimer > 0, teamCol);
-      const seabedSceneY = groundY - floatingOrigin.originY;
+      const horizSpeedMps = Math.hypot(p.vel[0], p.vel[2]);
+      vfx.updateMechWake(p.id, _tmpScenePos, _tmpFwd, _tmpRight, horizSpeedMps, p.boostActiveTimer > 0, teamCol);
       vfx.emitSeabedSkimSilt(
         p.id,
         _tmpScenePos,
@@ -1107,10 +1116,9 @@ export function createVisualSync({
         p.staggerTimer > 0 ? 'stagger' : (p.overdriveTimer || 0) > 0 ? 'parryable' : 'overdrive'
       );
 
-      // Seabed Mag-Lock Ground Clamps (strictly bounded <= 3.5m seabed-to-boot Fresnel anchors; never mid-water sticks!)
+      // Seabed Mag-Lock Ground Clamps (strictly bounded <= 3.5m seabed-to-boot subtle cyan Fresnel anchors)
       const magSlot = magClampSlots[i];
       if (magSlot) {
-        const clearH = _tmpScenePos.y - seabedSceneY;
         if (!inTitleMode && p.alive && p.magLocked && clearH >= -0.35 && clearH <= 3.5) {
           const clampH = Math.min(3.5, Math.max(0.45, clearH + 0.08));
           const heightFade = 1.0 - THREE.MathUtils.smoothstep(clearH, 2.4, 3.5);
@@ -1119,9 +1127,10 @@ export function createVisualSync({
           for (let s = 0; s < magSlot.struts.length; s++) {
             magSlot.struts[s].scale.set(1.0, clampH, 1.0);
           }
-          const magOp = (0.44 + 0.16 * Math.sin(elapsedSec * 9.0 + i)) * heightFade;
+          const magOp = (0.14 + 0.04 * Math.sin(elapsedSec * 7.0 + i)) * heightFade;
           if (magSlot.mat.uniforms?.uOpacity) magSlot.mat.uniforms.uOpacity.value = magOp;
-          magSlot.ringField.setOpacity(magOp * 1.15);
+          magSlot.ringField.setColor('#0ea5e9');
+          magSlot.ringField.setOpacity(magOp * 0.50);
           magSlot.grp.visible = magOp > 0.01;
         } else {
           magSlot.grp.visible = false;
@@ -1933,10 +1942,32 @@ export function createVisualSync({
 
     const worldMarkers = [];
     if (!inTitleMode && !inLookDevMode) {
-      const projectMarker = (worldPos, yOff, kind, label, progress) => {
+      const vwM = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
+      const vhM = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
+      const camWorldX = camera ? camera.position.x + floatingOrigin.originX : lp.pos[0];
+      const camWorldY = camera ? camera.position.y + floatingOrigin.originY : lp.pos[1] + 5;
+      const camWorldZ = camera ? camera.position.z + floatingOrigin.originZ : lp.pos[2] + 12;
+
+      const isMarkerOccludedBySeabed = (worldPos, yOff) => {
+        const tx = worldPos[0];
+        const ty = worldPos[1] + yOff;
+        const tz = worldPos[2];
+        for (const t of [0.25, 0.50, 0.75]) {
+          const rx = camWorldX + (tx - camWorldX) * t;
+          const ry = camWorldY + (ty - camWorldY) * t;
+          const rz = camWorldZ + (tz - camWorldZ) * t;
+          if (ry < sampleSeabedHeight(rx, rz, matchState.seed) + 0.65) return true;
+        }
+        return false;
+      };
+
+      const projectMarker = (worldPos, yOff, kind, label, progress, { alwaysShow = false } = {}) => {
         if (worldMarkers.length >= 4) return;
+        const dist = Math.hypot(worldPos[0] - lp.pos[0], worldPos[2] - lp.pos[2]);
+        if (!alwaysShow && dist > 14 && isMarkerOccludedBySeabed(worldPos, yOff)) return;
         const sc = projectWorldToScreen(worldPos, yOff);
         if (!sc) return;
+        if (!alwaysShow && dist > 24 && sc.y > vhM * 0.66 && Math.abs(sc.x - vwM * 0.5) < vwM * 0.30) return;
         worldMarkers.push({ visible: true, x: sc.x, y: sc.y, progress, label, kind });
       };
 
@@ -1968,12 +1999,16 @@ export function createVisualSync({
         }
         if (bestBell) {
           const isBank = bestBell.status === 'banking' || bestBell.status === 'active';
+          const isDesc = bestBell.status === 'descending';
           const prog = isBank
             ? Math.min(1, (bestBell.progressSec || bestBell.progress || 0) / Math.max(1, bestBell.durationSec || 28))
             : 0;
           const lbl = isBank ? `BELL ${Math.round(prog * 100)}%` : 'BELL [F]';
-          const scBell = projectWorldToScreen(bestBell.pos, 6.2);
-          if (scBell && worldMarkers.length < 4) {
+          const bDist = Math.hypot(bestBell.pos[0] - lp.pos[0], bestBell.pos[2] - lp.pos[2]);
+          const bellSkip = !isBank && !isDesc && bDist > 14 && isMarkerOccludedBySeabed(bestBell.pos, 6.2);
+          const scBell = bellSkip ? null : projectWorldToScreen(bestBell.pos, 6.2);
+          const kneeSkip = scBell && !isBank && !isDesc && bDist > 24 && scBell.y > vhM * 0.66 && Math.abs(scBell.x - vwM * 0.5) < vwM * 0.30;
+          if (scBell && !kneeSkip && worldMarkers.length < 4) {
             let bx = scBell.x;
             let by = scBell.y;
             if (typeof window !== 'undefined' && window.innerWidth <= 480) {
@@ -2077,7 +2112,7 @@ export function createVisualSync({
         for (let i = matchState.activePings.length - 1; i >= 0; i--) {
           const pg = matchState.activePings[i];
           if (!pg?.pos) continue;
-          projectMarker(pg.pos, 4.0, 'ping', String(pg.type || 'PING').toUpperCase(), 1.0);
+          projectMarker(pg.pos, 4.0, 'ping', String(pg.type || 'PING').toUpperCase(), 1.0, { alwaysShow: true });
           break;
         }
       }

@@ -140,11 +140,12 @@ const RING_FS = `
   void main(){
     vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
     float ringR = mix(0.54, 0.94, uProgress);
-    float band = exp(-pow((r - ringR) / mix(0.032, 0.016, uProgress), 2.0));
+    float dR = (r - ringR) / mix(0.032, 0.016, uProgress);
+    float band = exp(-(dR * dR));
     float inner = 0.0;
     float hex = 0.78 + 0.22 * cos(atan(p.y, p.x)*6.0 + uProgress*8.0);
     vec3 col = mix(uColor*0.92, vec3(0.95,0.98,1.0), band*0.18) * hex;
-    float a = clamp((band + inner) * (1.0 - smoothstep(0.86, 1.0, r)) * uOpacity, 0.0, 0.19);
+    float a = clamp((band + inner) * (1.0 - smoothstep(0.86, 1.0, r)) * uOpacity, 0.0, 0.11);
     if (a < 0.008) discard;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(1.6)), a);
   }`;

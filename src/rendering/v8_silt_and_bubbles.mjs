@@ -22,7 +22,7 @@ export class V8SiltAndBubbleSystem {
       depthWrite: false,
       uniforms: { uColor: { value: new THREE.Color(0xb0a184) } },
       vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(clamp(abs(dot(vN, vV)), 0.0, 1.0), 2.3); gl_FragColor = vec4(uColor, soft * 0.22); }`,
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 2.3); gl_FragColor = vec4(uColor, soft * 0.22); }`,
     });
     this.siltMesh = new THREE.InstancedMesh(siltGeo, siltMat, SILT_POOL);
     this.siltMesh.frustumCulled = false;
@@ -47,7 +47,7 @@ export class V8SiltAndBubbleSystem {
       blending: THREE.AdditiveBlending,
       uniforms: { uColor: { value: new THREE.Color(0xcffafe) } },
       vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(1.0 - ndv, 2.1); float spec = pow(clamp(dot(normalize(vN), normalize(vec3(0.35, 0.78, 0.52))), 0.0, 1.0), 16.0); gl_FragColor = vec4(uColor, clamp(rim * 0.65 + spec * 0.85, 0.0, 0.72)); }`,
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(0.0001, 1.0 - ndv), 2.1); float spec = pow(max(0.0001, clamp(dot(normalize(vN), normalize(vec3(0.35, 0.78, 0.52))), 0.0, 1.0)), 16.0); gl_FragColor = vec4(uColor, clamp(rim * 0.65 + spec * 0.85, 0.0, 0.72)); }`,
     });
     this.bubbleMesh = new THREE.InstancedMesh(bubGeo, bubMat, BUBBLE_POOL);
     this.bubbleMesh.frustumCulled = false;

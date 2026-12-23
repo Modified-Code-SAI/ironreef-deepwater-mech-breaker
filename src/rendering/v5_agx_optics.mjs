@@ -171,21 +171,24 @@ export function applyV5BiomechanicalHoverPose(
   const boosting = (player?.boostActiveTimer || 0) > 0;
   const moving = Math.hypot(vx, vz) > 1.2 || boosting;
 
-  // Keep swimLean matching OPT-03 (-0.14 cruise / -0.34 boost) while tightly clamping appliedPitch
+  // Keep OPT-03 exact values near seabed (-0.14 cruise / -0.34 boost); deeper forward dive lean when aloft
   const targetLean = boosting
     ? -0.34
-    : moving
-      ? THREE.MathUtils.clamp(-0.14 - Math.max(0, fwdSpeed) * 0.0085, -0.28, -0.06)
-      : -0.05;
+    : altitudeAboveGround > 0.8
+      ? THREE.MathUtils.clamp(-0.24 - Math.max(0, fwdSpeed) * 0.008, -0.34, -0.18)
+      : moving
+        ? THREE.MathUtils.clamp(-0.14 - Math.max(0, fwdSpeed) * 0.0085, -0.28, -0.06)
+        : -0.05;
   rec.swimLean += (targetLean - rec.swimLean) * lerpAlpha;
 
   const targetBank = THREE.MathUtils.clamp(-latSpeed * 0.014, -0.22, 0.22);
   rec.hoverBank += (targetBank - rec.hoverBank) * lerpAlpha;
 
-  // Tightly clamp dive pitch so neutral swimming stays upright and boots never flip into the camera
+  // Tightly clamp dive pitch so neutral swimming stays heroic and boots never flip into the camera
   const clampedDivePitch = THREE.MathUtils.clamp(pitch, -0.18, 0.22);
   const recoilSnap = (rec.recoilKick || 0) * 0.035;
-  const appliedPitch = THREE.MathUtils.clamp(clampedDivePitch + rec.swimLean * 0.55 + recoilSnap, -0.28, 0.28);
+  const pitchGain = altitudeAboveGround > 0.8 ? 0.88 : 0.55;
+  const appliedPitch = THREE.MathUtils.clamp(clampedDivePitch + rec.swimLean * pitchGain + recoilSnap, -0.34, 0.28);
   const appliedRoll = THREE.MathUtils.clamp(roll + rec.hoverBank, -0.26, 0.26);
 
   const phaseSeed = typeof player?.id === 'string' ? player.id.charCodeAt(player.id.length - 1) * 0.71 : 0;

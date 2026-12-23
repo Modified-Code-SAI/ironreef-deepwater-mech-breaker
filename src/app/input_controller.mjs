@@ -332,7 +332,10 @@ export function createInputController({
         }
       }
     }
-    if (code === keybinds.moodCycle && !isRepeat) onCycleMood();
+    if (code === keybinds.moodCycle && !isRepeat) {
+      const allowDebugMood = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1';
+      if (allowDebugMood) onCycleMood();
+    }
   });
 
   window.addEventListener('keyup', (e) => {

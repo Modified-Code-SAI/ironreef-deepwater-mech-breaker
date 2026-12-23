@@ -53,9 +53,9 @@ const DEPTH_STOPS = Object.freeze([
   {
     depth: 0,
     biomeId: 'coral_shelf',
-    water: new THREE.Color(BIOMES.coral_shelf.waterColorHex), // #0E9AA7
-    fog: new THREE.Color(BIOMES.coral_shelf.fogColorHex),     // #0B6E7D
-    fogDensity: 0.0068,
+    water: new THREE.Color('#12a6b8'),
+    fog: new THREE.Color('#0c7288'),
+    fogDensity: 0.0036,
     caustic: 1.0,
     ambient: 0.98,
     sunFactor: 1.0,
@@ -176,13 +176,13 @@ const GLSL_UW_COMMON_HELPERS = /* glsl */ `
       }
     }
     float edge = sqrt(max(md2, 0.0001)) - sqrt(max(md1, 0.0001));
-    return smoothstep(0.30, 0.015, edge);
+    return 1.0 - smoothstep(0.010, 0.21, edge);
   }
 
   vec3 uwDualVoronoiChromatic(vec2 p, float t) {
     vec2 wpA = uwWaveWarp(p + vec2(t * 0.21, t * 0.15), t);
     vec2 wpB = uwWaveWarp(p * 1.46 + vec2(-t * 0.17, t * 0.24), -t * 0.85);
-    vec2 disp = vec2(0.028, -0.021);
+    vec2 disp = vec2(0.009, -0.007);
 
     float cR = uwVoronoiCaustic(wpA + disp, t * 1.12) * 0.56
              + uwVoronoiCaustic(wpB + disp * 0.85, -t * 0.92) * 0.52;
@@ -192,7 +192,7 @@ const GLSL_UW_COMMON_HELPERS = /* glsl */ `
              + uwVoronoiCaustic(wpB - disp * 0.85, -t * 0.92) * 0.52;
 
     vec3 raw = max(vec3(cR, cG, cB), vec3(0.0001));
-    return pow(clamp(raw, 0.0001, 1.5), vec3(2.28));
+    return pow(clamp(raw, 0.0001, 1.6), vec3(1.58));
   }
 
   vec3 uwBiomeSedimentColor(float depthM) {
@@ -798,6 +798,7 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float skirtH = max(uUwSandSkirtHeight, 0.0001);
              float localNorm = clamp(vUwLocalY / skirtH, 0.0, 1.0);
              float sandSkirtBlend = 1.0 - smoothstep(0.0, 1.0, localNorm);
+             roughnessFactor = max(roughnessFactor, 0.78);
              roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.92), sandSkirtBlend * 0.86);
            }`
         );
@@ -834,8 +835,10 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
             // Skew projection along sun ray so caustics sweep realistically across slopes
             vec2 sunProj = vUwWorldPos.xz - uwSun.xz * (vUwWorldPos.y / max(uwSun.y, 0.25)) * 0.35;
             vec3 cRgb = uwDualVoronoiChromatic(sunProj * uUwCausticScale, uTime);
-            vec3 causticLight = cRgb * uSunColor * mix(vec3(0.55, 0.88, 0.96), blExt, 0.45);
-            outgoingLight += causticLight * min(cMask, 0.65) * (0.20 + 0.42 * diffuseColor.rgb);
+            vec3 causticLight = cRgb * uSunColor * mix(vec3(0.62, 0.94, 1.0), blExt, 0.35);
+            ${isSeabedTerrain
+              ? 'float shelfBoost = mix(1.85, 1.0, smoothstep(14.0, 56.0, uwDepth)); outgoingLight += causticLight * min(cMask * shelfBoost, 2.25) * (0.56 + 0.64 * diffuseColor.rgb);'
+              : 'float shallowActorMask = (1.0 - smoothstep(20.0, 55.0, uwDepth)); outgoingLight += causticLight * min(cMask, 0.65) * mix(0.24, 0.55, float(uUwReceiveScatter > 0.5)) * (0.30 + 0.55 * diffuseColor.rgb) * (0.35 + 0.65 * shallowActorMask);'}
           }
         }
 
@@ -900,7 +903,7 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
 
           // Crisp leading ping wave + decaying wake behind the wave front
           float leadRing = exp(-clamp((delta * delta) / max(ringWidth * ringWidth * 0.22, 0.5), 0.0, 28.0));
-          float trailBand = smoothstep(uSonarRadius, max(0.0, uSonarRadius - 85.0), sonarDist)
+          float trailBand = (1.0 - smoothstep(max(0.0, uSonarRadius - 85.0), uSonarRadius, sonarDist))
                           * step(sonarDist, uSonarRadius + 2.5);
 
           // Crisp holographic cyan Active-Sonar bathymetry contours every 1.5m + 8m spatial grid

@@ -5,6 +5,7 @@
 import { createGiantKelpRibbonGeometry, createKelpFrondFallbackTexture } from './ocean_flora_kit.mjs';
 import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
 import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
+import { createDryDockTrussBay } from './v9_drydock_truss_kit.mjs';
 
 let THREE = null;
 try { THREE = await import('three'); } catch (_) { THREE = null; }
@@ -43,8 +44,8 @@ const STAGE_PROP_LAYOUT = Object.freeze([
   { key: 'prop_coral_outcrop', pos: [-11.8, -0.6, 5.8], rotY: 0.62, scale: [1.38, 1.32, 1.38], mobile: true },
   { key: 'prop_coral_outcrop', pos: [11.6, -0.8, 5.6], rotY: -1.18, scale: [1.45, 1.24, 1.45], mobile: false },
   { key: 'prop_coral_outcrop', pos: [-6.4, -0.7, 14.8], rotY: 2.25, scale: [1.55, 1.45, 1.55], mobile: false },
-  { key: 'prop_scatter_coral_cluster', pos: [-3.55, -0.22, -2.35], rotY: 0.9, scale: [0.96, 0.92, 0.96], mobile: true },
-  { key: 'prop_scatter_coral_cluster', pos: [3.35, -0.20, -1.65], rotY: -0.65, scale: [1.02, 0.96, 1.02], mobile: true },
+  { key: 'prop_scatter_coral_cluster', pos: [-4.15, -0.22, -2.55], rotY: 0.72, scale: [0.96, 0.92, 0.96], mobile: true },
+  { key: 'prop_scatter_coral_cluster', pos: [4.15, -0.20, -2.15], rotY: -0.18, scale: [1.02, 0.96, 1.02], mobile: true },
   { key: 'prop_scatter_coral_cluster', pos: [-9.2, -0.32, 8.8], rotY: 1.8, scale: [1.36, 1.28, 1.36], mobile: false },
   { key: 'prop_scatter_coral_cluster', pos: [8.8, -0.32, 7.8], rotY: -2.1, scale: [1.30, 1.22, 1.30], mobile: false },
   // Natural un-squashed canyon-edge reef boulders framing the sandy staging terrace (pushed wide for clean Mech Bay close-up framing!)
@@ -266,6 +267,10 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   }
   group.add(gantryGroup);
 
+  // v9.0 Submerged Industrial Steel Truss Gantry Bay (overhead X-trusses, columns, chains, hoist, deck floods, bubbles)
+  const trussBay = createDryDockTrussBay({ assetLoader, parentDeckMat: gantryDeckMat });
+  group.add(trussBay.group);
+
   // Constant-pool studio lights (visible=true always; modulate intensity only -> zero recompiles!):
   // Warm 3200K key carves chest armor & metallic bevels; cool 14000K rim separates silhouette from coral canyon.
   const warmRimSpot = new THREE.SpotLight('#ffd49b', 0.0, 40.0, Math.PI * 0.28, 0.72, 1.35);
@@ -302,6 +307,7 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
       gantryDeckMat.roughnessMap = cloned; gantryDeckMat.metalnessMap = cloned; gantryDeckMat.aoMap = cloned;
       gantryCollarMat.roughnessMap = cloned; gantryCollarMat.metalnessMap = cloned; gantryCollarMat.aoMap = cloned;
     }
+    trussBay?.syncTexturesFromUrl?.(url, tex);
   }) || null;
 
   function setVisible(vis) {
@@ -344,10 +350,12 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     dockHalo.setColor(screen === 'MECH_BAY' ? '#f59e0b' : screen === 'ONLINE' ? '#34d399' : '#22d3ee');
     dockHalo.setOpacity(screen === 'MECH_BAY' ? 0.14 : screen === 'ONLINE' ? 0.12 : 0.07);
     dockHalo.setRadius(screen === 'ONLINE' ? 5.2 : 3.45);
+    trussBay?.update?.(elapsedSec);
   }
 
   function dispose() {
     if (unsubModel) unsubModel(); if (unsubTex) unsubTex();
+    trussBay?.dispose?.();
     kelpGeo.dispose(); kelpMat.dispose(); rayGeo.dispose(); dockHalo.dispose();
     deckGeo.dispose(); collarGeo.dispose(); stanchionGeo.dispose(); lampCapGeo.dispose();
     gantryDeckMat.dispose(); gantryCollarMat.dispose(); gantryLampMat.dispose();

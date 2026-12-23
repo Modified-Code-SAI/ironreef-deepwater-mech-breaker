@@ -1,0 +1,60 @@
+{
+  "schema_version": "v9.0-lookdev-v8-parity",
+  "mean_correlation": 0.8366,
+  "plates": {
+    "01_gameplay_hud": {
+      "correlation": 0.8875,
+      "rgb_cosine": 0.7995,
+      "hue_cosine": 0.9952,
+      "ref_mean_saturation": 0.4711,
+      "live_mean_saturation": 0.2807,
+      "saturation_ratio": 0.5957,
+      "grayscale_p95_p05_span": 0.4469
+    },
+    "02_ocean_vista_snell": {
+      "correlation": 0.7881,
+      "rgb_cosine": 0.6288,
+      "hue_cosine": 0.9828,
+      "ref_mean_saturation": 0.5637,
+      "live_mean_saturation": 0.3797,
+      "saturation_ratio": 0.6735,
+      "grayscale_p95_p05_span": 0.3243
+    },
+    "03_weapon_vfx_detail": {
+      "correlation": 0.5755,
+      "rgb_cosine": 0.2357,
+      "hue_cosine": 0.9909,
+      "ref_mean_saturation": 0.3764,
+      "live_mean_saturation": 0.3936,
+      "saturation_ratio": 1.0457,
+      "grayscale_p95_p05_span": 0.323
+    },
+    "04_title_command_deck": {
+      "correlation": 0.8754,
+      "rgb_cosine": 0.8655,
+      "hue_cosine": 0.8874,
+      "ref_mean_saturation": 0.5123,
+      "live_mean_saturation": 0.3857,
+      "saturation_ratio": 0.753,
+      "grayscale_p95_p05_span": 0.4723
+    },
+    "05_bathymetric_map_journal": {
+      "correlation": 0.9401,
+      "rgb_cosine": 0.9168,
+      "hue_cosine": 0.9686,
+      "ref_mean_saturation": 0.6641,
+      "live_mean_saturation": 0.7022,
+      "saturation_ratio": 1.0573,
+      "grayscale_p95_p05_span": 0.4068
+    },
+    "06_mech_hangar_loadout": {
+      "correlation": 0.9531,
+      "rgb_cosine": 0.9376,
+      "hue_cosine": 0.972,
+      "ref_mean_saturation": 0.4411,
+      "live_mean_saturation": 0.4598,
+      "saturation_ratio": 1.0423,
+      "grayscale_p95_p05_span": 0.4469
+    }
+  }
+}

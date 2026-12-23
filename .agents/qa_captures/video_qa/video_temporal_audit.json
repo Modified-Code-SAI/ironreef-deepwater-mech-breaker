@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "video": "v7_live_combat_30fps.webm",
-  "extracted_frames_30fps": 45,
+  "video": "live_gameplay_clip.webm",
+  "extracted_frames_30fps": 360,
   "audio_transients_sec": [],
-  "mean_interpanel_motion_l1": 11.92,
+  "mean_interpanel_motion_l1": 29.503,
   "recommended_critic_model": "none",
-  "sheet": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
+  "sheet": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\aaa_quality_overhaul_director\\.agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
 }

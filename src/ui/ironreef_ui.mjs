@@ -41,6 +41,11 @@ import {
   resolveHudMarkerOverlaps,
 } from './panels/v5_hud_layout_solver.mjs';
 import {
+  applyHudExclusion,
+  buildCardinalCompassSvg,
+  collectActiveHudExclusionRects,
+} from './v9_hud_and_map_polish.mjs';
+import {
   HardingFlashGuard,
   getActionGlyph,
   renderKeybindControlsPanel,
@@ -1266,8 +1271,8 @@ export function createIronreefUI({
         position: absolute;
         inset: 0;
         width: 100%;
-        background: #F8FAFC;
-        transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1);
+        background: #F5E6C8;
+        transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1) 150ms;
       }
       .ir-hull-fill {
         position: absolute;
@@ -1276,6 +1281,20 @@ export function createIronreefUI({
         background: linear-gradient(90deg, #0891B2 0%, #22D3EE 75%, #A5F3FC 100%);
         transition: width 80ms linear;
       }
+      .ir-hull-shell {
+        position: relative;
+        height: 12px;
+        background: rgba(13, 10, 18, 0.86);
+        border: 1px solid rgba(242, 239, 233, 0.28);
+        overflow: hidden;
+      }
+      .ir-hull-shell::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(13, 10, 18, 0.68) calc(25% - 1px) 25%);
+      }
       .ir-hull-fill[data-low="true"] {
         background: linear-gradient(90deg, #991B1B 0%, #EF4444 80%, #FCA5A5 100%);
       }
@@ -1283,8 +1302,8 @@ export function createIronreefUI({
         position: relative;
         height: 7px;
         width: 86%;
-        background: rgba(7, 11, 18, 0.84);
-        border: 1px solid rgba(245, 158, 11, 0.30);
+        background: rgba(13, 10, 18, 0.86);
+        border: 1px solid rgba(245, 158, 11, 0.34);
         overflow: hidden;
       }
       .ir-cap-fill {
@@ -1389,7 +1408,8 @@ export function createIronreefUI({
         font-size: 12px;
         font-weight: 900;
         color: #F8FAFC;
-        background: conic-gradient(rgba(7, 11, 18, 0.84) var(--cd-deg, 0deg), transparent 0deg);
+        background: conic-gradient(rgba(7, 11, 18, 0.90) var(--cd-deg, 0deg), rgba(7, 11, 18, 0.58) 0deg);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
       }
 
       /* Central Thin-Line SVG Lock-On Diamond + Curved Hull Resonance Stagger Arc (Zero Opaque Center Box!) */
@@ -1452,11 +1472,14 @@ export function createIronreefUI({
         color: #FBBF24;
       }
 
-      /* Subtle Directional Hit & Crush-Pressure Edge Vignette */
+      /* Subtle Directional Hit & Crush-Pressure Edge Vignette (mounted on full viewport root, never clipped by 16:9 safezone!) */
       .ir-hit-vignette {
         position: fixed;
         inset: 0;
+        width: 100vw;
+        height: 100vh;
         pointer-events: none;
+        z-index: 18;
         opacity: 0;
         background: radial-gradient(ellipse at center, transparent 58%, rgba(239, 68, 68, 0.55) 100%);
         transition: opacity 0.16s ease;
@@ -1648,10 +1671,10 @@ export function createIronreefUI({
     <div class="ir-fps-pill" id="ir-fps-pill">60 FPS</div>
     <div class="ir-hydrophone" id="ir-hydrophone">
       <svg viewBox="0 0 340 32" preserveAspectRatio="none">
-        <line x1="0" y1="26" x2="340" y2="26" stroke="rgba(34,211,238,0.28)" stroke-width="1" />
-        <g id="ir-hydro-ticks" stroke="rgba(148,163,184,0.45)" stroke-width="1"></g>
+        <line x1="0" y1="29" x2="340" y2="29" stroke="rgba(34,211,238,0.28)" stroke-width="1" />
+        <g id="ir-hydro-ticks" style="display:none;"></g>
         <g id="ir-hydro-blips"></g>
-        <polygon points="170,2 166,8 174,8" fill="#F59E0B" />
+        <polygon points="170,1 166,6 174,6" fill="#F59E0B" />
       </svg>
       <span class="ir-hdg-readout" id="ir-hdg-val">000</span>
     </div>
@@ -1687,7 +1710,7 @@ export function createIronreefUI({
 
     <div class="ir-vitals-cluster" id="ir-vitals">
       <div class="ir-score-row">
-        <span class="ir-score-alpha" id="ir-score-alpha">ALPHA 0/2200</span>
+        <span class="ir-score-alpha" id="ir-score-alpha">VITALS · 0 CR</span>
         <span class="ir-score-bravo" id="ir-score-bravo" style="display:none;">BRV 0</span>
         <span class="ir-net-tag" id="ir-net-tag"></span>
       </div>
@@ -1695,12 +1718,18 @@ export function createIronreefUI({
         <span class="ir-cargo-tag" id="ir-cargo-val" style="display:none;">+0</span>
         <span class="ir-reinforce-pips" id="ir-reinforce-pips" aria-label="Reinforcements"></span>
       </div>
-      <div class="ir-hull-shell">
-        <div class="ir-hull-trail" id="ir-hull-trail"></div>
-        <div class="ir-hull-fill" id="ir-hull-fill"></div>
+      <div style="display:flex;align-items:center;gap:6px;width:100%;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2.2" aria-hidden="true" style="flex-shrink:0;"><path d="M12 3l7 3.5V12c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6.5L12 3z"/></svg>
+        <div class="ir-hull-shell" style="flex:1;">
+          <div class="ir-hull-trail" id="ir-hull-trail"></div>
+          <div class="ir-hull-fill" id="ir-hull-fill"></div>
+        </div>
       </div>
-      <div class="ir-cap-shell">
-        <div class="ir-cap-fill" id="ir-cap-fill"></div>
+      <div style="display:flex;align-items:center;gap:6px;width:100%;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" aria-hidden="true" style="flex-shrink:0;"><polygon points="13,2 5,13 11,13 10,22 19,10 13,10"/></svg>
+        <div class="ir-cap-shell" style="flex:0.86;">
+          <div class="ir-cap-fill" id="ir-cap-fill"></div>
+        </div>
       </div>
     </div>
 
@@ -1708,7 +1737,6 @@ export function createIronreefUI({
       ${buildShelfRelicRailHtml()}
     </div>
 
-    <div class="ir-hit-vignette" id="ir-hit-vignette"></div>
     <div class="ir-dmg-layer" id="ir-dmg-layer"></div>
     <div class="ir-aim-reticle aaa-reticle" id="ir-aim-reticle" data-hud-reticle="true">
       ${buildV3AimReticleHtml()}
@@ -1728,6 +1756,13 @@ export function createIronreefUI({
   const safezoneHost = typeof document !== 'undefined' ? document.getElementById('hud-safezone') : null;
   if (safezoneHost) safezoneHost.appendChild(hudEl);
   else root.appendChild(hudEl);
+  // Mount full-viewport damage vignette directly on body/root so 32:9 ultrawide has zero vertical seams at x=1280/3840
+  const hitVignetteEl = typeof document !== 'undefined' ? document.createElement('div') : null;
+  if (hitVignetteEl) {
+    hitVignetteEl.className = 'ir-hit-vignette';
+    hitVignetteEl.id = 'ir-hit-vignette';
+    (typeof document !== 'undefined' && document.body ? document.body : root).appendChild(hitVignetteEl);
+  }
   const v3HudCtrl = createV3HudReticleController({ hudEl, rootEl: root });
 
   // Build static hydrophone compass ticks once
@@ -2015,7 +2050,7 @@ export function createIronreefUI({
   let hitVigFlashAlpha = 0;
   const flashHitVignette = (intensity = 0.65, colorRgba = 'rgba(239, 68, 68, 0.56)') => {
     if (screen !== 'PLAYING' || profile.screenShake <= 0.01) return;
-    const vig = hudEl.querySelector('#ir-hit-vignette');
+    const vig = hitVignetteEl;
     if (!vig) return;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const scaledReq = (Number(intensity) || 0.55) * profile.screenShake;
@@ -2470,7 +2505,7 @@ export function createIronreefUI({
       hudEl.dataset.divebellVisible = 'false';
       const ctxEl = hudEl.querySelector('#ir-ctx-prompt');
       if (ctxEl) ctxEl.style.opacity = '0';
-      const vigEl = hudEl.querySelector('#ir-hit-vignette');
+      const vigEl = hitVignetteEl;
       if (vigEl) vigEl.style.opacity = '0';
     } else {
       const vitEl = hudEl.querySelector('#ir-vitals');
@@ -3395,7 +3430,7 @@ export function createIronreefUI({
         if (trailTimer) clearTimeout(trailTimer);
         trailTimer = setTimeout(() => {
           hullTrail.style.width = `${hpPct.toFixed(1)}%`;
-        }, 120);
+        }, 150);
       } else {
         hullTrail.style.width = `${hpPct.toFixed(1)}%`;
       }
@@ -3411,8 +3446,10 @@ export function createIronreefUI({
       const targetSalvage = state.targetSalvage || MATCH_MODES[state.mode]?.targetSalvage || 2200;
       const isEndless = state.operationId === 'endless_abyss';
       alphaEl.textContent = isEndless
-        ? `TIER ${state.threatTier || 1} · ${Math.round(state.teamScores?.alpha || 0)}`
-        : `ALPHA ${Math.round(state.teamScores?.alpha || 0)}/${targetSalvage}`;
+        ? `TIER ${state.threatTier || 1} · ${Math.round(state.teamScores?.alpha || 0)} CR`
+        : state.mode === 'pvpve_2v2'
+          ? `ALPHA ${Math.round(state.teamScores?.alpha || 0)}/${targetSalvage}`
+          : `VITALS · ${Math.round(state.teamScores?.alpha || 0)} CR`;
       if (state.mode === 'pvpve_2v2') {
         bravoEl.style.display = 'inline';
         bravoEl.textContent = `BRV ${Math.round(state.teamScores?.bravo || 0)}`;
@@ -3455,7 +3492,7 @@ export function createIronreefUI({
         depthState === 'crush' ? '#EF4444' : depthState === 'warn' ? '#F59E0B' : '#22D3EE';
       depthVal.textContent = `-${String(depthM).padStart(3, '0')}M`;
 
-      const vigEl = hudEl.querySelector('#ir-hit-vignette');
+      const vigEl = hitVignetteEl;
       if (vigEl && hitVigFlashAlpha <= 0.01) {
         const crushAlpha =
           !inLookDevMode && screen === 'PLAYING' && profile.screenShake > 0.01
@@ -3473,35 +3510,13 @@ export function createIronreefUI({
         aimEl.style.display = !inLookDevMode && screen === 'PLAYING' ? 'block' : 'none';
       }
 
-      // 4. Top-edge 180-deg Hydrophone Bearing Strip
+      // 4. Top-edge Scrolling Cardinal & Degree Bearing Compass Tape
       const deg = ((Math.round((-(player.yaw || 0) * 180) / Math.PI) % 360) + 360) % 360;
       hudEl.querySelector('#ir-hdg-val').textContent = String(deg).padStart(3, '0');
       const blipsGroup = hudEl.querySelector('#ir-hydro-blips');
-      let blipsSvg = '';
-      const halfPi = Math.PI * 0.5;
-      for (let i = 0; i < bearingBlips.length; i++) {
-        const b = bearingBlips[i];
-        if (Math.abs(b.relAngleRad) > halfPi) continue;
-        const bx = 170 + (b.relAngleRad / halfPi) * 154;
-        const op = Math.max(0.25, Math.min(1, b.alpha ?? b.strength ?? 1)).toFixed(2);
-        if (b.kind === 'alpha') {
-          // Cyan Chevron (Alpha ally)
-          blipsSvg += `<polyline points="${bx - 5},16 ${bx},10 ${bx + 5},16" fill="none" stroke="#22D3EE" stroke-width="2" opacity="${op}" />`;
-        } else if (b.kind === 'bravo') {
-          // Amber Diamond (Bravo rival)
-          blipsSvg += `<polygon points="${bx},8 ${bx + 5},14 ${bx},20 ${bx - 5},14" fill="#F59E0B" opacity="${op}" />`;
-        } else if (b.kind === 'boss' || b.kind === 'leviathan') {
-          // Crimson Ring (Leviathan)
-          blipsSvg += `<circle cx="${bx}" cy="14" r="5.5" fill="none" stroke="#EF4444" stroke-width="2.2" opacity="${op}" />`;
-        } else if (b.kind === 'salvage') {
-          // Teal Square (Salvage Vault)
-          blipsSvg += `<rect x="${bx - 4}" y="10" width="8" height="8" fill="#14B8A6" opacity="${op}" />`;
-        } else {
-          // Coral Triangle (Hostile construct)
-          blipsSvg += `<polygon points="${bx},9 ${bx + 4.5},18 ${bx - 4.5},18" fill="#FB7185" opacity="${op}" />`;
-        }
+      if (blipsGroup) {
+        blipsGroup.innerHTML = buildCardinalCompassSvg(deg, bearingBlips);
       }
-      blipsGroup.innerHTML = blipsSvg;
 
       // 4b. Contextual Charybdis 3-Phase Boss Bar (hidden unless bossHud active & !inLookDevMode)
       const bossBar = hudEl.querySelector('#ir-boss-bar');
@@ -3558,16 +3573,23 @@ export function createIronreefUI({
           const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
           const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
           const isMob = vw <= 640;
-          const minX = isMob ? 48 : 36;
-          const maxX = Math.max(minX + 40, vw - (isMob ? 56 : 130));
-          const minY = isMob ? 90 : 88;
-          const maxY = Math.max(minY + 40, vh - (isMob ? 230 : 110));
+          const szRect = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+          const szLeft = szRect.width > 80 ? szRect.left : 0;
+          const szTop = szRect.height > 80 ? szRect.top : 0;
+          const szRight = szRect.width > 80 ? szRect.right : vw;
+          const szBottom = szRect.height > 80 ? szRect.bottom : vh;
+          const szW = Math.max(1, szRight - szLeft);
+          const szH = Math.max(1, szBottom - szTop);
+          const minX = Math.round(szLeft + (isMob ? 48 : 54));
+          const maxX = Math.max(minX + 40, Math.round(szRight - (isMob ? 56 : 130)));
+          const minY = Math.round(szTop + 88);
+          const maxY = Math.max(minY + 40, Math.round(szBottom - (isMob ? 230 : 112)));
           const rawCandidates = [];
           for (let i = 0; i < 4; i++) {
             const m = worldMarkers[i];
             if (m && m.visible !== false && Number.isFinite(m.x) && Number.isFinite(m.y)) {
-              let mx = m.x;
-              let my = m.y;
+              let mx = Math.max(minX, Math.min(maxX, m.x));
+              let my = Math.max(minY, Math.min(maxY, m.y));
               if (isMob && mx >= vw * 0.22 && mx <= vw * 0.80 && my >= vh * 0.32 && my <= vh * 0.84) {
                 mx = Math.round(vw * 0.18);
                 my = Math.round(vh * 0.30) + i * 54;
@@ -3586,6 +3608,12 @@ export function createIronreefUI({
             const r = bellPromptEl.getBoundingClientRect();
             if (r.width > 0 && r.height > 0) obstacles.push({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, width: r.width, height: r.height });
           }
+          const hudExclRects = collectActiveHudExclusionRects(document).map((r) => ({
+            left: r.left - szLeft,
+            top: r.top - szTop,
+            right: r.right - szLeft,
+            bottom: r.bottom - szTop,
+          }));
           const solved = resolveHudMarkerOverlaps(rawCandidates, obstacles, { width: vw, height: vh, minX, maxX, minY, maxY });
           const solvedByIdx = new Map(solved.map((s) => [s.origIndex, s]));
           for (let i = 0; i < 4; i++) {
@@ -3594,10 +3622,14 @@ export function createIronreefUI({
             const m = worldMarkers[i];
             const pos = solvedByIdx.get(i);
             if (m && pos && m.visible !== false) {
+              const exLocal = applyHudExclusion(pos.x - szLeft, pos.y - szTop, 92, 62, hudExclRects, szW, szH, 14);
+              if (exLocal.hidden) { slot.style.display = 'none'; continue; }
+              const clampedX = Math.max(Math.round(szLeft + 48), Math.min(Math.round(szRight - 48), Math.round(exLocal.x + szLeft)));
+              const clampedY = Math.max(Math.round(szTop + 84), Math.min(Math.round(szBottom - 96), Math.round(exLocal.y + szTop)));
               visibleCount++;
               slot.style.display = 'block';
-              slot.style.left = `${Math.round(pos.x)}px`;
-              slot.style.top = `${Math.round(pos.y)}px`;
+              slot.style.left = `${Math.round(clampedX - szLeft)}px`;
+              slot.style.top = `${Math.round(clampedY - szTop)}px`;
               const col = m.color || kindColors[m.kind] || '#22D3EE';
               const prog = Math.max(0, Math.min(1, Number(m.progress) || 0));
               const arc = slot.querySelector('.ir-wm-arc');

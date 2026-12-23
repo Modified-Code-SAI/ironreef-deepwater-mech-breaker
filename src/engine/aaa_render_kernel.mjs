@@ -249,11 +249,11 @@ export function createAAARenderPipeline({
         vec3 d = normalize(vWorldDir);
         float h = d.y;
         vec3 col = h >= 0.0
-          ? mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.52))
-          : mix(uHorizon * 0.65, uGround, pow(clamp(-h, 0.0, 1.0), 0.45));
+          ? mix(uHorizon, uZenith, pow(max(clamp(h, 0.0, 1.0), 0.0001), 0.52))
+          : mix(uHorizon * 0.65, uGround, pow(max(clamp(-h, 0.0, 1.0), 0.0001), 0.45));
         float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
         // Mie scattering halo + crisp HDR solar disk for glossy specular highlights
-        col += uSunColor * pow(sunAmt, 10.0) * 0.45;
+        col += uSunColor * pow(max(sunAmt, 0.0001), 10.0) * 0.45;
         col += uSunColor * smoothstep(0.9985, 0.9997, sunAmt) * 14.0;
         gl_FragColor = vec4(col, 1.0);
       }

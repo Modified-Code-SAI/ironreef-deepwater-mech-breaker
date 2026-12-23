@@ -60,7 +60,7 @@ export const V8_CABLE_TRAILS = Object.freeze([
   Object.freeze({
     id: 'cable_dock_to_solis',
     colorHex: '#F59E0B',
-    waypoints: Object.freeze([[12, -26, -12], [4, -27, -34], [-12, -31, -60], [-26, -34, -84]]),
+    waypoints: Object.freeze([[-10, -26, -22], [-18, -28, -42], [-22, -31, -64], [-26, -34, -84]]),
   }),
   Object.freeze({
     id: 'cable_solis_to_kelp',

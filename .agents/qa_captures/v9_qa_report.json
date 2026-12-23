@@ -1,0 +1,546 @@
+{
+  "version": "9.0.0",
+  "timestamp": "2026-12-23T03:24:14.620Z",
+  "gate1": {
+    "ok": true,
+    "frozenOk": true,
+    "glbCount": 27,
+    "totalGlbMb": 63.146,
+    "criticalBootMb": 9.695,
+    "criticalBootOk": true,
+    "manifestCullOk": true,
+    "ledgerOk": true,
+    "sfxV8Count": 23,
+    "voV8Count": 26,
+    "odysseyMusic": true,
+    "portraitsOk": true,
+    "v8AndV9ModuleCount": 20,
+    "locViolations": [],
+    "blendCount": 0,
+    "distLeaks": []
+  },
+  "gate2": {
+    "pass": true,
+    "skilledWinRatePct": 72,
+    "masherWinRatePct": 0,
+    "idleWins": 0,
+    "escortStolen": 0,
+    "maxZoneDeathShare": 0.0048,
+    "restartsClean": 100,
+    "nanCount": 0,
+    "v9CampaignProof": {
+      "seeds": 100,
+      "passed": 100,
+      "nanCount": 0,
+      "ok": true
+    }
+  },
+  "gate3": {
+    "errorsCount": 0,
+    "errors": [],
+    "totalMarkerOverlaps": 0,
+    "ultrawideSafeZoneEscapes": 0,
+    "motionStats": {
+      "meanDelta": 14.66,
+      "deltas": [
+        9.02,
+        13.38,
+        13.51,
+        24.47,
+        12.92
+      ],
+      "frozenCount": 0
+    },
+    "audioTransientCount": 32,
+    "audioTransients": [
+      {
+        "key": "hit_armor",
+        "t": 24.508
+      },
+      {
+        "key": "autocannon",
+        "t": 24.574
+      },
+      {
+        "key": "cockpit_autocannon_1",
+        "t": 24.577,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 24.577,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 24.577,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 24.743
+      },
+      {
+        "key": "cockpit_autocannon_0",
+        "t": 24.745,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 24.745,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 24.745,
+        "layer": "v8"
+      },
+      {
+        "key": "hit_armor",
+        "t": 24.843
+      },
+      {
+        "key": "autocannon",
+        "t": 24.908
+      },
+      {
+        "key": "cockpit_autocannon_2",
+        "t": 24.911,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 24.911,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 24.911,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 25.075
+      },
+      {
+        "key": "cockpit_autocannon_1",
+        "t": 25.078,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 25.078,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 25.078,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 25.241
+      },
+      {
+        "key": "cockpit_autocannon_0",
+        "t": 25.243,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 25.243,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 25.243,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 25.324
+      },
+      {
+        "key": "autocannon",
+        "t": 25.408
+      },
+      {
+        "key": "cockpit_autocannon_2",
+        "t": 25.411,
+        "layer": "v8"
+      },
+      {
+        "key": "wet_sub_thump",
+        "t": 25.411,
+        "layer": "v8"
+      },
+      {
+        "key": "cavitation_fizz",
+        "t": 25.411,
+        "layer": "v8"
+      },
+      {
+        "key": "autocannon",
+        "t": 25.575
+      },
+      {
+        "key": "autocannon",
+        "t": 26.125
+      },
+      {
+        "key": "hit_armor",
+        "t": 26.192
+      },
+      {
+        "key": "autocannon",
+        "t": 26.225
+      },
+      {
+        "key": "hit_armor",
+        "t": 26.441
+      }
+    ],
+    "viewports": {
+      "1920x1080": {
+        "fps": 60,
+        "medianFrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "avgWorkMs": 11.02,
+        "bootDurationMs": 4091.5,
+        "heapMb": 315.1,
+        "hudMetrics": {
+          "coverageRatio": 0.0397,
+          "coveragePct": 3.97,
+          "boxCount": 6
+        },
+        "v8Stats": {
+          "snellVisible": true,
+          "deckOpen": false,
+          "deckTab": "hangar",
+          "layeredAudioLoaded": 23,
+          "savedMissionsDone": 0,
+          "savedPoisFound": 1,
+          "vistaHydrated": true,
+          "hydratedVistaCount": 15
+        },
+        "audioTransients": [
+          {
+            "key": "hit_armor",
+            "t": 24.508
+          },
+          {
+            "key": "autocannon",
+            "t": 24.574
+          },
+          {
+            "key": "cockpit_autocannon_1",
+            "t": 24.577,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 24.577,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 24.577,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 24.743
+          },
+          {
+            "key": "cockpit_autocannon_0",
+            "t": 24.745,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 24.745,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 24.745,
+            "layer": "v8"
+          },
+          {
+            "key": "hit_armor",
+            "t": 24.843
+          },
+          {
+            "key": "autocannon",
+            "t": 24.908
+          },
+          {
+            "key": "cockpit_autocannon_2",
+            "t": 24.911,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 24.911,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 24.911,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 25.075
+          },
+          {
+            "key": "cockpit_autocannon_1",
+            "t": 25.078,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 25.078,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 25.078,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 25.241
+          },
+          {
+            "key": "cockpit_autocannon_0",
+            "t": 25.243,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 25.243,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 25.243,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 25.324
+          },
+          {
+            "key": "autocannon",
+            "t": 25.408
+          },
+          {
+            "key": "cockpit_autocannon_2",
+            "t": 25.411,
+            "layer": "v8"
+          },
+          {
+            "key": "wet_sub_thump",
+            "t": 25.411,
+            "layer": "v8"
+          },
+          {
+            "key": "cavitation_fizz",
+            "t": 25.411,
+            "layer": "v8"
+          },
+          {
+            "key": "autocannon",
+            "t": 25.575
+          },
+          {
+            "key": "autocannon",
+            "t": 26.125
+          },
+          {
+            "key": "hit_armor",
+            "t": 26.192
+          },
+          {
+            "key": "autocannon",
+            "t": 26.225
+          },
+          {
+            "key": "hit_armor",
+            "t": 26.441
+          }
+        ],
+        "hudSafeRect": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "left": 0
+        },
+        "markerOverlaps": {
+          "activeMarkers": 1,
+          "overlaps": 0
+        }
+      },
+      "1280x720": {
+        "hudRect": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720,
+          "top": 0,
+          "right": 1280,
+          "bottom": 720,
+          "left": 0
+        },
+        "playerAlive": true,
+        "playerHp": 712,
+        "markerOverlaps": {
+          "activeMarkers": 1,
+          "overlaps": 0
+        }
+      },
+      "2560x1440": {
+        "hudRect": {
+          "x": 0,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "top": 0,
+          "right": 2560,
+          "bottom": 1440,
+          "left": 0
+        },
+        "playerAlive": true,
+        "playerHp": 629,
+        "markerOverlaps": {
+          "activeMarkers": 1,
+          "overlaps": 0
+        }
+      },
+      "5120x1440": {
+        "hudRect": {
+          "x": 1280,
+          "y": 0,
+          "width": 2560,
+          "height": 1440,
+          "top": 0,
+          "right": 3840,
+          "bottom": 1440,
+          "left": 1280
+        },
+        "safeZoneEscapes": 0,
+        "escaped": [],
+        "playerAlive": true,
+        "playerHp": 215,
+        "markerOverlaps": {
+          "activeMarkers": 1,
+          "overlaps": 0
+        }
+      },
+      "low_tier_1280x720": {
+        "quality": "balanced",
+        "vistaHydrated": true,
+        "hydratedVistaCount": 15,
+        "playerAlive": true
+      },
+      "chromium_restart_soak": {
+        "cycles": 100,
+        "restartsClean": 100,
+        "heapStartMb": 247.36,
+        "heapEndMb": 318.92,
+        "heapSlopeMbPerRestart": 0.7156,
+        "samples": [
+          {
+            "cycle": 0,
+            "heapMb": 247.36
+          },
+          {
+            "cycle": 10,
+            "heapMb": 246.92
+          },
+          {
+            "cycle": 20,
+            "heapMb": 256.43
+          },
+          {
+            "cycle": 30,
+            "heapMb": 263.93
+          },
+          {
+            "cycle": 40,
+            "heapMb": 294.95
+          },
+          {
+            "cycle": 50,
+            "heapMb": 292.61
+          },
+          {
+            "cycle": 60,
+            "heapMb": 295.69
+          },
+          {
+            "cycle": 70,
+            "heapMb": 298.32
+          },
+          {
+            "cycle": 80,
+            "heapMb": 297.62
+          },
+          {
+            "cycle": 90,
+            "heapMb": 310.39
+          },
+          {
+            "cycle": 100,
+            "heapMb": 318.92
+          }
+        ]
+      }
+    }
+  },
+  "gate4": {
+    "pass": true,
+    "checks": {
+      "roomCode4Chars": true,
+      "clientJoinedPlaying": true,
+      "midDiveSalvageSynced": true,
+      "midDiveRelicSynced": true,
+      "clientMovedOnHost": true,
+      "hostFailoverPromoted": true,
+      "postFailoverSimRunning": true,
+      "postFailoverSalvagePreserved": true,
+      "zeroMpErrors": true
+    },
+    "roomCode": "76TM",
+    "clientMovedOnHost": 2.96,
+    "failoverMs": 5,
+    "postPromoTickDelta": 35,
+    "mpErrors": []
+  },
+  "parityReport": {
+    "path": ".agents/qa_captures/v9/v9_parity_report.json",
+    "meanCorrelation": 0.8366,
+    "plates": {
+      "01_gameplay_hud": 0.8875,
+      "02_ocean_vista_snell": 0.7881,
+      "03_weapon_vfx_detail": 0.5755,
+      "04_title_command_deck": 0.8754,
+      "05_bathymetric_map_journal": 0.9401,
+      "06_mech_hangar_loadout": 0.9531
+    }
+  },
+  "videoTemporalAudit": {
+    "ok": true,
+    "video": "live_gameplay_clip.webm",
+    "extracted_frames_30fps": 360,
+    "audio_transients_sec": [],
+    "mean_interpanel_motion_l1": 29.503,
+    "recommended_critic_model": "none",
+    "sheet": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\aaa_quality_overhaul_director\\.agents\\qa_captures\\video_qa\\subsecond_30fps_autozoom_sheet.png"
+  }
+}

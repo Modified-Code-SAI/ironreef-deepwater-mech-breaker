@@ -28,7 +28,8 @@ const BEACON_SHAFT_FS = /* glsl */ `
     float edgeSoft = pow(max(ndotv, 0.0001), 3.8);
     float verticalFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.18, 0.88, vUv.y));
     float sonarWave = 0.62 + 0.38 * sin(vUv.y * 24.0 - uTime * uPulseSpeed);
-    float ringSweep = exp(-pow(fract(vUv.y * 2.2 - uTime * 0.42) - 0.5, 2.0) * 34.0) * 0.38;
+    float dSw = fract(vUv.y * 2.2 - uTime * 0.42) - 0.5;
+    float ringSweep = exp(-(dSw * dSw) * 34.0) * 0.38;
     float alpha = clamp(edgeSoft * verticalFade * (sonarWave + ringSweep) * uOpacity, 0.0, 0.16);
     if (alpha < 0.005) discard;
     vec3 col = mix(uColor * 1.15, vec3(0.92, 0.98, 1.0), ringSweep * 0.45);

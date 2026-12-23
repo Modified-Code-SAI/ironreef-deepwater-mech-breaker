@@ -4,6 +4,7 @@
 // and quick launchers for CO-OP & 2V2 and SETTINGS. 210ms open / 140ms close interruptible transitions.
 
 import { V8_DIVE_BELLS, V8_STORY_MISSIONS } from '../sim/v8_open_world_campaign.mjs';
+import { MECH_LIVERIES } from '../sim/constants.mjs';
 import { V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from '../sim/v8_weapon_ballistics.mjs';
 import { createV8BathymetricMap } from './v8_bathymetric_map.mjs';
 import { bindV8JournalAudioButtons, buildV8JournalHtml } from './v8_story_journal.mjs';
@@ -19,23 +20,23 @@ const DECK_CSS = `
 .ir-v8-tabs { display:flex; gap:8px; }
 .ir-v8-tab { padding:8px 18px; background:transparent; border:1px solid rgba(148,163,184,0.34); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.10em; cursor:pointer; clip-path:polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%); transition:all 140ms ease; }
 .ir-v8-tab[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.16); box-shadow:0 0 14px rgba(245,158,11,0.22); }
-.ir-v8-close { padding:7px 14px; background:rgba(15,23,42,0.88); border:1px solid rgba(34,211,238,0.48); color:#67E8F9; font-family:'Orbitron',sans-serif; font-size:11.5px; font-weight:700; letter-spacing:0.09em; cursor:pointer; }
+.ir-v8-close { padding:7px 14px; background:rgba(15,23,42,0.88); border:1px solid rgba(34,211,238,0.48); color:#67E8F9; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.09em; cursor:pointer; }
 .ir-v8-deck-body { flex:1; display:flex; min-height:0; padding:18px 28px; gap:20px; overflow:hidden; }
 .ir-v8-map-left { flex:1.7; display:flex; flex-direction:column; gap:10px; min-width:0; }
 .ir-v8-map-canvas-wrap { flex:1; min-height:320px; position:relative; }
 .ir-v8-bell-bar { display:flex; gap:8px; flex-wrap:wrap; }
-.ir-v8-bell-btn { padding:7px 12px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:11.5px; font-weight:700; letter-spacing:0.05em; cursor:pointer; }
+.ir-v8-bell-btn { padding:7px 12px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.05em; cursor:pointer; }
 .ir-v8-bell-btn:disabled { border-color:rgba(148,163,184,0.45); color:#CBD5E1; cursor:not-allowed; }
 .ir-v8-map-right { flex:1; overflow-y:auto; max-width:420px; display:flex; flex-direction:column; gap:10px; }
 .ir-v8-journal-wrap { display:flex; flex-direction:column; gap:12px; width:100%; overflow-y:auto; }
-.ir-v8-j-card { background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.28); border-left:3px solid #22D3EE; padding:12px 14px; }
+.ir-v8-j-card { background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.28); border-left:3px solid #22D3EE; padding:11px 13px; }
 .ir-v8-j-active { border-left-color:#F59E0B; }
-.ir-v8-j-eyebrow { font-family:'Orbitron',sans-serif; font-size:11.5px; letter-spacing:0.10em; color:#FDE68A; }
+.ir-v8-j-eyebrow { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; color:#FDE68A; }
 .ir-v8-j-title { font-family:'Orbitron',sans-serif; font-size:15px; font-weight:800; color:#F8FAFC; margin:2px 0 6px; }
 .ir-v8-j-sum { font-size:12.5px; line-height:1.42; color:#E2E8F0; margin:0 0 8px; }
-.ir-v8-j-sub { font-family:'Orbitron',sans-serif; font-size:11.5px; letter-spacing:0.10em; color:#67E8F9; margin-bottom:8px; }
+.ir-v8-j-sub { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; color:#67E8F9; margin-bottom:8px; }
 .ir-v8-steps { display:flex; flex-direction:column; gap:5px; }
-.ir-v8-step { display:flex; align-items:center; gap:8px; font-size:12px; color:#E2E8F0; }
+.ir-v8-step { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#E2E8F0; }
 .ir-v8-step[data-state="done"] { color:#5EEAD4; text-decoration:line-through; opacity:0.8; }
 .ir-v8-step-dot { width:8px; height:8px; border-radius:50%; background:#94A3B8; flex-shrink:0; }
 .ir-v8-step[data-state="now"] .ir-v8-step-dot { background:#F59E0B; box-shadow:0 0 8px #F59E0B; }
@@ -43,35 +44,43 @@ const DECK_CSS = `
 .ir-v8-dossier-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .ir-v8-dossier { background:rgba(4,10,20,0.88); border:1px solid rgba(34,211,238,0.30); padding:6px; text-align:center; }
 .ir-v8-dossier-img { width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:2px; background:#0B1826; }
-.ir-v8-dossier-name { font-family:'Orbitron',sans-serif; font-size:11px; font-weight:700; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ir-v8-dossier-role { font-size:10.5px; color:#CBD5E1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ir-v8-dossier-name { font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ir-v8-dossier-role { font-size:12px; color:#CBD5E1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ir-v8-logs-list { display:flex; flex-direction:column; gap:6px; }
 .ir-v8-log-btn { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:rgba(6,14,26,0.88); border:1px solid rgba(34,211,238,0.28); padding:7px 9px; color:#E2E8F0; cursor:pointer; min-width:0; }
 .ir-v8-log-btn:hover { border-color:#22D3EE; background:rgba(34,211,238,0.12); }
 .ir-v8-log-play { color:#22D3EE; font-size:12px; flex-shrink:0; }
 .ir-v8-log-meta { display:flex; flex-direction:column; font-size:12px; line-height:1.25; min-width:0; flex:1; }
 .ir-v8-log-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
-.ir-v8-log-meta small { color:#CBD5E1; font-size:11px; }
-.ir-v8-hangar-pane { width:min(520px,46%); display:flex; flex-direction:column; gap:12px; overflow-y:auto; padding-right:8px; }
+.ir-v8-log-meta small { color:#CBD5E1; font-size:12px; }
+.ir-v8-hangar-pane { width:min(540px,46%); display:flex; flex-direction:column; gap:10px; overflow-y:auto; padding-right:8px; }
 .ir-v8-frame-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .ir-v8-pill { padding:9px; background:rgba(8,18,32,0.90); border:1px solid rgba(34,211,238,0.34); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; cursor:pointer; text-align:center; }
 .ir-v8-pill[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.18); }
 .ir-v8-weap-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.ir-v8-weap-card { background:rgba(8,18,32,0.92); border:1px solid rgba(148,163,184,0.34); padding:10px 9px; cursor:pointer; text-align:left; color:#E2E8F0; display:flex; flex-direction:column; gap:5px; }
-.ir-v8-weap-card[data-equipped="true"] { border-color:#F59E0B; background:rgba(245,158,11,0.16); }
-.ir-v8-weap-ico { color:#67E8F9; height:20px; display:flex; align-items:center; }
+.ir-v8-weap-card { position:relative; background:rgba(8,18,32,0.92); border:1px solid rgba(148,163,184,0.34); padding:14px 9px 9px; cursor:pointer; text-align:left; color:#E2E8F0; display:flex; flex-direction:column; gap:5px; }
+.ir-v8-weap-card[data-equipped="true"] { border-color:#F59E0B; background:rgba(245,158,11,0.16); box-shadow:0 0 12px rgba(245,158,11,0.18); }
+.ir-v8-eq-badge { display:none; position:absolute; top:0; left:0; padding:1px 6px; background:#F59E0B; color:#09111E; font-family:'Orbitron',sans-serif; font-size:11px; font-weight:900; letter-spacing:0.06em; }
+.ir-v8-weap-card[data-equipped="true"] .ir-v8-eq-badge { display:inline-block; }
+.ir-v8-weap-ico { color:#67E8F9; height:22px; display:flex; align-items:center; }
 .ir-v8-weap-card[data-equipped="true"] .ir-v8-weap-ico { color:#FDE68A; }
-.ir-v8-weap-card strong { font-family:'Orbitron',sans-serif; font-size:11.5px; letter-spacing:0.04em; color:#F8FAFC; }
-.ir-v8-weap-card small { font-size:11.5px; line-height:1.28; color:#CBD5E1; }
-.ir-v8-stat-row { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; }
-.ir-v8-stat-lbl { width:112px; color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:11.5px; }
-.ir-v8-stat-track { flex:1; height:7px; background:rgba(15,23,42,0.9); border:1px solid rgba(34,211,238,0.28); }
-.ir-v8-stat-fill { height:100%; background:linear-gradient(90deg,#22D3EE,#F59E0B); }
+.ir-v8-weap-card strong { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.03em; color:#F8FAFC; }
+.ir-v8-weap-card small { font-size:12px; line-height:1.25; color:#CBD5E1; }
+.ir-v8-livery-row { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.ir-v8-livery-btn { display:flex; align-items:center; gap:7px; padding:6px 8px; background:rgba(6,14,26,0.9); border:1px solid rgba(148,163,184,0.34); color:#E2E8F0; font-family:'Orbitron',sans-serif; font-size:11.5px; font-weight:700; cursor:pointer; }
+.ir-v8-livery-btn[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.16); }
+.ir-v8-liv-dot { width:16px; height:16px; border-radius:2px; border:1px solid rgba(255,255,255,0.45); flex-shrink:0; }
+.ir-v8-stat-row { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:4px; }
+.ir-v8-stat-lbl { width:112px; color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; }
+.ir-v8-stat-track { flex:1; height:8px; background:repeating-linear-gradient(90deg,rgba(15,23,42,0.95) 0 18px,rgba(4,10,18,1) 18px 20px); border:1px solid rgba(34,211,238,0.32); }
+.ir-v8-stat-fill { height:100%; background:repeating-linear-gradient(90deg,#22D3EE 0 18px,transparent 18px 20px); }
 .ir-v8-depth-tiers { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.ir-v8-depth-chip { text-align:center; padding:8px 4px; border:1px solid rgba(148,163,184,0.34); font-family:'Orbitron',sans-serif; font-size:11.5px; color:#CBD5E1; }
+.ir-v8-depth-chip { text-align:center; padding:8px 4px; border:1px solid rgba(148,163,184,0.34); font-family:'Orbitron',sans-serif; font-size:12px; color:#CBD5E1; }
 .ir-v8-depth-chip[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.16); }
-.ir-v8-role-card { background:rgba(6,14,26,0.88); border:1px solid rgba(34,211,238,0.28); padding:12px 14px; margin-top:auto; }
-.ir-v8-role-meta { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; font-size:11.5px; color:#CBD5E1; }
+.ir-v8-role-card { background:rgba(6,14,26,0.90); border:1px solid rgba(34,211,238,0.28); padding:10px 13px; margin-top:auto; }
+.ir-v8-role-meta { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; font-size:12px; color:#CBD5E1; font-variant-numeric:tabular-nums; }
+.ir-v8-orbit-hint { position:fixed; bottom:18px; right:32px; padding:4px 12px; background:rgba(4,12,24,0.72); border:1px solid rgba(34,211,238,0.32); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; pointer-events:none; display:none; }
+.ir-v8-deck[data-open="true"][data-tab="hangar"] .ir-v8-orbit-hint { display:block; }
 `;
 
 function injectStyle() {
@@ -89,6 +98,7 @@ export function createV8CommandDeck({
   mountEl = null,
   getSnapshot = () => ({}),
   onSelectFrame = () => {},
+  onSelectLivery = () => {},
   onEquipWeapon = () => {},
   onFastTravel = () => {},
   onSetWaypoint = () => {},
@@ -126,6 +136,7 @@ export function createV8CommandDeck({
       <button class="ir-v8-close" id="ir-v8-deck-close" type="button">CLOSE &nbsp;<span style="border:1px solid rgba(103,232,249,0.55);padding:1px 6px;border-radius:2px;font-size:11px;">ESC</span></button>
     </div>
     <div class="ir-v8-deck-body" id="ir-v8-deck-body"></div>
+    <div class="ir-v8-orbit-hint" aria-hidden="true">DRAG TO ORBIT MECH</div>
   `;
   mountEl.appendChild(el);
 
@@ -201,13 +212,19 @@ export function createV8CommandDeck({
           <div class="ir-v8-j-card">
             <div class="ir-v8-j-sub">PRIMARY ARM</div>
             <div class="ir-v8-weap-grid">
-              ${Object.values(V8_PRIMARY_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="primary" data-wid="${w.id}" data-equipped="${eq.primary === w.id}" type="button"><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
+              ${Object.values(V8_PRIMARY_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="primary" data-wid="${w.id}" data-equipped="${eq.primary === w.id}" type="button"><span class="ir-v8-eq-badge">EQUIPPED</span><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
             </div>
           </div>
           <div class="ir-v8-j-card">
             <div class="ir-v8-j-sub">ORDNANCE POD</div>
             <div class="ir-v8-weap-grid">
-              ${Object.values(V8_ORDNANCE_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="ordnance" data-wid="${w.id}" data-equipped="${eq.ordnance === w.id}" type="button"><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
+              ${Object.values(V8_ORDNANCE_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="ordnance" data-wid="${w.id}" data-equipped="${eq.ordnance === w.id}" type="button"><span class="ir-v8-eq-badge">EQUIPPED</span><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
+            </div>
+          </div>
+          <div class="ir-v8-j-card">
+            <div class="ir-v8-j-sub">CHASSIS LIVERY</div>
+            <div class="ir-v8-livery-row">
+              ${Object.values(MECH_LIVERIES).slice(0, 6).map((lv) => `<button class="ir-v8-livery-btn" data-livery="${lv.id}" data-active="${(snap.selectedLiveryId || 'pelagic_standard') === lv.id}" type="button"><span class="ir-v8-liv-dot" style="background:linear-gradient(135deg,${lv.swatchHex || '#64748b'} 50%,${lv.accentHex || '#22d3ee'} 50%);"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${lv.label.toUpperCase()}</span></button>`).join('')}
             </div>
           </div>
           <div class="ir-v8-j-card">
@@ -238,6 +255,9 @@ export function createV8CommandDeck({
       }
       for (const b of bodyEl.querySelectorAll('[data-wid]')) {
         b.addEventListener('click', () => { onEquipWeapon(b.dataset.slot, b.dataset.wid); renderBody(); });
+      }
+      for (const b of bodyEl.querySelectorAll('[data-livery]')) {
+        b.addEventListener('click', () => { onSelectLivery(b.dataset.livery); renderBody(); });
       }
     }
   }

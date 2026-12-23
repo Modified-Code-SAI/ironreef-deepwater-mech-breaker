@@ -261,7 +261,7 @@ export function createLookDevStage({
            float vfL = smoothstep(0.0, max(uVistaFeather.x, 0.001), vVistaRawUv.x);
            float vfR = 1.0 - smoothstep(1.0 - max(uVistaFeather.y, 0.001), 1.0, vVistaRawUv.x);
            float vfB = smoothstep(0.0, max(uVistaFeather.z, 0.001), vVistaRawUv.y);
-           float vfT = pow(1.0 - smoothstep(1.0 - max(uVistaFeather.w, 0.001), 1.0, vVistaRawUv.y), 1.85);
+           float vfT = pow(max(1.0 - smoothstep(1.0 - max(uVistaFeather.w, 0.001), 1.0, vVistaRawUv.y), 0.0001), 1.85);
            float vistaEdgeMask = clamp(vfL * vfR * vfB * vfT, 0.0, 1.0);
            diffuseColor.a *= vistaEdgeMask;
            if (diffuseColor.a < 0.003) discard;`

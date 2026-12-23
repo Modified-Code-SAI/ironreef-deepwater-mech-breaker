@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "7.0.0",
-  "updated_at_utc": "2026-12-21T14:45:42.275Z",
+  "version": "9.0.0",
+  "updated_at_utc": "2026-12-23T02:14:32.831Z",
   "license_mode": "commercial_public",
   "zero_hunyuan3d": true,
   "zero_blend_files": true,
   "zero_static_lgpl": true,
   "zero_unlicensed_shadertoy": true,
-  "notes": "USCO/Steam pre-generated AI provenance ledger. All 3D models use MIT microsoft/TRELLIS-image-large and/or Blender 5.2.4 LTS bmesh hard-surface authoring with human-directed architecture, topology repair, rigging, animation, PBR baking, and KTX2/Meshopt packaging. All fonts are SIL OFL-1.1 (@fontsource/orbitron, @fontsource/chakra-petch). Audio stems, VO, and SFX bank are documented individually.",
+  "notes": "USCO/Steam pre-generated AI provenance ledger. All 27 shipped 3D GLBs use commercial-safe MIT models only: microsoft/TRELLIS-image-large (MIT, 3 frozen v6 playable mechs + 13 v7 TRELLIS assets), Blender 5.2.4 LTS offline hard-surface/retopology/PBR authoring (GPL-3.0 tool, zero runtime linkage, 7 v7 CAD assets), and TripoSG (MIT, 4 v9 reef assets via AntiMeshy). Total: 3 + 13 + 7 + 4 = 27 GLBs. Offline intrinsic de-lighting for v9 reef turnaround sheets uses Marigold-IID (Open RAIL++-M). All fonts are SIL OFL-1.1 (@fontsource/orbitron, @fontsource/chakra-petch). Zero Hunyuan3D, zero .blend*, zero static LGPL.",
   "playable_mechs_frozen_v6": [
     {
       "id": "mech_pelagic_breaker",
@@ -160,20 +160,6 @@
       "stage": "v7_certified"
     },
     {
-      "id": "prop_coral_outcrop",
-      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
-      "license": "MIT",
-      "size_mb": 2.384,
-      "triangles": 16678,
-      "skins": 0,
-      "animations": 0,
-      "unweighted_vertices": 0,
-      "ktx2": true,
-      "meshopt": true,
-      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
-      "stage": "v7_certified"
-    },
-    {
       "id": "prop_destructible_coral_pillar",
       "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
       "license": "MIT",
@@ -300,48 +286,6 @@
       "stage": "v7_certified"
     },
     {
-      "id": "prop_scatter_coral_cluster",
-      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
-      "license": "MIT",
-      "size_mb": 0.736,
-      "triangles": 7441,
-      "skins": 0,
-      "animations": 0,
-      "unweighted_vertices": 0,
-      "ktx2": true,
-      "meshopt": true,
-      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
-      "stage": "v7_certified"
-    },
-    {
-      "id": "prop_scatter_reef_boulder",
-      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
-      "license": "MIT",
-      "size_mb": 0.68,
-      "triangles": 7218,
-      "skins": 0,
-      "animations": 0,
-      "unweighted_vertices": 0,
-      "ktx2": true,
-      "meshopt": true,
-      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
-      "stage": "v7_certified"
-    },
-    {
-      "id": "prop_scatter_sponge_rubble",
-      "generator": "microsoft/TRELLIS-image-large+blender52-precision-v7",
-      "license": "MIT",
-      "size_mb": 0.73,
-      "triangles": 7153,
-      "skins": 0,
-      "animations": 0,
-      "unweighted_vertices": 0,
-      "ktx2": true,
-      "meshopt": true,
-      "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb",
-      "stage": "v7_certified"
-    },
-    {
       "id": "prop_sunken_wreck",
       "generator": "blender52_cad_precision_v7",
       "license": "MIT",
@@ -414,10 +358,128 @@
     }
   },
   "portraits_v8": [
-    { "id": "char_vane", "path": "assets/portraits/char_vane.png", "generator": "Nano Banana offline portrait", "size": "256x256" },
-    { "id": "char_sato", "path": "assets/portraits/char_sato.png", "generator": "Nano Banana offline portrait", "size": "256x256" },
-    { "id": "char_kestrel", "path": "assets/portraits/char_kestrel.png", "generator": "Nano Banana offline portrait", "size": "256x256" }
+    {
+      "id": "char_vane",
+      "path": "assets/portraits/char_vane.png",
+      "generator": "Nano Banana offline portrait",
+      "size": "256x256"
+    },
+    {
+      "id": "char_sato",
+      "path": "assets/portraits/char_sato.png",
+      "generator": "Nano Banana offline portrait",
+      "size": "256x256"
+    },
+    {
+      "id": "char_kestrel",
+      "path": "assets/portraits/char_kestrel.png",
+      "generator": "Nano Banana offline portrait",
+      "size": "256x256"
+    }
   ],
-  "total_glb_mb": 57.292,
-  "total_glb_count": 27
+  "total_glb_mb": 63.146,
+  "total_glb_count": 27,
+  "v9_rebuilt_reef_assets": [
+    {
+      "id": "prop_scatter_reef_boulder",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v9",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "2a575e40-4844-4de2-9578-1214da3cc5eb",
+      "revision": "rev_001",
+      "seed": 42,
+      "sha256": "A6D727BF0C79B6E1B8011293DD93739E7ADA51BD2D5B4FF3B4E49A841DA72748",
+      "size_mb": 1.502,
+      "triangles": 7330,
+      "mean_iou": 0.8347,
+      "uv_coverage_ratio": 0.54847,
+      "ktx2": true,
+      "meshopt": true,
+      "pack_mode": "profile_b_uastc_etc1s_meshopt_matte_cull",
+      "stage": "v9_directors_cut_certified",
+      "double_sided": false,
+      "material_slots": [
+        "Reef_CoralPolyp_PBR",
+        "Reef_LimestoneMatte_PBR",
+        "Reef_OrganicCrevice_PBR",
+        "Reef_WeatheredStone_PBR"
+      ]
+    },
+    {
+      "id": "prop_scatter_coral_cluster",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v9",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "5b0265ef-46e2-47ba-9d94-a183e36a5a92",
+      "revision": "rev_001",
+      "seed": 137,
+      "sha256": "A59514E2AAC3AE22CDEBFB79BD20534236D82B729D30C254F31779772750825C",
+      "size_mb": 1.728,
+      "triangles": 7118,
+      "mean_iou": 0.68648,
+      "uv_coverage_ratio": 0.66095,
+      "ktx2": true,
+      "meshopt": true,
+      "pack_mode": "profile_b_uastc_etc1s_meshopt_matte_cull",
+      "stage": "v9_directors_cut_certified",
+      "double_sided": false,
+      "material_slots": [
+        "Reef_CoralPolyp_PBR",
+        "Reef_LimestoneMatte_PBR",
+        "Reef_OrganicCrevice_PBR",
+        "Reef_WeatheredStone_PBR",
+        "Reef_BiolumPolyp_PBR"
+      ]
+    },
+    {
+      "id": "prop_scatter_sponge_rubble",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v9",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "d0d17dd5-8a9a-45ac-9b1c-8b704120cf9a",
+      "revision": "rev_001",
+      "seed": 42,
+      "sha256": "B383EE07E127A6A78341A8CEDF3C7D4EF7AA4C7C956D712302B5CCCB6A0D0235",
+      "size_mb": 1.646,
+      "triangles": 7316,
+      "mean_iou": 0.90731,
+      "uv_coverage_ratio": 0.63556,
+      "ktx2": true,
+      "meshopt": true,
+      "pack_mode": "profile_b_uastc_etc1s_meshopt_matte_cull",
+      "stage": "v9_directors_cut_certified",
+      "double_sided": false,
+      "material_slots": [
+        "Reef_CoralPolyp_PBR",
+        "Reef_LimestoneMatte_PBR",
+        "Reef_OrganicCrevice_PBR",
+        "Reef_WeatheredStone_PBR"
+      ]
+    },
+    {
+      "id": "prop_coral_outcrop",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v9",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "224ff328-e03e-4160-9dd8-ebc8fb0086c5",
+      "revision": "rev_001",
+      "seed": 137,
+      "sha256": "DAAE2A6B164DCDD38133FC19860C1BD9CA0EFFE89DA7ED67F2C94B4C1BEE293C",
+      "size_mb": 5.505,
+      "triangles": 13420,
+      "mean_iou": 0.79578,
+      "uv_coverage_ratio": 0.66106,
+      "ktx2": true,
+      "meshopt": true,
+      "pack_mode": "profile_b_uastc_etc1s_meshopt_matte_cull",
+      "stage": "v9_directors_cut_certified",
+      "double_sided": false,
+      "material_slots": [
+        "Reef_CoralPolyp_PBR",
+        "Reef_LimestoneMatte_PBR",
+        "Reef_OrganicCrevice_PBR",
+        "Reef_WeatheredStone_PBR"
+      ]
+    }
+  ]
 }

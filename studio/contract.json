@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "8.0.0",
-  "updated_at_utc": "2026-12-21T15:35:35Z",
+  "version": "9.0.0",
+  "updated_at_utc": "2026-12-23T01:20:00Z",
   "stage_0_contract": {
     "execution_mode": "full-studio-build",
     "license_mode": "commercial_public",
@@ -72,5 +72,28 @@
     "world_atmosphere": "snell_window_silt_bubbles_reactive_ecosystem_12_plus_pois",
     "multiplayer_scope": "solo_first_preserved_coop_and_2v2_tab",
     "stage_2_lookdev_plate_dir": "studio/lookdev_v8"
+  },
+  "v9_directors_cut_locks": {
+    "codename": "Abyssal Odyssey — Director's Cut",
+    "profile": "B (KTX2 UASTC normals/ORM + ETC1S albedo + Meshopt)",
+    "rebuilt_reef_props": [
+      "prop_coral_outcrop",
+      "prop_scatter_coral_cluster",
+      "prop_scatter_reef_boulder",
+      "prop_scatter_sponge_rubble"
+    ],
+    "antimeshy_project_slug": "ironreef-v9",
+    "commercial_safe_lock": true,
+    "lookdev_parity_dir": "studio/lookdev_v8",
+    "max_total_glb_mb": 85.0,
+    "max_critical_boot_mb": 11.5,
+    "pillars": [
+      "antimeshy_matte_organic_reef_foundry",
+      "luminous_snell_caustics_crepuscular_vista",
+      "submerged_industrial_drydock_gantry",
+      "weathered_titanium_pbr_and_heroic_kinematics",
+      "riot_5_tier_amber_cavitation_vfx",
+      "cardinal_compass_4layer_vitals_hangar_livery_hillshaded_map"
+    ]
   }
 }

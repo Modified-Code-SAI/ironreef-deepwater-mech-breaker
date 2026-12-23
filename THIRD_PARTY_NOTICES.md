@@ -82,3 +82,15 @@ All runtime provenance and per-asset disclosures are maintained in [studio/ai_pr
 
 ### v8.0 Character Bust Portraits (`assets/portraits/char_*.png`)
 - **Usage:** 3 cohesive `256×256` lossless PNG character portraits (`char_vane.png`, `char_sato.png`, `char_kestrel.png`) generated offline during Stage-2/Phase-6 production (Nano Banana image-generator). Zero runtime generative calls.
+
+## v9.0 "Abyssal Odyssey — Director's Cut" AntiMeshy Reef Foundry (Package retains `"7.0.0"` per V7-02)
+
+### TripoSG (`VAST-AI-Research/TripoSG`) — MIT License
+- **Source:** https://github.com/VAST-AI-Research/TripoSG
+- **License:** MIT License (unrestricted global commercial & public repository safe; `commercial_safe_lock=1` enforced during local AntiMeshy generation)
+- **Usage:** Offline geometry synthesis for 4 upgraded matte organic reef assets (`prop_coral_outcrop.glb`, `prop_scatter_coral_cluster.glb`, `prop_scatter_reef_boulder.glb`, `prop_scatter_sponge_rubble.glb`), finalized with `doubleSided: false`, dielectric roughness clamping, and Profile B KTX2+Meshopt compression (`tools/finalize_v9_reef_glbs.mjs`).
+
+### Marigold-IID (`prs-eth/marigold-iid`) — CreativeML Open RAIL++-M License
+- **Source:** https://huggingface.co/prs-eth/marigold-iid-appearance-v1-1
+- **License:** CreativeML Open RAIL++-M (commercial-use permitted subject to standard responsible-AI use restrictions; zero model weights bundled in shipped app)
+- **Usage:** Offline intrinsic albedo/roughness/metallic PBR decomposition during local AntiMeshy texture baking for the 4 v9.0 reef props listed above. All per-asset provenance, hashes, and export licenses are recorded in [studio/ai_provenance_ledger.json](studio/ai_provenance_ledger.json).

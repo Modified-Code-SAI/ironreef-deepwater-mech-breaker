@@ -162,22 +162,11 @@ export function createV5BiomeEventsVFX({
     return { root, fallback, glbRoot: null, warnRing };
   });
 
-  // 3. Leviathan Overhead Pass Silhouette (1 slot)
+  // 3. Leviathan Overhead Pass Silhouette (1 slot — GLB-only, zero primitive CapsuleGeometry fallback)
   const leviathanGroup = new THREE.Group();
   leviathanGroup.name = 'Ironreef_LeviathanOverheadPass';
   leviathanGroup.visible = false;
   leviathanGroup.userData.isVFX = true;
-  const levMat = new THREE.MeshBasicMaterial({
-    color: 0x07192c,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-  const levBodyGeo = new THREE.CapsuleGeometry(3.2, 26.0, 6, 12);
-  levBodyGeo.rotateX(Math.PI * 0.5);
-  const levFallback = new THREE.Mesh(levBodyGeo, levMat);
-  levFallback.userData.isVFX = true;
-  leviathanGroup.add(levFallback);
   group.add(leviathanGroup);
   let levGlbRoot = null;
 
@@ -208,7 +197,6 @@ export function createV5BiomeEventsVFX({
       o.userData.isVFX = true;
     });
     leviathanGroup.add(inst.root);
-    levFallback.visible = false;
     levGlbRoot = inst.root;
   }
 
@@ -314,8 +302,6 @@ export function createV5BiomeEventsVFX({
     coreGeo.dispose();
     coreFallbackMat.dispose();
     for (const c of coreSlots) c.warnRing.dispose();
-    levBodyGeo.dispose();
-    levMat.dispose();
     if (group.parent) group.parent.remove(group);
   }
 

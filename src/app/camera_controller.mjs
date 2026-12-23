@@ -341,7 +341,8 @@ export function createCameraController({
     recoilPitchKick *= Math.max(0, 1 - dt * 14.0);
     recoilYawKick *= Math.max(0, 1 - dt * 14.0);
 
-    const trailDist = (magLocked ? 7.8 : 8.7) + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
+    const uwPull = camera.aspect > 2.1 ? Math.min(1.8, (camera.aspect - 2.1) * 1.15) : 0;
+    const trailDist = (magLocked ? 7.8 : 8.7) + uwPull + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
     const shoulderOffset = (magLocked ? 1.75 : 1.55) * smoothedShoulderSign;
     const shoulderRight = shoulderOffset;
     const heightOff = (magLocked ? 2.85 : 3.2) * (0.42 + 0.58 * cosP);
@@ -447,7 +448,7 @@ export function createCameraController({
       camera.position.y += Math.cos(elapsedSec * 53.0) * shake;
     }
 
-    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP) + (lp.walkBlend > 0.1 ? Math.abs(Math.sin(lp.stridePhase || 0)) * 0.12 * lp.walkBlend : 0);
+    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP) + (camera.aspect > 2.1 ? 0.55 : 0) + (lp.walkBlend > 0.1 ? Math.abs(Math.sin(lp.stridePhase || 0)) * 0.12 * lp.walkBlend : 0);
     const lookDist = 26.0;
     const lookShoulder = shoulderOffset * 0.72;
     _tmpCamLook.set(

@@ -51,7 +51,7 @@ export const MODEL_PATHS = Object.freeze({
   prop_unstable_reactor_core: './assets/models/prop_unstable_reactor_core.glb',
 });
 
-// Strict <12 MB critical boot manifest (~9.28 MB total assets with selected hero mech + shallow props + shallow textures)
+// Strict <11.5 MB critical boot manifest (~9.70 MB total with selected hero mech + shallow props + shallow textures)
 export const CRITICAL_BOOT_TEXTURES = Object.freeze([
   './assets/textures/coral_sand_albedo.png',
   './assets/textures/coral_sand_orm.png',
@@ -62,7 +62,6 @@ export const CRITICAL_BOOT_TEXTURES = Object.freeze([
 ]);
 
 export const CRITICAL_BOOT_PROPS = Object.freeze([
-  'prop_coral_outcrop',
   'prop_scatter_reef_boulder',
   'prop_scatter_coral_cluster',
 ]);
@@ -103,6 +102,9 @@ const BIOME_STREAM_TIERS = Object.freeze({
       './assets/vistas/vista_surface_caustics_albedo.png',
     ],
     models: [
+      'prop_coral_outcrop',
+      'prop_sunken_wreck',
+      'prop_scatter_sponge_rubble',
       'breaker',
       'goliath',
       'specter',
@@ -116,7 +118,6 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'prop_salvage_beacon',
       'prop_dive_bell',
       'prop_scatter_coral_cluster',
-      'prop_scatter_sponge_rubble',
       'prop_destructible_coral_pillar',
       'prop_unstable_reactor_core',
     ],
@@ -138,7 +139,6 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'shield_tender',
       'kraken_core',
       'prop_basalt_arch',
-      'prop_sunken_wreck',
       'prop_scatter_basalt_slab',
     ],
   },
@@ -541,11 +541,17 @@ export function createAssetLoader({
             if (isHeroActor) {
               if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? 1.0 : Math.min(m.metalness, 0.92);
               if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.08);
-              m.envMapIntensity = isOpticGlass ? 1.15 : 0.82;
+              m.envMapIntensity = isOpticGlass ? 1.15 : 0.78;
+              if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.95) m.emissiveIntensity = 0.85;
+            } else if (!isActor) {
+              // Natural matte organic clamping for coral/limestone/boulder/sponge reef props (zero aluminum foil!)
+              if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.08);
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? Math.max(m.roughness, 0.88) : Math.max(m.roughness, 0.78);
+              m.envMapIntensity = 0.24;
             } else {
-              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, isActor ? 0.65 : 0.48) : Math.min(m.metalness, 0.22);
+              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, 0.65) : Math.min(m.metalness, 0.22);
               if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);
-              m.envMapIntensity = isActor ? 0.40 : 0.30;
+              m.envMapIntensity = 0.40;
             }
             const hasRealNormal = Boolean(m.normalMap && !m.normalMap.userData?._v4OwnedPlaceholder);
             if (isHeroActor && hasRealNormal) {
@@ -737,20 +743,11 @@ export function createAssetLoader({
       }
     };
 
-    const loadTexWithProgress = async () => {
-      for (let i = 0; i < CRITICAL_BOOT_TEXTURES.length; i += 4) {
-        const batch = CRITICAL_BOOT_TEXTURES.slice(i, i + 4);
-        await Promise.all(batch.map((url) => ensureTextureLoaded(url).finally(() => report('CALIBRATING HYDRO-OPTICS'))));
-      }
-    };
-    const loadModelsWithProgress = async () => {
-      for (let i = 0; i < criticalModels.length; i += 2) {
-        const batch = criticalModels.slice(i, i + 2);
-        await Promise.all(batch.map((key) => ensureModelLoaded(key).finally(() => report('LOADING BATHYS-FRAME'))));
-      }
-    };
-
-    await Promise.all([loadTexWithProgress(), loadModelsWithProgress()]);
+    // Fire all critical textures + critical models concurrently for sub-3s boot!
+    await Promise.all([
+      ...CRITICAL_BOOT_TEXTURES.map((url) => ensureTextureLoaded(url).finally(() => report('CALIBRATING HYDRO-OPTICS'))),
+      ...criticalModels.map((key) => ensureModelLoaded(key).finally(() => report('LOADING BATHYS-FRAME'))),
+    ]);
   }
 
   /**
@@ -785,16 +782,29 @@ export function createAssetLoader({
       for (const tier of tiersToQueue) {
         const spec = BIOME_STREAM_TIERS[tier];
         if (!spec) continue;
-        // Strictly staggered 1-at-a-time streaming with idle frame yields so mid-dive play has 0 >50ms hitches
-        for (const url of spec.textures) {
-          if (baseTextureCache.has(url)) continue;
-          await yieldIdleMs(40);
-          await ensureTextureLoaded(url, { priority: false });
-        }
-        for (const key of spec.models) {
-          if (modelCache.has(key)) continue;
-          await yieldIdleMs(70);
-          await ensureModelLoaded(key, { priority: false });
+        // Stream Tier-1 vista models FIRST so Carrier IX & all 4 reef props hydrate in <1.5s post-boot!
+        if (tier === 1) {
+          for (const key of spec.models) {
+            if (modelCache.has(key)) continue;
+            await yieldIdleMs(35);
+            await ensureModelLoaded(key, { priority: false });
+          }
+          for (const url of spec.textures) {
+            if (baseTextureCache.has(url)) continue;
+            await yieldIdleMs(35);
+            await ensureTextureLoaded(url, { priority: false });
+          }
+        } else {
+          for (const url of spec.textures) {
+            if (baseTextureCache.has(url)) continue;
+            await yieldIdleMs(40);
+            await ensureTextureLoaded(url, { priority: false });
+          }
+          for (const key of spec.models) {
+            if (modelCache.has(key)) continue;
+            await yieldIdleMs(70);
+            await ensureModelLoaded(key, { priority: false });
+          }
         }
       }
       return true;

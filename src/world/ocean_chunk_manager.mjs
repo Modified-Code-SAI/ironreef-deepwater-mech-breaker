@@ -554,7 +554,9 @@ export class OceanChunkManager {
     this._seagrassGeo = createSeagrassTuftGeometry(THREE);
     this._seagrassMat = new THREE.MeshStandardMaterial({
       map: createSeagrassFallbackTexture(512, THREE),
-      color: 0xcceea8,
+      color: 0xdcf7bc,
+      emissive: new THREE.Color('#235232'),
+      emissiveIntensity: 0.30,
       transparent: false,
       alphaTest: 0.22,
       side: THREE.DoubleSide,
@@ -979,6 +981,12 @@ export class OceanChunkManager {
 
     const rawMat = Array.isArray(extractedMesh.material) ? extractedMesh.material[0] : extractedMesh.material;
     const material = rawMat.clone();
+    // Keep reef/coral/boulder scatter strictly matte organic limestone (zero metallic aluminum reflections!)
+    if (material.isMeshStandardMaterial || material.isMeshPhysicalMaterial) {
+      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.06);
+      if (typeof material.roughness === 'number') material.roughness = material.roughnessMap ? Math.max(material.roughness, 0.90) : Math.max(material.roughness, 0.80);
+      material.envMapIntensity = 0.24;
+    }
     // Bind immutable 6-slot PBR placeholders before underwater shader to match prewarmShaderPermutations 100%!
     ensureImmutablePbrPlaceholders(material, { anisotropy: this._getMaxAnisotropy() });
     if (this.sharedUniforms) {

@@ -222,8 +222,16 @@ export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSe
     const f = fishData[i];
     const sc = schools[f.schoolIdx];
     const orbitAng = sc.anchorAngle + elapsedSec * sc.speed * f.speedJitter + f.localAngle * 0.12;
-    const sx = anchorX + Math.cos(orbitAng) * sc.orbitRadius + Math.cos(f.localAngle + elapsedSec * 0.7) * f.localR;
-    const sz = anchorZ + Math.sin(orbitAng) * sc.orbitRadius + Math.sin(f.localAngle + elapsedSec * 0.7) * f.localR;
+    let sx = anchorX + Math.cos(orbitAng) * sc.orbitRadius + Math.cos(f.localAngle + elapsedSec * 0.7) * f.localR;
+    let sz = anchorZ + Math.sin(orbitAng) * sc.orbitRadius + Math.sin(f.localAngle + elapsedSec * 0.7) * f.localR;
+    const dxF = sx - focusWorldX;
+    const dzF = sz - focusWorldZ;
+    const distF = Math.hypot(dxF, dzF);
+    if (distF < 13.5) {
+      const push = 13.5 / Math.max(distF, 0.01);
+      sx = focusWorldX + (distF > 0.01 ? dxF * push : 13.5);
+      sz = focusWorldZ + (distF > 0.01 ? dzF * push : 0);
+    }
     const groundY = sampleSeabedHeight(sx, sz, worldSeed);
     const desiredY = Math.min(-4.5, Math.max(groundY + 3.2, sc.depthOffset + f.localY + Math.sin(elapsedSec * 1.4 + f.localAngle) * 1.2));
     const yaw = Math.atan2(Math.sin(orbitAng), -Math.cos(orbitAng));

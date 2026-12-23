@@ -38,9 +38,9 @@ export function saveV8OdysseySave(save) {
 export function createV8RuntimeBridge({
   scene, floatingOrigin, sharedUniforms, audioStudio, actorsGroup, assetLoader = null,
   getMatchState = () => null, getLocalPlayer = () => null, getUiScreen = () => 'TITLE',
-  isInTitleMode = () => true, isPaused = () => false,
+  isInTitleMode = () => true, isPaused = () => false, cameraCtrl = null, getSelectedLivery = () => 'pelagic_standard',
   onContinueExpedition = () => {}, onNewCampaign = () => {}, onOpenLegacyScreen = () => {},
-  onSelectFrame = () => {}, onPauseForDeck = () => {}, onResumeFromDeck = () => {},
+  onSelectFrame = () => {}, onSelectLivery = () => {}, onPauseForDeck = () => {}, onResumeFromDeck = () => {},
 } = {}) {
   const saved = loadV8OdysseySave();
   let layeredAudio = null;
@@ -87,9 +87,14 @@ export function createV8RuntimeBridge({
         v8Campaign: st?.v8Campaign || saved,
         player: lp,
         selectedFrameId: frameId,
+        selectedLiveryId: getSelectedLivery() || 'pelagic_standard',
         equippedWeapons: saved.equippedWeaponsByFrame[frameId] || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' },
         baseRatedDepthM: 150,
       };
+    },
+    onSelectLivery: (lid) => {
+      onSelectLivery(lid);
+      layeredAudio?.playMapPing();
     },
     onSelectFrame: (fid) => {
       onSelectFrame(fid);
@@ -137,8 +142,23 @@ export function createV8RuntimeBridge({
     onHover: () => layeredAudio?.playMapPing?.(),
   });
 
-  // Escape closes Command Deck cleanly BEFORE opening Pause overlay
+  // Hangar 360-deg click-and-drag mech yaw inspection (resets smoothly when switching away from Hangar)
   if (typeof window !== 'undefined') {
+    let dragActive = false;
+    let dragLastX = 0;
+    window.addEventListener('pointerdown', (ev) => {
+      if (!commandDeck.isOpen() || commandDeck.getTab() !== 'hangar') return;
+      if (ev.target && ev.target.closest?.('.ir-v8-hangar-pane, .ir-v8-deck-top')) return;
+      dragActive = true;
+      dragLastX = ev.clientX || 0;
+    });
+    window.addEventListener('pointermove', (ev) => {
+      if (!dragActive) return;
+      const dx = (ev.clientX || 0) - dragLastX;
+      dragLastX = ev.clientX || 0;
+      globalThis.__ironreefHangarYawOffset = (Number(globalThis.__ironreefHangarYawOffset) || 0) + dx * 0.008;
+    });
+    window.addEventListener('pointerup', () => { dragActive = false; });
     window.addEventListener('keydown', (ev) => {
       if (ev.code === 'Escape' && commandDeck.isOpen()) {
         ev.preventDefault();
@@ -182,10 +202,13 @@ export function createV8RuntimeBridge({
     const st = getMatchState(), lp = getLocalPlayer();
     if (showV8Title) {
       const m = V8_STORY_MISSIONS[saved.activeMissionIndex] || V8_STORY_MISSIONS[0];
+      const hasProg = saved.completedMissionIds.length > 0 || saved.activeStepIndex > 0;
       titleScreen.updateSummary({
-        hasProgress: saved.completedMissionIds.length > 0 || saved.activeStepIndex > 0,
+        hasProgress: hasProg,
         missionLine: `${m.act} · ${m.title.toUpperCase()} · -${Math.round(lp?.depthM || 24)}M`,
-        rankLine: `POIS ${saved.discoveredPoiIds.length}/13 · MISSIONS ${saved.completedMissionIds.length}/6`,
+        rankLine: hasProg
+          ? `POIS ${saved.discoveredPoiIds.length}/13 · MISSIONS ${saved.completedMissionIds.length}/6`
+          : `DRY-DOCK READY · MISSIONS 0/6`,
       });
     }
 
@@ -226,10 +249,13 @@ export function createV8RuntimeBridge({
       }
 
       const mechRoot = findLocalMechRoot();
-      if (mechRoot && !inTitle) {
+      if (mechRoot) {
         let rig = rigCache.get(mechRoot);
         if (!rig) { rig = cacheV8KinematicsRig(mechRoot); rigCache.set(mechRoot, rig); }
-        applyV8MechKinematics(rig, mechRoot, lp, dt);
+        applyV8MechKinematics(rig, mechRoot, lp, dt, { showcaseMode: inTitle || deckOpen });
+      }
+      if (!deckOpen && !inTitle) {
+        globalThis.__ironreefHangarYawOffset = 0;
       }
       if (showHud) {
         diegeticHud.update({ guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: true });
@@ -238,7 +264,7 @@ export function createV8RuntimeBridge({
 
     dispatchV8SimEvents({
       events: frameEvents, lp, st, floatingOrigin, weaponVfx, siltBubbles, ecosystem,
-      diegeticHud, audioStudio, layeredAudio, findLocalMechRoot, rigCache, persistFromMatch,
+      diegeticHud, audioStudio, layeredAudio, cameraCtrl, findLocalMechRoot, rigCache, persistFromMatch,
     });
     weaponVfx.update(dt, elapsedSec);
     siltBubbles.update(dt, elapsedSec);
@@ -261,6 +287,8 @@ export function createV8RuntimeBridge({
       snellVisible: snell.mesh.visible, deckOpen: commandDeck.isOpen(), deckTab: commandDeck.getTab(),
       layeredAudioLoaded: layeredAudio?.loadedCount?.() || 0,
       savedMissionsDone: saved.completedMissionIds.length, savedPoisFound: saved.discoveredPoiIds.length,
+      vistaHydrated: ecosystem.isVistaHydrated?.() ?? false,
+      hydratedVistaCount: ecosystem.getHydratedVistaCount?.() ?? 0,
     }),
   };
   if (typeof window !== 'undefined') window.__ironreefV8 = api;

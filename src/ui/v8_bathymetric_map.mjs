@@ -5,6 +5,7 @@
 
 import { V8_CABLE_TRAILS, V8_DIVE_BELLS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
+import { bakeHillshadedBathymetryCanvas } from './v9_hud_and_map_polish.mjs';
 
 const MAP_BOUNDS = Object.freeze({ minX: -140, maxX: 300, minZ: -440, maxZ: 70 });
 
@@ -32,55 +33,8 @@ export function createV8BathymetricMap({
     MAP_BOUNDS.minZ + (py / h) * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ),
   ];
 
-  function bakeTerrainContours(w, h) {
-    if (typeof document === 'undefined') return null;
-    const off = document.createElement('canvas');
-    off.width = w;
-    off.height = h;
-    const octx = off.getContext('2d');
-    const img = octx.createImageData(w, h);
-    const data = img.data;
-    const step = 1;
-    for (let y = 0; y < h; y += step) {
-      const wz = MAP_BOUNDS.minZ + (y / h) * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ);
-      for (let x = 0; x < w; x += step) {
-        const wx = MAP_BOUNDS.minX + (x / w) * (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
-        const depth = Math.max(0, -sampleSeabedHeight(wx, wz, seed));
-        const t = Math.min(1, depth / 480);
-        // Deep-ocean cyan-to-navy topographic palette
-        let r = Math.round(14 + (1 - t) * 26);
-        let g = Math.round(28 + (1 - t) * 96);
-        let b = Math.round(54 + (1 - t) * 98);
-        // Crisp luminous contour isolines every 30m depth
-        const band = depth % 30;
-        if (band < 1.8) {
-          r += 32;
-          g += 74;
-          b += 86;
-        } else if (depth > 400 && band < 3.0) {
-          r += 24;
-          g += 28;
-          b += 46;
-        }
-        const idx = (y * w + x) * 4;
-        data[idx] = Math.min(255, r);
-        data[idx + 1] = Math.min(255, g);
-        data[idx + 2] = Math.min(255, b);
-        data[idx + 3] = 255;
-      }
-    }
-    octx.putImageData(img, 0, 0);
-
-    // Subtle latitude/longitude sonar grid
-    octx.strokeStyle = 'rgba(34,211,238,0.09)';
-    octx.lineWidth = 1;
-    for (let gx = 0; gx < w; gx += Math.max(48, Math.round(w / 8))) {
-      octx.beginPath(); octx.moveTo(gx, 0); octx.lineTo(gx, h); octx.stroke();
-    }
-    for (let gy = 0; gy < h; gy += Math.max(48, Math.round(h / 6))) {
-      octx.beginPath(); octx.moveTo(0, gy); octx.lineTo(w, gy); octx.stroke();
-    }
-    return off;
+  function bakeTerrainContours() {
+    return bakeHillshadedBathymetryCanvas(MAP_BOUNDS, seed, 520, 310);
   }
 
   function render(stateSnapshot = null) {
@@ -91,15 +45,28 @@ export function createV8BathymetricMap({
     const h = logicalH;
     const bakeW = w;
     const bakeH = h;
-    if (!terrainCache || cachedW !== bakeW || cachedH !== bakeH) {
-      cachedW = bakeW;
-      cachedH = bakeH;
-      terrainCache = bakeTerrainContours(bakeW, bakeH);
+    if (!terrainCache) {
+      cachedW = 520;
+      cachedH = 310;
+      terrainCache = bakeTerrainContours();
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
     if (terrainCache) ctx.drawImage(terrainCache, 0, 0, w, h);
+
+    // Subtle Carrier IX wreck schematic silhouette over Dreadnought Graveyard
+    const wk = worldToPx(62, -196, w, h);
+    ctx.save();
+    ctx.translate(wk.x, wk.y);
+    ctx.rotate(-0.42);
+    ctx.strokeStyle = 'rgba(103,232,249,0.34)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-26, -6); ctx.lineTo(18, -7); ctx.lineTo(29, 0); ctx.lineTo(18, 7); ctx.lineTo(-26, 6); ctx.closePath();
+    ctx.stroke();
+    ctx.strokeRect(-14, -3.5, 16, 7);
+    ctx.restore();
 
     const camp = lastState?.v8Campaign || {};
     const discovered = new Set(camp.discoveredPoiIds || ['poi_dry_dock']);
@@ -133,12 +100,15 @@ export function createV8BathymetricMap({
     ];
     for (const [label, wx, wz] of biomes) {
       const pt = worldToPx(wx, wz, w, h);
-      const tx = Math.max(10, Math.min(w - 230, pt.x));
-      const ty = Math.max(22, Math.min(h - 46, pt.y));
+      const tx = Math.max(92, Math.min(w - 255, pt.x));
+      const ty = Math.max(24, Math.min(h - 46, pt.y));
       const tw = ctx.measureText(label).width;
-      ctx.fillStyle = 'rgba(4,12,24,0.68)';
-      ctx.fillRect(tx - 4, ty - 12, tw + 8, 17);
-      ctx.fillStyle = 'rgba(226,241,248,0.92)';
+      ctx.fillStyle = 'rgba(4,12,24,0.46)';
+      ctx.fillRect(tx - 6, ty - 13, tw + 12, 18);
+      ctx.strokeStyle = 'rgba(103,232,249,0.30)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx - 6, ty - 13, tw + 12, 18);
+      ctx.fillStyle = 'rgba(242,239,233,0.95)';
       ctx.fillText(label, tx, ty);
     }
 
@@ -156,52 +126,66 @@ export function createV8BathymetricMap({
       ctx.strokeRect(-4.5, -4.5, 9, 9);
       ctx.restore();
       if (found && poi.id !== 'poi_dry_dock') {
-        ctx.font = '600 10px "Chakra Petch", sans-serif';
+        ctx.font = '600 12px "Chakra Petch", sans-serif';
         ctx.fillStyle = '#E2F1F8';
-        ctx.fillText(poi.name.toUpperCase(), pt.x + 9, pt.y + 3);
+        ctx.fillText(poi.name.toUpperCase(), pt.x + 10, pt.y + 4);
       }
     }
 
-    // Dive-Bell fast-travel nodes (high-contrast pill backdrops for XAG legibility)
+    // Dive-Bell fast-travel nodes (translucent chamfered pills >= 12px for XAG legibility)
     for (const bell of Object.values(V8_DIVE_BELLS)) {
       const pt = worldToPx(bell.pos[0], bell.pos[2], w, h);
       const open = unlockedBells.has(bell.id);
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = open ? 'rgba(245,158,11,0.28)' : 'rgba(8,18,32,0.85)';
+      ctx.fillStyle = open ? 'rgba(245,158,11,0.28)' : 'rgba(8,18,32,0.72)';
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = open ? '#F59E0B' : '#94A3B8';
       ctx.stroke();
-      ctx.font = '700 11.5px Orbitron, sans-serif';
+      ctx.font = '700 12px Orbitron, sans-serif';
       const tw = ctx.measureText(bell.label).width;
-      const lx = Math.min(w - tw - 18, pt.x + 12);
-      const ly = Math.max(20, pt.y - 4);
-      ctx.fillStyle = 'rgba(4,12,24,0.88)';
-      ctx.fillRect(lx - 5, ly - 12, tw + 10, 17);
+      const lx = Math.min(w - tw - 20, pt.x + 12);
+      const ly = Math.max(22, pt.y - 3);
+      ctx.fillStyle = 'rgba(4,12,24,0.68)';
+      ctx.fillRect(lx - 6, ly - 13, tw + 12, 19);
       ctx.fillStyle = open ? '#FDE68A' : '#E2E8F0';
       ctx.fillText(bell.label, lx, ly);
     }
 
-    // Compass Rose (top-right) & Depth Legend Scale Bar (bottom-left)
+    // Vertical Left-Edge Depth Scale Bar (0M..-500M color-ramp legend, Look-Dev Plate 05!)
+    ctx.save();
+    const sTop = 52;
+    const sH = Math.max(176, h - 110);
+    const sGrad = ctx.createLinearGradient(0, sTop, 0, sTop + sH);
+    sGrad.addColorStop(0, '#38BDF8'); sGrad.addColorStop(0.5, '#0EA5E9'); sGrad.addColorStop(1, '#1E3A8A');
+    ctx.fillStyle = 'rgba(4,12,24,0.74)'; ctx.fillRect(8, sTop - 28, 78, sH + 42);
+    ctx.font = '700 8px Orbitron, sans-serif';
+    ctx.fillStyle = 'rgba(186,230,253,0.92)';
+    ctx.fillText('DEPTH SCALE', 13, sTop - 15);
+    ctx.fillStyle = sGrad; ctx.fillRect(14, sTop, 6, sH);
+    ctx.font = '700 12px "Chakra Petch", sans-serif';
+    ctx.fillStyle = '#E2F1F8';
+    for (let dm = 0; dm <= 500; dm += 100) {
+      const yy = sTop + (dm / 500) * sH;
+      ctx.fillStyle = 'rgba(226,241,248,0.65)';
+      ctx.fillRect(20, yy - 0.5, 3, 1.5);
+      ctx.fillStyle = '#E2F1F8';
+      ctx.fillText(dm === 0 ? '0M' : `-${dm}M`, 30, yy + 4);
+    }
+    ctx.restore();
+
+    // Compass Rose (top-right)
     const cx = w - 38;
-    const cy = 38;
+    const cy = 42;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(4,12,24,0.72)'; ctx.fill();
+    ctx.fillStyle = 'rgba(4,12,24,0.66)'; ctx.fill();
     ctx.strokeStyle = 'rgba(34,211,238,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx, cy - 14); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx, cy + 1); ctx.lineTo(cx + 4, cy + 4); ctx.closePath();
     ctx.fillStyle = '#F59E0B'; ctx.fill();
-    ctx.font = '700 10px Orbitron, sans-serif'; ctx.fillStyle = '#E2F1F8'; ctx.fillText('N', cx - 4, cy - 23);
+    ctx.font = '700 12px Orbitron, sans-serif'; ctx.fillStyle = '#E2F1F8'; ctx.fillText('N', cx - 5, cy - 23);
     ctx.restore();
-
-    const grad = ctx.createLinearGradient(16, 0, 166, 0);
-    grad.addColorStop(0, '#287C98'); grad.addColorStop(0.5, '#19496B'); grad.addColorStop(1, '#0E1C36');
-    ctx.fillStyle = 'rgba(4,12,24,0.82)'; ctx.fillRect(10, h - 38, 168, 28);
-    ctx.fillStyle = grad; ctx.fillRect(16, h - 29, 150, 7);
-    ctx.strokeStyle = 'rgba(34,211,238,0.4)'; ctx.strokeRect(16, h - 29, 150, 7);
-    ctx.font = '700 11px Orbitron, sans-serif'; ctx.fillStyle = '#CBD5E1';
-    ctx.fillText('0M', 16, h - 13); ctx.fillText('-240M', 72, h - 13); ctx.fillText('-480M', 130, h - 13);
 
     // Custom pinned exploration waypoint
     if (Array.isArray(camp.customWaypoint)) {

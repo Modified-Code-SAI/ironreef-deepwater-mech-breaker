@@ -15,6 +15,7 @@ export function dispatchV8SimEvents({
   diegeticHud,
   audioStudio,
   layeredAudio,
+  cameraCtrl = null,
   findLocalMechRoot,
   rigCache,
   persistFromMatch,
@@ -43,9 +44,13 @@ export function dispatchV8SimEvents({
       if (localMesh) {
         const rig = rigCache.get(localMesh);
         if (rig) {
-          triggerV8RecoilImpulse(rig, ev.type === 'plasma_lance' ? 1.4 : ev.type === 'torpedo' ? 1.8 : 0.85);
+          triggerV8RecoilImpulse(rig, ev.type === 'plasma_lance' ? 1.45 : ev.type === 'torpedo' ? 1.85 : 0.90);
         }
       }
+      // 3Cs directional weapon recoil punch matched to weapon class
+      const kickPitch = ev.type === 'torpedo' ? 0.032 : ev.type === 'plasma_lance' ? 0.022 : ev.type === 'rail_flechette' ? 0.026 : 0.011;
+      cameraCtrl?.addRecoilKick?.(kickPitch, (Math.random() - 0.5) * kickPitch * 0.45);
+      if (ev.type === 'torpedo' || ev.type === 'plasma_lance') cameraCtrl?.addFovPunch?.(1.8);
     } else if (ev.kind === 'footstep_seabed' && ev.playerId === lp?.id) {
       siltBubbles.emitSiltBurst(toScene(ev.pos), 6, 2.8, ev.intensity || 0.8);
       layeredAudio?.playFootstep(ev.pos, ev.intensity || 0.8);
@@ -59,18 +64,20 @@ export function dispatchV8SimEvents({
         const basis = buildBasisFromEuler(lp.yaw || 0, 0, 0);
         const lPos = [sp[0] - basis.right[0] * 1.65, sp[1] + 2.4, sp[2] - basis.right[2] * 1.65];
         const rPos = [sp[0] + basis.right[0] * 1.65, sp[1] + 2.4, sp[2] + basis.right[2] * 1.65];
-        weaponVfx.spawnSteamPlume(lPos, [-basis.right[0], 0.55, -basis.right[2]], 7);
-        weaponVfx.spawnSteamPlume(rPos, [basis.right[0], 0.55, basis.right[2]], 7);
-        siltBubbles.emitBubbles(lPos, 8, 0.8, 4.8, 0.9);
-        siltBubbles.emitBubbles(rPos, 8, 0.8, 4.8, 0.9);
+        weaponVfx.spawnSteamPlume(lPos, [-basis.right[0], 0.45, -basis.right[2]], 12);
+        weaponVfx.spawnSteamPlume(rPos, [basis.right[0], 0.45, basis.right[2]], 12);
+        siltBubbles.emitBubbles(lPos, 11, 0.95, 4.8, 1.0);
+        siltBubbles.emitBubbles(rPos, 11, 0.95, 4.8, 1.0);
       }
+      cameraCtrl?.addFovPunch?.(1.2);
       layeredAudio?.playSteamVent(ev.pos);
     } else if (ev.kind === 'torpedo_ignite' && ev.pos) {
       const sp = toScene(ev.pos);
       if (sp) {
-        weaponVfx.spawnSteamPlume(sp, [0, 0.15, 0], 4);
-        weaponVfx.spawnShockwaveRing(sp, 1.45, 0x67e8f9);
+        weaponVfx.spawnSteamPlume(sp, [0, 0.15, 0], 6);
+        weaponVfx.spawnShockwaveRing(sp, 1.85, 0xfbbf24);
       }
+      cameraCtrl?.addFovPunch?.(1.5);
       layeredAudio?.playTorpedoIgnite(ev.pos);
     } else if (ev.kind === 'acoustic' && ev.event?.type === 'sonar_ping') {
       ecosystem.triggerAcousticGuide();

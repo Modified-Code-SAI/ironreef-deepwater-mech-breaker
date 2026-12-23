@@ -19,48 +19,55 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uColor: { value: new THREE.Color(0x67e8f9) } },
     vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(clamp(abs(dot(vN, vV)), 0.0, 1.0), 1.8); float fade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.55, vUv.y); gl_FragColor = vec4(uColor, rim * fade * 0.14); }`,
+    fragmentShader: `uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(max(clamp(abs(dot(vN, vV)), 0.0, 1.0), 0.0001), 1.8); float fade = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y)); gl_FragColor = vec4(uColor, rim * fade * 0.14); }`,
   });
   const shaftL = new THREE.Mesh(shaftGeo, shaftMat);
+  shaftL.userData.excludeFromGtao = true;
   shaftL.position.set(14.0, sampleSeabedHeight(14, 0, seed) + 10.5, 0.2);
   gantryGroup.add(shaftL);
   root.add(gantryGroup);
 
-  // 3. Glowing Snapped Seabed Power-Cable Trails & Compact Relay Junction Nodes
+  // 3. Weathered Armored Seabed Power-Cable Trails & Warm 3200K Amber Junction Lanterns
   const cableGroup = new THREE.Group();
   cableGroup.name = 'Ironreef_V8CableTrails';
-  const buoyBaseGeo = new THREE.CylinderGeometry(0.18, 0.24, 0.34, 8);
-  const buoyBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.65 });
-  const buoyCapGeo = new THREE.SphereGeometry(0.15, 8, 8);
-  const buoyMatAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-  const buoyMatCyan = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const buoyBaseGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.56, 8);
+  const buoyBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.58 });
+  const buoyCapGeo = new THREE.SphereGeometry(0.14, 8, 8);
+  const buoyMatAmber = new THREE.MeshBasicMaterial({ color: 0xffb648 });
+  const buoyMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const cableEntries = [];
   for (let c = 0; c < V8_CABLE_TRAILS.length; c++) {
     const tr = V8_CABLE_TRAILS[c];
-    const pts = tr.waypoints.map((w) => {
-      const gy = sampleSeabedHeight(w[0], w[2], seed);
-      return new THREE.Vector3(w[0], Math.max(gy + 0.35, w[1]), w[2]);
-    });
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 28, 0.14, 6, false);
+    const ctrlPts = tr.waypoints.map((w) => new THREE.Vector3(w[0], w[1], w[2]));
+    const rawCurve = new THREE.CatmullRomCurve3(ctrlPts);
+    // Densely sample seabed height (36 pts) so cables drape tightly across sand ripples (zero mid-air spikes!)
+    const huggedPts = [];
+    for (let s = 0; s <= 36; s++) {
+      const p = rawCurve.getPoint(s / 36);
+      const gy = sampleSeabedHeight(p.x, p.z, seed);
+      huggedPts.push(new THREE.Vector3(p.x, gy + 0.14, p.z));
+    }
+    const curve = new THREE.CatmullRomCurve3(huggedPts);
+    const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.085, 6, false);
     const tubeMat = new THREE.MeshStandardMaterial({
-      color: 0x1e2e40,
-      roughness: 0.62,
-      metalness: 0.48,
+      color: 0x1b2634,
+      roughness: 0.68,
+      metalness: 0.42,
       emissive: new THREE.Color(tr.colorHex),
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.10,
     });
     const mesh = new THREE.Mesh(tubeGeo, tubeMat);
     cableGroup.add(mesh);
     const bMat = tr.colorHex === '#22D3EE' ? buoyMatCyan : buoyMatAmber;
-    for (let p = 1; p < pts.length; p++) {
+    for (let p = 4; p < huggedPts.length; p += 9) {
+      const hp = huggedPts[p];
       const base = new THREE.Mesh(buoyBaseGeo, buoyBaseMat);
-      base.position.set(pts[p].x, pts[p].y + 0.16, pts[p].z);
+      base.position.set(hp.x, hp.y + 0.24, hp.z);
       const cap = new THREE.Mesh(buoyCapGeo, bMat);
-      cap.position.set(pts[p].x, pts[p].y + 0.42, pts[p].z);
+      cap.position.set(hp.x, hp.y + 0.56, hp.z);
       cableGroup.add(base, cap);
     }
-    cableEntries.push({ mesh, worldPts: pts });
+    cableEntries.push({ mesh, worldPts: huggedPts });
   }
   root.add(cableGroup);
 
@@ -86,11 +93,11 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     uniforms: { uColor: { value: new THREE.Color(0x38bdf8) } },
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform vec3 uColor; varying vec2 vUv; void main() { float fade = pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.12, vUv.y); gl_FragColor = vec4(uColor, fade * 0.28); }`,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(max(clamp(abs(dot(vN, vV)), 0.0, 1.0), 0.0001), 1.6); float fade = pow(max(1.0 - vUv.y, 0.0001), 2.2) * smoothstep(0.0, 0.14, vUv.y); gl_FragColor = vec4(uColor, fade * rim * 0.09); }`,
   });
-  const beamGeo = new THREE.CylinderGeometry(0.10, 0.34, 24, 10, 1, true);
-  beamGeo.translate(0, 12, 0);
+  const beamGeo = new THREE.CylinderGeometry(0.04, 0.85, 14, 14, 1, true);
+  beamGeo.translate(0, 7, 0);
   for (let i = 0; i < V8_WORLD_POIS.length; i++) {
     const poi = V8_WORLD_POIS[i];
     if (poi.kind === 'hub') continue;
@@ -104,6 +111,7 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       holder.add(base, dome);
     }
     const beam = new THREE.Mesh(beamGeo, beaconMat);
+    beam.userData.excludeFromGtao = true;
     holder.add(beam);
     poiGroup.add(holder);
   }
@@ -125,11 +133,24 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
 
   function hydrateVistaLandmarks() {
     if (vistaHydrated || !assetLoader?.modelCache) return;
+    // Grounded coral canyon + perched Carrier IX Bow in open canyon gap (walk lane [8..20, 0..-16] open, zero floating props!)
     const specs = [
-      { key: 'prop_coral_outcrop', x: 1.5, z: -19.5, yOff: -0.35, rot: [0, 0.7, 0], scale: 1.35 },
-      { key: 'prop_coral_outcrop', x: 27.5, z: -22.5, yOff: -0.35, rot: [0, -1.1, 0], scale: 1.28 },
-      { key: 'prop_scatter_coral_cluster', x: 4.2, z: -34.0, yOff: -0.3, rot: [0, 1.4, 0], scale: 1.25 },
-      { key: 'prop_sunken_wreck', x: -16.0, z: -72.0, yOff: 14.0, rot: [0.08, 0.65, -0.18], scale: 2.2 },
+      { key: 'prop_sunken_wreck', x: 15.5, z: -34.2, yOff: -1.1, rot: [0.10, -0.26, -0.14], scale: 1.38 },
+      { key: 'prop_coral_outcrop', x: 0.5, z: -21.5, yOff: -0.75, rot: [0.03, 0.55, -0.02], scale: 1.38 },
+      { key: 'prop_coral_outcrop', x: -7.5, z: -27.5, yOff: -0.78, rot: [0.02, 1.42, 0.03], scale: 1.52 },
+      { key: 'prop_coral_outcrop', x: -18.5, z: -15.5, yOff: -0.78, rot: [0.04, 0.72, -0.04], scale: 1.48 },
+      { key: 'prop_coral_outcrop', x: 25.5, z: -17.5, yOff: -0.72, rot: [-0.02, -1.05, 0.03], scale: 1.35 },
+      { key: 'prop_coral_outcrop', x: 28.5, z: -14.0, yOff: -0.82, rot: [-0.03, -1.24, 0.04], scale: 1.42 },
+      { key: 'prop_coral_outcrop', x: 32.0, z: -16.5, yOff: -0.85, rot: [0.0, -1.85, -0.03], scale: 1.55 },
+      // Foreground & midground multi-species organic reef dressing
+      { key: 'prop_scatter_coral_cluster', x: 5.5, z: -14.5, yOff: -0.28, rot: [0, 0.9, 0], scale: 1.18 },
+      { key: 'prop_scatter_coral_cluster', x: 21.2, z: -12.5, yOff: -0.28, rot: [0, -0.4, 0], scale: 1.16 },
+      { key: 'prop_scatter_coral_cluster', x: 3.2, z: -23.5, yOff: -0.32, rot: [0, 1.4, 0], scale: 1.24 },
+      { key: 'prop_scatter_reef_boulder', x: 7.5, z: -19.5, yOff: -0.40, rot: [0.05, 0.45, -0.04], scale: 1.22 },
+      { key: 'prop_scatter_reef_boulder', x: 22.8, z: -19.0, yOff: -0.40, rot: [-0.03, -1.2, 0.04], scale: 1.18 },
+      { key: 'prop_scatter_sponge_rubble', x: 8.8, z: -11.5, yOff: -0.26, rot: [0, 1.2, 0], scale: 1.15 },
+      { key: 'prop_scatter_sponge_rubble', x: 19.6, z: -15.5, yOff: -0.26, rot: [0, -0.8, 0], scale: 1.12 },
+      { key: 'prop_scatter_sponge_rubble', x: 11.2, z: -25.5, yOff: -0.28, rot: [0, 2.3, 0], scale: 1.24 },
     ];
     for (let i = 0; i < specs.length; i++) {
       if (hydratedVistaIdx.has(i)) continue;
@@ -141,7 +162,19 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       inst.root.position.set(s.x, gy + s.yOff, s.z);
       inst.root.rotation.set(s.rot[0], s.rot[1], s.rot[2]);
       inst.root.scale.setScalar(s.scale);
-      inst.root.traverse((o) => { if (o.isMesh && o.userData?.isCollider) o.visible = false; });
+      inst.root.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.userData?.isCollider) o.visible = false;
+        if (s.key === 'prop_sunken_wreck' && o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (let mi = 0; mi < mats.length; mi++) {
+            const m = mats[mi];
+            if (m && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.38) m.emissiveIntensity = 0.38;
+            // Weather flat toy-orange lifebuoy ring on Carrier IX hull into muted aged bronze-rust
+            if (m?.color && m.color.r > 0.65 && m.color.g > 0.28 && m.color.b < 0.35) m.color.setHex(0x78624a);
+          }
+        }
+      });
       poiGroup.add(inst.root);
       hydratedVistaIdx.add(i);
     }
@@ -189,5 +222,5 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     }
   }
 
-  return { root, triggerAcousticGuide, update };
+  return { root, triggerAcousticGuide, update, isVistaHydrated: () => vistaHydrated, getHydratedVistaCount: () => hydratedVistaIdx.size };
 }

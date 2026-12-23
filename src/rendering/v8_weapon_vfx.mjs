@@ -37,6 +37,7 @@ export class V8WeaponVFXSystem {
     this.shellMesh.frustumCulled = false;
     this.shellMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shellMesh.userData.isVFX = true;
+    this.shellMesh.userData.excludeFromGtao = true;
     this.shells = [];
     for (let i = 0; i < SHELL_POOL_SIZE; i++) {
       this.shells.push({ active: false, pos: [0, 0, 0], vel: [0, 0, 0], rot: [0, 0, 0], spin: [0, 0, 0], age: 0, maxAge: 2.2 });
@@ -48,22 +49,27 @@ export class V8WeaponVFXSystem {
     this.shellCursor = 0;
     this.group.add(this.shellMesh);
 
-    // 2. Supercavitating vapor-cone tracers (razor-tapered Fresnel aqua vapor sheath)
-    const coneGeo = new THREE.ConeGeometry(0.14, 2.8, 10, 1, true);
-    coneGeo.translate(0, -1.4, 0);
+    // 2. Supercavitating 2-tone amber-gold core + aqua vapor-cone tracers (slimmed for crisp Plate 03 readability)
+    const coneGeo = new THREE.ConeGeometry(0.072, 1.48, 10, 1, true);
+    coneGeo.translate(0, -0.74, 0);
     const coneMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
-      uniforms: { uColor: { value: new THREE.Color(0xcffafe) } },
+      uniforms: {
+        uCoreColor: { value: new THREE.Color(0xfde68a) },
+        uMidColor: { value: new THREE.Color(0xf97316) },
+        uRimColor: { value: new THREE.Color(0x38bdf8) },
+      },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(clamp(abs(dot(vN, vV)), 0.0, 1.0), 1.4); float tip = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.55, vUv.y); gl_FragColor = vec4(uColor, rim * tip * 0.42); }`,
+      fragmentShader: `uniform vec3 uCoreColor; uniform vec3 uMidColor; uniform vec3 uRimColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(ndv, 0.0001), 1.45); float tip = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y)); vec3 flameCol = mix(uMidColor, uCoreColor, smoothstep(0.45, 0.92, vUv.y) * ndv); vec3 col = mix(uRimColor * 0.72, flameCol * 1.15, smoothstep(0.35, 0.85, ndv)); gl_FragColor = vec4(col, rim * tip * 0.52); }`,
     });
     this.coneMesh = new THREE.InstancedMesh(coneGeo, coneMat, CONE_POOL_SIZE);
     this.coneMesh.frustumCulled = false;
     this.coneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.coneMesh.userData.isVFX = true;
+    this.coneMesh.userData.excludeFromGtao = true;
     this.cones = [];
     for (let i = 0; i < CONE_POOL_SIZE; i++) {
       this.cones.push({ active: false, pos: [0, 0, 0], dir: [0, 0, -1], age: 0, maxAge: 0.14 });
@@ -75,19 +81,20 @@ export class V8WeaponVFXSystem {
     this.coneCursor = 0;
     this.group.add(this.coneMesh);
 
-    // 3. Boiling [R] Thermal Steam-Vent Plumes & Torpedo Ignition Puffs (subtle lateral Fresnel wisps)
-    const steamGeo = new THREE.SphereGeometry(0.28, 10, 8);
+    // 3. Boiling [R] Thermal Steam-Vent Plumes & Torpedo Ignition Puffs (billowing lateral white-cyan steam)
+    const steamGeo = new THREE.SphereGeometry(0.36, 10, 8);
     const steamMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uColor: { value: new THREE.Color(0xdcf6fc) } },
+      uniforms: { uColor: { value: new THREE.Color(0xe6f8fd) } },
       vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(clamp(abs(dot(vN, vV)), 0.0, 1.0), 2.8); gl_FragColor = vec4(uColor, soft * 0.14); }`,
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(clamp(abs(dot(vN, vV)), 0.0, 1.0), 0.0001), 2.35); gl_FragColor = vec4(uColor, soft * 0.22); }`,
     });
     this.steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_POOL_SIZE);
     this.steamMesh.frustumCulled = false;
     this.steamMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.steamMesh.userData.isVFX = true;
+    this.steamMesh.userData.excludeFromGtao = true;
     this.steams = [];
     for (let i = 0; i < STEAM_POOL_SIZE; i++) {
       this.steams.push({ active: false, pos: [0, 0, 0], vel: [0, 0, 0], scale: 0.5, age: 0, maxAge: 1.2 });
@@ -111,11 +118,14 @@ export class V8WeaponVFXSystem {
       );
       const dark = new THREE.Mesh(
         backGeo,
-        new THREE.MeshBasicMaterial({ color: 0x040b16, transparent: true, opacity: 0.0, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0x0d0a12, transparent: true, opacity: 0.0, depthWrite: false })
       );
+      dark.userData.excludeFromGtao = true;
+      bright.userData.excludeFromGtao = true;
       grp.add(dark, bright);
       grp.visible = false;
       grp.userData.isVFX = true;
+      grp.userData.excludeFromGtao = true;
       this.group.add(grp);
       this.rings.push({ grp, bright, dark, active: false, age: 0, maxAge: 0.48, maxRadius: 8 });
     }
@@ -130,6 +140,7 @@ export class V8WeaponVFXSystem {
     this.cableLine.visible = false;
     this.cableLine.frustumCulled = false;
     this.cableLine.userData.isVFX = true;
+    this.cableLine.userData.excludeFromGtao = true;
     this.group.add(this.cableLine);
   }
 
@@ -316,8 +327,8 @@ export class V8WeaponVFXSystem {
       const t = r.age / r.maxAge;
       const sc = 0.6 + Math.pow(t, 0.55) * r.maxRadius;
       r.grp.scale.setScalar(sc);
-      r.bright.material.opacity = (1.0 - t) * 0.38;
-      r.dark.material.opacity = (1.0 - t) * 0.14;
+      r.bright.material.opacity = (1.0 - t) * 0.44;
+      r.dark.material.opacity = (1.0 - t) * 0.42;
     }
   }
 }

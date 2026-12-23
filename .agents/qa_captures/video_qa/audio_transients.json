@@ -1,187 +1,157 @@
 {
-  "audio_transients_sec": [
-    15.765,
-    15.98,
-    15.981,
-    15.981,
-    16.015,
-    16.047,
-    16.104,
-    16.146,
-    16.331,
-    16.364,
-    16.497,
-    16.613,
-    16.663,
-    16.829,
-    16.997,
-    17.164,
-    17.23,
-    17.33,
-    17.448,
-    17.497,
-    17.663,
-    17.831,
-    17.996,
-    18.08,
-    18.163,
-    18.329,
-    18.497,
-    18.664,
-    18.831,
-    18.913,
-    18.997,
-    19.13,
-    19.33,
-    19.414,
-    19.513,
-    19.63
-  ],
-  "count": 36,
-  "events": [
+  "capturedAt": "2026-12-23T03:24:02.421Z",
+  "count": 32,
+  "transients": [
     {
-      "key": "autocannon",
-      "t": 15.765
-    },
-    {
-      "key": "thruster",
-      "t": 15.98
+      "key": "cavitation_fizz",
+      "t": 9.749,
+      "layer": "v8"
     },
     {
       "key": "autocannon",
-      "t": 15.981
+      "t": 9.91
     },
     {
-      "key": "hydro_graze",
-      "t": 15.981
+      "key": "cockpit_autocannon_0",
+      "t": 9.913,
+      "layer": "v8"
     },
     {
-      "key": "sonar_ping",
-      "t": 16.015
+      "key": "wet_sub_thump",
+      "t": 9.913,
+      "layer": "v8"
     },
     {
-      "key": "hydro_graze",
-      "t": 16.047
+      "key": "cavitation_fizz",
+      "t": 9.914,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.093
+    },
+    {
+      "key": "cockpit_autocannon_2",
+      "t": 10.099,
+      "layer": "v8"
+    },
+    {
+      "key": "wet_sub_thump",
+      "t": 10.099,
+      "layer": "v8"
+    },
+    {
+      "key": "cavitation_fizz",
+      "t": 10.099,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.162
+    },
+    {
+      "key": "steam_vent_flush",
+      "t": 10.215,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.227
+    },
+    {
+      "key": "cockpit_autocannon_1",
+      "t": 10.263,
+      "layer": "v8"
+    },
+    {
+      "key": "wet_sub_thump",
+      "t": 10.264,
+      "layer": "v8"
+    },
+    {
+      "key": "cavitation_fizz",
+      "t": 10.264,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.426
+    },
+    {
+      "key": "cockpit_autocannon_0",
+      "t": 10.43,
+      "layer": "v8"
+    },
+    {
+      "key": "wet_sub_thump",
+      "t": 10.43,
+      "layer": "v8"
+    },
+    {
+      "key": "cavitation_fizz",
+      "t": 10.431,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.593
+    },
+    {
+      "key": "cockpit_autocannon_2",
+      "t": 10.599,
+      "layer": "v8"
+    },
+    {
+      "key": "wet_sub_thump",
+      "t": 10.6,
+      "layer": "v8"
+    },
+    {
+      "key": "cavitation_fizz",
+      "t": 10.6,
+      "layer": "v8"
+    },
+    {
+      "key": "autocannon",
+      "t": 10.759
+    },
+    {
+      "key": "cockpit_autocannon_1",
+      "t": 10.762,
+      "layer": "v8"
+    },
+    {
+      "key": "wet_sub_thump",
+      "t": 10.763,
+      "layer": "v8"
+    },
+    {
+      "key": "cavitation_fizz",
+      "t": 10.763,
+      "layer": "v8"
     },
     {
       "key": "hit_armor",
-      "t": 16.104
+      "t": 10.894
     },
     {
       "key": "autocannon",
-      "t": 16.146
+      "t": 10.932
     },
     {
-      "key": "autocannon",
-      "t": 16.331
+      "key": "cockpit_autocannon_0",
+      "t": 10.936,
+      "layer": "v8"
     },
     {
-      "key": "torpedo",
-      "t": 16.364
+      "key": "wet_sub_thump",
+      "t": 10.936,
+      "layer": "v8"
     },
     {
-      "key": "autocannon",
-      "t": 16.497
-    },
-    {
-      "key": "autocannon",
-      "t": 16.613
-    },
-    {
-      "key": "autocannon",
-      "t": 16.663
-    },
-    {
-      "key": "autocannon",
-      "t": 16.829
-    },
-    {
-      "key": "autocannon",
-      "t": 16.997
-    },
-    {
-      "key": "autocannon",
-      "t": 17.164
-    },
-    {
-      "key": "autocannon",
-      "t": 17.23
-    },
-    {
-      "key": "autocannon",
-      "t": 17.33
-    },
-    {
-      "key": "autocannon",
-      "t": 17.448
-    },
-    {
-      "key": "autocannon",
-      "t": 17.497
-    },
-    {
-      "key": "autocannon",
-      "t": 17.663
-    },
-    {
-      "key": "autocannon",
-      "t": 17.831
-    },
-    {
-      "key": "autocannon",
-      "t": 17.996
-    },
-    {
-      "key": "autocannon",
-      "t": 18.08
-    },
-    {
-      "key": "autocannon",
-      "t": 18.163
-    },
-    {
-      "key": "autocannon",
-      "t": 18.329
-    },
-    {
-      "key": "autocannon",
-      "t": 18.497
-    },
-    {
-      "key": "autocannon",
-      "t": 18.664
-    },
-    {
-      "key": "autocannon",
-      "t": 18.831
-    },
-    {
-      "key": "autocannon",
-      "t": 18.913
-    },
-    {
-      "key": "autocannon",
-      "t": 18.997
-    },
-    {
-      "key": "autocannon",
-      "t": 19.13
-    },
-    {
-      "key": "autocannon",
-      "t": 19.33
-    },
-    {
-      "key": "hit_armor",
-      "t": 19.414
-    },
-    {
-      "key": "enemy_shatter",
-      "t": 19.513
-    },
-    {
-      "key": "autocannon",
-      "t": 19.63
+      "key": "cavitation_fizz",
+      "t": 10.936,
+      "layer": "v8"
     }
   ]
 }

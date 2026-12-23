@@ -28,8 +28,10 @@ const FRESNEL_FIELD_FS = /* glsl */ `
     if (r > 1.0) discard;
     float ndotv = clamp(abs(dot(vViewNrm / max(length(vViewNrm), 0.0001), vViewDir / max(length(vViewDir), 0.0001))), 0.0, 1.0);
     float viewSoft = 0.38 + 0.62 * pow(max(ndotv, 0.0001), 0.55);
-    float band = exp(-pow((r - uRingRadius) / max(uRingWidth * 0.82, 0.018), 2.0));
-    float innerHalo = exp(-pow((r - uRingRadius * 0.56) / max(uRingWidth * 2.1, 0.05), 2.0)) * 0.22;
+    float dBand = (r - uRingRadius) / max(uRingWidth * 0.82, 0.018);
+    float band = exp(-(dBand * dBand));
+    float dHalo = (r - uRingRadius * 0.56) / max(uRingWidth * 2.1, 0.05);
+    float innerHalo = exp(-(dHalo * dHalo)) * 0.06;
     float fillDisk = (1.0 - smoothstep(uRingRadius - 0.04, uRingRadius + 0.02, r)) * 0.16;
     float radialFade = (1.0 - smoothstep(0.88, 1.0, r)) * smoothstep(0.04, 0.24, r);
     float tick = 0.72 + 0.28 * smoothstep(-0.25, 0.45, sin(atan(p.y, p.x) * uDashFreq - uTime * uPulseSpeed));
@@ -46,10 +48,11 @@ const ARC_SPARK_FS = /* glsl */ `
   void main() {
     if (uIntensity < 0.01) discard;
     float endFade = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
-    float boltY = 0.5 + 0.24 * sin(vUv.x * 26.0 - uTime * 22.0 + uPhase) * cos(vUv.x * 11.0 + uTime * 13.0);
-    float core = exp(-pow((vUv.y - boltY) / 0.13, 2.0));
+    float boltY = 0.5 + 0.12 * sin(vUv.x * 26.0 - uTime * 22.0 + uPhase) * cos(vUv.x * 11.0 + uTime * 13.0);
+    float dBolt = (vUv.y - boltY) / 0.045;
+    float core = exp(-(dBolt * dBolt));
     float crackle = smoothstep(0.32, 0.92, 0.5 + 0.5 * sin(vUv.x * 19.0 + uTime * 18.0 + uPhase));
-    float alpha = clamp(core * endFade * (0.45 + 0.55 * crackle) * 0.45 * uIntensity, 0.0, 0.45);
+    float alpha = clamp(core * endFade * (0.45 + 0.55 * crackle) * 0.30 * uIntensity, 0.0, 0.30);
     if (alpha < 0.008) discard;
     vec3 col = mix(uOuterColor, uInnerColor, core * 0.78) * (1.15 + crackle * 0.95) * uIntensity;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(4.5)), alpha);
@@ -60,7 +63,8 @@ const ORB_FS = /* glsl */ `
   void main() {
     vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
     float core = exp(-r * r * 9.0);
-    float halo = exp(-pow((r - 0.56) / 0.16, 2.0)) * 0.55;
+    float dOrb = (r - 0.56) / 0.16;
+    float halo = exp(-(dOrb * dOrb)) * 0.55;
     float a = clamp((core + halo) * (1.0 - smoothstep(0.82, 1.0, r)) * uOpacity * (0.84 + 0.16 * sin(uTime * 6.5)), 0.0, 0.92);
     if (a < 0.008) discard;
     vec3 col = mix(uColor * 1.4, vec3(1.0, 0.98, 0.92), core * 0.65);
@@ -71,8 +75,10 @@ const CREST_FS = /* glsl */ `
   uniform float uTime; uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv;
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
-    float cA = exp(-pow(abs(p.y - (0.35 - abs(p.x) * 0.72)) / 0.11, 2.0));
-    float cB = exp(-pow(abs(p.y + 0.18 - (0.35 - abs(p.x) * 0.72)) / 0.10, 2.0)) * 0.72;
+    float dCa = abs(p.y - (0.35 - abs(p.x) * 0.72)) / 0.11;
+    float cA = exp(-(dCa * dCa));
+    float dCb = abs(p.y + 0.18 - (0.35 - abs(p.x) * 0.72)) / 0.10;
+    float cB = exp(-(dCb * dCb)) * 0.72;
     float clip = (1.0 - smoothstep(0.62, 0.92, abs(p.x))) * (1.0 - smoothstep(0.74, 0.98, abs(p.y)));
     float a = clamp((cA + cB) * clip * uOpacity * (0.78 + 0.22 * sin(uTime * 7.2)), 0.0, 0.88);
     if (a < 0.008) discard;
@@ -161,7 +167,7 @@ export function createDiegeticStaggerSparks(radius = 2.0, height = 4.6, sharedUn
   baseProjection.mesh.position.y = 0.16;
   group.add(baseProjection.mesh);
 
-  const arcGeo = buildCurvedArcRibbonGeo(r * 0.72, Math.PI * 0.78, Math.min(0.42, h * 0.085), 14);
+  const arcGeo = buildCurvedArcRibbonGeo(r * 0.88, Math.PI * 0.36, Math.min(0.16, h * 0.034), 14);
   const arcConfigs = [
     { y: h * 0.54, rotY: 0.35, tiltZ: 0.32, phase: 0.0 },
     { y: h * 0.66, rotY: Math.PI * 0.85, tiltZ: -0.28, phase: 2.1 },
@@ -204,7 +210,7 @@ export function createDiegeticStaggerSparks(radius = 2.0, height = 4.6, sharedUn
     },
     update(dt = 0.016, elapsedSec = 0) {
       curIntensity += ((targetActive ? 1.0 : 0.0) - curIntensity) * Math.min(1.0, (dt || 0.016) * 9.0);
-      baseProjection.setOpacity(curIntensity * 0.22);
+      baseProjection.setOpacity(curIntensity * 0.10);
       for (let i = 0; i < arcMats.length; i++) {
         arcMats[i].uniforms.uIntensity.value = curIntensity;
         arcMeshes[i].rotation.y = arcConfigs[i].rotY + elapsedSec * (i % 2 === 0 ? 1.85 : -1.55);

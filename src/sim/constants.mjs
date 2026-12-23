@@ -261,9 +261,9 @@ export const MECH_LIVERIES = Object.freeze({
     id: 'abyssal_stealth',
     label: 'ABYSSAL CARBON',
     tintHex: '#334155',
-    accentHex: '#38bdf8',
-    rimHex: '#38bdf8',
-    swatchHex: '#1e293b',
+    accentHex: '#14b8a6',
+    rimHex: '#14b8a6',
+    swatchHex: '#111827',
     cost: 450,
   },
   coral_vanguard: {

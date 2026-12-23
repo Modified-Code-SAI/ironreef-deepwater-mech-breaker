@@ -134,18 +134,18 @@ for (const obj of genericSkies) scene.remove(obj);
 const sharedUniforms = createUnderwaterUniforms({ searchStr: window.location.search });
 const { oceanDomeUniforms, oceanDomeMesh, syncOceanDomeFromAtmosphere } = createOceanDome(scene, sharedUniforms);
 
-const DEFAULT_ENV_INTENSITY = 2.15;
-const DEFAULT_HEMI_INTENSITY = 1.95;
+const DEFAULT_ENV_INTENSITY = 1.42;
+const DEFAULT_HEMI_INTENSITY = 1.68;
 const DEFAULT_SUN_INTENSITY = sunLight ? sunLight.intensity : 2.5;
 scene.environmentIntensity = DEFAULT_ENV_INTENSITY;
 if (hemiLight) hemiLight.intensity = DEFAULT_HEMI_INTENSITY;
 if (bounceLight) bounceLight.intensity = 1.15;
 
-const heroFrontFill = new THREE.DirectionalLight('#ccefff', 2.4);
+const heroFrontFill = new THREE.DirectionalLight('#b8ebff', 1.7);
 heroFrontFill.position.set(18, 22, 34);
 scene.add(heroFrontFill);
 
-const heroWarmRim = new THREE.DirectionalLight('#ffcb77', 1.65);
+const heroWarmRim = new THREE.DirectionalLight('#ffd28a', 2.1);
 heroWarmRim.position.set(-28, 18, -24);
 scene.add(heroWarmRim);
 
@@ -1097,6 +1097,8 @@ const ui = createIronreefUI({
     getUiScreen: () => ui?.getScreen?.() || 'TITLE',
     isInTitleMode: () => inTitleMode,
     isPaused: () => isPaused,
+    cameraCtrl,
+    getSelectedLivery: () => userLiveryId,
     onContinueExpedition: () => {
       audioStudio.unlock();
       inTitleMode = false;
@@ -1137,10 +1139,20 @@ const ui = createIronreefUI({
       cameraCtrl?.resetGameplaySnap?.();
     },
     onOpenLegacyScreen: (scr) => ui.setScreen(scr),
+    onSelectLivery: (lid) => {
+      userLiveryId = lid || 'pelagic_standard';
+      visualSync.applyLocalLivery(userLiveryId);
+      if (ui?.getProfile) {
+        const prof = ui.getProfile();
+        if (prof) prof.selectedLiveryId = userLiveryId;
+      }
+    },
     onSelectFrame: (fid) => {
       const lp = getLocalPlayer();
       if (lp && MECH_FRAMES[fid]) {
         lp.frameId = fid;
+        visualSync.ensurePlayerVisual(lp);
+        visualSync.applyLocalLivery(userLiveryId);
       }
       if (ui?.getProfile) {
         const prof = ui.getProfile();
@@ -1316,12 +1328,12 @@ function animate(nowMs) {
     // Keep Title / Mech Bay hero key-fill illuminating the camera-facing armor & visor crisply
     if (inTitleMode) {
       heroFrontFill.position.set(camera.position.x + 8, camera.position.y + 12, camera.position.z - 6);
-      heroFrontFill.intensity = 3.1;
+      heroFrontFill.intensity = 1.85;
       heroWarmRim.position.set(camera.position.x - 16, camera.position.y + 8, camera.position.z + 18);
       heroWarmRim.intensity = 1.95;
     } else {
       heroFrontFill.position.set(18, 22, 34);
-      heroFrontFill.intensity = 2.4;
+      heroFrontFill.intensity = 1.85;
       heroWarmRim.position.set(-28, 18, -24);
       heroWarmRim.intensity = 1.65;
     }
@@ -1482,10 +1494,12 @@ async function boot() {
   if (needsFullLookDevPreload) {
     await assetLoader.preloadAllModels();
   } else {
-    // STRICT < 12 MB critical boot transfer — non-blocking progress updates!
+    // STRICT < 11.5 MB critical boot transfer — non-blocking progress updates!
     await assetLoader.preloadCriticalBootAssets(ui.getProfile().selectedFrameId || 'breaker', (p, label) => {
       bootOverlay?.setProgress(0.16 + p * 0.38, label || 'LOADING BATHYS-FRAME');
     });
+    // Non-blocking background Tier-1 warm-up hydrates prop_coral_outcrop & Carrier IX bow during Title screen
+    void assetLoader.streamBiomeAssetsForDepth?.(22, currentOperationId);
   }
   const preloadDoneMs = performance.now() - bootStartMs;
   bootOverlay?.setProgress(0.56, 'STREAMING CORAL BASIN');
@@ -1634,6 +1648,10 @@ async function boot() {
   }
 
   assetLoader.setBootComplete(true);
+  // Warm Tier-1 vista props (Carrier IX + reef outcrops + sponge rubble) quietly post-boot without affecting criticalBootMb
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => { void assetLoader.streamBiomeAssetsForDepth?.(40, currentOperationId); }, 600);
+  }
 
   // Deferred URL room host/join right before starting animate() so heartbeats & client_input start immediately!
   if (urlRoom && urlRole === 'host') {

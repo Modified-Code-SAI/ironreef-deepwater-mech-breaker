@@ -3,6 +3,7 @@
 // portraits, unlocked POI/Story VO Audio Logs (clickable replay), and discovery progress.
 
 import { V8_CHARACTERS, V8_STORY_MISSIONS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mjs';
+import { buildAudioWaveformSvg } from './v9_hud_and_map_polish.mjs';
 
 export function buildV8JournalHtml({ v8Campaign = {}, completedMissionIds = [], discoveredPoiIds = [] } = {}) {
   const mIdx = Math.max(0, Math.min(V8_STORY_MISSIONS.length - 1, Number(v8Campaign.activeMissionIndex) || 0));
@@ -30,18 +31,42 @@ export function buildV8JournalHtml({ v8Campaign = {}, completedMissionIds = [], 
   `).join('');
 
   const logEntries = [];
+  const stepLogTitle = (m, idx, st) => {
+    const names = {
+      m1_s1_sonar: 'Shelf Sonar Sweep',
+      m1_s2_solis: 'Solis Relay Intercept',
+      m2_s1_kelp: 'Kelp Cable Recon',
+      m2_s2_drones: 'Cartel Jammer Black-Box',
+      m2_s3_elite: 'Vanguard Kill Confirmed',
+      m3_s1_bow: 'Carrier IX Bow Log',
+      m3_s2_biolab: 'Bio-Lab Bulkhead Seal',
+      m4_s1_bay: 'Reactor Door Breach',
+      m4_s2_kraken: 'KRAKEN-CORE Offline',
+      m5_s1_abyss4: 'Station Abyss-4 Dossier',
+      m5_s2_oasis: 'Black-Smoker Survey',
+      m6_s1_caldera: 'Caldera Approach Comms',
+      m6_s2_boss: 'Leviathan Signal Zero',
+    };
+    return names[st.id] || `${m.code} · Relay #0${idx + 1}`;
+  };
+  const logDuration = (key) => {
+    let h = 0;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    const sec = 11 + (h % 14);
+    return `00:${String(sec).padStart(2, '0')}`;
+  };
   for (const m of V8_STORY_MISSIONS) {
-    for (const st of m.steps) {
+    m.steps.forEach((st, idx) => {
       if (logSet.has(st.voKey)) {
         const ch = V8_CHARACTERS[st.speakerId] || V8_CHARACTERS.vane;
-        logEntries.push({ voKey: st.voKey, title: `${m.code} · ${st.label}`, speaker: ch.name, text: st.dialogueText, hex: ch.accentHex });
+        logEntries.push({ voKey: st.voKey, title: stepLogTitle(m, idx, st), speaker: `${ch.name} · ${logDuration(st.voKey)}`, text: st.dialogueText, hex: ch.accentHex });
       }
-    }
+    });
   }
   for (const p of V8_WORLD_POIS) {
     if (logSet.has(p.voKey)) {
       const ch = V8_CHARACTERS[p.speakerId] || V8_CHARACTERS.vane;
-      logEntries.push({ voKey: p.voKey, title: p.logTitle, speaker: ch.name, text: p.logText, hex: ch.accentHex });
+      logEntries.push({ voKey: p.voKey, title: p.logTitle, speaker: `${ch.name} · ${logDuration(p.voKey)}`, text: p.logText, hex: ch.accentHex });
     }
   }
 
@@ -50,7 +75,10 @@ export function buildV8JournalHtml({ v8Campaign = {}, completedMissionIds = [], 
       <span class="ir-v8-log-play">&#9654;</span>
       <span class="ir-v8-log-meta">
         <strong class="ir-v8-log-title" style="color:${l.hex}">${l.title}</strong>
-        <small>${l.speaker}</small>
+        <span style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
+          <small>${l.speaker}</small>
+          ${buildAudioWaveformSvg(l.voKey, l.hex, 92, 13)}
+        </span>
       </span>
     </button>
   `).join('');

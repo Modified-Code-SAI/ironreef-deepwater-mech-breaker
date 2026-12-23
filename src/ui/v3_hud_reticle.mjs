@@ -22,8 +22,10 @@ export const V3_HUD_CSS = `
 .ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #FFFFFF; }
 .ir-skill-charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(245, 158, 11, 0.24); pointer-events: none; transition: height 90ms linear; }
 .ir-skill-key { position: absolute; bottom: 2px; right: 3px; font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 700; color: #F59E0B; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95); }
-.ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 10, 20, 0.72); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; pointer-events: none; z-index: 3; }
+.ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: conic-gradient(rgba(13, 10, 18, 0.78) var(--cd-deg, 0deg), transparent 0deg); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; text-shadow: 0 1px 4px #000; pointer-events: none; z-index: 3; }
 .ir-skill-cd:empty { display: none; }
+.ir-skill-slot[data-ready-flash="true"] { animation: irCdReadyPulse 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes irCdReadyPulse { 0% { box-shadow: 0 0 0 2px #FFFBEB, 0 0 18px rgba(251, 191, 36, 0.85); transform: scale(1.07); } 100% { transform: scale(1); } }
 .ir-core6-ctx-row { position: absolute; bottom: calc(100% + 4px); right: 0; display: flex; gap: 4px; pointer-events: none; }
 .ir-ctx-badge { display: none; padding: 1px 5px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; color: #67E8F9; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em; }
 .ir-ctx-badge[data-tone="amber"] { border-color: #F59E0B; color: #FDE68A; }
@@ -211,7 +213,26 @@ export function createV3HudReticleController({ hudEl } = {}) {
       odRing.setAttribute('stroke-dasharray', `${Math.round(odR * 32)} 240`);
     }
     if (hasLock) {
-      ret.style.opacity = '1'; ret.style.left = `${Math.round(lockScreenPos.x)}px`; ret.style.top = `${Math.round(lockScreenPos.y)}px`;
+      const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
+      const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
+      const sz = hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : { left: 0, top: 0, right: vw, bottom: vh, width: vw, height: vh };
+      const szL = sz.width > 80 ? sz.left : 0;
+      const szT = sz.height > 80 ? sz.top : 0;
+      const szR = sz.width > 80 ? sz.right : vw;
+      const szB = sz.height > 80 ? sz.bottom : vh;
+      const szW = Math.max(1, szR - szL);
+      const szH = Math.max(1, szB - szT);
+      let lx = Math.max(szL + 48, Math.min(szR - 48, Number(lockScreenPos.x)));
+      let ly = Math.max(szT + 64, Math.min(szB - 88, Number(lockScreenPos.y)));
+      const nx = (lx - szL) / szW;
+      const ny = (ly - szT) / szH;
+      let op = 1;
+      // Offset reticle outside player mech central silhouette envelope so it never overlaps helmet/dorsal pack/knee
+      if (nx >= 0.36 && nx <= 0.56 && ny >= 0.24 && ny <= 0.86) {
+        lx = nx < 0.46 ? szL + szW * 0.34 : szL + szW * 0.58;
+        op = 0.65;
+      }
+      ret.style.opacity = String(op); ret.style.left = `${Math.round(lx - szL)}px`; ret.style.top = `${Math.round(ly - szT)}px`;
       [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
       const pct = Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0));
       arc?.setAttribute('stroke-dasharray', `${Math.round(pct * 132)} 214`);

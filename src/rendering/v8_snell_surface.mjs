@@ -32,10 +32,49 @@ const SNELL_FS = /* glsl */ `
   varying vec2 vUv;
 
   float snellWave(vec2 p, float t) {
-    float a = sin(p.x * 0.24 + t * 1.45) * cos(p.y * 0.19 - t * 1.18);
-    float b = sin(p.x * 0.51 - p.y * 0.43 + t * 2.15) * 0.55;
-    float c = cos(p.x * 0.88 + p.y * 0.72 - t * 2.8) * 0.28;
-    return (a + b + c) * 0.55;
+    float a = sin(dot(p, vec2(0.19, 0.11)) + t * 1.35) * cos(dot(p, vec2(-0.14, 0.23)) - t * 1.12);
+    float b = sin(dot(p, vec2(0.31, -0.27)) + t * 1.98) * 0.54;
+    float c = cos(dot(p, vec2(-0.43, -0.37)) - t * 2.55) * 0.30;
+    float d = sin(dot(p, vec2(0.71, -0.58)) + t * 3.15) * 0.16;
+    float e = cos(dot(p, vec2(-0.92, 0.81)) - t * 3.85) * 0.09;
+    return (a + b + c + d + e) * 0.56;
+  }
+
+  vec2 snellHash2(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+  }
+
+  float snellVoronoiCell(vec2 p, float t) {
+    vec2 n = floor(p);
+    vec2 f = fract(p);
+    float md1 = 8.0;
+    float md2 = 8.0;
+    for (int j = -1; j <= 1; j++) {
+      for (int i = -1; i <= 1; i++) {
+        vec2 g = vec2(float(i), float(j));
+        vec2 o = snellHash2(n + g);
+        o = 0.5 + 0.42 * sin(t * 0.72 + 6.2831 * o);
+        vec2 r = g + o - f;
+        float d = dot(r, r);
+        if (d < md1) { md2 = md1; md1 = d; }
+        else if (d < md2) { md2 = d; }
+      }
+    }
+    float edge = sqrt(max(md2, 0.0001)) - sqrt(max(md1, 0.0001));
+    return 1.0 - smoothstep(0.012, 0.24, edge);
+  }
+
+  float snellCausticWeb(vec2 p, float t) {
+    mat2 rotA = mat2(0.836, -0.548, 0.548, 0.836);
+    mat2 rotB = mat2(0.675, 0.738, -0.738, 0.675);
+    vec2 warp = vec2(sin(dot(p, vec2(0.07, 0.05)) + t * 0.55), cos(dot(p, vec2(-0.06, 0.08)) - t * 0.48)) * 0.55;
+    float c1 = snellVoronoiCell(rotA * (p * 0.058 + warp) + vec2(t * 0.09, -t * 0.06), t);
+    vec2 pb = rotB * p;
+    float waveMod = 0.5 + 0.5 * sin(dot(pb, vec2(0.18, 0.11)) + t * 0.9) * cos(dot(pb, vec2(-0.13, 0.21)) - t * 0.7);
+    float blended = clamp(c1 * (0.64 + 0.36 * waveMod), 0.0, 1.0);
+    return blended * blended;
   }
 
   void main() {
@@ -44,40 +83,43 @@ const SNELL_FS = /* glsl */ `
     vec3 dir = toSurf / dist;
     if (dir.y <= 0.02) discard;
 
-    // Approximate perturbed surface normal from wave derivatives
+    // 5-octave perturbed surface normal from Gerstner-like wave derivatives
     vec2 p = vWorldPos.xz;
-    float eps = 0.6;
+    float eps = 0.48;
     float h0 = snellWave(p, uTime);
     float hx = snellWave(p + vec2(eps, 0.0), uTime);
     float hz = snellWave(p + vec2(0.0, eps), uTime);
-    vec3 nrm = normalize(vec3(h0 - hx, -1.35, h0 - hz));
+    vec3 nrm = normalize(vec3((h0 - hx) * 1.45, -1.0, (h0 - hz) * 1.45));
 
-    // Smooth horizon fade + lush sunlit Snell's Window sky gradient visible overhead
-    float horizFade = smoothstep(0.02, 0.22, dir.y);
+    // Smooth horizon fade + luminous 48.6-deg Snell's Window sky disc
+    float horizFade = smoothstep(0.02, 0.20, dir.y);
     float cosTheta = clamp(dot(dir, -nrm), 0.0, 1.0);
-    float coneDist = clamp(dir.y * 1.15 + cosTheta * 0.16 - h0 * 0.03, 0.0, 1.0);
-    float windowMask = smoothstep(0.28, 0.56, coneDist);
+    float coneDist = clamp(dir.y * 1.22 + cosTheta * 0.20 - h0 * 0.04, 0.0, 1.0);
+    float windowMask = smoothstep(0.24, 0.56, coneDist);
 
     vec3 sunD = normalize(uSunDir);
     float sunAlign = clamp(dot(dir, sunD), 0.0, 1.0);
-    float sunDisc = pow(max(sunAlign, 0.0001), 22.0) * 1.6;
-    float sunHalo = pow(max(sunAlign, 0.0001), 3.4) * 0.88;
-    float causticNet = smoothstep(0.36, 0.88, sin(p.x * 0.17 + h0 * 2.6 + uTime * 1.15) * cos(p.y * 0.14 - h0 * 2.1 - uTime * 0.9));
+    float sunDisc = pow(max(sunAlign, 0.0001), 24.0) * 1.95;
+    float sunHalo = pow(max(sunAlign, 0.0001), 3.0) * 1.05;
+    vec3 reflDir = reflect(-dir, nrm);
+    float sparkle = pow(max(clamp(dot(reflDir, sunD), 0.0, 1.0), 0.0001), 42.0) * 2.15;
+    float causticNet = snellCausticWeb(p + nrm.xz * 6.0, uTime);
 
-    // Crisp sunlit turquoise-gold sky core inside Snell's Window vs. deep sapphire-teal TIR water
-    vec3 skyCol = mix(vec3(0.28, 0.86, 0.98), vec3(1.0, 0.98, 0.88), clamp(sunHalo * 0.68 + windowMask * 0.28, 0.0, 1.0));
-    skyCol += vec3(0.22, 0.36, 0.40) * causticNet;
-    vec3 tirCol = mix(vec3(0.012, 0.11, 0.22), vec3(0.025, 0.22, 0.34), 0.35 + 0.42 * smoothstep(-0.35, 0.55, h0));
-    vec3 col = mix(tirCol, skyCol, windowMask) + uSunColor * (sunDisc * 1.15 + sunHalo * 0.40) * windowMask;
+    // Sparkling azure-turquoise sky core inside Snell's Window vs. rich sapphire-teal TIR water
+    vec3 skyCol = mix(vec3(0.32, 0.90, 1.0), vec3(1.0, 0.99, 0.90), clamp(sunHalo * 0.65 + windowMask * 0.34, 0.0, 1.0));
+    skyCol += vec3(0.38, 0.62, 0.68) * causticNet + uSunColor * sparkle * 0.65;
+    vec3 tirCol = mix(vec3(0.015, 0.14, 0.28), vec3(0.04, 0.30, 0.44), 0.35 + 0.48 * smoothstep(-0.4, 0.6, h0));
+    tirCol += vec3(0.08, 0.38, 0.48) * causticNet * 0.65 + uSunColor * sparkle * 0.28;
+    vec3 col = mix(tirCol, skyCol, windowMask) + uSunColor * (sunDisc * 1.25 + sunHalo * 0.45) * windowMask;
 
     // Seamless edge, horizon & Beer-Lambert depth fade (zero sharp horizon seam!)
     float horizR = length(vWorldPos.xz - uCameraWorldPos.xz);
-    float edgeFade = 1.0 - smoothstep(125.0, 265.0, horizR);
+    float edgeFade = 1.0 - smoothstep(135.0, 275.0, horizR);
     float depthM = max(-uCameraWorldPos.y, 0.0);
-    float depthVis = (1.0 - smoothstep(48.0, 130.0, depthM)) * clamp(0.48 + uCausticStrength * 0.66, 0.0, 1.0);
-    float alpha = clamp(horizFade * edgeFade * depthVis * (0.48 + 0.38 * windowMask), 0.0, 0.90);
+    float depthVis = (1.0 - smoothstep(52.0, 136.0, depthM)) * clamp(0.55 + uCausticStrength * 0.65, 0.0, 1.15);
+    float alpha = clamp(horizFade * edgeFade * depthVis * (0.54 + 0.40 * windowMask), 0.0, 0.94);
     if (alpha < 0.005) discard;
-    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.2)), alpha);
+    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.6)), alpha);
   }
 `;
 

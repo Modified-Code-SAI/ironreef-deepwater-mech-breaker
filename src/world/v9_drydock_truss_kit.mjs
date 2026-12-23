@@ -1,0 +1,284 @@
+// Ironreef v9.0: Submerged Industrial Steel Truss Gantry Bay Kit (<= 350 LOC).
+// Attaches modular weathered PBR I-beams, X-braced overhead gantries, perimeter columns,
+// draped mooring chains, overhead hoist pulley hook, warm 3200K low-profile deck floods,
+// and rising dry-dock micro-bubbles around Ironreef_V7DryDockAlcove without leg clipping.
+
+import * as THREE from 'three';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
+
+const BUBBLE_COUNT = 38;
+
+function makeBeam(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, cast = false) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = cast;
+  m.receiveShadow = true;
+  return m;
+}
+
+function buildTrussSpan({ length, height, depth, chordSize, strutSize, bays, mat }) {
+  const g = new THREE.Group();
+  const chordGeo = new THREE.BoxGeometry(length, chordSize, chordSize);
+  const vertGeo = new THREE.BoxGeometry(strutSize, height, strutSize);
+  const diagLen = Math.hypot(length / bays, height);
+  const diagGeo = new THREE.BoxGeometry(diagLen, strutSize * 0.78, strutSize * 0.78);
+  const diagAng = Math.atan2(height, length / bays);
+  const halfH = height * 0.5;
+  const halfD = depth * 0.5;
+
+  for (const sy of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      g.add(makeBeam(chordGeo, mat, 0, sy * halfH, sz * halfD, 0, 0, 0, false));
+    }
+  }
+  const bayW = length / bays;
+  for (let i = 0; i <= bays; i++) {
+    const x = -length * 0.5 + i * bayW;
+    for (const sz of [-1, 1]) {
+      g.add(makeBeam(vertGeo, mat, x, 0, sz * halfD, 0, 0, 0, false));
+    }
+    if (i < bays) {
+      const cx = x + bayW * 0.5;
+      const flip = i % 2 === 0 ? 1 : -1;
+      for (const sz of [-1, 1]) {
+        g.add(makeBeam(diagGeo, mat, cx, 0, sz * halfD, 0, 0, flip * diagAng, false));
+      }
+      // Cross tie on top & bottom
+      const tieGeo = new THREE.BoxGeometry(strutSize * 0.75, strutSize * 0.75, depth);
+      g.add(makeBeam(tieGeo, mat, cx, halfH, 0, 0, 0, 0, false));
+      g.add(makeBeam(tieGeo, mat, cx, -halfH, 0, 0, 0, 0, false));
+    }
+  }
+  return g;
+}
+
+function buildDrapedChain(start, end, sagM, mat) {
+  const pts = [];
+  const segs = 12;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const arch = 4 * t * (1 - t);
+    pts.push(new THREE.Vector3(
+      start[0] + (end[0] - start[0]) * t,
+      start[1] + (end[1] - start[1]) * t - sagM * arch,
+      start[2] + (end[2] - start[2]) * t
+    ));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const geo = new THREE.TubeGeometry(curve, 18, 0.055, 6, false);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null } = {}) {
+  const group = new THREE.Group();
+  group.name = 'Ironreef_V9DryDockTrussBay';
+
+  const steelAlbedo = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 2, 2) || null;
+  const steelNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 2, 2) || null;
+  const steelOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 2, 2) || null;
+
+  const trussMat = parentDeckMat
+    ? parentDeckMat.clone()
+    : new THREE.MeshStandardMaterial({
+      color: 0x3b4858,
+      map: steelAlbedo,
+      normalMap: steelNorm,
+      roughnessMap: steelOrm,
+      metalnessMap: steelOrm,
+      aoMap: steelOrm,
+      roughness: 0.56,
+      metalness: 0.78,
+    });
+  trussMat.color.setHex(0x526678);
+  trussMat.roughness = 0.64;
+  trussMat.metalness = 0.0;
+  trussMat.envMapIntensity = 0.45;
+  ensureImmutablePbrPlaceholders(trussMat, { anisotropy: 4 });
+
+  const chainMat = new THREE.MeshStandardMaterial({
+    color: 0x242c36,
+    roughness: 0.46,
+    metalness: 1.0,
+  });
+  ensureImmutablePbrPlaceholders(chainMat, { anisotropy: 2 });
+
+  const hazardMat = new THREE.MeshStandardMaterial({
+    color: 0xd99026,
+    roughness: 0.56,
+    metalness: 0.0,
+  });
+  ensureImmutablePbrPlaceholders(hazardMat, { anisotropy: 2 });
+
+  const floodBulbMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf9e,
+  });
+  floodBulbMat.userData = { excludeFromGtao: true };
+
+  // 1. Rear vertical support columns (z = +7.4m..+8.6m — completely behind hero & wide of Hangar camera)
+  const colGeo = new THREE.BoxGeometry(0.68, 12.2, 0.68);
+  const footGeo = new THREE.BoxGeometry(1.55, 0.65, 1.55);
+  const colPositions = [[-6.8, 7.2], [6.8, 7.2], [-8.8, 2.2], [8.8, 2.2]];
+  for (let i = 0; i < colPositions.length; i++) {
+    const [cx, cz] = colPositions[i];
+    const col = makeBeam(colGeo, trussMat, cx, 5.4, cz, 0, 0, 0, false);
+    const foot = makeBeam(footGeo, trussMat, cx, -0.35, cz, 0, 0, 0, false);
+    const band = makeBeam(new THREE.BoxGeometry(0.76, 0.42, 0.76), hazardMat, cx, 1.9, cz, 0, 0, 0, false);
+    group.add(col, foot, band);
+  }
+
+  // 2. Overhead cantilevered horizontal truss beams (y = 9.4m — frames Breaker/Goliath/Specter with zero crop)
+  const rearSpan = buildTrussSpan({
+    length: 14.8, height: 1.08, depth: 0.96, chordSize: 0.16, strutSize: 0.085, bays: 8, mat: trussMat,
+  });
+  rearSpan.position.set(0, 9.5, 7.2);
+  group.add(rearSpan);
+
+  const sideSpanL = buildTrussSpan({
+    length: 12.8, height: 0.96, depth: 0.88, chordSize: 0.15, strutSize: 0.08, bays: 7, mat: trussMat,
+  });
+  sideSpanL.position.set(-6.9, 9.5, 1.4);
+  sideSpanL.rotation.y = Math.PI * 0.5;
+  group.add(sideSpanL);
+
+  const sideSpanR = buildTrussSpan({
+    length: 12.8, height: 0.96, depth: 0.88, chordSize: 0.15, strutSize: 0.08, bays: 7, mat: trussMat,
+  });
+  sideSpanR.position.set(6.9, 9.5, 1.4);
+  sideSpanR.rotation.y = Math.PI * 0.5;
+  group.add(sideSpanR);
+
+  // Diagonal overhead cross-brace above rear-center (adds authentic gantry depth!)
+  const crossDiag = buildTrussSpan({
+    length: 14.8, height: 0.78, depth: 0.72, chordSize: 0.12, strutSize: 0.07, bays: 9, mat: trussMat,
+  });
+  crossDiag.position.set(0.2, 10.6, 1.6);
+  crossDiag.rotation.y = 0.24;
+  group.add(crossDiag);
+
+  // 3. Overhead hoist trolley & suspended forged steel pulley hook (offset right so helmet stays clear)
+  const hoistGroup = new THREE.Group();
+  hoistGroup.position.set(3.4, 9.8, 2.2);
+  const trolley = makeBeam(new THREE.BoxGeometry(1.15, 0.45, 0.88), hazardMat, 0, -0.35, 0, 0, 0, 0, false);
+  const cable = makeBeam(new THREE.CylinderGeometry(0.032, 0.032, 2.7, 6), chainMat, 0, -1.85, 0, 0, 0, 0, false);
+  const pulley = makeBeam(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 12), trussMat, 0, -3.22, 0, 0, 0, Math.PI * 0.5, false);
+  const hook = makeBeam(new THREE.TorusGeometry(0.22, 0.052, 6, 14, Math.PI * 1.4), chainMat, 0, -3.56, 0, 0, 0, -Math.PI * 0.65, false);
+  hoistGroup.add(trolley, cable, pulley, hook);
+  group.add(hoistGroup);
+
+  // 4. Draped steel mooring chains connecting deck anchor eyes to rear gantry columns
+  group.add(buildDrapedChain([-3.72, 0.36, 1.2], [-6.5, 2.1, 7.0], 0.92, chainMat));
+  group.add(buildDrapedChain([3.72, 0.36, 1.2], [6.5, 2.1, 7.0], 0.92, chainMat));
+  group.add(buildDrapedChain([-6.5, 9.1, 7.0], [-4.8, 9.2, 2.4], 0.55, chainMat));
+  group.add(buildDrapedChain([6.5, 9.1, 7.0], [4.6, 9.2, 2.6], 0.62, chainMat));
+
+  // 5. Rear access catwalk ramp behind turntable (grounds the dock into the coral reef)
+  const ramp = makeBeam(new THREE.BoxGeometry(2.6, 0.22, 4.4), trussMat, 0, 0.16, 5.2, 0.08, 0, 0, false);
+  const railGeo = new THREE.BoxGeometry(0.06, 0.72, 0.06);
+  const topRailGeo = new THREE.BoxGeometry(0.06, 0.06, 4.2);
+  for (const sx of [-1.22, 1.22]) {
+    group.add(makeBeam(railGeo, hazardMat, sx, 0.62, 3.6, 0, 0, 0, false));
+    group.add(makeBeam(railGeo, hazardMat, sx, 0.44, 6.8, 0, 0, 0, false));
+    group.add(makeBeam(topRailGeo, hazardMat, sx, 0.88, 5.2, 0.08, 0, 0, false));
+  }
+  group.add(ramp);
+
+  // 6. 4 Low-profile corner deck floodlight housings (height 0.30m @ r = 3.55m — ZERO leg clipping!)
+  const housingGeo = new THREE.BoxGeometry(0.46, 0.26, 0.30);
+  const lensGeo = new THREE.BoxGeometry(0.36, 0.16, 0.05);
+  for (let i = 0; i < 4; i++) {
+    const ang = Math.PI * 0.25 + (i * Math.PI) / 2;
+    const fx = Math.cos(ang) * 3.55;
+    const fz = Math.sin(ang) * 3.55;
+    const lamp = new THREE.Group();
+    lamp.position.set(fx, 0.56, fz);
+    lamp.lookAt(0, 1.85, 0);
+    lamp.add(makeBeam(housingGeo, trussMat, 0, 0, 0, 0, 0, 0, false));
+    const lens = new THREE.Mesh(lensGeo, floodBulbMat);
+    lens.position.set(0, 0.01, 0.14);
+    lens.userData.isVFX = true;
+    lens.userData.excludeFromGtao = true;
+    lamp.add(lens);
+    group.add(lamp);
+  }
+
+  // 7. Ambient rising dry-dock micro-bubbles (hollow-core Fresnel translucent shader outside turntable!)
+  const bubGeo = new THREE.SphereGeometry(0.055, 8, 7);
+  const bubMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float fres = pow(max(1.0 - ndv, 0.0001), 2.5); gl_FragColor = vec4(vec3(0.56, 0.90, 1.0) * 1.15, fres * 0.42); }`,
+  });
+  bubMat.userData = { excludeFromGtao: true };
+  const bubMesh = new THREE.InstancedMesh(bubGeo, bubMat, BUBBLE_COUNT);
+  bubMesh.userData.isVFX = true;
+  bubMesh.userData.excludeFromGtao = true;
+  bubMesh.frustumCulled = false;
+  const bubSeeds = [];
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < BUBBLE_COUNT; i++) {
+    const a = (i * 2.39996) % (Math.PI * 2);
+    const r = 4.8 + ((i * 19) % 10) * 0.48;
+    bubSeeds.push({
+      x: Math.cos(a) * r,
+      z: Math.sin(a) * r + 2.4,
+      phase: (i * 0.37) % 1.0,
+      speed: 0.09 + ((i * 13) % 7) * 0.018,
+      scale: 0.65 + ((i * 11) % 6) * 0.18,
+    });
+  }
+  group.add(bubMesh);
+
+  function syncTexturesFromUrl(url, tex) {
+    if (!tex) return;
+    if (url?.endsWith('/rusted_hull_albedo.png')) {
+      const c = tex.clone(); c.colorSpace = THREE.SRGBColorSpace; c.repeat.set(2, 2);
+      c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
+      trussMat.map = c;
+    } else if (url?.endsWith('/rusted_hull_normal.png')) {
+      const c = tex.clone(); c.repeat.set(2, 2);
+      c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
+      trussMat.normalMap = c;
+    } else if (url?.endsWith('/rusted_hull_orm.png')) {
+      const c = tex.clone(); c.repeat.set(2, 2);
+      c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
+      trussMat.roughnessMap = c; trussMat.metalnessMap = c; trussMat.aoMap = c;
+    }
+  }
+
+  function update(elapsedSec = 0) {
+    const t = Number(elapsedSec) || 0;
+    hoistGroup.rotation.z = Math.sin(t * 0.55) * 0.025;
+    for (let i = 0; i < BUBBLE_COUNT; i++) {
+      const b = bubSeeds[i];
+      const u = (b.phase + t * b.speed) % 1.0;
+      const y = 0.2 + u * 10.5;
+      const swayX = Math.sin(t * 1.4 + i) * 0.22;
+      const swayZ = Math.cos(t * 1.15 + i * 1.3) * 0.18;
+      dummy.position.set(b.x + swayX, y, b.z + swayZ);
+      dummy.scale.setScalar(b.scale * (0.7 + u * 0.55));
+      dummy.updateMatrix();
+      bubMesh.setMatrixAt(i, dummy.matrix);
+    }
+    bubMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function dispose() {
+    group.traverse((o) => {
+      if (o.isMesh && o.geometry) o.geometry.dispose();
+    });
+    trussMat.dispose();
+    chainMat.dispose();
+    hazardMat.dispose();
+    floodBulbMat.dispose();
+    bubGeo.dispose();
+    bubMat.dispose();
+  }
+
+  return { group, syncTexturesFromUrl, update, dispose };
+}

@@ -886,12 +886,12 @@ export function createAnimeKiAura({
       void main() {
         // CRITICAL HOLLOW-CORE MASK: zero opacity directly over character center!
         float ndotv = abs(dot(normalize(vViewNormal), normalize(vViewDir)));
-        float rimMask = smoothstep(0.60, 0.10, ndotv);
+        float rimMask = 1.0 - smoothstep(0.10, 0.60, ndotv);
 
         // Upward-scrolling serrated anime flame tongues
         vec2 scrollUv = vec2(vUv.x * 9.0, vUv.y * 4.5 - uTime * 2.9);
         float noiseVal = flameFbm(scrollUv);
-        float verticalFade = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.24, vUv.y);
+        float verticalFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.24, 1.0, vUv.y));
 
         float rawFlame = rimMask * verticalFade * (noiseVal * 1.35);
         // Crisp cel-stepped anime bands instead of milky gray fog!

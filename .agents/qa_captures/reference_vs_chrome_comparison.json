@@ -2,10 +2,10 @@
   "ok": false,
   "schema_version": "17.1",
   "min_correlation_threshold": 0.78,
-  "motion_verified": true,
-  "motion_mean_l1": -1.0,
+  "motion_verified": false,
+  "motion_mean_l1": 0.0,
   "zero_primitives_verified": true,
-  "report_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\Ironreef\\.agents\\qa_captures\\reference_vs_chrome_comparison.json",
+  "report_path": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\aaa_quality_overhaul_director\\.agents\\qa_captures\\reference_vs_chrome_comparison.json",
   "plates": {
     "character_hero": {
       "correlation": 0.9626,
@@ -22,6 +22,7 @@
     "Missing pair 'environment_vista': ref=False, live=True",
     "Missing pair 'environment_detail': ref=False, live=True",
     "Missing pair 'character_action_roster': ref=False, live=True",
-    "Missing pair 'ui_hud_and_menu': ref=False, live=True"
+    "Missing pair 'ui_hud_and_menu': ref=False, live=True",
+    "Live motion verification failed across motion_frame_0..5.png (mean L1 delta=0.0)"
   ]
 }

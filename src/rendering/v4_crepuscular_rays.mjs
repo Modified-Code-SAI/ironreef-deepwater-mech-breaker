@@ -149,7 +149,7 @@ const CREPUSCULAR_FS = /* glsl */ `
     vec3 col = mix(deepCol, shallowCol, clamp(bl.r * 0.6 + bl.g * 0.4, 0.0, 1.0));
     col *= (0.72 + 0.44 * beamPattern) * mix(vec3(0.45, 0.78, 0.92), vec3(1.06), bl.g);
 
-    float alpha = clamp(fresnelFade * edgeX * axialFade * nearFade * farWrapFade * depthFade * zenithSoften * beamPattern * uOpacity * uIntensityMult, 0.0, 0.20);
+    float alpha = clamp(fresnelFade * edgeX * axialFade * nearFade * farWrapFade * depthFade * zenithSoften * beamPattern * uOpacity * uIntensityMult, 0.0, 0.28);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(2.8)), alpha);
   }
@@ -234,7 +234,7 @@ export function createCrepuscularSunRays(sharedUniforms, { sheetCount = 16 } = {
     const caustic = causticStrength != null ? causticStrength : (sharedUniforms?.uCausticStrength?.value ?? 1.0);
 
     const camDepthFade = 1.0 - THREE.MathUtils.smoothstep(worldDepthM, 36.0, 128.0);
-    const baseOpacity = enabled ? 0.21 * camDepthFade * Math.min(1.25, Math.max(0.0, caustic)) : 0.0;
+    const baseOpacity = enabled ? 0.34 * camDepthFade * Math.min(1.30, Math.max(0.0, caustic)) : 0.0;
     group.visible = baseOpacity > 0.003 && activeSheets > 0;
     material.uniforms.uOpacity.value = baseOpacity;
     if (!group.visible) return;
