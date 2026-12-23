@@ -23,6 +23,7 @@ import {
 import { createV2HeroLandmarkManager } from './v2_hero_landmarks.mjs';
 import { computeOrganicFloraClusterFactor } from './v3_trench_shelves.mjs';
 import { getSharedAssetLoader, onSharedAssetLoaderReady } from '../app/asset_loader.mjs';
+import { buildMergedScatterTemplate, disposeMaterialOrArray } from './v11_scatter_merge.mjs';
 import {
   QUALITY_SCATTER_TIERS,
   createDeepFloraFallbackTexture,
@@ -73,7 +74,6 @@ const PROP_KEY_TO_TYPE = Object.freeze({
   prop_basalt_arch: 'basalt_arch',
   prop_coral_outcrop: 'coral_outcrop',
   prop_sunken_wreck: 'sunken_wreck',
-  prop_hydrothermal_vent: 'hydrothermal_vent',
   prop_salvage_beacon: 'salvage_vault',
 });
 
@@ -945,62 +945,20 @@ export class OceanChunkManager {
 
   _ingestScatterTemplate(variantIdx, scatterKey, root, immediateHydrate = false) {
     if (!root || this._scatterTemplates[variantIdx]) return;
-    root.updateMatrixWorld(true);
-    let extractedMesh = null;
-    root.traverse((obj) => {
-      if (extractedMesh || !obj.isMesh || !obj.geometry || !obj.material) return;
-      let cur = obj;
-      let isUcx = false;
-      while (cur) {
-        if (/^(UCX|UBX|USP|UCP)_/i.test(String(cur.name || ''))) { isUcx = true; break; }
-        cur = cur.parent;
-      }
-      if (!obj.visible || isUcx) return;
-      extractedMesh = obj;
+    const merged = buildMergedScatterTemplate(root, THREE, {
+      maxAnisotropy: this._getMaxAnisotropy(),
+      sharedUniforms: this.sharedUniforms,
+      ensureImmutablePbrPlaceholders,
+      UwShader,
     });
-    if (!extractedMesh) return;
-
-    const geometry = extractedMesh.geometry.clone();
-    for (const attrName of ['position', 'normal', 'tangent']) {
-      const attr = geometry.getAttribute(attrName);
-      if (!attr) continue;
-      if (attr.isInterleavedBufferAttribute || !(attr.array instanceof Float32Array)) {
-        const itemSize = attr.itemSize;
-        const arr = new Float32Array(attr.count * itemSize);
-        for (let i = 0; i < attr.count; i++) {
-          arr[i * itemSize] = attr.getX(i);
-          if (itemSize > 1) arr[i * itemSize + 1] = attr.getY(i);
-          if (itemSize > 2) arr[i * itemSize + 2] = attr.getZ(i);
-          if (itemSize > 3) arr[i * itemSize + 3] = attr.getW(i);
-        }
-        geometry.setAttribute(attrName, new THREE.BufferAttribute(arr, itemSize));
-      }
-    }
-    if (extractedMesh.matrixWorld) geometry.applyMatrix4(extractedMesh.matrixWorld);
-    geometry.computeBoundingSphere();
-
-    const rawMat = Array.isArray(extractedMesh.material) ? extractedMesh.material[0] : extractedMesh.material;
-    const material = rawMat.clone();
-    // Keep reef/coral/boulder scatter strictly matte organic limestone (zero metallic aluminum reflections!)
-    if (material.isMeshStandardMaterial || material.isMeshPhysicalMaterial) {
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.06);
-      if (typeof material.roughness === 'number') material.roughness = material.roughnessMap ? Math.max(material.roughness, 0.90) : Math.max(material.roughness, 0.80);
-      material.envMapIntensity = 0.24;
-    }
-    // Bind immutable 6-slot PBR placeholders before underwater shader to match prewarmShaderPermutations 100%!
-    ensureImmutablePbrPlaceholders(material, { anisotropy: this._getMaxAnisotropy() });
-    if (this.sharedUniforms) {
-      UwShader.applyUnderwaterObjectShader(material, this.sharedUniforms, {
-        causticIntensity: 0.60,
-        sonarBoost: 1.12,
-        sandSkirtHeight: 0.72,
-      });
-    }
+    if (!merged) return;
     this._scatterTemplates[variantIdx] = {
       key: scatterKey,
-      geometry,
-      material,
-      triCount: countGeoTriangles(geometry),
+      geometry: merged.geometry,
+      material: merged.materials.length > 1 ? merged.materials : merged.materials[0],
+      materials: merged.materials,
+      triCount: countGeoTriangles(merged.geometry),
+      footprintRadius: merged.footprintRadius,
     };
     this._hydrateScatterVariant(variantIdx, immediateHydrate);
   }
@@ -1082,6 +1040,7 @@ export class OceanChunkManager {
       const it = items[i];
       sumY += it.y;
       dummy.position.set(it.lx, it.y, it.lz);
+      dummy.rotation.order = 'YXZ';
       dummy.rotation.set(it.tiltX, it.yaw, 0);
       dummy.scale.setScalar(it.scale);
       dummy.updateMatrix();
@@ -1122,8 +1081,8 @@ export class OceanChunkManager {
       return;
     }
     const lodMult = lod >= 1 ? 0.10 : 1.0;
-    // Scale scatter instance ratio for v7 7.3K-tri KTX2 rocks so High stays <= 520K tris with lush foreground cover
-    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * 0.30);
+    // Scale scatter instance ratio for merged multi-primitive v7 7.3K-tri rocks (keeps High near ~460-490K tris)
+    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * 0.22);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;
@@ -1182,30 +1141,6 @@ export class OceanChunkManager {
     }
 
     return { tier: this._qualityTier, requestedTier: this._requestedQualityTier, config: this._qualityConfig };
-  }
-
-  /**
-   * Return all active hydrothermal vents across currently loaded sectors in world coordinates
-   * for `OceanVFXSystem.syncHydrothermalVentPlumes(...)`.
-   */
-  getActiveHydrothermalVents() {
-    const vents = [];
-    for (const sectorRec of this._loadedSectors.values()) {
-      const features = sectorRec.features || [];
-      for (let i = 0; i < features.length; i++) {
-        const f = features[i];
-        if (f.type === 'hydrothermal_vent') {
-          vents.push({
-            id: f.id,
-            x: f.x,
-            y: f.y,
-            z: f.z,
-            scale: f.scale || 1.0,
-          });
-        }
-      }
-    }
-    return vents;
   }
 
   /**
@@ -1278,7 +1213,8 @@ export class OceanChunkManager {
     const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
 
     clone.position.set(feature.x - ox, feature.y - oy, feature.z - oz);
-    clone.rotation.set(0, feature.yaw || 0, 0);
+    clone.rotation.order = 'YXZ';
+    clone.rotation.set(feature.tiltPitch || 0, feature.yaw || 0, feature.tiltRoll || 0);
     const sc = feature.scale || 1.0;
     clone.scale.setScalar(sc);
     clone.userData.worldX = feature.x;
@@ -2100,7 +2036,7 @@ export class OceanChunkManager {
       loadedScatterTemplates: this._scatterTemplates.filter(Boolean).map((t) => t.key),
       qualityTier: this._qualityTier,
       requestedQualityTier: this._requestedQualityTier,
-      activeVents: this.getActiveHydrothermalVents().length,
+      activeVents: 0,
       workerCount: this._workers.length,
       totalWorldTriangles: triStats.totalWorldTriangles,
       triangleStats: triStats,
@@ -2167,7 +2103,7 @@ export class OceanChunkManager {
       const tpl = this._scatterTemplates[i];
       if (tpl) {
         tpl.geometry?.dispose?.();
-        tpl.material?.dispose?.();
+        disposeMaterialOrArray(tpl.materials || tpl.material);
       }
     }
     if (this.seabedMaterial) this.seabedMaterial.dispose();

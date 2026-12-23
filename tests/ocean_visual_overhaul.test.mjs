@@ -32,7 +32,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-test('26. Terraced bathymetry stays within [-760, -12], shapes spawn coral plateau -> -Z kelp sightline & keeps normal[1] >= 0.20', () => {
+test('26. Terraced bathymetry stays within [-1850, -12], shapes spawn coral plateau -> -Z kelp sightline & keeps normal[1] >= 0.20', () => {
   // Curated scenic Title/spawn reef plateau around (0, 0) in [-30, -24]
   const origin = sampleOceanWorld(0, 0, 1337);
   assert.ok(origin.seabedY <= -24 && origin.seabedY >= -30, `Expected spawn plateau in [-30,-24], got ${origin.seabedY}`);
@@ -42,7 +42,7 @@ test('26. Terraced bathymetry stays within [-760, -12], shapes spawn coral plate
   let sawKelpSightline = false;
   for (const wz of [-60, -85, -110, -130]) {
     const s = sampleOceanWorld(0, wz, 1337);
-    assert.ok(s.seabedY <= -12 && s.seabedY >= -760);
+    assert.ok(s.seabedY <= -12 && s.seabedY >= -1850);
     if (s.biomeId === 'kelp_forest' && s.kelpDensity > 0.2) {
       sawKelpSightline = true;
     }
@@ -63,7 +63,7 @@ test('26. Terraced bathymetry stays within [-760, -12], shapes spawn coral plate
   for (let z = -600; z <= 600; z += 20) {
     for (let x = -600; x <= 600; x += 20) {
       const s = sampleOceanWorld(x, z, 1337);
-      assert.ok(s.seabedY >= -760 && s.seabedY <= -12);
+      assert.ok(s.seabedY >= -1850 && s.seabedY <= -12);
       if (s.normal[1] < minNy) minNy = s.normal[1];
     }
   }
@@ -74,22 +74,22 @@ test('26. Terraced bathymetry stays within [-760, -12], shapes spawn coral plate
     const wx = 50000 + ((i * 1973) % 40000) - 20000;
     const wz = -50000 + ((i * 3517) % 40000) - 20000;
     const s = sampleOceanWorld(wx, wz, 2026);
-    assert.ok(Number.isFinite(s.seabedY) && s.seabedY >= -760 && s.seabedY <= -12);
+    assert.ok(Number.isFinite(s.seabedY) && s.seabedY >= -1850 && s.seabedY <= -12);
     assert.ok(Number.isFinite(s.normal[1]) && s.normal[1] >= 0.18, `Far normal[1] too steep (${s.normal[1]}) at (${wx},${wz})`);
     if (s.normal[1] < minFarNy) minFarNy = s.normal[1];
   }
   assert.ok(minFarNy >= 0.18, `Expected 50km min normal[1] >= 0.18, got ${minFarNy}`);
 });
 
-test('27. All 5 biomes and 4 new ecological density fields (seagrass, seaFan, deepFlora, rock) populate across [-800..800]', () => {
+test('27. All 6 non-volcanic biomes and 4 new ecological density fields (seagrass, seaFan, deepFlora, rock) populate across [-1400..1400]', () => {
   const seenBiomes = new Set();
   let maxSeagrass = 0;
   let maxSeaFan = 0;
   let maxDeepFlora = 0;
   let maxRock = 0;
 
-  for (let z = -800; z <= 800; z += 40) {
-    for (let x = -800; x <= 800; x += 40) {
+  for (let z = -1400; z <= 1400; z += 50) {
+    for (let x = -1400; x <= 1400; x += 50) {
       const s = sampleOceanWorld(x, z, 1337);
       seenBiomes.add(s.biomeId);
 
@@ -104,8 +104,8 @@ test('27. All 5 biomes and 4 new ecological density fields (seagrass, seaFan, de
     }
   }
 
-  for (const b of ['coral_shelf', 'kelp_forest', 'sunken_wreck', 'basalt_canyon', 'hydrothermal_trench']) {
-    assert.ok(seenBiomes.has(b), `Missing biome ${b} on [-800..800] grid`);
+  for (const b of ['coral_shelf', 'kelp_forest', 'sunken_wreck', 'basalt_canyon', 'abyssal_trench', 'hadal_void']) {
+    assert.ok(seenBiomes.has(b), `Expected biome ${b} on [-1400..1400] grid`);
   }
   assert.ok(maxSeagrass > 0.4, `Expected vibrant seagrass shelves, max=${maxSeagrass}`);
   assert.ok(maxSeaFan > 0.35, `Expected gorgonian sea-fan ledges, max=${maxSeaFan}`);

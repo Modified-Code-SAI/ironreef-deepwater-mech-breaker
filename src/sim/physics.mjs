@@ -15,6 +15,7 @@ import {
 } from './constants.mjs';
 import { clamp } from './prng.mjs';
 import { computeHydrostaticPressure } from './world_gen.mjs';
+import { evaluateDepthEnvelope } from './v11_abyss_and_suit.mjs';
 import { createHydroLocomotionState, evaluateV8HydroLocomotion } from './v8_hydro_locomotion.mjs';
 
 export const MAX_PITCH_RAD = 1.36; // ±78° effortless 3D diving & ascending
@@ -123,7 +124,8 @@ export function stepUnderwaterBody(
   const regenBonus = jetTier * 3.5;
   const maxCap = spec.maxCapacitor + (augMods?.maxCapBonus || 0);
   const targetRatedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
-  const ratedDepth = Number.isFinite(body._openWorldRatedDepthM) ? body._openWorldRatedDepthM + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0) : targetRatedDepth;
+  const ratedDepth = Number.isFinite(body._openWorldRatedDepthM) ? body._openWorldRatedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0) : targetRatedDepth;
+  body.effectiveRatedDepthM = Math.round(ratedDepth);
   const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
 
   body.inKelpCanopy = !!inKelpCanopy;
@@ -503,21 +505,26 @@ export function stepUnderwaterBody(
     }
   }
 
-  // 10. Hydrostatic crush-depth calculation
+  // 10. Hydrostatic crush-depth calculation (smooth safe -> caution -> crush envelope)
+  const envDepth = evaluateDepthEnvelope(-body.pos[1], ratedDepth);
   const hydro = computeHydrostaticPressure(-body.pos[1], ratedDepth);
   body.depthM = hydro.depthM;
   body.pressureAtm = hydro.atm;
-  body.crushStress = ventHeated ? hydro.crushStress * 0.25 : hydro.crushStress;
+  body.crushStress = envDepth.crushStress;
+  body.depthZone = envDepth.zone;
+  body.depthWarning = envDepth.warning;
 
   const hazardResist = clamp(augMods?.hazardResist || 0, 0, 0.85);
   return {
     boostTriggered,
     speed: Math.hypot(body.vel[0], body.vel[1], body.vel[2]),
     forwardSpeed: vLocalF,
-    crushDamagePerSec: hydro.isCrushing ? hydro.crushStress * 24.0 : 0,
+    crushDamagePerSec: envDepth.dps,
+    depthZone: envDepth.zone,
+    depthWarning: envDepth.warning,
     hullScraped,
     scrapePos,
-    ventScaldDamagePerSec: ventScalded ? 38.0 * (1 - hazardResist) : 0,
+    ventScaldDamagePerSec: 0,
     brineDamagePerSec: inBrinePool ? (brineDps || 18.0) * (1 - hazardResist) : 0,
     canMagLock: body.canMagLock,
     magLocked: body.magLocked,

@@ -46,6 +46,7 @@ import {
   stepStaggerTimers,
 } from './combat.mjs';
 import { computeAIMechControl, createEnemyEntity, stepEnemyAI } from './enemies.mjs';
+import { computeEffectiveRatedDepthM } from './v11_abyss_and_suit.mjs';
 import {
   AUGMENT_DRAFT_THRESHOLDS,
   FIELD_AUGMENTS,
@@ -188,8 +189,8 @@ export function resolveMuzzleWorldPos(p, basis, slot = 'primary', hint = null) {
 }
 
 /**
- * Converge shot direction from an offset gun barrel onto the camera-crosshair world target
- * (`aimWorldPoint` when > 4m ahead in front hemisphere), falling back to predictive lockTarget or forward.
+ * Converge shot direction from an offset gun barrel strictly onto the camera-crosshair world target
+ * (`aimWorldPoint`). Never silently bends un-aimed primary shots toward an off-axis lockTarget!
  */
 export function resolveMuzzleAimDir(muzzlePos, p, basis, projSpeed, lockTarget, aimWorldPoint) {
   if (Array.isArray(aimWorldPoint) && aimWorldPoint.length === 3 && aimWorldPoint.every(Number.isFinite)) {
@@ -199,12 +200,13 @@ export function resolveMuzzleAimDir(muzzlePos, p, basis, projSpeed, lockTarget, 
     const dist = Math.hypot(dx, dy, dz);
     const fwdDot =
       dist > 1e-4 ? (dx * basis.forward[0] + dy * basis.forward[1] + dz * basis.forward[2]) / dist : -1;
-    if (dist > 4.0 && fwdDot > 0.25) {
+    if (dist > 4.0 && fwdDot > 0.15) {
       return [dx / dist, dy / dist, dz / dist];
     }
+    return [...basis.forward];
   }
-  if (lockTarget) {
-    return computePredictiveAimDir(muzzlePos, projSpeed, lockTarget.pos, lockTarget.vel, basis.forward);
+  if (lockTarget && lockTarget.alive !== false && Array.isArray(lockTarget.pos)) {
+    return computePredictiveAimDir(muzzlePos, projSpeed, lockTarget.pos, lockTarget.vel || [0, 0, 0], basis.forward);
   }
   return [...basis.forward];
 }
@@ -697,21 +699,25 @@ export function createMatchState({
     const minSafeSpawnY = opSpec?.id === 'op_3_charybdis_abyss' ? -320.0 : opSpec?.id === 'op_4_apex_boss_raid' ? -360.0 : -760.0;
     const sy = Math.min(-12, Math.max(groundY + 12.0, minSafeSpawnY));
     const yaw = isBravo ? 0 : Math.PI * 0.08;
+    // Standalone deep operations grant certified pressure-suit baselines; Open-World Campaign starts strictly at Mk I (350m)
+    const opSuitTier = !state.v8Campaign?.active
+      ? (opSpec?.id === 'op_4_apex_boss_raid' ? 3 : opSpec?.id === 'op_3_charybdis_abyss' ? 2 : 1)
+      : 1;
 
-    state.players.push(
-      createPlayerMech({
-        id: i === 0 ? localPlayerId : `slot_${i + 1}`,
-        name: i === 0 ? `YOU · ${MECH_FRAMES[frameCycle[i]].codeName}` : `${team === 'bravo' ? 'RIVAL' : 'WING'}-${i + 1}`,
-        frameId: frameCycle[i],
-        team,
-        isHuman: i === 0,
-        slotIndex: i,
-        spawnPos: [sx, sy, sz],
-        yaw,
-        upgrades: i === 0 ? upgrades : null,
-        equippedMods: i === 0 ? equippedMods : [],
-      })
-    );
+    const mech = createPlayerMech({
+      id: i === 0 ? localPlayerId : `slot_${i + 1}`,
+      name: i === 0 ? `YOU · ${MECH_FRAMES[frameCycle[i]].codeName}` : `${team === 'bravo' ? 'RIVAL' : 'WING'}-${i + 1}`,
+      frameId: frameCycle[i],
+      team,
+      isHuman: i === 0,
+      slotIndex: i,
+      spawnPos: [sx, sy, sz],
+      yaw,
+      upgrades: i === 0 ? upgrades : null,
+      equippedMods: i === 0 ? equippedMods : [],
+    });
+    mech.suitPressureTier = opSuitTier;
+    state.players.push(mech);
   }
 
   // Spawn curated initial deep-sea enemies + 1 migrating CHARYBDIS Trench Leviathan first
@@ -1721,6 +1727,26 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     // Cavitation hydro-thrusters cut through opposing Basalt Canyon slipstream shear when actively surging
     // upstream so players never freeze at 0 m/s, while riding WITH or drifting in a slipstream gets full jet push.
     let effSlipstreamVec = env.inSlipstream ? env.slipstreamVec : null;
+    if (effSlipstreamVec) {
+      const inBossVortex = state.enemies.some(
+        (e) =>
+          e.alive &&
+          e.archetype === 'charybdis_leviathan' &&
+          e.vortexTimer > 0 &&
+          Math.hypot(e.pos[0] - p.pos[0], e.pos[1] - p.pos[1], e.pos[2] - p.pos[2]) <= 120.0
+      );
+      const winchingStation =
+        Boolean(control.interactBeacon) &&
+        (state.salvageVaults.some(
+          (v) => !v.claimed && Math.hypot(v.pos[0] - p.pos[0], v.pos[1] - p.pos[1], v.pos[2] - p.pos[2]) <= 22.0
+        ) ||
+          state.extractions.some(
+            (ex) => Math.hypot(ex.pos[0] - p.pos[0], ex.pos[1] - p.pos[1], ex.pos[2] - p.pos[2]) <= 22.0
+          ));
+      if (inBossVortex || winchingStation) {
+        effSlipstreamVec = null;
+      }
+    }
     if (effSlipstreamVec && (control.surge || 0) > 0.2) {
       const preBasis = buildBasisFromEuler(p.yaw, p.pitch, p.roll);
       const sMag = Math.hypot(effSlipstreamVec[0], effSlipstreamVec[1], effSlipstreamVec[2]) || 1;
@@ -1739,7 +1765,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
-    p._openWorldRatedDepthM = state.v8Campaign?.active ? 150 + (state.v8Campaign.ratedDepthBonusM || 0) : null;
+    const fSpecDepth = MECH_FRAMES[p.frameId] || MECH_FRAMES.breaker;
+    const suitTier = state.v8Campaign?.suitPressureTier || p.suitPressureTier || 1;
+    p.suitPressureTier = suitTier;
+    p._openWorldRatedDepthM = computeEffectiveRatedDepthM({
+      suitPressureTier: suitTier,
+      frameBonusM: fSpecDepth.hullDepthBonusM || 0,
+      campaignBonusM: state.v8Campaign?.ratedDepthBonusM || 0,
+    });
     const physOut = stepUnderwaterBody(p, control, world, dt, {
       alive: true,
       staggered: p.staggerTimer > 0,
@@ -1821,8 +1854,16 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       });
     }
 
-    // Apply hydrostatic crush-depth damage (lethal once crushStress >= 1.0!)
-    if (physOut.crushDamagePerSec > 0 && !ventHeated) {
+    // Apply hydrostatic crush-depth damage & emit throttled caution creak cues
+    if (physOut.depthZone === 'caution' || physOut.depthZone === 'crush') {
+      if ((p._depthCreakCooldown || 0) <= 0) {
+        p._depthCreakCooldown = physOut.depthZone === 'crush' ? 2.8 : 6.0;
+        pushEvent(state, { kind: 'hull_stress_creak', audio: true, playerId: p.id, zone: physOut.depthZone, warning: physOut.depthWarning, pos: [...p.pos] });
+      } else {
+        p._depthCreakCooldown = Math.max(0, p._depthCreakCooldown - dt);
+      }
+    }
+    if (physOut.crushDamagePerSec > 0) {
       if (p.crushStress >= 1.0) {
         p.hp -= physOut.crushDamagePerSec * dt;
         if (p.hp <= 0) {
@@ -1891,11 +1932,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       pushEvent(state, { kind: 'hydro_launch', audio: true, playerId: p.id, ...physOut.hydroLaunchEvent });
     }
 
-    // Lock-on target resolution (jammed 40% when disrupted by Sonar Jammer Elite)
+    // Lock-on target resolution (aligned to camera crosshair ray when provided; tight ~15° cone; jammed 40% when disrupted)
     const hostiles = getHostileTargetsFor(state, p);
     const jamMult = p.sonarJammedTimer > 0 ? 0.6 : 1.0;
     const lockRange = ((hasMod(p, 'specter_hunter_rail') ? 197 : 165) + (augMods.lockRangeBonus || 0)) * jamMult;
-    const lockTarget = findBestLockTarget(p.pos, basis.forward, hostiles, lockRange);
+    const hasAimRay = Array.isArray(control.aimRayOrigin) && control.aimRayOrigin.length === 3 && Array.isArray(control.aimRayDir) && control.aimRayDir.length === 3;
+    const lockOrigin = hasAimRay ? control.aimRayOrigin : p.pos;
+    const lockDir = hasAimRay ? control.aimRayDir : basis.forward;
+    const lockTarget = findBestLockTarget(lockOrigin, lockDir, hostiles, lockRange, hasAimRay ? 0.965 : 0.72);
     p.lockTargetId = lockTarget ? lockTarget.id : null;
 
     // Streamlined Core-6 contextual Breach Rip & Dive-Bell / Mag-Lock availability flags
@@ -2458,18 +2502,19 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         const oTurn = useCustomOrd ? (ordCfg.homingTurnRate || 2.2) : spec.torpedo.turnRateRad;
         for (let k = 0; k < oCount; k++) {
           const lateral = (k - (oCount - 1) * 0.5) * 2.2;
+          const tDir = resolveMuzzleAimDir(p.pos, p, basis, oSpd, lockTarget, control.aimWorldPoint);
           state.projectiles.push({
             id: `proj_${state.nextEntityId++}`,
             type: 'emp_torpedo',
             ownerId: p.id,
             team: p.team,
             pos: [
-              p.pos[0] + basis.right[0] * lateral + basis.forward[0] * 2.5,
+              p.pos[0] + basis.right[0] * lateral + tDir[0] * 2.5,
               p.pos[1] + basis.up[1] * 1.4,
-              p.pos[2] + basis.right[2] * lateral + basis.forward[2] * 2.5,
+              p.pos[2] + basis.right[2] * lateral + tDir[2] * 2.5,
             ],
             prevPos: [...p.pos],
-            vel: [basis.forward[0] * oSpd, basis.forward[1] * oSpd, basis.forward[2] * oSpd],
+            vel: [tDir[0] * oSpd, tDir[1] * oSpd, tDir[2] * oSpd],
             speed: oSpd,
             turnRate: oTurn,
             damage: oDmg * dmgMult,
@@ -2496,18 +2541,19 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         for (let k = 0; k < oCount; k++) {
           const lateral = (k - (oCount - 1) * 0.5) * 2.4;
           const coldSpd = 20;
+          const tDir = resolveMuzzleAimDir(p.pos, p, basis, oSpd, lockTarget, control.aimWorldPoint);
           state.projectiles.push({
             id: `proj_${state.nextEntityId++}`,
             type: 'torpedo',
             ownerId: p.id,
             team: p.team,
             pos: [
-              p.pos[0] + basis.right[0] * lateral + basis.forward[0] * 2.5,
+              p.pos[0] + basis.right[0] * lateral + tDir[0] * 2.5,
               p.pos[1] + basis.up[1] * 1.4,
-              p.pos[2] + basis.right[2] * lateral + basis.forward[2] * 2.5,
+              p.pos[2] + basis.right[2] * lateral + tDir[2] * 2.5,
             ],
             prevPos: [...p.pos],
-            vel: [basis.forward[0] * coldSpd, basis.forward[1] * coldSpd, basis.forward[2] * coldSpd],
+            vel: [tDir[0] * coldSpd, tDir[1] * coldSpd, tDir[2] * coldSpd],
             coldLaunchSec: oCold,
             stage: 'cold_eject',
             dragK: 0.0012,
@@ -2660,7 +2706,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           }
           if (vault.winchProgress >= 0.5 && !vault.ambush50Spawned) {
             vault.ambush50Spawned = true;
-            spawnAmbushWave(state, vault.pos, 2, vault.biomeId === 'basalt_canyon' || vault.biomeId === 'hydrothermal_trench');
+            spawnAmbushWave(state, vault.pos, 2, vault.biomeId === 'basalt_canyon' || vault.biomeId === 'abyssal_trench' || vault.biomeId === 'hadal_void');
             pushEvent(state, {
               kind: 'vault_ambush',
               audio: true,

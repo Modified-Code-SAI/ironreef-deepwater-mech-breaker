@@ -469,14 +469,14 @@ test('V20. All 3 Colossal Hero Landmarks place deterministically in core sectors
 
   const kelpArch = all.find((l) => l.landmarkType === 'kelp_cathedral_arch');
   const reactorBay = all.find((l) => l.landmarkType === 'dreadnought_reactor_bay');
-  const caldera = all.find((l) => l.landmarkType === 'hadal_caldera_ring');
+  const citadel = all.find((l) => l.landmarkType === 'hadal_abyss_citadel');
 
   assert.ok(kelpArch && kelpArch.stealthAlcoves.length === 2 && kelpArch.colliders.length >= 3);
   assert.ok(reactorBay && reactorBay.canisters.length === 2 && reactorBay.colliders.length >= 4);
-  assert.ok(caldera && caldera.colliders.length >= 6);
+  assert.ok(citadel && citadel.colliders.length >= 6);
   assert.equal(HERO_LANDMARK_SPECS.kelp_cathedral_arch.minDepthM, 55);
-  assert.equal(HERO_LANDMARK_SPECS.dreadnought_reactor_bay.maxDepthM, 255);
-  assert.equal(HERO_LANDMARK_SPECS.hadal_caldera_ring.maxDepthM, 520);
+  assert.equal(HERO_LANDMARK_SPECS.dreadnought_reactor_bay.maxDepthM, 345);
+  assert.equal(HERO_LANDMARK_SPECS.hadal_abyss_citadel.maxDepthM, 1800);
 });
 
 test('V21. Entering a Hero Landmark emits landmark_entered and stealth alcove grants acoustic masking', () => {
@@ -833,7 +833,7 @@ test('V34. v2.0 Snapshot sync round-trip, 30/60/120 Hz invariance, and determini
   for (let ep = 0; ep < 8; ep++) {
     const simS = createMatchState({ operationId: 'op_1_sunlit_shelf', seed: 5000 + ep * 31, playerCount: 1 });
     const simM = createMatchState({ operationId: 'op_1_sunlit_shelf', seed: 5000 + ep * 31, playerCount: 1 });
-    for (let t = 0; t < 720; t++) {
+    for (let t = 0; t < 900; t++) {
       stepMatchSimulation(simS, { p1: computeAIMechControl(simS.players[0], simS, FIXED_DT) }, FIXED_DT);
       stepMatchSimulation(simM, { p1: { surge: 1.0, firePrimary: true } }, FIXED_DT);
     }

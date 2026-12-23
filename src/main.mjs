@@ -50,6 +50,7 @@ import { createV3Integration } from './app/v3_integration.mjs';
 import { applyV3DesktopOpticsTier } from './rendering/v3_desktop_optics.mjs';
 import { applyV5AgXOptics, probeWebGPUCapability } from './rendering/v5_agx_optics.mjs';
 import { createV8RuntimeBridge } from './app/v8_runtime_bridge.mjs';
+import { computePrecisionAimSolution } from './app/v11_aiming_and_reticle.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. URL Parameters, Instant Boot Overlay & Core Pipeline Initialization
@@ -245,56 +246,34 @@ let smoothedFps = 60;
 const _hudPerfObj = { fps: 60 };
 const _spotFocusScene = new THREE.Vector3();
 
+let lastAimSolution = null;
 function computeCrosshairAimWorldPoint() {
-  if (!matchState || !camera) return null;
+  if (!matchState || !camera) { lastAimSolution = null; return null; }
   const lp = getLocalPlayer();
-  if (!lp) return null;
-  floatingOrigin.sceneToWorldVec(camera.position, _aimCamWorld);
-  camera.getWorldDirection(_aimRayDir);
-  const ox = _aimCamWorld[0], oy = _aimCamWorld[1], oz = _aimCamWorld[2];
-  const dx = _aimRayDir.x, dy = _aimRayDir.y, dz = _aimRayDir.z;
-  const maxDist = 165.0;
-  // Minimum t along camera ray that stays cleanly ahead of the player mech
-  const mechProj = (lp.pos[0] - ox) * dx + (lp.pos[1] - oy) * dy + (lp.pos[2] - oz) * dz;
-  const minDist = Math.max(6.0, mechProj + 4.5);
-
-  let bestT = maxDist;
-  const enemies = matchState.enemies || [];
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i];
-    if (!e || !e.alive || !e.pos) continue;
-    const rx = e.pos[0] - ox, ry = e.pos[1] - oy, rz = e.pos[2] - oz;
-    const proj = rx * dx + ry * dy + rz * dz;
-    if (proj < minDist || proj >= bestT) continue;
-    const px = ox + dx * proj - e.pos[0];
-    const py = oy + dy * proj - e.pos[1];
-    const pz = oz + dz * proj - e.pos[2];
-    const hitR = (e.radiusM || 2.4) + 1.15;
-    if (px * px + py * py + pz * pz <= hitR * hitR) {
-      bestT = proj;
-    }
+  if (!lp) { lastAimSolution = null; return null; }
+  const unshaken = cameraCtrl?.getUnshakenAimRay?.();
+  let ox, oy, oz, dx, dy, dz;
+  if (unshaken && Array.isArray(unshaken.origin) && Array.isArray(unshaken.dir)) {
+    ox = unshaken.origin[0]; oy = unshaken.origin[1]; oz = unshaken.origin[2];
+    dx = unshaken.dir[0]; dy = unshaken.dir[1]; dz = unshaken.dir[2];
+  } else {
+    floatingOrigin.sceneToWorldVec(camera.position, _aimCamWorld);
+    camera.getWorldDirection(_aimRayDir);
+    ox = _aimCamWorld[0]; oy = _aimCamWorld[1]; oz = _aimCamWorld[2];
+    dx = _aimRayDir.x; dy = _aimRayDir.y; dz = _aimRayDir.z;
   }
-
-  // Lightweight 10-step seabed raymarch if no closer enemy was hit
-  if (bestT >= maxDist - 0.1) {
-    let prevT = minDist;
-    for (let s = 1; s <= 10; s++) {
-      const t = minDist + ((maxDist - minDist) * s) / 10;
-      const wx = ox + dx * t;
-      const wy = oy + dy * t;
-      const wz = oz + dz * t;
-      const groundY = sampleSeabedHeight(wx, wz, matchState.seed);
-      if (wy <= groundY) {
-        bestT = (prevT + t) * 0.5;
-        break;
-      }
-      prevT = t;
-    }
-  }
-
-  _aimWorldOut[0] = ox + dx * bestT;
-  _aimWorldOut[1] = Math.min(-0.8, oy + dy * bestT);
-  _aimWorldOut[2] = oz + dz * bestT;
+  const muzzleHint = visualSync?.getLocalMuzzleWorldPositions?.();
+  const muzzlePos = Array.isArray(muzzleHint?.primary) ? muzzleHint.primary : null;
+  lastAimSolution = computePrecisionAimSolution({
+    rayOrigin: [ox, oy, oz],
+    rayDir: [dx, dy, dz],
+    muzzleWorldPos: muzzlePos,
+    matchState,
+    localPlayer: lp,
+    maxRange: 220,
+    currentLockId: lp.lockTargetId || null,
+    aimWorldOut: _aimWorldOut,
+  });
   muzzleConvergenceActive = true;
   return _aimWorldOut;
 }
@@ -502,6 +481,7 @@ const inputCtrl = createInputController({
     syncPointerLockShield();
   },
   getAimWorldPoint: () => (!inTitleMode && !isPaused ? computeCrosshairAimWorldPoint() : null),
+  getAimRay: () => (!inTitleMode && !isPaused ? cameraCtrl?.getUnshakenAimRay?.() || null : null),
   getMuzzleWorldHint: () => (!inTitleMode && !isPaused ? visualSync?.getLocalMuzzleWorldPositions?.() || null : null),
 });
 
@@ -531,6 +511,13 @@ const getRuntimeContext = () => ({
   bootOverlay,
   lastGuidanceTarget,
   muzzleConvergenceActive,
+  getLastAimSolution: () => lastAimSolution,
+  getAudioDiagnostics: () => audioStudio?.getAudioDiagnostics?.() || null,
+  getCameraState: () => ({
+    shoulderSide: cameraCtrl.getShoulderSide?.() ?? 'right',
+    effectiveTrailDist: +(cameraCtrl.getEffectiveTrailDist?.() ?? 9.2).toFixed(2),
+    aimRay: cameraCtrl.getUnshakenAimRay?.() || null,
+  }),
   isPointerLocked: () => inputCtrl.isPointerLocked(),
   currentRadioCaption,
   sessionClipsPlayed: visualSync.sessionClipsPlayed,
@@ -1476,7 +1463,7 @@ function animate(nowMs) {
       depthM: Math.max(0, -camWorld[1]),
     });
 
-    vfx.syncHydrothermalVentPlumes(chunkManager.getActiveHydrothermalVents(), floatingOrigin, rawDt);
+    vfx.syncAmbientReefBubbles(floatingOrigin, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     ui.setInputDevice?.(inputCtrl.getActiveInputDevice?.() || 'kbm');
     if (rawDt > 0.001) {
@@ -1560,8 +1547,6 @@ function animate(nowMs) {
     activePreset === 'ui_hud_and_menu'
   ) {
     sharedUniforms.uTime.value = elapsedSec;
-    const vents = lookdevStage.getActiveVents();
-    if (vents.length > 0) vfx.syncHydrothermalVentPlumes(vents, null, rawDt);
     vfx.update(rawDt, elapsedSec, camera.position, { highVisibilityMode });
     missionGuidanceHud?.update?.({ inTitleMode, inLookDevMode: true, isPaused, isAgentMode, pointerLocked: false, dt: rawDt });
     v2Overlays?.update?.({ player: getLocalPlayer(), state: matchState, screen: ui.getScreen(), inLookDevMode: true, dt: rawDt });

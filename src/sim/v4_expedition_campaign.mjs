@@ -37,9 +37,9 @@ export const EXPEDITION_CHAPTERS = Object.freeze({
   op_3_charybdis_abyss: Object.freeze({
     opId: 'op_3_charybdis_abyss', chapterId: 'ch3_project_charybdis', chapterCode: 'CH 03', chapterTitle: 'PROJECT CHARYBDIS',
     preferredBellId: 'bell_shelf_3_apex', introBeatId: 'beat_ch3_intro',
-    introHint: 'VALKYRIE-ACTUAL: Descend below -250m and trace the hydrothermal acoustic anomaly.',
+    introHint: 'VALKYRIE-ACTUAL: Descend below -350m and trace the abyssal acoustic anomaly.',
     stages: Object.freeze([
-      stg('op3_s1_signal', 'HYDROTHERMAL SIGNAL', 'DESCEND & SCAN SIGNAL', 'story_beacon', 'beat_ch3_signal', 'Drop past -250m and scan the Hydrothermal Signal near the Basalt Canyon.'),
+      stg('op3_s1_signal', 'ABYSSAL SIGNAL', 'DESCEND & SCAN SIGNAL', 'story_beacon', 'beat_ch3_signal', 'Drop past -350m and scan the Abyssal Signal near the Midnight Chasm.'),
       stg('op3_s2_deep_vault', 'DEEP RELIC VAULT', 'CRACK DEEP RELIC VAULT', 'vault', 'beat_ch3_vault', 'Crack a Deep Relic Vault to pull Project Charybdis telemetry.'),
       stg('op3_s3_charybdis', 'LEVIATHAN HUNT', 'BREAK CHARYBDIS', 'boss', 'beat_ch3_boss', 'CHARYBDIS Leviathan inbound. Shatter spine nodes and anchor against its vortex.'),
       stg('op3_s4_extract', 'VOLUNTARY EXTRACTION', 'EXTRACT AT DIVE-BELL', 'dive_bell', 'beat_ch3_extract', 'Dive-Bell Apex unlocked. Complete voluntary extraction when ready.'),
@@ -51,8 +51,8 @@ export const EXPEDITION_CHAPTERS = Object.freeze({
     introHint: 'VALKYRIE-ACTUAL: Final chapter. Break Kraken-Core, slay Charybdis, secure a Hadal Relic.',
     stages: Object.freeze([
       stg('op4_s1_kraken', 'REACTOR ASSAULT', 'BREAK KRAKEN-CORE', 'boss', 'beat_ch4_kraken', 'Neutralize AEGIS KRAKEN-CORE in the Reactor Bay.'),
-      stg('op4_s2_charybdis', 'TRENCH LEVIATHAN', 'BREAK CHARYBDIS', 'boss', 'beat_ch4_charybdis', 'Track and defeat CHARYBDIS in the Hadal Caldera.'),
-      stg('op4_s3_hadal_relic', 'HADAL RELIC RECOVERY', 'SECURE HADAL RELIC', 'relic', 'beat_ch4_relic', 'Recover a high-multiplier Hadal Relic from the caldera rim.'),
+      stg('op4_s2_charybdis', 'TRENCH LEVIATHAN', 'BREAK CHARYBDIS', 'boss', 'beat_ch4_charybdis', 'Track and defeat CHARYBDIS in the Hadal Abyss.'),
+      stg('op4_s3_hadal_relic', 'HADAL RELIC RECOVERY', 'SECURE HADAL RELIC', 'relic', 'beat_ch4_relic', 'Recover a high-multiplier Hadal Relic from the abyssal rim.'),
       stg('op4_s4_extract', 'APEX EXTRACTION', 'EXTRACT AT DIVE-BELL', 'dive_bell', 'beat_ch4_extract', 'Apex Dive-Bell cleared. Bank your relics to conclude the expedition.'),
     ]),
   }),
@@ -97,7 +97,7 @@ export function createExpeditionCampaignState(opId, seed = 1337, worldState = nu
   if (resolvedId === 'op_1_sunlit_shelf') {
     storyBeacons.push({ id: 'survey_op1_beacon', label: 'PELAGIC SURVEY BEACON', pos: pickSurveyBeaconPos(spawnPos, 265, numSeed, false), radiusM: 26.0, scanProgress: 0, scanned: false, storyBeatId: 'beat_ch1_survey_scanned' });
   } else if (resolvedId === 'op_3_charybdis_abyss') {
-    storyBeacons.push({ id: 'survey_op3_signal', label: 'HYDROTHERMAL SIGNAL', pos: pickSurveyBeaconPos(spawnPos, 240, numSeed + 99, true), radiusM: 28.0, scanProgress: 0, scanned: false, storyBeatId: 'beat_ch3_signal_scanned' });
+    storyBeacons.push({ id: 'survey_op3_signal', label: 'ABYSSAL SIGNAL', pos: pickSurveyBeaconPos(spawnPos, 240, numSeed + 99, true), radiusM: 28.0, scanProgress: 0, scanned: false, storyBeatId: 'beat_ch3_signal_scanned' });
   }
   return {
     opId: isCanonicalOp ? resolvedId : null, chapterId: spec.chapterId, chapterCode: spec.chapterCode, chapterTitle: spec.chapterTitle,

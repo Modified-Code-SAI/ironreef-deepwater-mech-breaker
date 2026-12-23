@@ -18,6 +18,7 @@ import {
   getSectorHeroLandmarks,
   sampleDynamicHazardsAt,
 } from './v2_landmarks_hazards.mjs';
+import { computeGroundedPlacement } from './v11_grounding_math.mjs';
 
 /**
  * Compute ambient hydrostatic pressure (Pa) and crush-depth stress ratio.
@@ -54,61 +55,56 @@ function applySmoothTerrace(depth, stepM, strength) {
 /**
  * Pure deterministic seabed height evaluation at arbitrary double-precision (wx, wz).
  * No invisible walls or coordinate clamps: players can swim infinitely in any direction.
- * Near the origin (0, 0), a curated sunlit coral reef plateau (-24m..-30m) steps down
- * toward -Z (55..135m) into a lush kelp_forest ridge sightline, sunken dreadnought slopes,
- * fractured basalt canyons, and hydrothermal trenches, then repeats organically across
- * endless tectonic ocean basins forever.
+ * Expands from sunlit coral shelf (-26.8m plateau) -> kelp ridge (-70..-175m) -> twilight dreadnoughts
+ * (-175..-350m, ALL explorable with Mk I suit!) -> Midnight Abyssal Chasm (-350..-750m) ->
+ * Abyssal Trench (-750..-1,350m) -> Hadopelagic Void (-1,350..-1,850m) with zero volcanic areas.
  */
 export function sampleSeabedHeight(wx, wz, seed = 1337) {
-  // Regional ocean basin macro field (~1.4km wavelength) so every direction cycles across shelves -> canyons -> trenches
-  const macro = fbm2D(wx * 0.00072, wz * 0.00072, seed + 17, 3);
-  const shelfBand = clamp(0.5 + macro * 0.65, 0, 1); // 0 = shallow shelf, 1 = deep basin
+  const macro = fbm2D(wx * 0.00058, wz * 0.00058, seed + 17, 3);
+  const shelfBand = clamp(0.5 + macro * 0.65, 0, 1);
 
-  // Guaranteed scenic drop-off around the initial dive staging zone (0..650m) so players
-  // immediately witness sunlit coral -> kelp -> wreck -> basalt canyon -> trench sightlines!
   const rOrigin = Math.hypot(wx, wz);
 
-  // Directional deep trench ravine centered near (215, -345) toward -Z/+X
-  const tx = wx - 215.0;
-  const tz = wz + 345.0;
+  // Broad deep abyssal trench axis sweeping toward (-Z/+X) from Midnight Chasm (-350m) down to Hadopelagic Floor (-1,850m)
+  const tx = wx - 380.0;
+  const tz = wz + 660.0;
   const trenchAcross = tx * 0.72 + tz * 0.69;
   const trenchAlong = -tx * 0.69 + tz * 0.72;
   const heroTrenchCarve =
-    Math.exp(-((trenchAcross * trenchAcross) / (215.0 * 215.0)) - ((trenchAlong * trenchAlong) / (460.0 * 460.0))) *
-    smoothstep(140.0, 410.0, rOrigin);
+    Math.exp(-((trenchAcross * trenchAcross) / (340.0 * 340.0)) - ((trenchAlong * trenchAlong) / (680.0 * 680.0))) *
+    smoothstep(240.0, 620.0, rOrigin);
 
-  // Worley tectonic fracture canyons (broad, navigable basalt walls so normal[1] stays >= 0.24 everywhere)
-  const wCell = worley2D(wx * 0.00145, wz * 0.00145, seed + 409);
-  const canyonCarve = 1.0 - smoothstep(0.02, 0.54, wCell.edge);
+  // Secondary ultra-deep oceanic basin gradient beyond 420m so players can descend naturally in ANY compass direction!
+  const outerAbyss = smoothstep(320.0, 920.0, rOrigin);
+  const hadalFloorBand = smoothstep(760.0, 1380.0, rOrigin);
 
-  // Suppress random deep Worley fractures directly under the curated spawn reef & -Z kelp vista
-  const originCalm = smoothstep(125, 365, rOrigin);
+  // Worley tectonic fracture canyons (broad navigable walls keeping normal[1] >= 0.24 everywhere)
+  const wCell = worley2D(wx * 0.0012, wz * 0.0012, seed + 409);
+  const canyonCarve = 1.0 - smoothstep(0.02, 0.56, wCell.edge);
+  const originCalm = smoothstep(140, 420, rOrigin);
 
-  // Mid-scale craggy rocky ridges & secondary reef spur formations
-  const reefRidge = ridge2D(wx * 0.0064, wz * 0.0064, seed + 823, 3);
-  const cragDetail = ridge2D(wx * 0.0155, wz * 0.0155, seed + 1237, 2);
-  const sandRipples = fbm2D(wx * 0.028, wz * 0.028, seed + 1601, 2);
+  const reefRidge = ridge2D(wx * 0.0058, wz * 0.0058, seed + 823, 3);
+  const cragDetail = ridge2D(wx * 0.0145, wz * 0.0145, seed + 1237, 2);
+  const sandRipples = fbm2D(wx * 0.026, wz * 0.026, seed + 1601, 2);
 
-  // Base bathymetric depth (meters below Y=0) — balanced so sunlit coral shelves, kelp,
-  // wreck slopes, basalt canyons, and abyssal trenches recur naturally across the entire ocean
-  let depth = 16.0 + Math.pow(shelfBand, 1.45) * 350.0;
-  depth += canyonCarve * originCalm * (110.0 + shelfBand * 225.0);
-  depth += heroTrenchCarve * 345.0;
+  let depth = 18.0 + Math.pow(shelfBand, 1.38) * 380.0;
+  depth += outerAbyss * (290.0 + shelfBand * 440.0);
+  depth += hadalFloorBand * (560.0 + shelfBand * 380.0);
+  depth += canyonCarve * originCalm * (120.0 + shelfBand * 240.0);
+  depth += heroTrenchCarve * 720.0;
   depth -= reefRidge * (28.0 + (1.0 - shelfBand) * 20.0);
-  // Craggy rocky ridge relief (strongest on mid-reef spurs & basalt shoulders, gentle on flat sand)
   const cragWeight = 0.32 + 0.68 * smoothstep(0.28, 0.78, reefRidge);
   depth -= (cragDetail - 0.38) * 8.5 * cragWeight;
   depth += sandRipples * 3.2;
 
-  // Apply smooth terraced coral reef drop-off benches across upper/mid shelf depths (16..185m)
-  const terraceBand = smoothstep(14.0, 26.0, depth) * (1.0 - smoothstep(145.0, 220.0, depth));
+  // Apply smooth terraced coral reef drop-off benches across upper/mid shelf depths (16..220m)
+  const terraceBand = smoothstep(14.0, 26.0, depth) * (1.0 - smoothstep(160.0, 250.0, depth));
   depth = applySmoothTerrace(depth, 15.0, terraceBand * 0.42);
 
   // Curated scenic Title/spawn reef plateau around (0, 0) (-24m..-30m sunlit shelf)
   const spawnShelfMask = 1.0 - smoothstep(26.0, 74.0, rOrigin);
   const plateauRelief = 26.8 + sandRipples * 1.2 - (cragDetail - 0.42) * 1.6;
   depth = depth * (1.0 - spawnShelfMask) + plateauRelief * spawnShelfMask;
-  // Level circular Dry-Dock alcove seating pads around BOTH (0, 0) and (15, 0) so sand never bleeds through raised steel deck
   const rDock = Math.min(rOrigin, Math.hypot(wx - 15.0, wz));
   const dockPadFlat = 1.0 - smoothstep(5.5, 10.5, rDock);
   depth = depth * (1.0 - dockPadFlat) + 26.88 * dockPadFlat;
@@ -124,8 +120,8 @@ export function sampleSeabedHeight(wx, wz, seed = 1337) {
   const kelpTargetDepth = 60.0 + kelpDrop * 44.0 - kelpFlankRidge * 13.5 + sandRipples * 2.0 - (cragDetail - 0.4) * 3.2;
   depth = depth * (1.0 - kelpCorridorMask * 0.90) + kelpTargetDepth * (kelpCorridorMask * 0.90);
 
-  // Keep seabed submerged below navigable ceiling (-12m minimum) and down to -760m abyssal floor
-  depth = clamp(depth, 12.0, 760.0);
+  // Keep seabed submerged below navigable ceiling (-12m) down to -1,850m Hadopelagic Trench Floor
+  depth = clamp(depth, 12.0, 1850.0);
   return -depth;
 }
 
@@ -152,11 +148,11 @@ export function sampleOceanWorld(wx, wz, seed = 1337) {
 
   // Subsea current slipstream (stronger along canyon floors & drop-offs)
   const currAngle = fbm2D(wx * 0.0028, wz * 0.0028, seed + 5501, 2) * Math.PI * 2;
-  const canyonBoost = biome.id === 'basalt_canyon' ? 4.2 : biome.id === 'hydrothermal_trench' ? 2.4 : 1.15;
+  const canyonBoost = biome.id === 'basalt_canyon' ? 4.2 : (biome.id === 'abyssal_trench' || biome.id === 'hadal_void') ? 2.1 : 1.15;
   const currMag = (0.45 + Math.abs(fbm2D(wx * 0.004, wz * 0.004, seed + 6101, 2))) * canyonBoost;
   const currentVec = [
     Math.cos(currAngle) * currMag,
-    (biome.id === 'hydrothermal_trench' ? 0.65 : 0.0),
+    0.0,
     Math.sin(currAngle) * currMag,
   ];
 
@@ -200,7 +196,7 @@ export function sampleOceanWorld(wx, wz, seed = 1337) {
   const rockSlopeBand = smoothstep(0.05, 0.24, slope) * (1.0 - smoothstep(0.56, 0.80, slope));
   const rockPatch = 0.5 + 0.5 * fbm2D(wx * 0.028, wz * 0.028, seed + 9677, 2);
   const biomeRockFloor =
-    biome.id === 'basalt_canyon' || biome.id === 'hydrothermal_trench'
+    biome.id === 'basalt_canyon' || biome.id === 'abyssal_trench' || biome.id === 'hadal_void'
       ? 0.28
       : biome.id === 'sunken_wreck'
         ? 0.22
@@ -211,8 +207,8 @@ export function sampleOceanWorld(wx, wz, seed = 1337) {
     1
   );
 
-  const biolumIntensity = smoothstep(180, 440, depthM);
-  const temperatureC = biome.id === 'hydrothermal_trench' ? 4.0 + biolumIntensity * 68.0 : clamp(26.0 - depthM * 0.055, 2.0, 26.0);
+  const biolumIntensity = smoothstep(240, 950, depthM);
+  const temperatureC = clamp(26.0 - depthM * 0.028, 1.2, 26.0);
 
   return {
     seabedY,
@@ -237,7 +233,13 @@ const LANDMARK_COLLIDER_RADII = Object.freeze({
   sunken_wreck: 11.5,
   basalt_arch: 7.5,
   coral_outcrop: 4.8,
-  hydrothermal_vent: 4.2,
+});
+
+const FEATURE_GROUND_SPECS = Object.freeze({
+  coral_outcrop: Object.freeze({ r: 4.2, sink: 0.70, relocate: false }),
+  basalt_arch: Object.freeze({ r: 8.5, sink: 1.15, relocate: true }),
+  sunken_wreck: Object.freeze({ r: 14.0, sink: 1.45, relocate: true }),
+  salvage_vault: Object.freeze({ r: 3.0, sink: 0.45, relocate: false }),
 });
 
 function attachLandmarkCollisionProps(feature) {
@@ -245,9 +247,22 @@ function attachLandmarkCollisionProps(feature) {
   if (colR) {
     feature.colliderRadiusM = colR;
   }
-  if (feature.type === 'hydrothermal_vent') {
-    feature.scaldRadiusM = 6.0;
-  }
+  return feature;
+}
+
+function groundFeatureInPlace(feature, seed) {
+  const gs = FEATURE_GROUND_SPECS[feature.type] || { r: 3.5, sink: 0.5, relocate: false };
+  const sc = feature.scale || 1.0;
+  const g = computeGroundedPlacement(feature.x, feature.z, gs.r * Math.min(1.5, sc), seed, {
+    extraSinkM: gs.sink,
+    maxTiltRad: 0.34,
+    allowRelocate: gs.relocate,
+  });
+  feature.x = g.x;
+  feature.y = g.y;
+  feature.z = g.z;
+  feature.tiltPitch = g.tiltPitch;
+  feature.tiltRoll = g.tiltRoll;
   return feature;
 }
 
@@ -347,30 +362,29 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
       salvageValue: 520,
     });
   } else if (sectorX === 1 && sectorZ === -2) {
-    const vx = 215;
-    const vz = -345;
-    const sv = sampleOceanWorld(vx, vz, seed);
+    const ax = 215;
+    const az = -345;
+    const sv = sampleOceanWorld(ax, az, seed);
     features.push({
-      id: `sec_1_-2_abyss_vent`,
-      type: 'hydrothermal_vent',
-      x: vx,
-      y: sv.seabedY - 0.8,
-      z: vz,
+      id: `sec_1_-2_abyss_arch`,
+      type: 'basalt_arch',
+      x: ax,
+      y: sv.seabedY - 1.2,
+      z: az,
       yaw: 0.2,
       scale: 1.5,
       biomeId: sv.biomeId,
-      heatRadiusM: 32,
     });
     features.push({
       id: `sec_1_-2_trench_vault`,
       type: 'salvage_vault',
-      x: vx + 22,
-      y: sampleSeabedHeight(vx + 22, vz - 18, seed),
-      z: vz - 18,
+      x: ax + 22,
+      y: sampleSeabedHeight(ax + 22, az - 18, seed),
+      z: az - 18,
       yaw: 2.2,
       scale: 1.1,
       biomeId: sv.biomeId,
-      salvageValue: 900,
+      salvageValue: 950,
     });
   }
 
@@ -393,7 +407,7 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
     } else if (sample.biomeId === 'basalt_canyon') {
       type = rng() < 0.65 ? 'basalt_arch' : 'sunken_wreck';
     } else {
-      type = rng() < 0.65 ? 'hydrothermal_vent' : 'basalt_arch';
+      type = rng() < 0.65 ? 'basalt_arch' : 'sunken_wreck';
     }
 
     features.push({
@@ -405,7 +419,7 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
       yaw,
       scale,
       biomeId: sample.biomeId,
-      heatRadiusM: type === 'hydrothermal_vent' ? 28 * scale : 0,
+      heatRadiusM: 0,
     });
   }
 
@@ -433,11 +447,9 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
     const wz = originZ + (0.26 + rng360() * 0.48) * SECTOR_SIZE;
     const sw = sampleOceanWorld(wx, wz, seed);
     const siteType =
-      sw.biomeId === 'hydrothermal_trench'
-        ? 'hydrothermal_vent'
-        : ((sectorX * 5 + sectorZ * 3) & 1) === 0
-          ? 'sunken_wreck'
-          : 'basalt_arch';
+      ((sectorX * 5 + sectorZ * 3) & 1) === 0
+        ? 'sunken_wreck'
+        : 'basalt_arch';
     features.push({
       id: `sec_${sectorX}_${sectorZ}_360_site`,
       type: siteType,
@@ -447,12 +459,24 @@ export function getSectorFeatures(sectorX, sectorZ, seed = 1337) {
       yaw: rng360() * Math.PI * 2,
       scale: 1.15 + rng360() * 0.35,
       biomeId: sw.biomeId,
-      heatRadiusM: siteType === 'hydrothermal_vent' ? 30 : 0,
+      heatRadiusM: 0,
     });
   }
 
+  // Ground every feature cleanly using perimeter-aware seabed sampling (zero overhanging bases!)
   for (let i = 0; i < features.length; i++) {
-    attachLandmarkCollisionProps(features[i]);
+    const f = features[i];
+    if (!(sectorX === 0 && sectorZ === 0 && f.id.includes('_coral_'))) {
+      groundFeatureInPlace(f, seed);
+    } else {
+      // Keep exact curated coral positions in (0,0) while grounding Y safely to perimeter minimum
+      const gs = FEATURE_GROUND_SPECS[f.type] || { r: 4.0, sink: 0.65 };
+      const g = computeGroundedPlacement(f.x, f.z, gs.r * (f.scale || 1), seed, { extraSinkM: gs.sink, allowRelocate: false });
+      f.y = g.y;
+      f.tiltPitch = g.tiltPitch;
+      f.tiltRoll = g.tiltRoll;
+    }
+    attachLandmarkCollisionProps(f);
   }
 
   return features;
@@ -489,14 +513,6 @@ export function getSectorTacticalEntities(sectorX, sectorZ, seed = 1337) {
         type: f.type,
         pos: [f.x, f.y + f.colliderRadiusM * 0.6, f.z],
         radiusM: f.colliderRadiusM,
-      });
-    }
-    if (f.type === 'hydrothermal_vent') {
-      vents.push({
-        id: f.id,
-        pos: [f.x, f.y, f.z],
-        heatRadiusM: f.heatRadiusM || 28,
-        scaldRadiusM: f.scaldRadiusM || 6.0,
       });
     }
   }
@@ -701,22 +717,9 @@ export function sampleTacticalEnvironment(wx, wy, wz, seed = 1337, activeVents =
     slipstreamVec = [dirX * jetSpeed, 0, dirZ * jetSpeed];
   }
 
+  // Volcanic hydrothermal vents completely removed in v11.0 (always returns vents: [])
   let ventHeated = false;
   let ventScalded = false;
-  if (Array.isArray(activeVents)) {
-    for (let i = 0; i < activeVents.length; i++) {
-      const v = activeVents[i];
-      if (!v) continue;
-      const vx = Array.isArray(v.pos) ? v.pos[0] : v.x;
-      const vy = Array.isArray(v.pos) ? v.pos[1] : v.y;
-      const vz = Array.isArray(v.pos) ? v.pos[2] : v.z;
-      const dist = Math.hypot(wx - vx, wy - vy, wz - vz);
-      const heatR = v.heatRadiusM || 28;
-      const scaldR = v.scaldRadiusM || 6.0;
-      if (dist <= heatR) ventHeated = true;
-      if (dist <= scaldR) ventScalded = true;
-    }
-  }
 
   let dynSource = dynamicCtx;
   if (!dynSource) {
@@ -768,8 +771,8 @@ export function sampleTrenchShelfTier(x, z, seed = 1337) {
   const shelf = getShelfTierForDepth(depthM);
 
   // Smooth terraced depth steps anchored to the 3 shelf benches (42m / 112m / 205m / 265m / 410m)
-  const stepSpanM = shelf.tier === 1 ? 42.0 : shelf.tier === 2 ? 75.0 : 95.0;
-  const terracedDepthM = clamp(applySmoothTerrace(depthM, stepSpanM, 0.58), 12.0, 760.0);
+  const stepSpanM = shelf.tier === 1 ? 42.0 : shelf.tier === 2 ? 75.0 : 120.0;
+  const terracedDepthM = clamp(applySmoothTerrace(depthM, stepSpanM, 0.58), 12.0, 1850.0);
 
   // Measure horizontal shelf drop-off gradient across 16m ring
   const span = 16.0;

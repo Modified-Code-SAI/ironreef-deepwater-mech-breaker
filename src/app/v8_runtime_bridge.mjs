@@ -1,10 +1,11 @@
 // Ironreef v8.0 "Abyssal Odyssey" — Unified Runtime Bridge (<= 350 LOC).
-import { V8_STORY_MISSIONS, fastTravelToDiveBell, getActiveV8Guidance, setCustomMapWaypoint } from '../sim/v8_open_world_campaign.mjs';
+import { V8_STORY_MISSIONS, V8_WORLD_POIS, fastTravelToDiveBell, getActiveV8Guidance, setCustomMapWaypoint } from '../sim/v8_open_world_campaign.mjs';
 import { resolvePlayerWeapons } from '../sim/v8_weapon_ballistics.mjs';
 import { createDefaultV8SaveState, extractV8SaveFromMatchState, normalizeV8SaveState } from '../sim/v8_loadouts_and_save.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { LEGACY_V8_SAVE_KEY, loadLegacyV8IfPresent, loadUnifiedSlot, saveUnifiedSlot } from '../sim/v10_save_manager.mjs';
 import { purchaseHardSink } from '../sim/v10_economy_and_endgame.mjs';
+import { purchaseSuitPressureUpgrade } from '../sim/v11_abyss_and_suit.mjs';
 import { createSnellWindowSurface } from '../rendering/v8_snell_surface.mjs';
 import { V8SiltAndBubbleSystem } from '../rendering/v8_silt_and_bubbles.mjs';
 import { V8WeaponVFXSystem } from '../rendering/v8_weapon_vfx.mjs';
@@ -98,30 +99,22 @@ export function createV8RuntimeBridge({
         selectedFrameId: frameId,
         selectedLiveryId: getSelectedLivery() || prof.selectedLiveryId || 'pelagic_standard',
         equippedWeapons: saved.equippedWeaponsByFrame[frameId] || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' },
-        baseRatedDepthM: 150,
+        baseRatedDepthM: 350,
       };
     },
-    onSelectLivery: (lid) => {
-      onSelectLivery(lid);
-      layeredAudio?.playMapPing();
-    },
+    onSelectLivery: (lid) => { onSelectLivery(lid); layeredAudio?.playMapPing(); },
     onSelectFrame: (fid) => {
       onSelectFrame(fid);
       const lp = getLocalPlayer();
-      if (lp && saved.equippedWeaponsByFrame[fid]) {
-        lp.equippedPrimaryId = saved.equippedWeaponsByFrame[fid].primary;
-        lp.equippedOrdnanceId = saved.equippedWeaponsByFrame[fid].ordnance;
-      }
+      if (lp && saved.equippedWeaponsByFrame[fid]) { lp.equippedPrimaryId = saved.equippedWeaponsByFrame[fid].primary; lp.equippedOrdnanceId = saved.equippedWeaponsByFrame[fid].ordnance; }
       layeredAudio?.playMapPing();
     },
     onEquipWeapon: (slot, weaponId) => {
-      const lp = getLocalPlayer();
-      const fid = lp?.frameId || 'breaker';
-      if (!saved.equippedWeaponsByFrame[fid]) saved.equippedWeaponsByFrame[fid] = { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
-      if (slot === 'primary') { saved.equippedWeaponsByFrame[fid].primary = weaponId; if (lp) lp.equippedPrimaryId = weaponId; }
-      else if (slot === 'ordnance') { saved.equippedWeaponsByFrame[fid].ordnance = weaponId; if (lp) lp.equippedOrdnanceId = weaponId; }
-      commitV8Save(saved);
-      layeredAudio?.playMapPing();
+      const lp = getLocalPlayer(), fid = lp?.frameId || 'breaker';
+      saved.equippedWeaponsByFrame[fid] ||= { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
+      saved.equippedWeaponsByFrame[fid][slot] = weaponId;
+      if (lp) lp[slot === 'primary' ? 'equippedPrimaryId' : 'equippedOrdnanceId'] = weaponId;
+      commitV8Save(saved); layeredAudio?.playMapPing();
     },
     onFastTravel: (bellId) => { const st = getMatchState(), lp = getLocalPlayer(); if (st && lp && fastTravelToDiveBell(st, lp, bellId)) { layeredAudio?.playFastTravel(); persistFromMatch(st); } },
     onSetWaypoint: (wp) => { const st = getMatchState(); if (st) { setCustomMapWaypoint(st, wp); layeredAudio?.playMapPing(); ecosystem.triggerAcousticGuide(); persistFromMatch(st); } },
@@ -130,21 +123,19 @@ export function createV8RuntimeBridge({
     onStartOperation: (opId) => onStartOperation(opId),
     onStartTraining: () => onStartTraining(),
     onPurchaseSink: (sinkId) => {
-      const prof = getProfileSnapshot();
-      if (!prof) return;
-      const res = purchaseHardSink(prof, sinkId);
-      if (!res.ok) return;
+      const prof = getProfileSnapshot(); if (!prof) return;
+      const res = purchaseHardSink(prof, sinkId); if (!res.ok) return;
       const st = getMatchState(), lp = getLocalPlayer();
-      if (st) st.sinkInventory = { ...res.sinkInventory };
-      if (lp) Object.assign(lp, res.sinkInventory);
-      onMissionReward({ salvage: 0, sinkUpdated: true, salvageBank: res.salvageBank, sinkInventory: res.sinkInventory });
-      layeredAudio?.playMapPing?.();
+      if (st) st.sinkInventory = { ...res.sinkInventory }; if (lp) Object.assign(lp, res.sinkInventory);
+      onMissionReward({ salvage: 0, sinkUpdated: true, salvageBank: res.salvageBank, sinkInventory: res.sinkInventory }); layeredAudio?.playMapPing?.();
     },
-    onSetWorldTier: (wt) => {
-      const st = getMatchState();
-      if (st) { st.worldTier = Math.max(1, Math.min(4, wt)); saved.worldTier = st.worldTier; persistFromMatch(st); }
-      layeredAudio?.playMapPing?.();
+    onUpgradeSuit: () => {
+      const prof = getProfileSnapshot(), st = getMatchState(), lp = getLocalPlayer(); if (!prof) return;
+      const res = purchaseSuitPressureUpgrade(prof, st?.v8Campaign || saved); if (!res.ok) return;
+      saved.suitPressureTier = res.newTier; if (lp) lp.suitPressureTier = res.newTier;
+      commitV8Save(saved); onMissionReward({ salvage: 0, sinkUpdated: true, salvageBank: res.salvageBank }); layeredAudio?.playDeckOpen?.();
     },
+    onSetWorldTier: (wt) => { const st = getMatchState(); if (st) { st.worldTier = Math.max(1, Math.min(4, wt)); saved.worldTier = st.worldTier; persistFromMatch(st); } layeredAudio?.playMapPing?.(); },
     onClose: () => { layeredAudio?.playDeckClose(); onResumeFromDeck(); },
     onTabAudio: () => layeredAudio?.playMapPing(),
   });
@@ -232,9 +223,7 @@ export function createV8RuntimeBridge({
       titleScreen.updateSummary({
         hasProgress: hasProg,
         missionLine: `${m.act} · ${m.title.toUpperCase()} · -${Math.round(lp?.depthM || 24)}M`,
-        rankLine: hasProg
-          ? `POIS ${saved.discoveredPoiIds.length}/13 · MISSIONS ${saved.completedMissionIds.length}/6`
-          : `DRY-DOCK READY · MISSIONS 0/6`,
+        rankLine: hasProg ? `POIS ${saved.discoveredPoiIds.length}/${V8_WORLD_POIS.length} · MISSIONS ${saved.completedMissionIds.length}/6` : `DRY-DOCK READY · MISSIONS 0/6`,
       });
     }
 
@@ -292,7 +281,7 @@ export function createV8RuntimeBridge({
         const kb = getKeybinds?.();
         const fmt = (c, fb) => (c ? String(c).replace(/^Key|^Digit/, '') : fb);
         const keyLabels = kb ? { map: fmt(kb.openMap, 'M'), journal: fmt(kb.openJournal, 'J'), vent: fmt(kb.steamVent, 'R'), anchor: fmt(kb.anchorBrace, 'C') } : null;
-        diegeticHud.update({ guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: Boolean(getMissionGuidance()), keyLabels });
+        diegeticHud.update({ guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: Boolean(getMissionGuidance()), keyLabels, salvageBank: getProfileSnapshot()?.salvageBank ?? 0 });
       }
     }
 

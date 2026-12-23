@@ -929,6 +929,7 @@ export function createVisualSync({
       elapsedSec,
       heroWorldPos: heroAnchor?.pos || [0, -26.8, 0],
       seabedY: heroGroundY,
+      seed: matchState.seed,
     });
 
     // Sync Physical Dive-Bell Extraction Gates & Cross-Shelf Sonar-Beacon Shafts
@@ -1024,6 +1025,11 @@ export function createVisualSync({
       }
 
       rec.root.position.copy(_tmpScenePos);
+      // Proximity self-dither failsafe: if backed tightly against cover (<4.2m trail dist), keep local mech from blinding reticle
+      if (!inTitleMode && p.id === localPlayerId) {
+        const td = cameraCtrl?.getEffectiveTrailDist?.() ?? 9.2;
+        rec.root.visible = Boolean(p.alive) && td >= 2.25;
+      }
       applyV5BiomechanicalHoverPose(rec, p, elapsedSec, dt, {
         inTitleMode: Boolean(inTitleMode),
         yaw,
@@ -1580,7 +1586,7 @@ export function createVisualSync({
     const { matchState, localPlayerId, ui, userScreenShake, userRadioComms, lp } = ctx;
     if (!lp || !matchState) return;
 
-    audioStudio.processSimEvents(events, lp.pos, matchState.enemies);
+    audioStudio.processSimEvents(events, lp.pos, matchState.enemies, localPlayerId);
 
     for (let i = 0; i < events.length; i++) {
       const ev = events[i];
@@ -1881,27 +1887,59 @@ export function createVisualSync({
     }
     lastLockTargetId = lp.lockTargetId || null;
 
+    const aimSol = typeof ctx.getLastAimSolution === 'function' ? ctx.getLastAimSolution() : null;
+    let muzzlePip = null;
+    if (aimSol?.muzzleObstructed && Array.isArray(aimSol.muzzleImpactPoint) && !inTitleMode) {
+      floatingOrigin.worldToSceneVec(aimSol.muzzleImpactPoint, _tmpProj);
+      _tmpProj.project(camera);
+      if (_tmpProj.z > -1.0 && _tmpProj.z < 1.0) {
+        const mx = (_tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+        const my = (-_tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+        if (Math.hypot(mx - window.innerWidth * 0.5, my - window.innerHeight * 0.5) > 20) {
+          muzzlePip = { visible: true, x: mx, y: my };
+        }
+      }
+    }
+
     let lockScreenPos = null;
-    if (lp.lockTargetId && !inTitleMode) {
+    const effectiveLockId = aimSol ? (aimSol.crosshairLockTargetId || null) : (lp.lockTargetId || null);
+    if (effectiveLockId && !inTitleMode) {
       const target =
-        matchState.enemies.find((e) => e.id === lp.lockTargetId && e.alive) ||
-        matchState.players.find((p) => p.id === lp.lockTargetId && p.alive);
+        matchState.enemies.find((e) => e.id === effectiveLockId && e.alive) ||
+        matchState.players.find((p) => p.id === effectiveLockId && p.alive);
       if (target) {
         floatingOrigin.worldToSceneVec(target.pos, _tmpProj);
-        _tmpProj.y += target.radiusM * 0.5;
+        _tmpProj.y += (target.radiusM || 2.0) * 0.35;
         _tmpProj.project(camera);
-        if (_tmpProj.z < 1.0) {
+        const onScreen = _tmpProj.z > -1.0 && _tmpProj.z < 1.0 && Math.abs(_tmpProj.x) <= 0.96 && Math.abs(_tmpProj.y) <= 0.96;
+        if (onScreen) {
           lockScreenPos = {
+            onScreen: true,
+            visible: true,
+            targetId: target.id,
             x: (_tmpProj.x * 0.5 + 0.5) * window.innerWidth,
             y: (-_tmpProj.y * 0.5 + 0.5) * window.innerHeight,
+            distM: Math.hypot(target.pos[0] - lp.pos[0], target.pos[1] - lp.pos[1], target.pos[2] - lp.pos[2]),
             hpRatio: target.hp / Math.max(1, target.maxHp),
             resonanceRatio:
               target.staggerTimer > 0 ? 1.0 : (target.resonance || 0) / Math.max(1, target.maxResonance || 100),
             staggered: target.staggerTimer > 0,
             name: target.name || ENEMY_ARCHETYPES[target.archetype]?.displayName || 'TARGET',
+            aimHitKind: aimSol?.hitKind || 'none',
+            aimHitWeakNode: Boolean(aimSol?.hitWeakNode),
+            muzzlePip,
           };
         }
       }
+    }
+    if (!lockScreenPos && (aimSol?.hitKind === 'enemy' || muzzlePip)) {
+      lockScreenPos = {
+        visible: false,
+        onScreen: false,
+        aimHitKind: aimSol?.hitKind || 'none',
+        aimHitWeakNode: Boolean(aimSol?.hitWeakNode),
+        muzzlePip,
+      };
     }
 
     const bearingBlips = [];

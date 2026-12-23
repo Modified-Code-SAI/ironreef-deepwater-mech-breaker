@@ -7,7 +7,7 @@ import { V8_CABLE_TRAILS, V8_DIVE_BELLS, V8_WORLD_POIS } from '../sim/v8_open_wo
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { bakeHillshadedBathymetryCanvas } from './v9_hud_and_map_polish.mjs';
 
-const MAP_BOUNDS = Object.freeze({ minX: -140, maxX: 300, minZ: -440, maxZ: 70 });
+const MAP_BOUNDS = Object.freeze({ minX: -200, maxX: 820, minZ: -1240, maxZ: 120 });
 
 export function createV8BathymetricMap({
   onSelectFastTravel = () => {},
@@ -17,6 +17,7 @@ export function createV8BathymetricMap({
   let canvas = null;
   let ctx = null;
   let terrainCache = null;
+  let cachedSeed = null;
   let cachedW = 0;
   let cachedH = 0;
   let logicalW = 1040;
@@ -33,8 +34,8 @@ export function createV8BathymetricMap({
     MAP_BOUNDS.minZ + (py / h) * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ),
   ];
 
-  function bakeTerrainContours() {
-    return bakeHillshadedBathymetryCanvas(MAP_BOUNDS, seed, 520, 310);
+  function bakeTerrainContours(activeSeed = seed) {
+    return bakeHillshadedBathymetryCanvas(MAP_BOUNDS, activeSeed, 520, 310);
   }
 
   function render(stateSnapshot = null) {
@@ -43,12 +44,12 @@ export function createV8BathymetricMap({
     const dpr = typeof window !== 'undefined' ? Math.max(1, Math.min(2, window.devicePixelRatio || 1)) : 1;
     const w = logicalW;
     const h = logicalH;
-    const bakeW = w;
-    const bakeH = h;
-    if (!terrainCache) {
+    const activeSeed = Number(lastState?.v8Campaign?.seed ?? seed) || 1337;
+    if (!terrainCache || cachedSeed !== activeSeed) {
+      cachedSeed = activeSeed;
       cachedW = 520;
       cachedH = 310;
-      terrainCache = bakeTerrainContours();
+      terrainCache = bakeTerrainContours(activeSeed);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -92,11 +93,12 @@ export function createV8BathymetricMap({
     ctx.font = '700 12px Orbitron, sans-serif';
     ctx.fillStyle = 'rgba(226,241,248,0.92)';
     const biomes = [
-      ['CORAL SHELF · -25m', -108, -8],
-      ['KELP FOREST · -90m', -126, -124],
-      ['DREADNOUGHT GRAVEYARD · -185m', 112, -162],
-      ['BASALT CANYON · -310m', 194, -278],
-      ['HADAL CALDERA · -430m', 98, -412],
+      ['CORAL SHELF · -25M', -145, -8],
+      ['KELP FOREST · -110M', -160, -145],
+      ['DREADNOUGHTS · -260M', 120, -210],
+      ['MIDNIGHT CHASM · -550M', 280, -470],
+      ['ABYSSAL TRENCH · -1,050M', 340, -640],
+      ['HADAL VOID · -1,720M', 420, -820],
     ];
     for (const [label, wx, wz] of biomes) {
       const pt = worldToPx(wx, wz, w, h);
@@ -153,26 +155,33 @@ export function createV8BathymetricMap({
       ctx.fillText(bell.label, lx, ly);
     }
 
-    // Vertical Left-Edge Depth Scale Bar (0M..-500M color-ramp legend, Look-Dev Plate 05!)
+    // Vertical Left-Edge Depth Scale Bar (0M..-1800M color-ramp legend)
     ctx.save();
     const sTop = 52;
     const sH = Math.max(176, h - 110);
     const sGrad = ctx.createLinearGradient(0, sTop, 0, sTop + sH);
-    sGrad.addColorStop(0, '#38BDF8'); sGrad.addColorStop(0.5, '#0EA5E9'); sGrad.addColorStop(1, '#1E3A8A');
-    ctx.fillStyle = 'rgba(4,12,24,0.74)'; ctx.fillRect(8, sTop - 28, 78, sH + 42);
+    sGrad.addColorStop(0, '#38BDF8'); sGrad.addColorStop(0.35, '#0EA5E9'); sGrad.addColorStop(0.7, '#1E3A8A'); sGrad.addColorStop(1, '#312E81');
+    ctx.fillStyle = 'rgba(4,12,24,0.74)'; ctx.fillRect(8, sTop - 28, 86, sH + 42);
     ctx.font = '700 8px Orbitron, sans-serif';
     ctx.fillStyle = 'rgba(186,230,253,0.92)';
     ctx.fillText('DEPTH SCALE', 13, sTop - 15);
     ctx.fillStyle = sGrad; ctx.fillRect(14, sTop, 6, sH);
     ctx.font = '700 12px "Chakra Petch", sans-serif';
     ctx.fillStyle = '#E2F1F8';
-    for (let dm = 0; dm <= 500; dm += 100) {
-      const yy = sTop + (dm / 500) * sH;
+    for (let dm = 0; dm <= 1800; dm += 360) {
+      const yy = sTop + (dm / 1800) * sH;
       ctx.fillStyle = 'rgba(226,241,248,0.65)';
       ctx.fillRect(20, yy - 0.5, 3, 1.5);
       ctx.fillStyle = '#E2F1F8';
       ctx.fillText(dm === 0 ? '0M' : `-${dm}M`, 30, yy + 4);
     }
+    const ratedM = Math.max(100, Math.round(Number(lastState?.player?.effectiveRatedDepthM ?? lastState?.player?._openWorldRatedDepthM) || 350));
+    const rY = sTop + (Math.min(1800, ratedM) / 1800) * sH;
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(11, rY - 1, 14, 2.5);
+    ctx.font = '800 10px Orbitron, sans-serif';
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillText(`MAX -${ratedM}M`, 28, Math.min(sTop + sH + 8, rY - 4));
     ctx.restore();
 
     // Compass Rose (top-right)

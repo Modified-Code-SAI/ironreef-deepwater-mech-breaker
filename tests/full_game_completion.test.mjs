@@ -170,16 +170,16 @@ test('F07. New Signature Module: breaker_breach_siphon restores +140 HP & +35 ca
   assert.ok(lp.capacitor >= capBefore + 30, `Expected capacitor siphon refund (${capBefore} -> ${lp.capacitor})`);
 });
 
-test('F08. New Signature Module: goliath_aegis_bulwark adds +120m crush-depth rating & prevents crushStress at -810m', () => {
-  const bBase = createMechPhysicsState('goliath', [0, -810, 0], 0);
-  const bMod = createMechPhysicsState('goliath', [0, -810, 0], 0);
+test('F08. New Signature Module: goliath_aegis_bulwark adds +120m crush-depth rating & prevents crushStress at -520m', () => {
+  const bBase = createMechPhysicsState('goliath', [0, -520, 0], 0);
+  const bMod = createMechPhysicsState('goliath', [0, -520, 0], 0);
   const worldSample = { seabedY: -900, normal: [0, 1, 0], currentVec: [0, 0, 0] };
   for (let i = 0; i < 60; i++) {
     stepUnderwaterBody(bBase, {}, worldSample, FIXED_DT, { hasAegisBulwarkMod: false });
     stepUnderwaterBody(bMod, {}, worldSample, FIXED_DT, { hasAegisBulwarkMod: true });
   }
-  assert.ok(bBase.crushStress > 0.05, 'Goliath without bulwark should take crushStress at -810m (>760m base)');
-  assert.equal(bMod.crushStress, 0, 'Goliath with Aegis Bulwark (+120m => 880m) should have 0 crushStress at -810m');
+  assert.ok(bBase.crushStress > 0.05, 'Goliath without bulwark should take crushStress at -520m (>450m base)');
+  assert.equal(bMod.crushStress, 0, 'Goliath with Aegis Bulwark (+120m => 570m) should have 0 crushStress at -520m');
 });
 
 test('F09. New Signature Module: specter_hunter_rail extends lock-on range to 197m', () => {

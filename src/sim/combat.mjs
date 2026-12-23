@@ -343,9 +343,10 @@ export function createAcousticEvent(id, { type, origin, radiusM, sourceTeam, sou
 }
 
 /**
- * Find the best soft/hard lock-on target within aiming cone and range.
+ * Find the best target strictly within a tight camera-aim cone (default ~15 deg, minDot 0.965).
+ * Keeps homing torpedoes & target lock brackets aligned accurately to where the player aims.
  */
-export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 165, minDot = 0.72) {
+export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 165, minDot = 0.965) {
   let best = null;
   let bestScore = -1e9;
   for (let i = 0; i < candidates.length; i++) {
@@ -358,7 +359,7 @@ export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 1
     if (dist < 1.5 || dist > maxRangeM) continue;
     const dot = (dx * aimDir[0] + dy * aimDir[1] + dz * aimDir[2]) / dist;
     if (dot < minDot) continue;
-    // Prefer closer alignment, staggered targets, and bosses
+    // Prioritize tight crosshair alignment + close proximity + staggered/boss targets
     const score = dot * 120 - dist * 0.35 + (c.staggerTimer > 0 ? 18 : 0) + (c.archetype === 'charybdis_leviathan' ? 12 : 0);
     if (score > bestScore) {
       bestScore = score;

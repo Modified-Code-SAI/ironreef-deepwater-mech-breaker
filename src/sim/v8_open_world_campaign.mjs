@@ -6,6 +6,7 @@ import { clamp, hashStringSeed } from './prng.mjs';
 import { sampleSeabedHeight } from './world_gen.mjs';
 import { createEnemyEntity } from './enemies.mjs';
 import { assignEliteMutator } from './v3_pack_ai.mjs';
+import { normalizeLegacyPoiId } from './v11_abyss_and_suit.mjs';
 import {
   V8_CABLE_TRAILS,
   V8_CHARACTERS,
@@ -20,13 +21,14 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 export function findPoiById(poiId) {
-  return V8_WORLD_POIS.find((p) => p.id === poiId) || null;
+  const normId = normalizeLegacyPoiId(poiId);
+  return V8_WORLD_POIS.find((p) => p.id === normId) || null;
 }
 
 export function getPoiWorldPos(poi, seed = 1337) {
-  if (!poi) return [14, -22, 0];
+  if (!poi) return [14, -24, 0];
   const gy = sampleSeabedHeight(poi.pos[0], poi.pos[2], seed);
-  return [poi.pos[0], r1(Math.max(gy + 2.8, Math.min(-14, poi.pos[1]))), poi.pos[2]];
+  return [poi.pos[0], r1(Math.min(-14, gy + 2.8)), poi.pos[2]];
 }
 
 export function createOpenWorldCampaignState(seed = 1337, saved = null) {
@@ -56,6 +58,7 @@ export function createOpenWorldCampaignState(seed = 1337, saved = null) {
     lastDockedBellId: saved?.lastDockedBellId || 'dry_dock_hub',
     customWaypoint: Array.isArray(saved?.customWaypoint) && saved.customWaypoint.length === 3 ? [...saved.customWaypoint] : null,
     ratedDepthBonusM: Number(saved?.ratedDepthBonusM) || 0,
+    suitPressureTier: Math.max(1, Math.min(5, Math.floor(Number(saved?.suitPressureTier) || 1))),
     introLineEmitted: false,
     baselineKills: 0,
     baselineElites: 0,
@@ -124,11 +127,12 @@ export function setCustomMapWaypoint(state, posOrNull) {
 }
 
 export function discoverWorldPoi(state, poiId, player = null) {
+  const normId = normalizeLegacyPoiId(poiId);
   const camp = state?.v8Campaign;
-  const poi = findPoiById(poiId);
+  const poi = findPoiById(normId);
   if (!camp || !poi) return false;
-  if (camp.discoveredPoiIds.includes(poiId)) return false;
-  camp.discoveredPoiIds.push(poiId);
+  if (camp.discoveredPoiIds.includes(normId)) return false;
+  camp.discoveredPoiIds.push(normId);
   if (poi.voKey && !camp.unlockedAudioLogIds.includes(poi.voKey)) camp.unlockedAudioLogIds.push(poi.voKey);
   if (poi.blueprintId && !camp.unlockedWeaponIds.includes(poi.blueprintId)) camp.unlockedWeaponIds.push(poi.blueprintId);
   if (poi.codexId && state.stats?.codexUnlocked && !state.stats.codexUnlocked.includes(poi.codexId)) {
@@ -201,7 +205,7 @@ export function stepOpenWorldCampaign(state) {
       }
     }
     if (step.id === 'm6_s1_caldera' && Array.isArray(state.enemies) && !state.enemies.some((e) => e.id === 'kestrel_rival')) {
-      const cp = getPoiWorldPos(findPoiById('poi_charybdis_caldera'), state.seed || camp.seed);
+      const cp = getPoiWorldPos(findPoiById('poi_hadal_throne'), state.seed || camp.seed);
       const kr = createEnemyEntity('kestrel_rival', 'siren_angler', [cp[0] - 18, cp[1] + 8, cp[2] + 12], state._rng, { isElite: true });
       assignEliteMutator(kr, 'sonar_jammer');
       kr.useMutatorWindup = true;

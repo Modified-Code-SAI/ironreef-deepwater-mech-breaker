@@ -45,6 +45,7 @@ export function createDefaultV8SaveState() {
     lastDockedBellId: 'dry_dock_hub',
     customWaypoint: null,
     ratedDepthBonusM: 0,
+    suitPressureTier: 1,
     worldTier: 1,
     midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
@@ -87,6 +88,7 @@ export function normalizeV8SaveState(raw) {
     lastDockedBellId: typeof raw.lastDockedBellId === 'string' && raw.lastDockedBellId.length <= 48 ? raw.lastDockedBellId : 'dry_dock_hub',
     customWaypoint: sanitizeVec3(raw.customWaypoint),
     ratedDepthBonusM: Number.isFinite(bonusRaw) ? Math.max(0, Math.min(500, bonusRaw)) : 0,
+    suitPressureTier: Math.max(1, Math.min(5, Math.floor(Number(raw.suitPressureTier) || 1))),
     worldTier: Math.max(1, Math.min(4, Math.floor(Number(raw.worldTier) || 1))),
     midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
@@ -125,6 +127,7 @@ export function extractV8SaveFromMatchState(state, existingSave = null) {
     lastDockedBellId: c.lastDockedBellId,
     customWaypoint: c.customWaypoint,
     ratedDepthBonusM: c.ratedDepthBonusM,
+    suitPressureTier: Math.max(1, Math.min(5, Math.floor(Number(c.suitPressureTier ?? existingSave?.suitPressureTier) || 1))),
     worldTier: state.worldTier || c.worldTier || existingSave?.worldTier || 1,
     midDiveCheckpoint,
     equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,

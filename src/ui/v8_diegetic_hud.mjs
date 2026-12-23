@@ -4,6 +4,8 @@
 // Locomotion Stance badge (WALKING / SWIMMING / ANCHORED), Weapon Thermal Heat Gauge ([R] VENT),
 // and Depth / Pressure Rating indicator.
 
+import { evaluateDepthEnvelope, getNextSuitPressureSpec, getSuitPressureSpec } from '../sim/v11_abyss_and_suit.mjs';
+
 export const V8_HUD_STYLE_ID = 'ironreef-v8-hud-styles';
 
 const HUD_CSS = `
@@ -25,6 +27,12 @@ const HUD_CSS = `
 .ir-v8-stance { position:absolute; bottom:94px; left:18px; padding:3px 10px; background:rgba(8,17,30,0.92); border:1px solid rgba(34,211,238,0.48); border-left:3px solid #22D3EE; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:800; letter-spacing:0.10em; color:#67E8F9; clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%); }
 .ir-v8-stance[data-mode="walking"] { border-color:#F59E0B; border-left-color:#F59E0B; color:#FDE68A; }
 .ir-v8-stance[data-mode="anchored"] { border-color:#5EEAD4; border-left-color:#5EEAD4; color:#5EEAD4; }
+.ir-v8-suit-pill { position:absolute; bottom:126px; left:18px; padding:3px 10px; background:rgba(8,17,30,0.92); border:1px solid rgba(34,211,238,0.42); border-left:3px solid #38BDF8; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.08em; color:#BAE6FD; font-variant-numeric:tabular-nums; clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%); }
+.ir-v8-suit-pill[data-upgrade="true"] { border-color:rgba(245,158,11,0.75); border-left-color:#F59E0B; color:#FDE68A; }
+.ir-v8-depth-warn { position:absolute; top:58px; left:50%; transform:translateX(-50%); display:none; padding:6px 16px; background:rgba(12,18,30,0.94); border:1px solid #F59E0B; border-top:3px solid #F59E0B; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:800; letter-spacing:0.08em; color:#FDE68A; font-variant-numeric:tabular-nums; white-space:nowrap; clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%); }
+.ir-v8-depth-warn[data-zone="caution"] { display:block; }
+.ir-v8-depth-warn[data-zone="crush"] { display:block; border-color:#EF4444; border-top-color:#EF4444; color:#FECACA; animation:irV8CrushPulse 0.7s ease-in-out infinite alternate; }
+@keyframes irV8CrushPulse { from { opacity:0.86; } to { opacity:1; box-shadow:0 0 18px rgba(239,68,68,0.45); } }
 .ir-v8-heat-box { position:absolute; bottom:66px; right:18px; width:277px; box-sizing:border-box; padding:6px 10px 7px; background:rgba(8,17,30,0.92); border:1px solid rgba(34,211,238,0.40); clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px)); }
 .ir-v8-heat-row { display:flex; justify-content:space-between; align-items:center; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.04em; margin-bottom:4px; }
 .ir-v8-heat-track { position:relative; height:7px; background:rgba(13,10,18,0.92); border:1px solid rgba(242,239,233,0.18); overflow:hidden; }
@@ -69,6 +77,8 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
         <div class="ir-v8-comms-txt" id="ir-v8-comms-txt"></div>
       </div>
     </div>
+    <div class="ir-v8-depth-warn" id="ir-v8-depth-warn" data-zone="safe" role="alert"></div>
+    <div class="ir-v8-suit-pill" id="ir-v8-suit-pill" data-upgrade="false">MK I &middot; MAX 350M</div>
     <div class="ir-v8-stance" id="ir-v8-stance" data-mode="swimming">SWIMMING</div>
     <div class="ir-v8-heat-box" id="ir-v8-heat-box">
       <div class="ir-v8-heat-row">
@@ -95,6 +105,8 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
     commsSpk: el.querySelector('#ir-v8-comms-spk'),
     commsTxt: el.querySelector('#ir-v8-comms-txt'),
     stanceEl: el.querySelector('#ir-v8-stance'),
+    suitPill: el.querySelector('#ir-v8-suit-pill'),
+    depthWarn: el.querySelector('#ir-v8-depth-warn'),
     heatFill: el.querySelector('#ir-v8-heat-fill'),
     wName: el.querySelector('#ir-v8-weapon-name'),
     ventCue: el.querySelector('#ir-v8-vent-cue'),
@@ -125,7 +137,7 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       refs.commsBox.dataset.active = 'true';
       commsRemSec = durationSec;
     },
-    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null } = {}) {
+    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null, salvageBank = 0 } = {}) {
       if (keyLabels && refs.keysPill) {
         const nextK = `[${keyLabels.map || 'M'}] MAP · [${keyLabels.journal || 'J'}] JOURNAL · [${keyLabels.vent || 'R'}] VENT · [${keyLabels.anchor || 'C'}] ANCHOR`;
         if (refs.keysPill.textContent !== nextK) refs.keysPill.textContent = nextK;
@@ -155,6 +167,29 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
           if (refs.stanceEl.dataset.mode !== mode) {
             refs.stanceEl.dataset.mode = mode;
             refs.stanceEl.textContent = mode === 'anchored' ? 'ANCHORED' : mode === 'walking' ? 'WALKING' : 'SWIMMING';
+          }
+        }
+        const suitTier = Math.max(1, Math.min(5, Math.floor(Number(player.suitPressureTier) || 1)));
+        const spec = getSuitPressureSpec(suitTier);
+        const ratedM = Math.round(Number(player.effectiveRatedDepthM) || Number(player._openWorldRatedDepthM) || spec.ratedDepthM || 350);
+        const nextSpec = getNextSuitPressureSpec(suitTier);
+        const canUp = Boolean(nextSpec && (Number(salvageBank) || 0) >= nextSpec.cost);
+        if (refs.suitPill) {
+          const roman = ['I', 'II', 'III', 'IV', 'V'][suitTier - 1] || String(suitTier);
+          const pillTxt = canUp ? `MK ${roman} · MAX ${ratedM}M · UPGRADE READY` : `MK ${roman} · MAX ${ratedM}M`;
+          if (refs.suitPill.textContent !== pillTxt) refs.suitPill.textContent = pillTxt;
+          refs.suitPill.dataset.upgrade = String(canUp);
+        }
+        if (refs.depthWarn) {
+          const env = evaluateDepthEnvelope(player.depthM || 0, ratedM);
+          const z = env.zone || 'safe';
+          if (refs.depthWarn.dataset.zone !== z) refs.depthWarn.dataset.zone = z;
+          if (z !== 'safe') {
+            const dInt = Math.round(Number(player.depthM) || 0);
+            const msg = z === 'crush'
+              ? `CRUSH DEPTH (-${dInt}M / ${ratedM}M) — ASCEND OR UPGRADE SUIT`
+              : `PRESSURE LIMIT (-${dInt}M / ${ratedM}M) — UPGRADE SUIT IN HANGAR`;
+            if (refs.depthWarn.textContent !== msg) refs.depthWarn.textContent = msg;
           }
         }
         const heat = Math.max(0, Math.min(100, Number(player.weaponHeat) || 0));

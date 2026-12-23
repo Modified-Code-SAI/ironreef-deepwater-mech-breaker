@@ -136,7 +136,7 @@ test('OPT-04: underwater_shader.mjs uses IGN foliage dither, alphaToCoverage, ro
   assert.ok(src.includes('alphaToCoverage = true'), 'cutout foliage should enable alphaToCoverage');
   assert.ok(src.includes('0.7986') && src.includes('-0.6018') && src.includes('0.37'), 'missing 37-deg 0.37x rotated seabed octave');
   assert.ok(src.includes('#061528') && src.includes('#040d1b') && src.includes('0.0096') && src.includes('ambient: 0.24'), 'Hadal trench water/fog/ambient not lifted');
-  assert.ok(src.includes('smoothstep(275.0, 420.0, uwDepth)') && src.includes('0.68'), '1900K fissures should begin at 275m');
+  assert.ok(src.includes('smoothstep(520.0, 1150.0, uwDepth)'), 'Deep-abyssal bioluminescent veins should begin at 520m (zero 1900K magma)');
 });
 
 test('OPT-05: aaa_render_kernel.mjs uses AgX tone mapping and triangular-PDF de-banding dither', () => {

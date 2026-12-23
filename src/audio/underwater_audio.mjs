@@ -30,6 +30,7 @@ import { createV7SfxBank } from './v7_sfx_bank.mjs';
 import {
   computeSeabedOcclusionGain,
   computeWaterAbsorptionCutoffHz,
+  configureTinnitusFilter,
   createSoftClipLimiterCurve,
   emitSoundRadarEvent,
   registerSpatialVoice,
@@ -55,29 +56,31 @@ function toVec3Obj(p) {
 }
 
 /**
- * Compute depth- & hull-coupled wet exterior lowpass cutoff frequency (Hz):
- *   0-55m (Sunlit Coral)        -> 2600 Hz
- *   55-250m (Kelp -> Wrecks)    -> 2600 Hz -> 750 Hz
- *   250-500m+ (Canyon -> Abyss) -> 750 Hz -> 360 Hz
- *   Hull Stagger Shock          -> clamps down to 360 Hz
+ * Compute depth- & hull-coupled wet exterior lowpass cutoff frequency (Hz) for 0..1850m abyss:
+ *   0m (Surface / Coral Shelf)     -> 12000 Hz
+ *   350m (Dreadnought Drop-off)    -> 4800 Hz
+ *   850m (Midnight Abyssal Chasm)  -> 2400 Hz
+ *   1850m (Hadopelagic Trench)     -> 1650 Hz (rich & eerie, never muffled mud)
+ *   Hull Stagger Shock             -> clamps down to 520 Hz temporarily
  */
 export function computeUnderwaterCutoffHz(depthM = 0, staggered = false, crushStress = 0) {
-  if (staggered) return 360;
+  if (staggered) return 520;
   const d = Math.max(0, depthM);
   let hz;
-  if (d <= 55) {
-    hz = 2600;
-  } else if (d <= 250) {
-    const t = (d - 55) / (250 - 55);
-    hz = 2600 * Math.pow(750 / 2600, t);
-  } else if (d <= 500) {
-    const t = (d - 250) / (500 - 250);
-    hz = 750 * Math.pow(360 / 750, t);
+  if (d <= 350) {
+    const t = d / 350;
+    hz = 12000 * Math.pow(4800 / 12000, t);
+  } else if (d <= 850) {
+    const t = (d - 350) / 500;
+    hz = 4800 * Math.pow(2400 / 4800, t);
+  } else if (d <= 1850) {
+    const t = (d - 850) / 1000;
+    hz = 2400 * Math.pow(1650 / 2400, t);
   } else {
-    hz = 360;
+    hz = 1650;
   }
   if (crushStress > 0) {
-    hz = Math.max(360, hz * (1 - clamp(crushStress, 0, 1) * 0.35));
+    hz = Math.max(680, hz * (1 - clamp(crushStress, 0, 1) * 0.30));
   }
   return Math.round(hz);
 }
@@ -182,16 +185,13 @@ export class IronreefAudioStudio {
     const ctx = this.base.ctx;
     this.ctx = ctx;
 
-    // Master volume trim -> -2.0 dBTP soft-clip limiter -> Tinnitus notch -> v5 DRC + speaker HPF -> base master
+    // Master volume trim -> -2.0 dBTP soft-clip limiter -> Tinnitus filter (true 0 dB bypass when off) -> v5 DRC -> speaker HPF -> output gain -> destination (NO double master compression!)
     const masterGain = ctx.createGain();
-    masterGain.gain.value = taperGain(this.masterVolume);
     const sfxLimiter = ctx.createWaveShaper();
     sfxLimiter.curve = createSoftClipLimiterCurve(-2.0, 2048);
     sfxLimiter.oversample = '2x';
     const tinnitusFilter = ctx.createBiquadFilter();
-    tinnitusFilter.type = 'notch';
-    tinnitusFilter.frequency.value = this.tinnitusNotchHz || 4000;
-    tinnitusFilter.Q.value = this.tinnitusNotchHz > 0 ? 8.0 : 0.001;
+    configureTinnitusFilter(tinnitusFilter, this.tinnitusNotchHz, 0);
     const dynComp = ctx.createDynamicsCompressor();
     const dynMakeup = ctx.createGain();
     dynMakeup.gain.value = 1.0;
@@ -199,21 +199,25 @@ export class IronreefAudioStudio {
     speakerHpf.type = 'highpass';
     speakerHpf.frequency.value = 20;
     speakerHpf.Q.value = 0.707;
+    const outputBus = ctx.createGain();
+    outputBus.gain.value = 1.0;
     masterGain.connect(sfxLimiter);
     sfxLimiter.connect(tinnitusFilter);
     tinnitusFilter.connect(dynComp);
     dynComp.connect(dynMakeup);
     dynMakeup.connect(speakerHpf);
-    speakerHpf.connect(this.base.buses.master);
+    speakerHpf.connect(outputBus);
+    outputBus.connect(ctx.destination);
     this._masterGain = masterGain;
+    this._outputBus = outputBus;
     this._sfxLimiter = sfxLimiter;
     this._tinnitusFilter = tinnitusFilter;
     this._dynCompressor = dynComp;
     this._dynMakeupGain = dynMakeup;
     this._speakerHpf = speakerHpf;
-    if (this.monoDownmix && this.base.buses.master) {
-      this.base.buses.master.channelCountMode = 'explicit';
-      this.base.buses.master.channelCount = 1;
+    if (this.monoDownmix) {
+      outputBus.channelCountMode = 'explicit';
+      outputBus.channelCount = 1;
     }
     applyDynamicRangePreset(ctx, { compressor: dynComp, makeupGain: dynMakeup, speakerHpf }, this.dynamicRangePreset);
 
@@ -272,13 +276,12 @@ export class IronreefAudioStudio {
     // -----------------------------------------------------------------------
     // 4 Dedicated Submix Buses
     // -----------------------------------------------------------------------
-    // 1. Wet Exterior Bus (depth- & hull-coupled lowpass 2600 -> 750 -> 360 Hz + abyssal reverb + VO duck)
+    // 1. Wet Exterior Bus (depth- & hull-coupled lowpass 12000 -> 4800 -> 2400 -> 1650 Hz + abyssal reverb + VO duck)
     const wetExterior = ctx.createGain();
-    wetExterior.gain.value = 0.92 * taperGain(this.sfxVolume);
     const wetLowpass = ctx.createBiquadFilter();
     wetLowpass.type = 'lowpass';
-    wetLowpass.frequency.value = 2600;
-    wetLowpass.Q.value = 0.85;
+    wetLowpass.frequency.value = 12000;
+    wetLowpass.Q.value = 0.72;
     wetExterior.connect(wetLowpass);
     wetLowpass.connect(worldDuck);
     wetLowpass.connect(reverb);
@@ -286,16 +289,13 @@ export class IronreefAudioStudio {
 
     // 2. Dry Cockpit Bus + dedicated UI & VO buses
     const dryCockpit = ctx.createGain();
-    dryCockpit.gain.value = 0.72 * taperGain(this.sfxVolume);
     dryCockpit.connect(masterGain);
 
     const uiBus = ctx.createGain();
-    uiBus.gain.value = taperGain(this.uiVolume);
     uiBus.connect(masterGain);
     this._uiBus = uiBus;
 
     const voBus = ctx.createGain();
-    voBus.gain.value = taperGain(this.voVolume);
     voBus.connect(masterGain);
     this._voBus = voBus;
 
@@ -308,21 +308,17 @@ export class IronreefAudioStudio {
 
     // 3. Priority Impact Bus (heavy explosions, Breach Rips, active sonar ping -> bypasses extreme mud, sends subtle reverb)
     const priorityImpact = ctx.createGain();
-    priorityImpact.gain.value = 0.96 * this.sfxVolume;
     const priorityReverbSend = ctx.createGain();
     priorityReverbSend.gain.value = 0.24;
     priorityImpact.connect(masterGain);
     priorityImpact.connect(priorityReverbSend);
     priorityReverbSend.connect(reverb);
 
-    // 4. Adaptive 4-Stem Deep-Ocean Score Bus + Underwater Ambience Bus (both sidechain-ducked)
+    // 4. Adaptive 4-Stem Deep-Ocean Score Bus + Underwater Ambience Bus (single clean path -> wetLowpass -> worldDuck)
     const ambienceBus = ctx.createGain();
-    ambienceBus.gain.value = 0.48 * this.sfxVolume;
     ambienceBus.connect(wetLowpass);
-    ambienceBus.connect(duckAmb);
 
     const scoreMaster = ctx.createGain();
-    scoreMaster.gain.value = 0.46 * this.musicVolume;
     scoreMaster.connect(duckMusic);
 
     const makeStem = (initialGain) => {
@@ -349,6 +345,7 @@ export class IronreefAudioStudio {
       score: scoreMaster,
       stems,
     };
+    this._applyBusGains(ctx.currentTime, true);
 
     this.ecology.attach(ctx, this.submix, this.base._noiseBuf);
     this.v5Player.attach(ctx, {
@@ -490,48 +487,66 @@ export class IronreefAudioStudio {
     }
   }
 
+  _applyBusGains(now = 0, immediate = false) {
+    const setG = (node, val) => {
+      if (!node?.gain) return;
+      if (immediate || !this.ctx) node.gain.value = val;
+      else node.gain.setTargetAtTime(val, now, 0.04);
+    };
+    const m = taperGain(this.masterVolume);
+    const s = taperGain(this.sfxVolume);
+    const mu = taperGain(this.musicVolume) * (this.pausedDuck ? 0.398 : 1.0);
+    const vo = taperGain(this.voVolume);
+    const ui = taperGain(this.uiVolume);
+    const am = taperGain(this.ambienceVolume);
+    setG(this._masterGain, 1.05 * m);
+    if (this.submix) {
+      setG(this.submix.wetExterior, 1.15 * s);
+      setG(this.submix.dryCockpit, 0.92 * s);
+      setG(this.submix.priorityImpact, 1.15 * s);
+      setG(this.submix.score, 0.78 * mu);
+      setG(this.submix.ambience, 0.72 * am);
+    }
+    setG(this._voBus, 1.20 * vo);
+    setG(this._uiBus, 0.90 * ui);
+  }
+
   setMasterVolume(vol01) {
     this.masterVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this._masterGain && this.ctx) {
-      this._masterGain.gain.setTargetAtTime(taperGain(this.masterVolume), this.ctx.currentTime, 0.04);
-    }
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setMusicVolume(vol01) {
     this.musicVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this.submix?.score && this.ctx) {
-      this.submix.score.gain.setTargetAtTime(0.46 * taperGain(this.musicVolume) * (this.pausedDuck ? 0.398 : 1.0), this.ctx.currentTime, 0.05);
-    }
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setSfxVolume(vol01) {
     this.sfxVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this.submix && this.ctx) {
-      const t = this.ctx.currentTime;
-      const s = taperGain(this.sfxVolume);
-      this.submix.wetExterior.gain.setTargetAtTime(0.92 * s, t, 0.04);
-      this.submix.dryCockpit.gain.setTargetAtTime(0.72 * s, t, 0.04);
-      this.submix.priorityImpact.gain.setTargetAtTime(0.96 * s, t, 0.04);
-    }
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setVoVolume(vol01) {
     this.voVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this._voBus && this.ctx) this._voBus.gain.setTargetAtTime(taperGain(this.voVolume), this.ctx.currentTime, 0.04);
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setUiVolume(vol01) {
     this.uiVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this._uiBus && this.ctx) this._uiBus.gain.setTargetAtTime(taperGain(this.uiVolume), this.ctx.currentTime, 0.04);
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setAmbienceVolume(vol01) {
     this.ambienceVolume = clamp(Number(vol01) || 0, 0, 1);
-    if (this.submix?.ambience && this.ctx) this.submix.ambience.gain.setTargetAtTime(0.58 * taperGain(this.ambienceVolume), this.ctx.currentTime, 0.04);
+    if (this.ctx) this._applyBusGains(this.ctx.currentTime, false);
   }
 
   setMonoDownmix(enabled) {
     this.monoDownmix = Boolean(enabled);
+    if (this._outputBus) {
+      this._outputBus.channelCountMode = this.monoDownmix ? 'explicit' : 'max';
+      if (this.monoDownmix) this._outputBus.channelCount = 1;
+    }
     if (this.base?.buses?.master) {
       this.base.buses.master.channelCountMode = this.monoDownmix ? 'explicit' : 'max';
       if (this.monoDownmix) this.base.buses.master.channelCount = 1;
@@ -542,9 +557,7 @@ export class IronreefAudioStudio {
     const f = Number(freqHz) || 0;
     this.tinnitusNotchHz = f;
     if (this._tinnitusFilter && this.ctx) {
-      const now = this.ctx.currentTime;
-      this._tinnitusFilter.frequency.setTargetAtTime(f > 0 ? f : 4000, now, 0.04);
-      this._tinnitusFilter.Q.setTargetAtTime(f > 0 ? 8.0 : 0.001, now, 0.04);
+      configureTinnitusFilter(this._tinnitusFilter, f, this.ctx.currentTime);
     }
   }
 
@@ -553,7 +566,24 @@ export class IronreefAudioStudio {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this._pauseFilter) this._pauseFilter.frequency.setTargetAtTime(this.pausedDuck ? 1200 : 20000, now, 0.08);
-    if (this.submix?.score) this.submix.score.gain.setTargetAtTime(0.46 * taperGain(this.musicVolume) * (this.pausedDuck ? 0.398 : 1.0), now, 0.08);
+    this._applyBusGains(now, false);
+  }
+
+  getAudioDiagnostics() {
+    return {
+      unlocked: this.unlocked,
+      state: this.ctx?.state || 'none',
+      tinnitusType: this._tinnitusFilter?.type || (this.tinnitusNotchHz > 0 ? 'notch' : 'peaking'),
+      tinnitusFreqHz: this._tinnitusFilter?.frequency?.value ?? (this.tinnitusNotchHz || 4000),
+      tinnitusQ: this._tinnitusFilter?.Q?.value ?? (this.tinnitusNotchHz > 0 ? 8.0 : 1.0),
+      tinnitusGainDb: this._tinnitusFilter?.gain?.value ?? 0,
+      masterGain: this._masterGain?.gain?.value ?? 1.05 * taperGain(this.masterVolume),
+      sfxGain: this.submix?.priorityImpact?.gain?.value ?? 1.15 * taperGain(this.sfxVolume),
+      musicGain: this.submix?.score?.gain?.value ?? 0.78 * taperGain(this.musicVolume),
+      voGain: this._voBus?.gain?.value ?? 1.20 * taperGain(this.voVolume),
+      ambienceGain: this.submix?.ambience?.gain?.value ?? 0.72 * taperGain(this.ambienceVolume),
+      wetCutoffHz: this._wetLowpass?.frequency?.value ?? computeUnderwaterCutoffHz(this.depthM, this.staggered, this.crushStress),
+    };
   }
 
   setSeabedSampler(fn, seed = 1337) {
@@ -1276,16 +1306,53 @@ export class IronreefAudioStudio {
    * Lyra-style 3D HRTF Doppler Projectile / Torpedo Pass-By Whizby Cue.
    */
   playProjectileWhizby(worldPos = null, speedMps = 45.0, projectileId = null) {
-    if (!this.unlocked || !this.ctx) return;
+    if (!this.unlocked || !this.ctx || !this.submix?.wetExterior) return;
+    const now = this.ctx.currentTime;
     if (projectileId) {
-      const now = this.ctx.currentTime;
       const last = this._whizbyCooldownMap.get(projectileId) || 0;
       if (now - last < 0.45) return;
       this._whizbyCooldownMap.set(projectileId, now);
       if (this._whizbyCooldownMap.size > 64) this._whizbyCooldownMap.clear();
     }
-    const p = toVec3Obj(worldPos);
-    this.base.playProjectileWhizby(p, speedMps);
+    const noiseBuf = this._noiseBuf || this.base?._noiseBuf;
+    if (!noiseBuf) return;
+    const speedFactor = Math.max(0.7, Math.min(2.2, speedMps / 28.0));
+    const jitter = 0.90 + Math.random() * 0.20;
+    const dur = Math.max(0.14, 0.28 / speedFactor);
+    const out = this._makeSpatialPanner(worldPos, this.submix.wetExterior, 145);
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = noiseBuf;
+    nSrc.playbackRate.value = speedFactor * jitter;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 3.8;
+    bp.frequency.setValueAtTime(2400 * speedFactor * jitter, now);
+    bp.frequency.exponentialRampToValueAtTime(520 * jitter, now + dur);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.exponentialRampToValueAtTime(0.36, now + dur * 0.36);
+    env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    nSrc.connect(bp); bp.connect(env); env.connect(out);
+    nSrc.start(now); nSrc.stop(now + dur + 0.03);
+  }
+
+  playHullStressCreak(isCrush = false) {
+    if (!this.unlocked || !this.ctx || !this.submix?.dryCockpit) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(isCrush ? 76 : 64, now);
+    osc.frequency.exponentialRampToValueAtTime(isCrush ? 36 : 44, now + (isCrush ? 0.85 : 0.65));
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(isCrush ? 340 : 220, now);
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(isCrush ? 0.24 : 0.13, now + 0.12);
+    env.gain.exponentialRampToValueAtTime(0.0008, now + (isCrush ? 0.90 : 0.70));
+    osc.connect(lp); lp.connect(env); env.connect(this.submix.dryCockpit);
+    osc.start(now); osc.stop(now + (isCrush ? 0.95 : 0.74));
   }
 
   playWeaponFire(type = 'cavitation_bolt', worldPos = null) {
@@ -2276,7 +2343,7 @@ export class IronreefAudioStudio {
   // Direct Integration Hook for src/sim/sim_step.mjs `state.recentEvents`
   // -------------------------------------------------------------------------
 
-  processSimEvents(recentEvents = [], listenerPos = null, enemies = []) {
+  processSimEvents(recentEvents = [], listenerPos = null, enemies = [], localPlayerId = null) {
     if (!this.unlocked || !Array.isArray(recentEvents) || recentEvents.length === 0) return;
     const enemyMap = new Map();
     for (let i = 0; i < enemies.length; i++) {
@@ -2312,9 +2379,10 @@ export class IronreefAudioStudio {
           break;
         }
         case 'projectile_fire': {
-          // Deduplicate weapon firing: v8Layered handles local 4-layer weapon audio when loaded!
+          // Deduplicate weapon firing: v8Layered handles ONLY local player 4-layer weapon audio when loaded!
           const pPos = evt.muzzlePos || evt.pos;
-          if (!this.v8Layered?.isLoaded?.()) {
+          const handledByV8 = Boolean(this.v8Layered?.isLoaded?.() && localPlayerId && evt.ownerId === localPlayerId);
+          if (!handledByV8) {
             if (evt.type === 'torpedo' || evt.type === 'emp_torpedo') this.v7Sfx?.play?.('torpedo', { gain: 0.68, worldPos: pPos });
             else if (evt.type === 'harpoon') this.v7Sfx?.play?.('harpoon_fire', { gain: 0.72, worldPos: pPos });
             else this.v7Sfx?.play?.('autocannon', { gain: 0.56, worldPos: pPos });
@@ -2405,6 +2473,9 @@ export class IronreefAudioStudio {
           break;
         case 'hull_scrape':
           this.playHullScrape(evt.pos, evt.intensity ?? 0.85);
+          break;
+        case 'hull_stress_creak':
+          this.playHullStressCreak(evt.zone === 'crush');
           break;
         case 'leviathan_vortex':
           this.playLeviathanVortex(evt.pos || evt.origin);

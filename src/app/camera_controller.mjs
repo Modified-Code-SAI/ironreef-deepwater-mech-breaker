@@ -26,6 +26,63 @@ const _tmpMenuPose = {
   mechYOffset: 0.0,
 };
 
+/** Per-frame over-the-shoulder rig geometry guarantees full reticle clearance on every mech width. */
+export const FRAME_CAMERA_GEOMETRY = Object.freeze({
+  breaker: Object.freeze({ shoulderOffset: 2.65, adsOffset: 2.45, pivotHeight: 3.35, trailDist: 9.2 }),
+  goliath: Object.freeze({ shoulderOffset: 3.20, adsOffset: 3.20, pivotHeight: 3.95, trailDist: 10.4 }),
+  specter: Object.freeze({ shoulderOffset: 2.35, adsOffset: 2.15, pivotHeight: 3.10, trailDist: 8.6 }),
+});
+
+/**
+ * Pure parallel-rail elevated shoulder camera pose helper (unit-testable across all pitches/frames).
+ * Guarantees center crosshair ray passes at horizontal clearance >= shoulderOffset beside mech center.
+ */
+export function computeShoulderCameraPose({
+  mechPos = [0, -20, 0],
+  yaw = 0,
+  pitch = 0,
+  frameId = 'breaker',
+  shoulderSign = 1.0,
+  magLocked = false,
+  trailDistOverride = null,
+} = {}) {
+  const geom = FRAME_CAMERA_GEOMETRY[frameId] || FRAME_CAMERA_GEOMETRY.breaker;
+  const clampedPitch = Math.max(-1.31, Math.min(1.31, Number(pitch) || 0)); // ±75°
+  const cosP = Math.cos(clampedPitch);
+  const sinP = Math.sin(clampedPitch);
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  const sign = shoulderSign < 0 ? -1.0 : 1.0;
+
+  // Horizontal right vector orthogonal to yaw (always keeps mech cleanly off-axis regardless of pitch)
+  const rx = cosY;
+  const rz = -sinY;
+  const effShoulder = magLocked ? geom.adsOffset : geom.shoulderOffset;
+  const effTrailDist = trailDistOverride != null ? trailDistOverride : (magLocked ? geom.trailDist - 1.1 : geom.trailDist);
+
+  // Unshaken forward aim vector
+  const fx = -sinY * cosP;
+  const fy = sinP;
+  const fz = -cosY * cosP;
+
+  const pivotX = mechPos[0] + rx * effShoulder * sign;
+  const pivotY = mechPos[1] + geom.pivotHeight;
+  const pivotZ = mechPos[2] + rz * effShoulder * sign;
+
+  const camPos = [pivotX - fx * effTrailDist, pivotY - fy * effTrailDist, pivotZ - fz * effTrailDist];
+  const lookAt = [pivotX + fx * 90.0, pivotY + fy * 90.0, pivotZ + fz * 90.0];
+  return {
+    pivot: [pivotX, pivotY, pivotZ],
+    camPos,
+    lookAt,
+    aimDir: [fx, fy, fz],
+    horizRight: [rx, 0, rz],
+    effShoulder,
+    effTrailDist,
+    pivotHeight: geom.pivotHeight,
+  };
+}
+
 export function createOceanDome(scene, sharedUniforms) {
   const oceanDomeUniforms = {
     uTopCol: { value: new THREE.Color('#2abed0') },
@@ -142,6 +199,8 @@ export function createCameraController({
   let kineticSlowMoActive = false;
   let divePodTimer = 0;
   const DIVE_POD_INTRO_SEC = 1.6;
+  let effectiveTrailDist = 9.2;
+  const unshakenAimRay = { origin: [0, -18, 0], dir: [0, 0, -1] };
   const _tmpLockPos = new THREE.Vector3();
 
   // Zero-allocation raycaster & uniform-only shader dither tracker (NEVER mutates mat.transparent!)
@@ -341,15 +400,15 @@ export function createCameraController({
       return;
     }
 
-    // Smooth full -78..+78 deg vertical pitch tracking with zero gimbal flip or seabed/surface jolt
-    const clampedPitch = THREE.MathUtils.clamp(Number(lp.pitch) || 0, -1.36, 1.36);
+    // Smooth full -75..+75 deg vertical pitch tracking with zero gimbal flip or body/reticle occlusion
+    const clampedPitch = THREE.MathUtils.clamp(Number(lp.pitch) || 0, -1.31, 1.31);
     const cosP = Math.cos(clampedPitch);
     const sinP = Math.sin(clampedPitch);
     const basis = buildBasisFromEuler(lp.yaw, clampedPitch, 0);
     const magLocked = Boolean(lp.magLocked);
     const speedMps = Array.isArray(lp.vel) ? Math.hypot(lp.vel[0] || 0, lp.vel[1] || 0, lp.vel[2] || 0) : 0;
 
-    // Smooth velocity / boost / slipstream / thermocline FOV surge (up to +8 deg, respects comfort toggles)
+    // Smooth velocity / boost / slipstream / thermocline FOV surge (up to +7.5 deg, respects comfort toggles)
     let rawSurge = THREE.MathUtils.clamp((speedMps - 8.5) * 0.24, 0, 4.2);
     if (lp.tether?.reeling) rawSurge = Math.max(rawSurge, 4.5);
     if ((lp.overdriveTimer || 0) > 0) rawSurge = Math.max(rawSurge, 5.4);
@@ -360,94 +419,102 @@ export function createCameraController({
     const slowMoFov = kineticSlowMoActive ? -3.5 : 0;
     // Fast <100ms exponential punch decay capped to <= ±3.5 deg
     fovPunchDeg = THREE.MathUtils.clamp(fovPunchDeg, -3.5, 3.5) * Math.exp(-32.0 * dt);
-    const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov + fovPunchDeg;
+    // Subtle target-framing FOV awareness without ever pulling center aim off crosshair
+    let lockFovBias = 0;
+    if (lp.lockTargetId && Array.isArray(matchState.enemies)) {
+      const target = matchState.enemies.find((e) => e.id === lp.lockTargetId && e.alive);
+      if (target && Array.isArray(target.pos)) {
+        floatingOrigin.worldToSceneVec(target.pos, _tmpLockPos);
+        const tDist = _tmpLockPos.distanceTo(_tmpScenePos);
+        if (tDist < 38) lockFovBias = -1.2;
+      }
+    }
+    const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov + fovPunchDeg + lockFovBias;
     smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * expF(6.8);
 
     const targetFov = THREE.MathUtils.clamp(effectiveFovBase + smoothedFovDelta, 46, 100);
     camera.fov += (targetFov - camera.fov) * expF(7.5);
     camera.updateProjectionMatrix();
 
-    // Smooth over-the-shoulder offset (clears center reticle cleanly; [Tab] swaps left/right)
+    // Parallel-rail elevated over-the-shoulder rig (mech sits cleanly in lower-left/right third, ZERO reticle occlusion!)
     smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * expF(11.0);
     recoilPitchKick *= Math.exp(-14.0 * dt);
     recoilYawKick *= Math.exp(-14.0 * dt);
 
-    const uwPull = camera.aspect > 2.1 ? Math.min(1.8, (camera.aspect - 2.1) * 1.15) : 0;
-    const trailDist = (magLocked ? 7.8 : 8.7) + uwPull + ((lp.boostActiveTimer || 0) > 0 ? 1.8 : lp.inSlipstream ? 1.1 : 0);
-    const shoulderOffset = (magLocked ? 1.75 : 1.55) * smoothedShoulderSign;
-    const shoulderRight = shoulderOffset;
-    const heightOff = (magLocked ? 2.85 : 3.2) * (0.42 + 0.58 * cosP);
-    // Keep minimum horizontal aft distance even at ±78 deg so camera.lookAt never hits vertical pole
-    const horizDist = Math.max(3.15, cosP * trailDist);
+    const geom = FRAME_CAMERA_GEOMETRY[lp.frameId] || FRAME_CAMERA_GEOMETRY.breaker;
+    const uwPull = camera.aspect > 2.1 ? Math.min(1.6, (camera.aspect - 2.1) * 1.05) : 0;
+    const baseTrailDist = (magLocked ? geom.trailDist - 1.1 : geom.trailDist) + uwPull + ((lp.boostActiveTimer || 0) > 0 ? 1.6 : lp.inSlipstream ? 0.9 : 0);
+    const effShoulder = (magLocked ? geom.adsOffset : geom.shoulderOffset) * smoothedShoulderSign;
+    const horizRightX = Math.cos(lp.yaw);
+    const horizRightZ = -Math.sin(lp.yaw);
     const horizBackX = Math.sin(lp.yaw);
     const horizBackZ = Math.cos(lp.yaw);
-    const vertTrail = -sinP * trailDist * 0.88;
-    _tmpCamDesired.set(
-      _tmpScenePos.x + horizBackX * horizDist + basis.right[0] * shoulderRight,
-      _tmpScenePos.y + vertTrail + heightOff,
-      _tmpScenePos.z + horizBackZ * horizDist + basis.right[2] * shoulderRight
-    );
 
-    const camWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
+    // Subtle strafe lead (<= 0.25m, strictly keeps mech clear of center reticle)
+    const rawStrafeSpeed = Array.isArray(lp.vel) ? lp.vel[0] * horizRightX + lp.vel[2] * horizRightZ : 0;
+    const strafeLead = THREE.MathUtils.clamp(rawStrafeSpeed * 0.015, -0.25, 0.25);
+
+    const pivotX = _tmpScenePos.x + horizRightX * (effShoulder + strafeLead);
+    const pivotY = _tmpScenePos.y + geom.pivotHeight;
+    const pivotZ = _tmpScenePos.z + horizRightZ * (effShoulder + strafeLead);
+
+    const aimFx = -horizBackX * cosP;
+    const aimFy = sinP;
+    const aimFz = -horizBackZ * cosP;
+
+    // Non-occluding seabed / surface / landmark collision spring-arm:
+    // Shortens effTrailDist along -aimDir while PRESERVING full lateral shoulderOffset!
+    let resolvedDist = baseTrailDist;
+    const pivWorld = floatingOrigin.sceneToWorldVec({ x: pivotX, y: pivotY, z: pivotZ }, _tmpCamWorld);
     const colliders = matchState.landmarkColliders || [];
     for (let c = 0; c < colliders.length; c++) {
       const col = colliders[c];
-      const minR = (col.radiusM || 5.0) + 1.5;
-      const dx = camWorld[0] - col.pos[0];
-      const dy = camWorld[1] - col.pos[1];
-      const dz = camWorld[2] - col.pos[2];
-      const dSq = dx * dx + dy * dy + dz * dz;
-      if (dSq > 0.0001 && dSq < minR * minR) {
-        const d = Math.sqrt(dSq);
-        const push = minR - d;
-        _tmpCamDesired.x += (dx / d) * push;
-        _tmpCamDesired.y += (dy / d) * push;
-        _tmpCamDesired.z += (dz / d) * push;
-        camWorld[0] += (dx / d) * push;
-        camWorld[1] += (dy / d) * push;
-        camWorld[2] += (dz / d) * push;
-      }
-    }
-    const camGroundY = sampleSeabedHeight(camWorld[0], camWorld[2], matchState.seed) - floatingOrigin.originY + 1.85;
-    const camCeilY = -1.25;
-    if (_tmpCamDesired.y < camGroundY) {
-      const deficit = Math.min(6.0, camGroundY - _tmpCamDesired.y);
-      const pullIn = THREE.MathUtils.clamp(deficit / 11.0, 0, 0.35);
-      _tmpCamDesired.x = THREE.MathUtils.lerp(_tmpCamDesired.x, _tmpScenePos.x + basis.right[0] * shoulderRight, pullIn);
-      _tmpCamDesired.z = THREE.MathUtils.lerp(_tmpCamDesired.z, _tmpScenePos.z + basis.right[2] * shoulderRight, pullIn);
-      _tmpCamDesired.y = camGroundY;
-    } else if (_tmpCamDesired.y > camCeilY) {
-      const excess = Math.min(6.0, _tmpCamDesired.y - camCeilY);
-      const pullIn = THREE.MathUtils.clamp(excess / 12.0, 0, 0.28);
-      _tmpCamDesired.x = THREE.MathUtils.lerp(_tmpCamDesired.x, _tmpScenePos.x + basis.right[0] * shoulderRight, pullIn);
-      _tmpCamDesired.z = THREE.MathUtils.lerp(_tmpCamDesired.z, _tmpScenePos.z + basis.right[2] * shoulderRight, pullIn);
-      _tmpCamDesired.y = camCeilY;
-    }
-
-    // Enforce minimum safe third-person clearance (>= 5.8m from mech torso/helmet) on desired pose
-    const MIN_SAFE_CAM_DIST = 5.8;
-    const torsoX = _tmpScenePos.x;
-    const torsoY = _tmpScenePos.y + 2.2;
-    const torsoZ = _tmpScenePos.z;
-    const enforceMinCamClearance = (vec) => {
-      const dx = vec.x - torsoX;
-      const dy = vec.y - torsoY;
-      const dz = vec.z - torsoZ;
-      const dSq = dx * dx + dy * dy + dz * dz;
-      if (dSq < MIN_SAFE_CAM_DIST * MIN_SAFE_CAM_DIST) {
-        if (dSq > 0.04) {
-          const s = MIN_SAFE_CAM_DIST / Math.sqrt(dSq);
-          vec.set(torsoX + dx * s, torsoY + dy * s, torsoZ + dz * s);
-        } else {
-          vec.set(
-            torsoX + horizBackX * MIN_SAFE_CAM_DIST + basis.right[0] * shoulderRight,
-            torsoY + 0.9,
-            torsoZ + horizBackZ * MIN_SAFE_CAM_DIST + basis.right[2] * shoulderRight
-          );
+      if (!col || !col.pos) continue;
+      const rad = (col.radiusM || 5.0) + 0.85;
+      // Ray from pivot along -aimDir against collider sphere
+      const ocX = pivWorld[0] - col.pos[0];
+      const ocY = pivWorld[1] - col.pos[1];
+      const ocZ = pivWorld[2] - col.pos[2];
+      const b = ocX * -aimFx + ocY * -aimFy + ocZ * -aimFz;
+      const cTerm = ocX * ocX + ocY * ocY + ocZ * ocZ - rad * rad;
+      if (cTerm <= 0) continue; // pivot itself is already grazing/inside cover edge
+      const disc = b * b - cTerm;
+      if (disc >= 0) {
+        const hitT = -b - Math.sqrt(disc);
+        if (hitT > 0.6 && hitT < resolvedDist) {
+          resolvedDist = Math.max(2.1, hitT - 0.35);
         }
       }
-    };
-    enforceMinCamClearance(_tmpCamDesired);
+    }
+
+    // Seabed floor & ocean surface ceiling shorten trail distance along -aimDir (never pulls behind mech spine!)
+    const testX = pivotX - aimFx * resolvedDist;
+    const testY = pivotY - aimFy * resolvedDist;
+    const testZ = pivotZ - aimFz * resolvedDist;
+    const testWorldX = testX + floatingOrigin.originX;
+    const testWorldZ = testZ + floatingOrigin.originZ;
+    const seabedSceneY = sampleSeabedHeight(testWorldX, testWorldZ, matchState.seed) - floatingOrigin.originY + 1.15;
+    if (testY < seabedSceneY && aimFy > 0.04) {
+      const tFloor = (pivotY - seabedSceneY) / aimFy;
+      resolvedDist = Math.min(resolvedDist, Math.max(2.4, tFloor));
+    }
+    const ceilSceneY = -1.2 - floatingOrigin.originY;
+    if (testY > ceilSceneY && aimFy < -0.04) {
+      const tCeil = (ceilSceneY - pivotY) / (-aimFy);
+      resolvedDist = Math.min(resolvedDist, Math.max(2.4, tCeil));
+    }
+
+    effectiveTrailDist = resolvedDist;
+    _tmpCamDesired.set(
+      pivotX - aimFx * resolvedDist,
+      pivotY - aimFy * resolvedDist,
+      pivotZ - aimFz * resolvedDist
+    );
+    const postWorldX = _tmpCamDesired.x + floatingOrigin.originX;
+    const postWorldZ = _tmpCamDesired.z + floatingOrigin.originZ;
+    const postGroundY = sampleSeabedHeight(postWorldX, postWorldZ, matchState.seed) - floatingOrigin.originY + 1.15;
+    if (_tmpCamDesired.y < postGroundY) _tmpCamDesired.y = postGroundY;
+    if (_tmpCamDesired.y > ceilSceneY) _tmpCamDesired.y = ceilSceneY;
 
     if (divePodTimer > 0) {
       divePodTimer = Math.max(0, divePodTimer - dt);
@@ -458,56 +525,49 @@ export function createCameraController({
       _tmpCamDesired.z += horizBackZ * ease * 9.0;
     }
 
-    // Split H/V damping + horizontal velocity look-ahead (1.4m cap) + asymmetric nearClear spring-arm ease-out
-    const velLookX = Array.isArray(lp.vel) ? THREE.MathUtils.clamp((lp.vel[0] || 0) * 0.075, -1.4, 1.4) : 0;
-    const velLookZ = Array.isArray(lp.vel) ? THREE.MathUtils.clamp((lp.vel[2] || 0) * 0.075, -1.4, 1.4) : 0;
-    _tmpCamDesired.x += velLookX;
-    _tmpCamDesired.z += velLookZ;
-    const followH = expF(magLocked ? 15.0 : 12.0);
-    const followV = expF(magLocked ? 8.5 : 5.5);
+    const followH = expF(magLocked ? 22.0 : 18.0);
+    const followV = expF(magLocked ? 18.0 : 14.0);
     if (!gameplayLookSnapped) {
-      // Snap cleanly behind mech when entering gameplay (never chord-lerp through helmet/visor!)
       camera.position.copy(_tmpCamDesired);
     } else {
       camera.position.x += (_tmpCamDesired.x - camera.position.x) * followH;
       camera.position.z += (_tmpCamDesired.z - camera.position.z) * followH;
       camera.position.y += (_tmpCamDesired.y - camera.position.y) * followV;
     }
-    enforceMinCamClearance(camera.position);
-    // Soft post-lerp clamp ensures zero seabed clip or surface breakthrough without sudden jolt
-    if (camera.position.y < camGroundY - 0.35) camera.position.y = camGroundY - 0.35;
-    if (camera.position.y > -0.95) camera.position.y = -0.95;
-    enforceMinCamClearance(camera.position);
+    const clampedCurY = Math.max(postGroundY - 0.15, Math.min(ceilSceneY + 0.15, camera.position.y));
+    camera.position.y = clampedCurY;
 
     cameraRig.trauma = Math.max(0, cameraRig.trauma - dt * (magLocked ? 2.4 : 1.6));
     const magStabilize = magLocked ? 0.45 : 1.0;
     const shakeSq = cameraRig.trauma * cameraRig.trauma * effectiveShake * magStabilize;
 
-    const lookAnchorY = _tmpScenePos.y + 2.15 * (0.55 + 0.45 * cosP) + (camera.aspect > 2.1 ? 0.55 : 0) + (lp.walkBlend > 0.1 ? Math.abs(Math.sin(lp.stridePhase || 0)) * 0.12 * lp.walkBlend : 0);
-    const lookDist = 26.0;
-    const lookShoulder = shoulderOffset * 0.72;
+    // Unshaken forward aim target & exact center-pixel ray (zero lag vs rendered camera.position!)
+    const lookDist = 90.0;
+    const unshakenLookX = pivotX + aimFx * lookDist;
+    const unshakenLookY = pivotY + aimFy * lookDist;
+    const unshakenLookZ = pivotZ + aimFz * lookDist;
+    const urx = unshakenLookX - camera.position.x;
+    const ury = unshakenLookY - camera.position.y;
+    const urz = unshakenLookZ - camera.position.z;
+    const urLen = Math.hypot(urx, ury, urz) || 1.0;
+
+    unshakenAimRay.origin[0] = camera.position.x + floatingOrigin.originX;
+    unshakenAimRay.origin[1] = camera.position.y + floatingOrigin.originY;
+    unshakenAimRay.origin[2] = camera.position.z + floatingOrigin.originZ;
+    unshakenAimRay.dir[0] = urx / urLen;
+    unshakenAimRay.dir[1] = ury / urLen;
+    unshakenAimRay.dir[2] = urz / urLen;
+
+    // Parallel-rail look target snapped immediately on mouse look (eliminates rapid-snap aim lag)
     _tmpCamLook.set(
-      _tmpScenePos.x + basis.forward[0] * lookDist + basis.right[0] * (lookShoulder + recoilYawKick * 12.0),
-      lookAnchorY + (basis.forward[1] + recoilPitchKick) * lookDist,
-      _tmpScenePos.z + basis.forward[2] * lookDist + basis.right[2] * (lookShoulder + recoilYawKick * 12.0)
+      unshakenLookX + basis.right[0] * (recoilYawKick * 12.0),
+      unshakenLookY + recoilPitchKick * lookDist,
+      unshakenLookZ + basis.right[2] * (recoilYawKick * 12.0)
     );
-    // Gentle lock-on soft-orbit bias (18% pull toward locked hostile, using true radiusM!)
-    if (lp.lockTargetId && Array.isArray(matchState.enemies)) {
-      const target = matchState.enemies.find((e) => e.id === lp.lockTargetId && e.alive);
-      if (target && Array.isArray(target.pos)) {
-        floatingOrigin.worldToSceneVec(target.pos, _tmpLockPos);
-        _tmpLockPos.y += (target.radiusM || 2.0) * 0.45;
-        _tmpCamLook.lerp(_tmpLockPos, 0.18);
-      }
-    }
-    if (!gameplayLookSnapped) {
-      smoothedGameplayLookAt.copy(_tmpCamLook);
-      gameplayLookSnapped = true;
-    } else {
-      smoothedGameplayLookAt.lerp(_tmpCamLook, expF(20.0));
-    }
+    smoothedGameplayLookAt.copy(_tmpCamLook);
+    gameplayLookSnapped = true;
     camera.lookAt(smoothedGameplayLookAt);
-    // Rotational trauma^2 shake ONLY (never mutates camera.position, keeping aim raycasts 100% jitter-free!)
+    // Rotational trauma^2 shake ONLY (never shifts camera.position or unshakenAimRay!)
     if (shakeSq > 0.002) {
       const sYaw = (Math.sin(elapsedSec * 41.3) * 0.65 + Math.sin(elapsedSec * 73.1) * 0.35) * shakeSq * 0.022;
       const sPitch = (Math.cos(elapsedSec * 49.7) * 0.65 + Math.sin(elapsedSec * 83.9) * 0.35) * shakeSq * 0.018;
@@ -555,11 +615,15 @@ export function createCameraController({
       fovBase,
       fovSurgeDelta: +smoothedFovDelta.toFixed(2),
       shoulderSide: targetShoulderSign > 0 ? 'right' : 'left',
+      effectiveTrailDist: +effectiveTrailDist.toFixed(2),
+      unshakenAimRay: { origin: [...unshakenAimRay.origin], dir: [...unshakenAimRay.dir] },
       shakeScale,
       motionBlurScale,
       obstructionDitherEnabled,
       occludedCount: currentlyOccluding.size,
     }),
+    getEffectiveTrailDist: () => effectiveTrailDist,
+    getUnshakenAimRay: () => unshakenAimRay,
     dispose: clearAllObstructionFades,
   };
 }

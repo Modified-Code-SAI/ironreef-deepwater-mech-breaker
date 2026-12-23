@@ -803,7 +803,7 @@ export function createLookDevStage({
         wreckInst.root.rotation.x = 0.03;
       }
       addStageProp('prop_basalt_arch', [12.0, -24.8, -34.5], 0.55, 1.22);
-      addStageProp('prop_hydrothermal_vent', [13.5, -23.0, -18.8], 0.25, 1.22);
+      addStageProp('prop_basalt_arch', [13.5, -23.0, -18.8], 0.25, 0.85);
 
       const bossInst = addStageProp('charybdis_leviathan', [22, -7.8, -54], Math.PI * 0.65, 1.05, { isActor: true, rimHex: '#38bdf8' });
       if (bossInst?.root) {

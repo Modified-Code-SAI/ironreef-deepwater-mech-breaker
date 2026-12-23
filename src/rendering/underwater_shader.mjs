@@ -95,8 +95,8 @@ const DEPTH_STOPS = Object.freeze([
     biolum: 0.85,
   },
   {
-    depth: 450,
-    biomeId: 'hydrothermal_trench',
+    depth: 780,
+    biomeId: 'abyssal_trench',
     water: new THREE.Color('#061528'),
     fog: new THREE.Color('#040d1b'),
     fogDensity: 0.0096,
@@ -104,6 +104,17 @@ const DEPTH_STOPS = Object.freeze([
     ambient: 0.24,
     sunFactor: 0.03,
     biolum: 1.0,
+  },
+  {
+    depth: 1450,
+    biomeId: 'hadal_void',
+    water: new THREE.Color('#051226'),
+    fog: new THREE.Color('#030b1a'),
+    fogDensity: 0.0088,
+    caustic: 0.0,
+    ambient: 0.24,
+    sunFactor: 0.01,
+    biolum: 1.18,
   },
 ]);
 
@@ -842,19 +853,20 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
           }
         }
 
-        // 3. Warm glowing 1900K hydrothermal mineral micro-fissures starting at 275m in deep obsidian trenches
-        float trenchMask = smoothstep(275.0, 420.0, uwDepth);
+        // 3. Cool bioluminescent deep-abyssal mineral veins past 520m (zero volcanic magma / lava!)
+        float trenchMask = smoothstep(520.0, 1150.0, uwDepth);
         if (trenchMask > 0.005) {
           vec2 warpF = vec2(
-            uwValueNoise2(vUwWorldPos.xz * 0.09 + vec2(3.1, 1.7)),
-            uwValueNoise2(vUwWorldPos.xz * 0.09 + vec2(7.4, 5.2))
-          ) * 2.2;
-          float veinA = abs(sin((vUwWorldPos.x * 0.22 + warpF.x) + cos(vUwWorldPos.z * 0.24 + warpF.y)));
-          float veinB = uwValueNoise2(vUwWorldPos.xz * 0.42 + warpF * 0.65);
-          float microFissure = (1.0 - smoothstep(0.0, 0.14, veinA)) * smoothstep(0.46, 0.84, veinB);
-          float emberPulse = 0.78 + 0.22 * sin(uTime * 1.9 + vUwWorldPos.x * 0.17 - vUwWorldPos.z * 0.13);
-          // 1900K magma orange-red mineral glow anchoring deep Hadal trench silhouettes
-          outgoingLight += vec3(1.0, 0.34, 0.05) * microFissure * trenchMask * emberPulse * 0.68;
+            uwValueNoise2(vUwWorldPos.xz * 0.08 + vec2(3.1, 1.7)),
+            uwValueNoise2(vUwWorldPos.xz * 0.08 + vec2(7.4, 5.2))
+          ) * 2.1;
+          float veinA = abs(sin((vUwWorldPos.x * 0.18 + warpF.x) + cos(vUwWorldPos.z * 0.20 + warpF.y)));
+          float veinB = uwValueNoise2(vUwWorldPos.xz * 0.36 + warpF * 0.65);
+          float microVein = (1.0 - smoothstep(0.0, 0.14, veinA)) * smoothstep(0.46, 0.84, veinB);
+          float biolPulse = 0.72 + 0.28 * sin(uTime * 1.2 + vUwWorldPos.x * 0.11 - vUwWorldPos.z * 0.09);
+          // Eerie deep-sea cyan-indigo bioluminescence framing abyssal trench silhouettes
+          vec3 abyssTint = mix(vec3(0.10, 0.78, 0.96), vec3(0.46, 0.42, 0.98), smoothstep(950.0, 1650.0, uwDepth));
+          outgoingLight += abyssTint * microVein * trenchMask * biolPulse * 0.42;
         }
 
         // 4. Camera-distance water scattering + directional Mie forward sun-scattering
@@ -1310,7 +1322,7 @@ export function updateUnderwaterAtmosphere(
   _tmpFog.copy(lower.fog).lerp(upper.fog, t);
 
   // Apply mood preset color script influence (strongest in upper/mid waters, nuanced in abyss)
-  const moodBlend = THREE.MathUtils.lerp(0.32, 0.14, THREE.MathUtils.clamp(depthM / 420, 0, 1));
+  const moodBlend = THREE.MathUtils.lerp(0.32, 0.14, THREE.MathUtils.clamp(depthM / 1500, 0, 1));
   _tmpMoodTint.set(mood.waterTint);
   _tmpWater.lerp(_tmpMoodTint, moodBlend);
   _tmpMoodTint.set(mood.fogTint);

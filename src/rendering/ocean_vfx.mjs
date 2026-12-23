@@ -827,23 +827,7 @@ export class OceanVFXSystem {
     this._tethers = new Map();         // tetherId -> { group, cableMesh, pulseMesh, coreMat, pulseMat }
     this._auras = new Map();           // entityId -> { aura, root, mode }
     this._siltCooldowns = new Map();   // mechId -> remaining sec
-    this._ventTimers = new Map();      // ventKey -> { smokeCd, emberCd, bubbleCd }
-    this._seenVentKeys = new Set();
     this._ambientBubbleCd = 0.25;
-
-    // Pre-allocated pool of 3 warm 1800K magma PointLights for nearest hydrothermal vents
-    // Keep always visible=true (intensity=0 when idle) so Three.js NUM_POINT_LIGHTS stays constant
-    // and never triggers mid-gameplay whole-scene GLSL shader recompilation!
-    this._ventLights = [];
-    for (let i = 0; i < 3; i++) {
-      const pl = new THREE.PointLight(0xff6b14, 0.0, 46.0, 1.75);
-      pl.castShadow = false;
-      pl.visible = true;
-      pl.name = `Ironreef_VentMagmaLight_${i}`;
-      this.root.add(pl);
-      this._ventLights.push(pl);
-    }
-    this._nearestVentsTmp = [];
 
     this._elapsedSec = 0;
     this._suppressSurfaceCanopy = false;
@@ -857,10 +841,7 @@ export class OceanVFXSystem {
     // 3. 2,500-mote camera-wrapped 3D Marine Snow & Bioluminescent Plankton GPU Points
     this._initMarineSnow(this._maxMarineSnowCount);
 
-    // 4. Dedicated GPU billowing hydrothermal black-smoker mineral cloud pool
-    this._initVentPlumeSystem(maxVentPuffs);
-
-    // 5. Expanding 3D Active Sonar Acoustic Shell
+    // 4. Expanding 3D Active Sonar Acoustic Shell
     this._initSonarShell();
 
     // 6. Pre-allocated Tactical World VFX Pools
@@ -1099,195 +1080,9 @@ export class OceanVFXSystem {
   }
 
   /**
-   * Dedicated zero-allocation GPU billowing dark mineral black-smoker puff pool.
-   * Uses NormalBlending so dense dark hydrothermal smoke clouds read crisply in deep trenches,
-   * rising 12-26m while expanding and showing warm 1800K chimney-mouth underglow.
+   * Gentle rising ambient reef micro-bubbles in shallow sunlit waters (< 120m depth).
    */
-  _initVentPlumeSystem(maxPuffs = 320) {
-    this._maxVentPuffs = Math.max(64, Math.floor(maxPuffs));
-    this._puffCursor = 0;
-    this._puffPos = new Float32Array(this._maxVentPuffs * 3);
-    this._puffParams = new Float32Array(this._maxVentPuffs * 4); // age01, baseSize, spinPhase, heat01
-    this._puffVel = new Float32Array(this._maxVentPuffs * 3);
-    this._puffAge = new Float32Array(this._maxVentPuffs);
-    this._puffMaxAge = new Float32Array(this._maxVentPuffs);
-
-    for (let i = 0; i < this._maxVentPuffs; i++) {
-      this._puffPos[i * 3 + 1] = -99999;
-      this._puffParams[i * 4 + 0] = 1.0;
-      this._puffAge[i] = 0;
-      this._puffMaxAge[i] = 0;
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this._puffPos, 3));
-    geo.setAttribute('aPuff', new THREE.BufferAttribute(this._puffParams, 4));
-
-    this.ventPlumeMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      uniforms: {
-        uTime: this.sharedUniforms.uTime,
-        uFogColor: this.sharedUniforms.uFogColor,
-        uFogDensity: this.sharedUniforms.uFogDensity,
-        uPixelRatio: { value: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2.0) : 1.0 },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec4 aPuff;
-        uniform float uTime;
-        uniform float uPixelRatio;
-        varying float vAge01;
-        varying float vPhase;
-        varying float vHeat01;
-        varying float vCamDist;
-
-        void main() {
-          vAge01 = clamp(aPuff.x, 0.0, 1.0);
-          vPhase = aPuff.z;
-          vHeat01 = clamp(aPuff.w, 0.0, 1.0);
-
-          if (vAge01 >= 0.999) {
-            gl_PointSize = 0.0;
-            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-            return;
-          }
-
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vCamDist = max(-mvPos.z, 0.5);
-          // Expand thick volcanic mineral plume smoothly as it billows upward from chimney fissures
-          float expand = 1.0 + vAge01 * 2.65;
-          float worldDiam = aPuff.y * expand;
-          float ptSize = worldDiam * 240.0 * uPixelRatio / max(vCamDist, 2.2);
-          gl_PointSize = clamp(ptSize, 3.0, 160.0);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform float uTime;
-        uniform vec3 uFogColor;
-        uniform float uFogDensity;
-        varying float vAge01;
-        varying float vPhase;
-        varying float vHeat01;
-        varying float vCamDist;
-
-        void main() {
-          if (vAge01 >= 0.999) discard;
-          vec2 uv = gl_PointCoord - 0.5;
-          float r = length(uv);
-          if (r >= 0.5) discard;
-
-          // Billowing rotating procedural smoke lobes with strict 0-alpha outer border
-          float ang = vPhase + vAge01 * 1.45;
-          float ca = cos(ang);
-          float sa = sin(ang);
-          vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
-          float lobe = 0.5 + 0.28 * sin(ruv.x * 11.5 + vPhase) * cos(ruv.y * 10.5 - vPhase)
-                     + 0.22 * cos((ruv.x - ruv.y) * 16.0 + uTime * 0.9);
-          float radialSoft = 1.0 - smoothstep(0.06, 0.50, r + (0.5 - lobe) * 0.14);
-
-          float fadeIn = smoothstep(0.0, 0.14, vAge01);
-          float fadeOut = 1.0 - smoothstep(0.52, 1.0, vAge01);
-          float fogAtten = exp(-clamp(max(0.0, vCamDist - 25.0) * uFogDensity * 0.85, 0.0, 4.5));
-
-          // Dense dark volcanic sulfide mineral smoke + intense 1800K magma under-illumination near mouth (vAge01 < 0.30)
-          vec3 darkCore = vec3(0.032, 0.036, 0.048);
-          vec3 mineralRim = vec3(0.11, 0.13, 0.16);
-          vec3 smokeCol = mix(mineralRim, darkCore, 1.0 - smoothstep(0.04, 0.45, r));
-
-          float mouthGlow = (1.0 - smoothstep(0.0, 0.30, vAge01)) * vHeat01 * smoothstep(0.08, 0.48, uv.y + 0.38);
-          smokeCol += vec3(1.18, 0.42, 0.06) * mouthGlow * 1.35;
-
-          // Merge distant smoke softly into deep trench fog
-          smokeCol = mix(uFogColor * 0.80, smokeCol, clamp(fogAtten, 0.20, 1.0));
-
-          float alpha = clamp(radialSoft * fadeIn * fadeOut * fogAtten * 0.86, 0.0, 0.90);
-          if (alpha < 0.006) discard;
-          gl_FragColor = vec4(clamp(max(smokeCol, vec3(0.0)), vec3(0.0), vec3(6.0)), alpha);
-        }
-      `,
-    });
-
-    this.ventPlumePoints = new THREE.Points(geo, this.ventPlumeMat);
-    this.ventPlumePoints.name = 'Ironreef_HydrothermalBlackSmokers';
-    this.ventPlumePoints.frustumCulled = false;
-    this.ventPlumePoints.userData.isVFX = true;
-    this.root.add(this.ventPlumePoints);
-  }
-
-  _spawnVentSmokePuff(sx, sy, sz, {
-    baseSize = 1.35,
-    riseSpeed = 3.2,
-    lifeSec = 5.6,
-    heat01 = 0.85,
-  } = {}) {
-    const i = this._puffCursor;
-    this._puffCursor = (this._puffCursor + 1) % this._maxVentPuffs;
-
-    this._puffPos[i * 3 + 0] = sx + (Math.random() - 0.5) * 0.9;
-    this._puffPos[i * 3 + 1] = sy + (Math.random() - 0.5) * 0.45;
-    this._puffPos[i * 3 + 2] = sz + (Math.random() - 0.5) * 0.9;
-
-    const driftAng = Math.random() * Math.PI * 2;
-    const driftSpd = 0.25 + Math.random() * 0.65;
-    this._puffVel[i * 3 + 0] = Math.cos(driftAng) * driftSpd;
-    this._puffVel[i * 3 + 1] = riseSpeed * (0.85 + Math.random() * 0.35);
-    this._puffVel[i * 3 + 2] = Math.sin(driftAng) * driftSpd;
-
-    const dur = Math.max(1.5, lifeSec * (0.82 + Math.random() * 0.36));
-    this._puffAge[i] = 0.001;
-    this._puffMaxAge[i] = dur;
-
-    this._puffParams[i * 4 + 0] = 0.001;
-    this._puffParams[i * 4 + 1] = baseSize * (0.8 + Math.random() * 0.45);
-    this._puffParams[i * 4 + 2] = Math.random() * Math.PI * 2;
-    this._puffParams[i * 4 + 3] = heat01;
-  }
-
-  _updateVentPlumePuffs(dt) {
-    if (!this.ventPlumePoints || dt <= 0) return;
-    let dirty = false;
-    const t = this._elapsedSec;
-    for (let i = 0; i < this._maxVentPuffs; i++) {
-      const maxAge = this._puffMaxAge[i];
-      if (maxAge <= 0) continue;
-      dirty = true;
-      const nextAge = this._puffAge[i] + dt;
-      if (nextAge >= maxAge) {
-        this._puffAge[i] = 0;
-        this._puffMaxAge[i] = 0;
-        this._puffPos[i * 3 + 1] = -99999;
-        this._puffParams[i * 4 + 0] = 1.0;
-        continue;
-      }
-      this._puffAge[i] = nextAge;
-      const age01 = nextAge / maxAge;
-      const phase = this._puffParams[i * 4 + 2];
-
-      // Gentle buoyant turbulent curl as smoke plume rises 12-26m above vent chimney
-      const curlX = Math.sin(t * 0.85 + phase + age01 * 4.5) * 0.55;
-      const curlZ = Math.cos(t * 0.78 + phase * 1.3 + age01 * 4.2) * 0.55;
-      const buoyDecel = 1.0 - age01 * 0.32;
-
-      this._puffPos[i * 3 + 0] += (this._puffVel[i * 3 + 0] + curlX) * dt;
-      this._puffPos[i * 3 + 1] += this._puffVel[i * 3 + 1] * buoyDecel * dt;
-      this._puffPos[i * 3 + 2] += (this._puffVel[i * 3 + 2] + curlZ) * dt;
-      this._puffParams[i * 4 + 0] = age01;
-    }
-
-    if (dirty) {
-      this.ventPlumePoints.geometry.attributes.position.needsUpdate = true;
-      this.ventPlumePoints.geometry.attributes.aPuff.needsUpdate = true;
-    }
-  }
-
-  /**
-   * Synchronize active hydrothermal vent black-smoker clouds, 1800K magma embers,
-   * and rising silvery-cyan micro-bubble columns for vents within 260m of camera,
-   * plus gentle rising ambient reef micro-bubbles in shallow waters.
-   */
-  syncHydrothermalVentPlumes(worldVents = [], floatingOrigin = null, dt = 0.016) {
+  syncAmbientReefBubbles(floatingOrigin = null, dt = 0.016) {
     const safeDt = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0.016;
     const rate = Math.max(0.1, this._ventEmissionScale);
 
@@ -1295,136 +1090,10 @@ export class OceanVFXSystem {
     const ox = this.sharedUniforms.uOriginOffset.value.x;
     const oy = this.sharedUniforms.uOriginOffset.value.y;
     const oz = this.sharedUniforms.uOriginOffset.value.z;
-    const maxDistSq = 260.0 * 260.0;
 
-    this._seenVentKeys.clear();
-    this._nearestVentsTmp.length = 0;
-    let activeCount = 0;
-
-    if (Array.isArray(worldVents)) {
-      for (let i = 0; i < worldVents.length; i++) {
-        const vent = worldVents[i];
-        if (!vent) continue;
-
-        const vx = Number.isFinite(vent.x) ? vent.x : (Array.isArray(vent.position) ? vent.position[0] : NaN);
-        const vy = Number.isFinite(vent.y) ? vent.y : (Array.isArray(vent.position) ? vent.position[1] : NaN);
-        const vz = Number.isFinite(vent.z) ? vent.z : (Array.isArray(vent.position) ? vent.position[2] : NaN);
-        if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
-
-        const dx = vx - camW.x;
-        const dy = vy - camW.y;
-        const dz = vz - camW.z;
-        const distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq > maxDistSq) continue;
-
-        activeCount++;
-        const key = vent.id != null ? String(vent.id) : `${Math.round(vx)}:${Math.round(vz)}`;
-        this._seenVentKeys.add(key);
-
-        let timer = this._ventTimers.get(key);
-        if (!timer) {
-          timer = {
-            smokeCd: Math.random() * 0.12,
-            emberCd: Math.random() * 0.25,
-            bubbleCd: Math.random() * 0.28,
-          };
-          this._ventTimers.set(key, timer);
-        }
-
-        timer.smokeCd -= safeDt;
-        timer.emberCd -= safeDt;
-        timer.bubbleCd -= safeDt;
-
-        // Convert vent world coordinates to scene-local coordinates
-        if (floatingOrigin && typeof floatingOrigin.worldToScene === 'function') {
-          floatingOrigin.worldToScene(vx, vy, vz, _vA);
-        } else {
-          _vA.set(vx - ox, vy - oy, vz - oz);
-        }
-        const scale = Number.isFinite(vent.scale) && vent.scale > 0.1 ? vent.scale : 1.0;
-        const mouthX = _vA.x;
-        const mouthY = _vA.y + 5.2 * scale;
-        const mouthZ = _vA.z;
-
-        if (distSq < 115.0 * 115.0) {
-          this._nearestVentsTmp.push({ distSq, x: mouthX, y: mouthY + 0.8, z: mouthZ, phase: (vx * 0.13 + vz * 0.09) });
-        }
-
-        // 1. Thick overlapping dark mineral black-smoker clouds rising straight from glowing fissures
-        if (timer.smokeCd <= 0) {
-          timer.smokeCd = (0.075 + Math.random() * 0.025) / rate;
-          const puffCount = rate >= 1.05 ? 3 : 2;
-          for (let p = 0; p < puffCount; p++) {
-            this._spawnVentSmokePuff(
-              mouthX + (Math.random() - 0.5) * 0.85 * scale,
-              mouthY + (Math.random() - 0.35) * 0.55 * scale,
-              mouthZ + (Math.random() - 0.5) * 0.85 * scale,
-              {
-                baseSize: (2.0 + Math.random() * 1.2) * Math.min(scale, 1.45),
-                riseSpeed: 2.3 + Math.random() * 1.25,
-                lifeSec: 4.5 + Math.random() * 1.8,
-                heat01: 0.95,
-              }
-            );
-          }
-        }
-
-        // 2. Glowing 1800K orange magma embers (#ff6b14) near chimney mouths
-        if (timer.emberCd <= 0 && distSq < 185 * 185) {
-          timer.emberCd = (0.26 + Math.random() * 0.14) / rate;
-          this.vfxPool.spawnBurst(
-            {
-              x: mouthX + (Math.random() - 0.5) * 1.4 * scale,
-              y: mouthY - 0.4 * scale,
-              z: mouthZ + (Math.random() - 0.5) * 1.4 * scale,
-            },
-            {
-              hex: '#ff6b14',
-              hdrBoost: 2.6,
-              count: Math.max(2, Math.round(4 * rate)),
-              speed: 1.6,
-              spread: 0.85,
-              upBias: 2.8,
-              lifeSec: 1.45,
-              gravity: 0.85, // Buoyant upward thermal draft
-            }
-          );
-        }
-
-        // 3. Rising silvery-cyan hydrothermal micro-bubble columns
-        if (timer.bubbleCd <= 0 && distSq < 210 * 210) {
-          timer.bubbleCd = (0.30 + Math.random() * 0.16) / rate;
-          this.vfxPool.spawnBurst(
-            {
-              x: mouthX + (Math.random() - 0.5) * 2.2 * scale,
-              y: _vA.y + 4.8 * scale,
-              z: mouthZ + (Math.random() - 0.5) * 2.2 * scale,
-            },
-            {
-              hex: '#a5f3fc',
-              hdrBoost: 1.35,
-              count: Math.max(2, Math.round(5 * rate)),
-              speed: 0.9,
-              spread: 0.65,
-              upBias: 2.4,
-              lifeSec: 2.15,
-              gravity: 2.1, // Crisp rising micro-bubble column
-            }
-          );
-        }
-      }
-    }
-
-    // Prune timers for vents no longer within 260m range
-    for (const key of this._ventTimers.keys()) {
-      if (!this._seenVentKeys.has(key)) {
-        this._ventTimers.delete(key);
-      }
-    }
-
-    // 4. Gentle rising ambient reef micro-bubbles in shallow sunlit waters (< 95m depth)
+    // Gentle rising ambient reef micro-bubbles in shallow sunlit waters (< 120m depth)
     const camDepthM = Math.max(0, -camW.y);
-    if (camDepthM < 95.0) {
+    if (camDepthM < 120.0) {
       this._ambientBubbleCd -= safeDt;
       if (this._ambientBubbleCd <= 0) {
         this._ambientBubbleCd = (0.52 + Math.random() * 0.34) / rate;
@@ -1451,27 +1120,7 @@ export class OceanVFXSystem {
       }
     }
 
-    // Assign 3 pooled warm 1800K magma PointLights to the nearest active vents for real-time rock glow
-    if (this._ventLights && this._ventLights.length > 0) {
-      if (this._nearestVentsTmp.length > 1) {
-        this._nearestVentsTmp.sort((a, b) => a.distSq - b.distSq);
-      }
-      const depthGain = THREE.MathUtils.smoothstep(Math.max(0, -camW.y), 160.0, 360.0);
-      for (let i = 0; i < this._ventLights.length; i++) {
-        const pl = this._ventLights[i];
-        const nv = this._nearestVentsTmp[i];
-        if (nv && depthGain > 0.05) {
-          const flicker = 0.82 + 0.18 * Math.sin(this._elapsedSec * 7.4 + nv.phase) * Math.cos(this._elapsedSec * 4.3 + nv.phase * 1.7);
-          const distFade = 1.0 - THREE.MathUtils.smoothstep(Math.sqrt(nv.distSq), 65.0, 115.0);
-          pl.position.set(nv.x, nv.y, nv.z);
-          pl.intensity = 22.0 * flicker * depthGain * distFade;
-        } else {
-          pl.intensity = 0.0;
-        }
-      }
-    }
-
-    return activeCount;
+    return 0;
   }
 
   /**
@@ -3506,22 +3155,7 @@ export class OceanVFXSystem {
     if (this.velocitySparks) this.velocitySparks.shiftOrigin(dx, dy, dz);
     if (this.muzzleFlashes) this.muzzleFlashes.shiftOrigin(dx, dy, dz);
 
-    // 2. Shift active hydrothermal black-smoker billowing puffs cleanly across origin recenter
-    if (this._puffPos && this._puffMaxAge) {
-      let puffDirty = false;
-      for (let i = 0; i < this._maxVentPuffs; i++) {
-        if (this._puffMaxAge[i] <= 0) continue;
-        this._puffPos[i * 3 + 0] -= dx;
-        this._puffPos[i * 3 + 1] -= dy;
-        this._puffPos[i * 3 + 2] -= dz;
-        puffDirty = true;
-      }
-      if (puffDirty && this.ventPlumePoints?.geometry?.attributes?.position) {
-        this.ventPlumePoints.geometry.attributes.position.needsUpdate = true;
-      }
-    }
-
-    // 3. Shift ribbon trail control point histories cleanly so wakes never streak across screen
+    // 2. Shift ribbon trail control point histories cleanly so wakes never streak across screen
     const shiftTrail = (trail) => {
       for (let i = 0; i < trail.baseHistory.length; i++) {
         trail.baseHistory[i].x -= dx;
@@ -3621,7 +3255,6 @@ export class OceanVFXSystem {
     showTemp(this.surfaceMesh);
     showTemp(this.godRayGroup);
     showTemp(this.marineSnowPoints);
-    showTemp(this.ventPlumePoints);
     showTemp(this.sonarShellMesh);
     showTemp(this.tacticalGroup);
     showTemp(this.velocitySparks?.mesh);
@@ -3952,8 +3585,7 @@ export class OceanVFXSystem {
       rec.aura.update(safeDt, elapsedSec);
     }
 
-    // 7. Advance hydrothermal black-smoker billowing plumes, prune stale wakes & step pooled VFX
-    this._updateVentPlumePuffs(safeDt);
+    // 7. Prune stale wakes & step pooled VFX
     this.pruneStaleProjectileWakes();
     this.vfxPool.update(safeDt);
     _vD.set(cx, cy, cz);
@@ -3967,15 +3599,13 @@ export class OceanVFXSystem {
 
   resetMatchState() {
     for (const w of this._mechWakes.values()) {
-      try {
-        w.left?.pushSample?.(null, null, false);
-        w.right?.pushSample?.(null, null, false);
-      } catch (_) {}
+      try { w.left?.dispose?.(); w.right?.dispose?.(); } catch (_) {}
     }
+    this._mechWakes.clear();
     for (const pw of this._projectileWakes.values()) {
       try {
         pw.trail?.pushSample?.(null, null, false);
-        if (this._freeProjectileWakes && this._freeProjectileWakes.length < 24) {
+        if (this._freeProjectileWakes && this._freeProjectileWakes.length < 12) {
           this._freeProjectileWakes.push(pw.trail);
         } else {
           pw.trail?.dispose?.();
@@ -3983,6 +3613,11 @@ export class OceanVFXSystem {
       } catch (_) {}
     }
     this._projectileWakes.clear();
+    if (this._freeProjectileWakes && this._freeProjectileWakes.length > 12) {
+      while (this._freeProjectileWakes.length > 12) {
+        try { this._freeProjectileWakes.pop()?.dispose?.(); } catch (_) {}
+      }
+    }
     for (const t of this._tethers.values()) {
       try {
         if (t.group?.parent) t.group.parent.remove(t.group);
@@ -3993,8 +3628,6 @@ export class OceanVFXSystem {
     this._tethers.clear();
     this._leakCooldowns.clear();
     this._siltCooldowns.clear();
-    this._ventTimers.clear();
-    this._seenVentKeys.clear();
   }
 
   dispose() {
@@ -4006,10 +3639,6 @@ export class OceanVFXSystem {
     }
     this.marineSnowPoints.geometry.dispose();
     this.marineSnowMat.dispose();
-    if (this.ventPlumePoints) {
-      this.ventPlumePoints.geometry.dispose();
-      this.ventPlumeMat.dispose();
-    }
     this.sonarShellMesh.geometry.dispose();
     this.sonarShellMat.dispose();
     if (this.refractionShockwaves) this.refractionShockwaves.dispose();

@@ -7,14 +7,14 @@ import { applyCombatHit } from './combat.mjs';
 
 export const DYNAMIC_EVENT_TYPES = Object.freeze([
   'cartel_convoy_ambush',
-  'thermal_plume_surge',
+  'abyssal_current_surge',
   'derelict_distress_signal',
   'leviathan_overhead_pass',
 ]);
 
 const EVENT_LABELS = Object.freeze({
   cartel_convoy_ambush: 'CARTEL CONVOY AMBUSH',
-  thermal_plume_surge: 'THERMAL PLUME SURGE',
+  abyssal_current_surge: 'ABYSSAL CURRENT SURGE',
   derelict_distress_signal: 'DERELICT DISTRESS SIGNAL',
   leviathan_overhead_pass: 'LEVIATHAN PASS OVERHEAD',
 });
@@ -36,7 +36,7 @@ export function createDynamicEventsState(seed = 1337, opId = 'op_1_sunlit_shelf'
     const dist = 42 + rng() * 95;
     const x = Math.round(anchorX + Math.cos(ang) * dist);
     const z = Math.round(anchorZ + Math.sin(ang) * dist);
-    const y = r1(sampleSeabedHeight(x, z, s));
+    const y = r1(sampleSeabedHeight(x, z, s) - 0.85);
     destructiblePillars.push({
       id: `coral_pillar_${i}`,
       pos: [x, y, z],
@@ -55,7 +55,7 @@ export function createDynamicEventsState(seed = 1337, opId = 'op_1_sunlit_shelf'
     const dist = 56 + rng() * 110;
     const x = Math.round(anchorX + Math.cos(ang) * dist);
     const z = Math.round(anchorZ + Math.sin(ang) * dist);
-    const y = r1(sampleSeabedHeight(x, z, s) + 1.8);
+    const y = r1(sampleSeabedHeight(x, z, s) + 1.4);
     reactorCores.push({
       id: `reactor_core_${i}`,
       pos: [x, y, z],
@@ -134,7 +134,7 @@ export function triggerDynamicOceanEvent(state, eventType = null) {
     }
   } else if (chosenType === 'derelict_distress_signal' && Array.isArray(state.salvageVaults)) {
     state.salvageVaults.push({ id: `derelict_vault_${ev.eventsTriggeredCount}`, pos: [focusPos[0], Math.max(sampleSeabedHeight(focusPos[0], focusPos[2], ev.seed) + 1.8, focusPos[1]), focusPos[2]], biomeId: 'coral_shelf', salvageValue: 320, winchProgress: 0, winchOwnerTeam: null, claimed: false, ambush50Spawned: false });
-  } else if (chosenType === 'thermal_plume_surge') {
+  } else if (chosenType === 'abyssal_current_surge') {
     ev.activeEvent.bonusCapRegenPerSec = 12.0; ev.activeEvent.radiusM = 65.0;
   }
 

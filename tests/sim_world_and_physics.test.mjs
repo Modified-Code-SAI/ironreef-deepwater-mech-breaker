@@ -27,24 +27,25 @@ test('2. Boundless ocean has zero walls or NaNs even 50 km from origin', () => {
   }
 });
 
-test('3. All 5 distinct underwater biomes exist organically across the seeded ocean', () => {
+test('3. All 6 non-volcanic underwater biomes exist organically across the seeded ocean', () => {
   const seen = new Set();
-  for (let z = -800; z <= 800; z += 40) {
-    for (let x = -800; x <= 800; x += 40) {
+  for (let z = -1400; z <= 1400; z += 50) {
+    for (let x = -1400; x <= 1400; x += 50) {
       seen.add(sampleOceanWorld(x, z, 1337).biomeId);
     }
   }
-  for (const b of ['coral_shelf', 'kelp_forest', 'sunken_wreck', 'basalt_canyon', 'hydrothermal_trench']) {
+  for (const b of ['coral_shelf', 'kelp_forest', 'sunken_wreck', 'basalt_canyon', 'abyssal_trench', 'hadal_void']) {
     assert.ok(seen.has(b), `Expected biome ${b} to appear in open ocean`);
   }
+  assert.ok(!seen.has('hydrothermal_trench'), 'Legacy volcanic biome must not exist in v11.0');
 });
 
-test('4. Deterministic sector features synchronize identically across remote peers', () => {
+test('4. Deterministic sector features synchronize identically across remote peers with zero volcanic vents', () => {
   const fHost = getSectorFeatures(1, -2, 99123);
   const fClient = getSectorFeatures(1, -2, 99123);
   assert.deepEqual(fHost, fClient);
   assert.ok(fHost.some((f) => f.type === 'salvage_vault'));
-  assert.ok(fHost.some((f) => f.type === 'hydrothermal_vent'));
+  assert.equal(fHost.some((f) => f.type === 'hydrothermal_vent'), false);
 });
 
 test('5. Neutral buoyancy keeps an alive stationary mech hovering without sinking', () => {

@@ -450,13 +450,13 @@ export class AAAProceduralAudioStudio {
     this.ctx = new AudioCtx();
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
 
-    // Master Limiter/Compressor -> Destination
+    // Master Limiter/Compressor -> Destination (gentle safety catch so submixes never double-compress)
     const masterComp = this.ctx.createDynamicsCompressor();
-    masterComp.threshold.value = -10;
-    masterComp.knee.value = 12;
-    masterComp.ratio.value = 8;
+    masterComp.threshold.value = -2;
+    masterComp.knee.value = 6;
+    masterComp.ratio.value = 2;
     masterComp.attack.value = 0.003;
-    masterComp.release.value = 0.18;
+    masterComp.release.value = 0.14;
     masterComp.connect(this.ctx.destination);
 
     // Procedural stereo hall/outdoor convolution reverb impulse response (1.65s exponential decay)

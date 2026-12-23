@@ -6,6 +6,7 @@ import { createGiantKelpRibbonGeometry, createKelpFrondFallbackTexture } from '.
 import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
 import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 import { createDryDockTrussBay } from './v9_drydock_truss_kit.mjs';
+import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 
 let THREE = null;
 try { THREE = await import('three'); } catch (_) { THREE = null; }
@@ -319,7 +320,7 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     }
   }
 
-  function update({ inTitleMode = false, uiScreen = 'TITLE', elapsedSec = 0, heroWorldPos = null, seabedY = -26.8 } = {}) {
+  function update({ inTitleMode = false, uiScreen = 'TITLE', elapsedSec = 0, heroWorldPos = null, seabedY = -26.8, seed = 1337 } = {}) {
     if (!inTitleMode) { if (group.visible || warmRimSpot.intensity > 0 || canyonCrownLight.intensity > 0) setVisible(false); return; }
     if (!group.visible) setVisible(true);
     hydrateAllAvailable();
@@ -329,6 +330,24 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     const hz = Array.isArray(heroWorldPos) ? heroWorldPos[2] : (heroWorldPos?.z ?? 0);
     const gx = hx - ox, gy = seabedY - oy, gz = hz - oz;
     group.position.set(gx, gy, gz);
+    // Ground every canyon prop & kelp stalk to exact world seabed height at its offset
+    for (let i = 0; i < slots.length; i++) {
+      const sl = slots[i];
+      if (!sl.root) continue;
+      sl.root.visible = true;
+      const py = sampleSeabedHeight(hx + sl.spec.pos[0], hz + sl.spec.pos[2], seed) - seabedY - 0.55;
+      sl.root.position.set(sl.spec.pos[0], Math.min(sl.spec.pos[1], py), sl.spec.pos[2]);
+    }
+    if (kelpMesh.userData._groundedAt !== `${Math.round(hx)}:${Math.round(hz)}`) {
+      kelpMesh.userData._groundedAt = `${Math.round(hx)}:${Math.round(hz)}`;
+      for (let i = 0; i < KELP_PLACEMENTS.length; i++) {
+        const [kx, kz, kh] = KELP_PLACEMENTS[i];
+        const ky = sampleSeabedHeight(hx + kx, hz + kz, seed) - seabedY - 0.35;
+        dummy.position.set(kx, ky, kz); dummy.rotation.set(0, i * 1.17, 0); dummy.scale.set(1.12, kh, 1.12);
+        dummy.updateMatrix(); kelpMesh.setMatrixAt(i, dummy.matrix);
+      }
+      kelpMesh.instanceMatrix.needsUpdate = true;
+    }
     warmRimSpot.position.set(gx - 7.2, gy + 10.0, gz - 5.8);
     warmRimSpot.target.position.set(gx, gy + 2.4, gz);
     warmRimSpot.target.updateMatrixWorld();
@@ -338,7 +357,6 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
 
     const screen = String(uiScreen || 'TITLE').toUpperCase();
     kelpMesh.count = KELP_PLACEMENTS.length;
-    for (let i = 0; i < slots.length; i++) if (slots[i].root) slots[i].root.visible = true;
 
     for (let i = 0; i < raySlots.length; i++) {
       const rs = raySlots[i];

@@ -5,10 +5,65 @@
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
-/** Perceptual cubic/hybrid taper: smooth quiet end, punchy upper half. */
+/** Perceptual hybrid taper: smooth quiet end, punchy responsive upper range. */
 export function taperGain(x01) {
   const x = clamp(Number(x01) || 0, 0, 1);
-  return x * x * (0.35 + 0.65 * x);
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  return Math.pow(x, 1.35);
+}
+
+/**
+ * Configure tinnitus filter with an exact 0.00 dB unity bypass when freqHz <= 0.
+ * Never use notch with tiny Q (which creates a broadband -34..-60 dB kill filter!).
+ */
+export function configureTinnitusFilter(filter, freqHz = 0, now = 0) {
+  if (!filter) return { type: 'peaking', frequency: 4000, Q: 1.0, gain: 0.0 };
+  const f = Number(freqHz) || 0;
+  const active = f > 0;
+  const spec = active
+    ? { type: 'notch', frequency: f, Q: 8.0, gain: 0.0 }
+    : { type: 'peaking', frequency: 4000, Q: 1.0, gain: 0.0 };
+  filter.type = spec.type;
+  if (filter.frequency?.setTargetAtTime && Number.isFinite(now) && now > 0) {
+    filter.frequency.setTargetAtTime(spec.frequency, now, 0.02);
+    filter.Q.setTargetAtTime(spec.Q, now, 0.02);
+    filter.gain.setTargetAtTime(spec.gain, now, 0.02);
+  } else {
+    if (filter.frequency) filter.frequency.value = spec.frequency;
+    if (filter.Q) filter.Q.value = spec.Q;
+    if (filter.gain) filter.gain.value = spec.gain;
+  }
+  return spec;
+}
+
+/** Exact RBJ Audio EQ Cookbook magnitude response (dB) at fHz for filter verification. */
+export function evaluateBiquadMagnitudeDb(spec, fHz, sampleRate = 48000) {
+  const f0 = Math.max(10, Number(spec?.frequency) || 4000);
+  const Q = Math.max(0.0001, Number(spec?.Q) || 1.0);
+  const gainDb = Number(spec?.gain) || 0;
+  const w0 = (2 * Math.PI * f0) / sampleRate;
+  const cosw0 = Math.cos(w0);
+  const sinw0 = Math.sin(w0);
+  const alpha = sinw0 / (2 * Q);
+  const A = Math.pow(10, gainDb / 40);
+  let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+  if (spec?.type === 'notch') {
+    b0 = 1; b1 = -2 * cosw0; b2 = 1;
+    a0 = 1 + alpha; a1 = -2 * cosw0; a2 = 1 - alpha;
+  } else if (spec?.type === 'peaking') {
+    b0 = 1 + alpha * A; b1 = -2 * cosw0; b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A; a1 = -2 * cosw0; a2 = 1 - alpha / A;
+  }
+  const w = (2 * Math.PI * fHz) / sampleRate;
+  const cw = Math.cos(w), sw = Math.sin(w);
+  const c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const nr = b0 + b1 * cw + b2 * c2;
+  const ni = -(b1 * sw + b2 * s2);
+  const dr = a0 + a1 * cw + a2 * c2;
+  const di = -(a1 * sw + a2 * s2);
+  const mag = Math.hypot(nr, ni) / Math.max(1e-12, Math.hypot(dr, di));
+  return 20 * Math.log10(Math.max(1e-12, mag));
 }
 
 export const TINNITUS_NOTCH_OPTIONS = Object.freeze([0, 2500, 4000, 6000]);
@@ -63,6 +118,8 @@ export const SURFACE_FOOTSTEP_PROFILES = Object.freeze({
   kelp_forest: Object.freeze({ filterHz: 680, q: 1.2, gain: 0.78, detuneCents: -90 }),
   sunken_wreck: Object.freeze({ filterHz: 1840, q: 3.4, gain: 1.08, detuneCents: 280 }),
   basalt_canyon: Object.freeze({ filterHz: 940, q: 2.2, gain: 1.0, detuneCents: -180 }),
+  abyssal_trench: Object.freeze({ filterHz: 780, q: 2.4, gain: 0.96, detuneCents: -240 }),
+  hadal_void: Object.freeze({ filterHz: 620, q: 2.6, gain: 0.92, detuneCents: -310 }),
   hydrothermal_trench: Object.freeze({ filterHz: 760, q: 2.5, gain: 0.95, detuneCents: -260 }),
 });
 

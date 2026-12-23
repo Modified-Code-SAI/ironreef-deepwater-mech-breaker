@@ -19,9 +19,9 @@ const SIM_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../s
 const atBell = (b) => [b.pos[0], b.pos[1] + 4, b.pos[2]];
 
 test('A01. DEPTH_SHELVES defines 3 shelves with exact bounds, labels & bank multipliers', () => {
-  assert.deepEqual([DEPTH_SHELVES.TIER_1_SHALLOW.name, DEPTH_SHELVES.TIER_2_TWILIGHT.name, DEPTH_SHELVES.TIER_3_HADAL.name], ['SUNLIT CORAL SHELF', 'DREADNOUGHT DROP-OFF', 'HADAL CALDERA']);
+  assert.deepEqual([DEPTH_SHELVES.TIER_1_SHALLOW.name, DEPTH_SHELVES.TIER_2_TWILIGHT.name, DEPTH_SHELVES.TIER_3_HADAL.name], ['SUNLIT CORAL SHELF', 'DREADNOUGHT DROP-OFF', 'HADAL ABYSS']);
   assert.deepEqual([DEPTH_SHELVES.TIER_1_SHALLOW.bankBonusMult, DEPTH_SHELVES.TIER_2_TWILIGHT.bankBonusMult, DEPTH_SHELVES.TIER_3_HADAL.bankBonusMult], [1.25, 1.45, 1.65]);
-  assert.deepEqual([getShelfTierForDepth(-110).id, getShelfTierForDepth(-180).id, getShelfTierForDepth(285).id, getShelfTierForDepth(-490).id], ['TIER_1_SHALLOW', 'TIER_2_TWILIGHT', 'TIER_3_HADAL', 'TIER_3_HADAL']);
+  assert.deepEqual([getShelfTierForDepth(-110).id, getShelfTierForDepth(-180).id, getShelfTierForDepth(350).id, getShelfTierForDepth(-490).id], ['TIER_1_SHALLOW', 'TIER_2_TWILIGHT', 'TIER_3_HADAL', 'TIER_3_HADAL']);
 });
 
 test('A02. createDiveBellState places 3 physical Dive-Bells at ~-112m, ~-265m, ~-410m deterministically', () => {
@@ -188,7 +188,7 @@ test('A19. sampleTrenchShelfTier creates deterministic terraced shelves across a
 
 test('A20. sampleTrenchShelfTier stays finite & clamped at 50 km open-ocean coordinates', () => {
   const f = sampleTrenchShelfTier(51234.5, -48765.2, 2026);
-  assert.ok(Number.isFinite(f.terracedSeabedY) && f.terracedSeabedY <= -12 && f.terracedSeabedY >= -760 && f.tier >= 1 && f.tier <= 3);
+  assert.ok(Number.isFinite(f.terracedSeabedY) && f.terracedSeabedY <= -12 && f.terracedSeabedY >= -1850 && f.tier >= 1 && f.tier <= 3);
 });
 
 test('A21. ELITE_MUTATORS defines distinct gold-parryable vs crimson-unblockable telegraph flags', () => {

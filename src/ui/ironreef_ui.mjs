@@ -3710,7 +3710,9 @@ export function createIronreefUI({
 
       // 3. Right-edge Depth / Crush Pressure Altimeter + Crush Pressure Vignette
       const hasAegis = Array.isArray(player.equippedMods) && player.equippedMods.includes('goliath_aegis_bulwark');
-      const ratedDepth = spec.ratedDepthM + (player.upgrades?.pressure_hull || 0) * 95 + (hasAegis ? 120 : 0);
+      const ratedDepth = Number.isFinite(player.effectiveRatedDepthM)
+        ? player.effectiveRatedDepthM
+        : ((Number.isFinite(player._openWorldRatedDepthM) ? player._openWorldRatedDepthM : spec.ratedDepthM) + (player.upgrades?.pressure_hull || 0) * 95 + (hasAegis ? 120 : 0));
       const depthM = Math.max(0, Math.round(player.depthM || Math.max(0, -(player.pos?.[1] || 0))));
       const maxScale = Math.max(600, ratedDepth * 1.25);
       const depthPct = Math.max(2, Math.min(100, (depthM / maxScale) * 100));

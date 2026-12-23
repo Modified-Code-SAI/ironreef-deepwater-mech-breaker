@@ -38,7 +38,6 @@ export const PROP_GLB_PATHS = Object.freeze({
   basalt_arch: './assets/models/prop_basalt_arch.glb',
   coral_outcrop: './assets/models/prop_coral_outcrop.glb',
   sunken_wreck: './assets/models/prop_sunken_wreck.glb',
-  hydrothermal_vent: './assets/models/prop_hydrothermal_vent.glb',
   salvage_vault: './assets/models/prop_salvage_beacon.glb',
 });
 
@@ -353,9 +352,9 @@ export function buildChunkGeometryData({
           }
         }
 
-        // D. 3D Rock / Coral / Basalt / Sponge Scatter (stride 7: [lx, y - 0.24, lz, scale, yaw, tiltX, variantIdx])
-        //    up to 48 per LOD0 chunk / 24 per LOD1 chunk
-        if (sample.rockDensity > 0.16 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 14.5) {
+        // D. 3D Rock / Coral / Basalt / Sponge Scatter (stride 7: [lx, groundedY, lz, scale, yaw, tiltX, variantIdx])
+        //    Rejects steep cliffs (normal[1] < 0.48) and embeds base deeply based on local slope & scale!
+        if (sample.rockDensity > 0.16 && sample.normal[1] >= 0.48 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 14.5) {
           const hr = hash2i(gix, giz, seed + 15217);
           const rockThresh = sample.rockDensity * (lod === 0 ? 0.056 : 0.036) * (spawnDist < 76.0 ? 1.24 : 1.0);
           if (hr < rockThresh) {
@@ -363,14 +362,25 @@ export function buildChunkGeometryData({
             const jz = (hash2i(gix, giz, seed + 15289) - 0.5) * cellSize * 0.86;
             const plx = clamp(lx + jx, -half + 1.2, half - 1.2);
             const plz = clamp(lz + jz, -half + 1.2, half - 1.2);
-            const py = sampleSeabedHeight(worldCenterX + plx, worldCenterZ + plz, seed);
             const scale = 0.72 + ((hr * 181.27) % 1.0) * 1.55;
+            const approxR = Math.max(0.8, 1.35 * scale);
+            const wxS = worldCenterX + plx;
+            const wzS = worldCenterZ + plz;
+            const pyC = sampleSeabedHeight(wxS, wzS, seed);
+            const pyMin = Math.min(
+              pyC,
+              sampleSeabedHeight(wxS + approxR, wzS, seed),
+              sampleSeabedHeight(wxS - approxR, wzS, seed),
+              sampleSeabedHeight(wxS, wzS + approxR, seed),
+              sampleSeabedHeight(wxS, wzS - approxR, seed)
+            );
+            const slopeSink = 0.34 + (pyC - pyMin) * 0.45 + sample.slope * approxR * 0.85;
             const yaw = ((hr * 733.53) % 1.0) * Math.PI * 2;
             const tiltSign = hash2i(gix, giz, seed + 15313) < 0.5 ? -1 : 1;
-            const tiltX = clamp(sample.slope * 0.55 + ((hr * 29.7) % 1.0) * 0.14, 0.0, 0.38) * tiltSign;
+            const tiltX = clamp(sample.slope * 0.48 + ((hr * 29.7) % 1.0) * 0.12, 0.0, 0.34) * tiltSign;
             const variantRoll = hash2i(gix, giz, seed + 15349);
             const variantIdx = pickScatterVariantIndex(sample.biomeId, sample.slope, variantRoll);
-            rockScatterSamples.push(plx, py - 0.24, plz, scale, yaw, tiltX, variantIdx);
+            rockScatterSamples.push(plx, Math.min(pyC, pyMin) - slopeSink * 0.35 - 0.25, plz, scale, yaw, tiltX, variantIdx);
           }
         }
       }

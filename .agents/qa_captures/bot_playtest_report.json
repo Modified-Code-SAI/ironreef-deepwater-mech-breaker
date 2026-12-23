@@ -1,8 +1,14 @@
 {
-  "version": "10.0.0",
-  "generatedAt": "2026-12-23T05:36:29.794Z",
-  "generatedAtIso": "2026-12-23T05:36:29.794Z",
+  "version": "11.0.0",
+  "generatedAt": "2026-12-23T11:19:49.474Z",
+  "generatedAtIso": "2026-12-23T11:19:49.474Z",
   "pass": true,
+  "v11Checks": {
+    "audioUnityBypass": true,
+    "cameraClear": true,
+    "reticleClean": true,
+    "suitUpgradeSynced": true
+  },
   "consoleErrors": 0,
   "consoleErrorCount": 0,
   "errors": [],
@@ -26,6 +32,7 @@
   },
   "viewportsTested": {
     "1280x720": true,
+    "1280x800": true,
     "1920x1080": true,
     "2560x1440": true,
     "5120x1440": true
@@ -38,67 +45,67 @@
     "changed": true
   },
   "perf": {
-    "avgWorkMs": 5.41,
-    "p95WorkMs": 7.6,
-    "maxWorkMs": 11,
-    "avgFrameMs": 16.59,
-    "p95FrameMs": 7.6,
-    "p95RafIntervalMs": 20.4,
+    "avgWorkMs": 4.97,
+    "p95WorkMs": 5.9,
+    "maxWorkMs": 6.5,
+    "avgFrameMs": 16.65,
+    "p95FrameMs": 5.9,
+    "p95RafIntervalMs": 18.1,
     "hitchesOver50ms": 0,
-    "drawCalls": 155,
-    "triangles": 312239,
+    "drawCalls": 335,
+    "triangles": 748115,
     "audioTransients": 64,
     "hasSubtitleRegion": true,
     "hasObjAriaLive": true
   },
-  "avgWorkMs": 5.41,
-  "p95WorkMs": 7.6,
-  "p95FrameMs": 7.6,
+  "avgWorkMs": 4.97,
+  "p95WorkMs": 5.9,
+  "p95FrameMs": 5.9,
   "p95FrameMsDefinition": "p95 active frame CPU+render work time (ms); vsync rAF interval separately reported as p95RafIntervalMs",
-  "p95RafIntervalMs": 20.4,
-  "heapSlopeMbPerRestart": 0.0433,
+  "p95RafIntervalMs": 18.1,
+  "heapSlopeMbPerRestart": 0.0865,
   "gpuGeometryDrift": 0,
   "gpuTextureDrift": 0,
   "memory": {
     "heapSamplesMb": [
-      256.616,
-      256.724,
-      256.855,
-      256.853,
-      256.873,
-      256.83
+      257.431,
+      257.728,
+      257.76,
+      257.799,
+      257.901,
+      257.925
     ],
     "drawCallSamples": [
-      340,
-      335,
-      340,
-      340,
-      340,
-      335
+      291,
+      291,
+      291,
+      291,
+      291,
+      291
     ],
     "gpuGeometrySamples": [
-      297,
-      297,
-      297,
-      297,
-      297,
-      297
+      254,
+      254,
+      254,
+      254,
+      254,
+      254
     ],
     "gpuTextureSamples": [
-      411,
-      411,
-      411,
-      411,
-      411,
-      411
+      405,
+      405,
+      405,
+      405,
+      405,
+      405
     ],
     "rotatingSeedResetOk": true,
-    "heapSlopeMbPerRestart": 0.0433,
+    "heapSlopeMbPerRestart": 0.0865,
     "gpuGeometryDrift": 0,
     "gpuTextureDrift": 0,
     "gpuMemory": {
-      "geometries": 297,
-      "textures": 411,
+      "geometries": 254,
+      "textures": 405,
       "gpuGeometryDrift": 0,
       "gpuTextureDrift": 0
     }
@@ -110,26 +117,42 @@
     "ctaLocalized": true
   },
   "multiplayer": {
-    "roomCode": "EPNP",
-    "failoverPassed": true
+    "roomCode": "9WSC",
+    "failoverPassed": true,
+    "mpContinuity": {
+      "preFailover": {
+        "tick": 179,
+        "alphaScore": 42,
+        "enemiesAlive": 30
+      },
+      "postFailover": {
+        "tick": 222,
+        "alphaScore": 42,
+        "players": 4,
+        "enemiesAlive": 29,
+        "playerAlive": true,
+        "posFinite": true
+      },
+      "pass": true
+    }
   },
   "episodes": 100,
-  "skilledWinRate": 0.87,
+  "skilledWinRate": 0.79,
   "randomWinRate": 0,
   "stallRate": 0,
   "nanCount": 0,
-  "maxZoneDeathShare": 0.05,
+  "maxZoneDeathShare": 0.037,
   "playerDeathBuckets": {
     "gridCellM": 4,
-    "totalDeaths": 20,
-    "uniqueBuckets": 20,
+    "totalDeaths": 27,
+    "uniqueBuckets": 27,
     "maxBucketCount": 1,
-    "maxZoneDeathShare": 0.05
+    "maxZoneDeathShare": 0.037
   },
   "restartsClean": 100,
   "gate2": {
     "pass": true,
-    "elapsedSec": 130.65,
+    "elapsedSec": 93.33,
     "checks": {
       "idleSoloZeroWinsStage0": true,
       "escortLeashZeroAutonomy": true,
@@ -147,18 +170,6 @@
       "maxStageIndex": 0,
       "nanCount": 0,
       "details": [
-        {
-          "ep": 6,
-          "playersCount": 1,
-          "status": "active",
-          "won": false,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "vaults": 0,
-          "sos": 0,
-          "relics": 0,
-          "nan": false
-        },
         {
           "ep": 4,
           "playersCount": 1,
@@ -184,19 +195,7 @@
           "nan": false
         },
         {
-          "ep": 2,
-          "playersCount": 1,
-          "status": "active",
-          "won": false,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "vaults": 0,
-          "sos": 0,
-          "relics": 0,
-          "nan": false
-        },
-        {
-          "ep": 8,
+          "ep": 7,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -220,7 +219,7 @@
           "nan": false
         },
         {
-          "ep": 7,
+          "ep": 6,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -232,7 +231,19 @@
           "nan": false
         },
         {
-          "ep": 0,
+          "ep": 8,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 2,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -245,6 +256,18 @@
         },
         {
           "ep": 5,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 0,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -275,46 +298,20 @@
       "simulatedSec": 60,
       "winCount": 0,
       "objectivesStolen": 0,
-      "avgWingmanDistM": 25,
-      "maxWingmanDistM": 60.4,
-      "endMaxWingmanDistM": 37.3,
+      "avgWingmanDistM": 25.3,
+      "maxWingmanDistM": 61.1,
+      "endMaxWingmanDistM": 38.5,
       "nanCount": 0,
       "details": [
-        {
-          "ep": 1,
-          "playersCount": 3,
-          "status": "active",
-          "won": false,
-          "stolen": 0,
-          "epAvgDistM": 25.3,
-          "epMaxDistM": 60.4,
-          "endDistM": 26.1,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "nan": false
-        },
         {
           "ep": 0,
           "playersCount": 3,
           "status": "active",
           "won": false,
           "stolen": 0,
-          "epAvgDistM": 28.4,
-          "epMaxDistM": 52.5,
-          "endDistM": 37.3,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "nan": false
-        },
-        {
-          "ep": 2,
-          "playersCount": 3,
-          "status": "active",
-          "won": false,
-          "stolen": 0,
-          "epAvgDistM": 23.8,
-          "epMaxDistM": 50.8,
-          "endDistM": 25.5,
+          "epAvgDistM": 26,
+          "epMaxDistM": 54.9,
+          "endDistM": 21.8,
           "stageIndex": 0,
           "extractionUnlocked": false,
           "nan": false
@@ -325,9 +322,22 @@
           "status": "active",
           "won": false,
           "stolen": 0,
-          "epAvgDistM": 23.3,
-          "epMaxDistM": 48.7,
-          "endDistM": 24.8,
+          "epAvgDistM": 24.5,
+          "epMaxDistM": 60.2,
+          "endDistM": 38.5,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 2,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 25.3,
+          "epMaxDistM": 61.1,
+          "endDistM": 27.9,
           "stageIndex": 0,
           "extractionUnlocked": false,
           "nan": false
@@ -338,9 +348,22 @@
           "status": "active",
           "won": false,
           "stolen": 0,
-          "epAvgDistM": 24.2,
-          "epMaxDistM": 51.8,
-          "endDistM": 23.1,
+          "epAvgDistM": 25.7,
+          "epMaxDistM": 54.1,
+          "endDistM": 23.7,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "nan": false
+        },
+        {
+          "ep": 1,
+          "playersCount": 3,
+          "status": "active",
+          "won": false,
+          "stolen": 0,
+          "epAvgDistM": 25,
+          "epMaxDistM": 57.3,
+          "endDistM": 19.5,
           "stageIndex": 0,
           "extractionUnlocked": false,
           "nan": false
@@ -351,35 +374,35 @@
     "skilled": {
       "strategy": "skilled",
       "episodes": 100,
-      "wins": 87,
-      "winRatePct": 87,
+      "wins": 79,
+      "winRatePct": 79,
       "nanCount": 0,
       "stallCount": 0,
-      "avgScore": 11555,
+      "avgScore": 10205,
       "byOp": {
         "op_1_sunlit_shelf": {
           "episodes": 25,
-          "wins": 20,
-          "winRatePct": 80,
+          "wins": 19,
+          "winRatePct": 76,
           "avgStage": 2.76
         },
         "op_2_dreadnought_purge": {
           "episodes": 25,
           "wins": 24,
           "winRatePct": 96,
-          "avgStage": 2.88
+          "avgStage": 2.96
         },
         "op_3_charybdis_abyss": {
           "episodes": 25,
-          "wins": 19,
-          "winRatePct": 76,
-          "avgStage": 2.28
+          "wins": 14,
+          "winRatePct": 56,
+          "avgStage": 1.8
         },
         "op_4_apex_boss_raid": {
           "episodes": 25,
-          "wins": 24,
-          "winRatePct": 96,
-          "avgStage": 2.92
+          "wins": 22,
+          "winRatePct": 88,
+          "avgStage": 3
         }
       }
     },
@@ -390,13 +413,13 @@
       "winRatePct": 0,
       "nanCount": 0,
       "stallCount": 0,
-      "avgScore": 89,
+      "avgScore": 79,
       "byOp": {
         "op_1_sunlit_shelf": {
           "episodes": 25,
           "wins": 0,
           "winRatePct": 0,
-          "avgStage": 0
+          "avgStage": 0.04
         },
         "op_2_dreadnought_purge": {
           "episodes": 25,
@@ -420,17 +443,17 @@
     },
     "deathBuckets": {
       "gridCellM": 4,
-      "totalDeaths": 2718,
-      "uniqueBuckets": 1916,
-      "maxBucketCount": 11,
-      "maxZoneDeathShare": 0.004
+      "totalDeaths": 2584,
+      "uniqueBuckets": 1772,
+      "maxBucketCount": 14,
+      "maxZoneDeathShare": 0.0054
     },
     "playerDeathBuckets": {
       "gridCellM": 4,
-      "totalDeaths": 20,
-      "uniqueBuckets": 20,
+      "totalDeaths": 27,
+      "uniqueBuckets": 27,
       "maxBucketCount": 1,
-      "maxZoneDeathShare": 0.05
+      "maxZoneDeathShare": 0.037
     },
     "restarts": {
       "clean": 100,

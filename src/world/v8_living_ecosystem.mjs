@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { V8_CABLE_TRAILS, V8_WORLD_POIS, getPoiWorldPos } from '../sim/v8_open_world_campaign.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
+import { computeGroundedPlacement } from '../sim/v11_grounding_math.mjs';
 
 export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, { seed = 1337, assetLoader = null } = {}) {
   const root = new THREE.Group();
@@ -102,8 +103,9 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     const poi = V8_WORLD_POIS[i];
     if (poi.kind === 'hub') continue;
     const wp = getPoiWorldPos(poi, seed);
+    const groundY = sampleSeabedHeight(wp[0], wp[2], seed);
     const holder = new THREE.Group();
-    holder.position.set(wp[0], wp[1] - 2.4, wp[2]);
+    holder.position.set(wp[0], groundY - 0.55, wp[2]);
     if (poi.kind === 'story_dome') {
       const base = new THREE.Mesh(baseGeo, baseMat);
       const dome = new THREE.Mesh(domeGeo, domeMat);
@@ -158,9 +160,11 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       if (!assetLoader.modelCache.has(s.key)) continue;
       const inst = assetLoader.instantiateModel(s.key, { isActor: false, applyUnderwater: true, sandSkirtHeight: 0.45 });
       if (!inst?.root) continue;
-      const gy = sampleSeabedHeight(s.x, s.z, seed);
-      inst.root.position.set(s.x, gy + s.yOff, s.z);
-      inst.root.rotation.set(s.rot[0], s.rot[1], s.rot[2]);
+      const fpRad = s.key === 'prop_sunken_wreck' ? 11.0 : s.key === 'prop_coral_outcrop' ? 4.2 : 2.1;
+      const g = computeGroundedPlacement(s.x, s.z, fpRad, seed, { extraSinkM: Math.max(0.42, -s.yOff), maxTiltRad: 0.30 });
+      inst.root.position.set(s.x, g.y, s.z);
+      inst.root.rotation.order = 'YXZ';
+      inst.root.rotation.set(s.rot[0] + g.tiltPitch * 0.6, s.rot[1], s.rot[2] + g.tiltRoll * 0.6);
       inst.root.scale.setScalar(s.scale);
       inst.root.traverse((o) => {
         if (!o.isMesh) return;

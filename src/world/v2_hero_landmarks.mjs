@@ -5,6 +5,14 @@
 
 import * as THREE from 'three';
 import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
+import { computeGroundedPlacement, localToWorldXZ } from '../sim/v11_grounding_math.mjs';
+
+const PART_FOOTPRINT_RADIUS = Object.freeze({
+  prop_basalt_arch: 9.0,
+  prop_sunken_wreck: 14.0,
+  prop_coral_outcrop: 5.0,
+  prop_salvage_beacon: 2.5,
+});
 
 const LANDMARK_BLUEPRINTS = Object.freeze({
   kelp_cathedral_arch: {
@@ -25,19 +33,22 @@ const LANDMARK_BLUEPRINTS = Object.freeze({
       { key: 'prop_basalt_arch', pos: [0, -1.5, 22], rotY: Math.PI * 0.5, scale: 2.2 },
     ],
   },
-  hadal_caldera_ring: {
-    stripHex: '#ff6b14', cradleHex: '#f43f5e', stripCount: 6, stripSpan: 34, stripY: 8.5,
+  hadal_abyss_citadel: {
+    stripHex: '#38bdf8', cradleHex: '#818cf8', stripCount: 6, stripSpan: 34, stripY: 8.5,
     parts: [
-      { key: 'prop_hydrothermal_vent', pos: [34, -1.2, 0], rotY: 0.0, scale: 2.3 },
-      { key: 'prop_hydrothermal_vent', pos: [17, -1.2, 29.5], rotY: 1.05, scale: 2.15 },
-      { key: 'prop_hydrothermal_vent', pos: [-17, -1.2, 29.5], rotY: 2.1, scale: 2.35 },
-      { key: 'prop_hydrothermal_vent', pos: [-34, -1.2, 0], rotY: 3.14, scale: 2.2 },
-      { key: 'prop_hydrothermal_vent', pos: [-17, -1.2, -29.5], rotY: 4.18, scale: 2.3 },
-      { key: 'prop_hydrothermal_vent', pos: [17, -1.2, -29.5], rotY: 5.23, scale: 2.15 },
-      { key: 'prop_basalt_arch', pos: [0, -1.8, -36], rotY: 0.0, scale: 2.65 },
+      { key: 'prop_basalt_arch', pos: [30, -1.6, 0], rotY: 0.0, scale: 2.25 },
+      { key: 'prop_basalt_arch', pos: [-30, -1.6, 0], rotY: 3.14, scale: 2.25 },
+      { key: 'prop_basalt_arch', pos: [0, -1.8, -32], rotY: Math.PI * 0.5, scale: 2.6 },
+      { key: 'prop_sunken_wreck', pos: [0, -2.0, 26], rotY: 0.35, scale: 1.95 },
+      { key: 'prop_salvage_beacon', pos: [16, -0.5, 16], rotY: 0.8, scale: 1.4 },
+      { key: 'prop_salvage_beacon', pos: [-16, -0.5, -16], rotY: -0.8, scale: 1.4 },
     ],
   },
 });
+// Alias for legacy callers
+const resolveBlueprint = (lmType) =>
+  LANDMARK_BLUEPRINTS[lmType] ||
+  (lmType === 'hadal_caldera_ring' ? LANDMARK_BLUEPRINTS.hadal_abyss_citadel : LANDMARK_BLUEPRINTS.kelp_cathedral_arch);
 
 const STRIP_VS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
 const STRIP_FS = `
@@ -128,8 +139,12 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   }
 
   function hydrateLandmarkParts(rec, allowLazyLoad, budget) {
-    const bp = LANDMARK_BLUEPRINTS[rec.spec.landmarkType];
+    const bp = resolveBlueprint(rec.spec.landmarkType);
     if (!bp || (budget && budget.remaining <= 0)) return;
+    const seed = options.seed ?? 1337;
+    const lmPos = rec.spec.pos || [0, 0, 0];
+    const lmYaw = rec.spec.yaw || 0;
+    const lmScale = rec.spec.scale || 1.0;
     let added = false;
     for (let i = 0; i < bp.parts.length; i++) {
       if (rec.hydratedParts.has(i)) continue;
@@ -140,9 +155,17 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
         isActor: false, applyUnderwater: true, sandSkirtHeight: 0.9,
       });
       if (!inst?.root) continue;
-      inst.root.position.set(part.pos[0], part.pos[1], part.pos[2]);
-      inst.root.rotation.y = part.rotY;
-      inst.root.scale.setScalar(part.scale * (rec.spec.scale || 1.0));
+      // Ground EACH child part individually to true seabed height at its rotated world (wx, wz)!
+      const [wx, wz] = localToWorldXZ(lmPos[0], lmPos[2], part.pos[0], part.pos[2], lmYaw);
+      const partRad = (PART_FOOTPRINT_RADIUS[part.key] || 5.0) * (part.scale * lmScale) * 0.55;
+      const grounded = computeGroundedPlacement(wx, wz, partRad, seed, {
+        extraSinkM: 0.85,
+        maxTiltRad: 0.34,
+      });
+      inst.root.position.set(part.pos[0], grounded.y - lmPos[1], part.pos[2]);
+      inst.root.rotation.order = 'YXZ';
+      inst.root.rotation.set(grounded.tiltPitch, part.rotY, grounded.tiltRoll);
+      inst.root.scale.setScalar(part.scale * lmScale);
       inst.root.traverse((o) => {
         if (!o.isMesh) return;
         if (o.userData?.isCollider) { o.visible = false; return; }
@@ -162,7 +185,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   function ensureLandmark(lm) {
     let rec = landmarks.get(lm.id);
     if (rec) return rec;
-    const bp = LANDMARK_BLUEPRINTS[lm.landmarkType] || LANDMARK_BLUEPRINTS.kelp_cathedral_arch;
+    const bp = resolveBlueprint(lm.landmarkType);
     const root = new THREE.Group();
     root.name = `HeroLandmark_${lm.id}`;
     root.rotation.y = lm.yaw || 0;

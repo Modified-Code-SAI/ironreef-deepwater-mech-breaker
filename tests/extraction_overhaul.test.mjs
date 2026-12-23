@@ -76,8 +76,7 @@ test('E02. getSectorFeatures attaches exact colliderRadiusM & scaldRadiusM deter
   assert.equal(arch.colliderRadiusM, 7.5);
   assert.equal(coral.colliderRadiusM, 4.8);
   assert.equal(wreck.colliderRadiusM, 11.5);
-  assert.equal(vent.colliderRadiusM, 4.2);
-  assert.equal(vent.scaldRadiusM, 6.0);
+  assert.equal(vent, undefined, 'Volcanic hydrothermal vents must be removed in v11.0');
 });
 
 test('E03. getSectorTacticalEntities populates deterministic extraction zones, Dreadnought sea mines, colliders, vents, and elites', () => {
@@ -96,8 +95,7 @@ test('E03. getSectorTacticalEntities populates deterministic extraction zones, D
   assert.ok(t01.enemySpawns.length >= 2);
 
   const t12 = getSectorTacticalEntities(1, -2, 1337);
-  assert.ok(t12.vents.length >= 1, 'Abyssal sector (1,-2) must expose active vents');
-  assert.equal(t12.vents[0].scaldRadiusM, 6.0);
+  assert.equal(t12.vents.length, 0, 'Abyssal sector (1,-2) must contain zero volcanic hydrothermal vents');
   const hasElite = t12.enemySpawns.some((s) => s.isElite);
   assert.equal(hasElite, true, 'Deep sector (depth > 250m) must spawn Elite patrols');
 });
@@ -126,14 +124,14 @@ test('E04. sampleTacticalEnvironment reports kelp canopy, basalt canyon 14-18 m/
   const slipSpeed = Math.hypot(...envCanyon.slipstreamVec);
   assert.ok(slipSpeed >= 14.0 && slipSpeed <= 18.01, `Slipstream speed ${slipSpeed} must be 14-18 m/s`);
 
-  // Hydrothermal vent heat & core scald check
+  // Volcanic hydrothermal vents removed in v11.0: ventHeated/ventScalded are always false
   const vents = [{ id: 'v1', pos: [100, -400, -200], heatRadiusM: 28, scaldRadiusM: 6.0 }];
   const envWarm = sampleTacticalEnvironment(115, -400, -200, 1337, vents);
   const envScald = sampleTacticalEnvironment(103, -400, -200, 1337, vents);
-  assert.equal(envWarm.ventHeated, true);
+  assert.equal(envWarm.ventHeated, false);
   assert.equal(envWarm.ventScalded, false);
-  assert.equal(envScald.ventHeated, true);
-  assert.equal(envScald.ventScalded, true);
+  assert.equal(envScald.ventHeated, false);
+  assert.equal(envScald.ventScalded, false);
 });
 
 test('E05. Ground-Skim traction boosts surge speed by +12% near seabed clearance', () => {
@@ -617,20 +615,31 @@ test('E22. Surface Lift-Bag Extraction banks carriedSalvage * 1.25 after 35s hol
   assert.equal(state.stats.extractionsCount, 1);
 });
 
-test('E23. Lethal crush-depth (crushStress >= 1.0), vent core scald (38 DPS), and 50% KO cargo drop canister work', () => {
+test('E23. Lethal crush-depth (crushStress >= 1.0) and 50% KO cargo drop canister work', () => {
   const state = createMatchState({ mode: 'coop_pve', seed: 606, localPlayerId: 'p1', playerCount: 2 });
   const p1 = state.players[0];
   const p2 = state.players[1];
 
-  // 1. Place p1 inside a hydrothermal vent core scald radius (6m) with low HP -> lethal scald + 50% cargo drop
-  state.activeVents.push({ id: 'test_vent', pos: [0, -25, 0], heatRadiusM: 28, scaldRadiusM: 6.0 });
-  p1.pos = [2, -25, 0];
+  // 1. Place p1 past Mk I crush depth (>490m -> crushStress >= 1.0) over real deep seabed with low HP -> lethal crush KO + 50% cargo drop
+  let deepPos = [215, -520, -345];
+  for (let z = -800; z <= 800; z += 40) {
+    for (let x = -800; x <= 800; x += 40) {
+      const s = sampleOceanWorld(x, z, 606);
+      if (s.seabedY <= -520) {
+        deepPos = [x, s.seabedY + 5, z];
+        break;
+      }
+    }
+    if (deepPos[1] <= -515 && sampleOceanWorld(deepPos[0], deepPos[2], 606).seabedY <= -520) break;
+  }
+  p1.frameId = 'specter';
+  p1.pos = [...deepPos];
   p1.hp = 10;
   p1.carriedSalvage = 300;
-  for (let i = 0; i < 20 && p1.alive; i++) {
+  for (let i = 0; i < 40 && p1.alive; i++) {
     stepMatchSimulation(state, { p1: {}, p2: {} }, FIXED_DT);
   }
-  assert.equal(p1.alive, false, 'Vent core scald at 38 DPS must KO low-HP mech');
+  assert.equal(p1.alive, false, 'Crush depth past Mk I rated envelope must KO low-HP mech');
   assert.equal(p1.carriedSalvage, 150, '50% of cargo should be dropped into canister');
   assert.equal(state.salvageDrops.length, 1);
   assert.equal(state.salvageDrops[0].value, 150);
@@ -640,22 +649,11 @@ test('E23. Lethal crush-depth (crushStress >= 1.0), vent core scald (38 DPS), an
   stepMatchSimulation(state, { p1: {}, p2: {} }, FIXED_DT);
   assert.equal(p2.carriedSalvage, 150);
 
-  // 2. Lethal crush depth when crushStress >= 1.0 (Specter rated 460m -> excess >= 140m at depth >= 600m)
+  // 2. Lethal crush depth when crushStress >= 1.0 (Specter Mk I rated 350m -> excess >= 140m at depth >= 490m)
   p2.frameId = 'specter';
-  let deepPos = [215, -620, -345];
-  for (let z = -800; z <= 800; z += 40) {
-    for (let x = -800; x <= 800; x += 40) {
-      const s = sampleOceanWorld(x, z, 606);
-      if (s.seabedY <= -620) {
-        deepPos = [x, s.seabedY + 5, z];
-        break;
-      }
-    }
-    if (deepPos[1] <= -615 && sampleOceanWorld(deepPos[0], deepPos[2], 606).seabedY <= -620) break;
-  }
   p2.pos = [...deepPos];
   p2.hp = 5;
-  state.activeVents = []; // remove thermal relief
+  state.activeVents = [];
   for (let i = 0; i < 40 && p2.alive; i++) {
     stepMatchSimulation(state, { p1: {}, p2: {} }, FIXED_DT);
   }

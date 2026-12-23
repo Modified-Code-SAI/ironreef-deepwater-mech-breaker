@@ -83,6 +83,7 @@ export function createInputController({
   onPointerLockChange = () => {},
   onPointerLockError = () => {},
   getAimWorldPoint = null,
+  getAimRay = null,
   getMuzzleWorldHint = null,
 } = {}) {
   const keys = new Set();
@@ -111,6 +112,7 @@ export function createInputController({
   }
   const aimProviders = {
     getAimWorldPoint,
+    getAimRay,
     getMuzzleWorldHint,
   };
   const mouseState = {
@@ -677,6 +679,7 @@ export function createInputController({
         ? [rawAimPoint[0], rawAimPoint[1], rawAimPoint[2]]
         : null;
     const muzzleWorldHint = typeof aimProviders.getMuzzleWorldHint === 'function' ? aimProviders.getMuzzleWorldHint() : null;
+    const rawAimRay = typeof aimProviders.getAimRay === 'function' ? aimProviders.getAimRay() : null;
 
     const ctrl = {
       surge: Math.max(-1, Math.min(1, surge)),
@@ -687,6 +690,8 @@ export function createInputController({
       yawDirectDelta,
       pitchDirectDelta,
       aimWorldPoint,
+      aimRayOrigin: rawAimRay?.origin ? [...rawAimRay.origin] : null,
+      aimRayDir: rawAimRay?.dir ? [...rawAimRay.dir] : null,
       muzzleWorldHint: muzzleWorldHint || null,
       boost: boostNow,
       firePrimary: firePrimaryNow,
@@ -732,8 +737,9 @@ export function createInputController({
     exitGameplayPointerLock: exitLocalPointerLock,
     isPointerLocked,
     clearHeldInputs: clearAllHeldInputs,
-    setAimProviders: ({ getAimWorldPoint: gAim, getMuzzleWorldHint: gMuzzle } = {}) => {
+    setAimProviders: ({ getAimWorldPoint: gAim, getAimRay: gRay, getMuzzleWorldHint: gMuzzle } = {}) => {
       if (gAim !== undefined) aimProviders.getAimWorldPoint = gAim;
+      if (gRay !== undefined) aimProviders.getAimRay = gRay;
       if (gMuzzle !== undefined) aimProviders.getMuzzleWorldHint = gMuzzle;
     },
     setCallbacks: ({

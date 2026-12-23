@@ -242,7 +242,8 @@ export function createV2TacticalOverlays({
   function update({ player = null, screen = 'PLAYING', inLookDevMode = false, dt = 0.016, radioCaption = null, radioEnabled = true, subtitlesEnabled = true } = {}) {
     const visible = screen === 'PLAYING' && !inLookDevMode && !!player;
     if (!visible) { hideAll(); return; }
-    reticleEl.style.display = 'block';
+    // Keep duplicate overlapping ring layer hidden so #ir-aim-reticle is the ONE clean center firing reticle
+    reticleEl.style.display = 'none';
 
     const preset = COLORBLIND_PRESETS[colorblindMode] || COLORBLIND_PRESETS.default;
     if (parryFlashTimer > 0) parryFlashTimer = Math.max(0, parryFlashTimer - dt);

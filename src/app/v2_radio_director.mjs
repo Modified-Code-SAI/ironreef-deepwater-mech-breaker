@@ -12,7 +12,7 @@ const HADAL = Object.freeze({ speaker: 'CARTEL CHANNEL', callsign: 'HADAL INTERC
 export const LANDMARK_SCRIPTS = Object.freeze({
   kelp_cathedral: { ...VANE, tone: 'pelagic', priority: 72, dur: 3.6, text: 'Kelp Cathedral Arch ahead.' },
   dreadnought_reactor: { ...VANE, tone: 'pelagic', priority: 78, dur: 3.6, text: 'Dreadnought Reactor Bay breached.' },
-  caldera_ring: { ...VANE, tone: 'alert', priority: 84, dur: 3.8, text: 'Caldera Ring. Brine below.' },
+  caldera_ring: { ...VANE, tone: 'alert', priority: 84, dur: 3.8, text: 'Abyssal Citadel. Deep drop ahead.' },
 });
 
 export const SOS_BEACON_SCRIPTS = Object.freeze([
@@ -89,8 +89,8 @@ export const CAMPAIGN_STORY_BEATS = Object.freeze({
   beat_ch2_clusters: { ...HADAL, tone: 'hadal', priority: 86, dur: 3.8, text: 'Reactor mined. Clear clusters.' },
   beat_ch2_kraken: { ...VANE, tone: 'alert', priority: 92, dur: 3.8, text: 'Kraken-Core surging. Break pylons.' },
   beat_ch2_extract: { ...VANE, tone: 'pelagic', priority: 90, dur: 4.0, text: 'Dive-Bell Bravo extraction ready.' },
-  beat_ch3_intro: { ...VANE, tone: 'pelagic', priority: 85, dur: 3.6, text: 'Charybdis active. Descend -250m.' },
-  beat_ch3_signal_scanned: { ...VANE, tone: 'alert', priority: 88, dur: 3.8, text: 'Thermal splice in caldera.' },
+  beat_ch3_intro: { ...VANE, tone: 'pelagic', priority: 85, dur: 3.6, text: 'Charybdis active. Upgrade suit.' },
+  beat_ch3_signal_scanned: { ...VANE, tone: 'alert', priority: 88, dur: 3.8, text: 'Abyssal signal locked below.' },
   beat_ch3_vault: { ...HADAL, tone: 'hadal', priority: 88, dur: 3.8, text: 'Vault breached. Ambush inbound.' },
   beat_ch3_boss: { ...VANE, tone: 'alert', priority: 93, dur: 4.0, text: 'Charybdis awake. Break nodes.' },
   beat_ch3_extract: { ...VANE, tone: 'pelagic', priority: 90, dur: 4.0, text: 'Dive-Bell Apex extraction unlocked.' },
@@ -127,7 +127,7 @@ function normalizeLandmarkKey(raw) {
   const s = String(raw || '').toLowerCase();
   if (s.includes('kelp') || s.includes('cathedral')) return 'kelp_cathedral';
   if (s.includes('dreadnought') || s.includes('reactor')) return 'dreadnought_reactor';
-  if (s.includes('caldera') || s.includes('ring')) return 'caldera_ring';
+  if (s.includes('caldera') || s.includes('citadel') || s.includes('ring')) return 'caldera_ring';
   return null;
 }
 

@@ -103,7 +103,7 @@ export const EXPEDITION_OPERATIONS = Object.freeze({
     id: 'op_3_charybdis_abyss',
     code: 'OP 03',
     label: 'PROJECT CHARYBDIS',
-    zoneLabel: 'HADAL HYDROTHERMAL TRENCH',
+    zoneLabel: 'DEEP ABYSSAL TRENCH',
     mode: 'coop_pve',
     seed: 3911,
     targetSalvage: 3200,
@@ -356,7 +356,7 @@ export const BLACK_BOX_CODEX = Object.freeze({
   log_charybdis: {
     id: 'log_charybdis',
     title: 'PROJECT CHARYBDIS',
-    text: 'A biomechanical trench leviathan evolved around hydrothermal reactor leaks. Anchor harpoons to basalt arches when its phase-two maelstrom begins pulling.',
+    text: 'A biomechanical trench leviathan drawn to deep abyssal beacons. Anchor harpoons to basalt arches when its phase-two maelstrom begins pulling.',
   },
   log_kelp_stealth: {
     id: 'log_kelp_stealth',
@@ -375,8 +375,8 @@ export const BLACK_BOX_CODEX = Object.freeze({
   },
   log_vents: {
     id: 'log_vents',
-    title: 'BLACK-SMOKER HARVEST',
-    text: 'Skirting the 28-meter thermal halo around obsidian vents recharges hydro-capacitors and stabilizes hull crush stress—but crossing the 6-meter superheated core melts titanium.',
+    title: 'ABYSSAL CURRENT CONVERGENCE',
+    text: 'Deep cold-water downwellings sweep through the Midnight Chasm below 450 meters. Ride them with a boosted Mk II pressure suit or anchor down against the pull.',
   },
   log_sos_kelp_arch: {
     id: 'log_sos_kelp_arch',
@@ -405,8 +405,8 @@ export const BLACK_BOX_CODEX = Object.freeze({
   },
   log_sos_hadal_caldera: {
     id: 'log_sos_hadal_caldera',
-    title: 'SOS-06: HADAL CALDERA RING',
-    text: 'Basalt terraces ring a boiling geothermal crater at 400 meters. Both Charybdis migration tracks and Hadal Cartel salvage buoys converge on the rim.',
+    title: 'SOS-06: HADAL ABYSS CITADEL',
+    text: 'Ancient basalt arches descend into an alien hadopelagic basin past 1,300 meters. Both Charybdis migration tracks and Hadal Cartel salvage buoys converge below.',
   },
   log_sos_leech_packs: {
     id: 'log_sos_leech_packs',
@@ -425,7 +425,7 @@ export const BIOMES = Object.freeze({
     id: 'coral_shelf',
     label: 'Sunlit Coral Shelf',
     minDepth: 0,
-    maxDepth: 55,
+    maxDepth: 70,
     salvageMult: 1.0,
     waterColorHex: '#0E9AA7',
     fogColorHex: '#0B6E7D',
@@ -436,8 +436,8 @@ export const BIOMES = Object.freeze({
   kelp_forest: {
     id: 'kelp_forest',
     label: 'Giant Kelp Forest',
-    minDepth: 55,
-    maxDepth: 135,
+    minDepth: 70,
+    maxDepth: 175,
     salvageMult: 1.4,
     waterColorHex: '#0B6E69',
     fogColorHex: '#084D4E',
@@ -447,9 +447,9 @@ export const BIOMES = Object.freeze({
   },
   sunken_wreck: {
     id: 'sunken_wreck',
-    label: 'Dreadnought Graveyard',
-    minDepth: 135,
-    maxDepth: 250,
+    label: 'Twilight Dreadnoughts',
+    minDepth: 175,
+    maxDepth: 350,
     salvageMult: 2.0,
     waterColorHex: '#0D3B66',
     fogColorHex: '#0A2948',
@@ -459,27 +459,39 @@ export const BIOMES = Object.freeze({
   },
   basalt_canyon: {
     id: 'basalt_canyon',
-    label: 'Fractured Basalt Canyon',
-    minDepth: 250,
-    maxDepth: 430,
-    salvageMult: 3.2,
+    label: 'Midnight Abyssal Chasm',
+    minDepth: 350,
+    maxDepth: 750,
+    salvageMult: 3.4,
     waterColorHex: '#091E3A',
     fogColorHex: '#061326',
     causticStrength: 0.04,
-    ambientLight: 0.24,
+    ambientLight: 0.26,
     dangerTier: 4,
   },
-  hydrothermal_trench: {
-    id: 'hydrothermal_trench',
-    label: 'Abyssal Hydrothermal Trench',
-    minDepth: 430,
-    maxDepth: 1200,
+  abyssal_trench: {
+    id: 'abyssal_trench',
+    label: 'Abyssal Trench',
+    minDepth: 750,
+    maxDepth: 1350,
     salvageMult: 5.0,
-    waterColorHex: '#030712',
-    fogColorHex: '#02050D',
+    waterColorHex: '#040B1F',
+    fogColorHex: '#030816',
     causticStrength: 0.0,
-    ambientLight: 0.1,
+    ambientLight: 0.24,
     dangerTier: 5,
+  },
+  hadal_void: {
+    id: 'hadal_void',
+    label: 'Hadopelagic Void',
+    minDepth: 1350,
+    maxDepth: 2200,
+    salvageMult: 7.2,
+    waterColorHex: '#020612',
+    fogColorHex: '#02040D',
+    causticStrength: 0.0,
+    ambientLight: 0.22,
+    dangerTier: 6,
   },
 });
 
@@ -488,7 +500,8 @@ export const BIOME_ORDER = Object.freeze([
   'kelp_forest',
   'sunken_wreck',
   'basalt_canyon',
-  'hydrothermal_trench',
+  'abyssal_trench',
+  'hadal_void',
 ]);
 
 export const MECH_FRAMES = Object.freeze({
@@ -521,7 +534,8 @@ export const MECH_FRAMES = Object.freeze({
     maxResonance: 100,
     maxCapacitor: 100,
     capacitorRegenPerSec: 19,
-    ratedDepthM: 500,
+    ratedDepthM: 350,
+    hullDepthBonusM: 0,
     muzzleOffsets: Object.freeze({
       primary: Object.freeze([1.9967, 2.617, -1.6156]),
       primaryAlt: Object.freeze([2.1377, 2.6276, -1.5886]),
@@ -595,7 +609,8 @@ export const MECH_FRAMES = Object.freeze({
     maxResonance: 135,
     maxCapacitor: 115,
     capacitorRegenPerSec: 17,
-    ratedDepthM: 760,
+    ratedDepthM: 450,
+    hullDepthBonusM: 100,
     muzzleOffsets: Object.freeze({
       primary: Object.freeze([2.587, 2.8819, -1.7588]),
       primaryAlt: Object.freeze([2.5925, 2.8224, -1.7642]),
@@ -669,7 +684,8 @@ export const MECH_FRAMES = Object.freeze({
     maxResonance: 85,
     maxCapacitor: 110,
     capacitorRegenPerSec: 23,
-    ratedDepthM: 460,
+    ratedDepthM: 350,
+    hullDepthBonusM: 0,
     muzzleOffsets: Object.freeze({
       primary: Object.freeze([1.6797, 2.2327, -1.7556]),
       primaryAlt: Object.freeze([1.6793, 2.2827, -1.7557]),
@@ -876,14 +892,14 @@ export const DEPTH_SHELVES = Object.freeze({
   TIER_3_HADAL: Object.freeze({
     id: 'TIER_3_HADAL',
     tier: 3,
-    name: 'HADAL CALDERA',
-    label: 'HADAL CALDERA',
-    minDepthM: 285,
-    maxDepthM: 540,
-    depthRangeM: Object.freeze([-285, -540]),
+    name: 'HADAL ABYSS',
+    label: 'HADAL ABYSS',
+    minDepthM: 350,
+    maxDepthM: 1850,
+    depthRangeM: Object.freeze([-350, -1850]),
     bankBonusMult: 1.65,
     relicTierId: 'abyssal_heart',
-    accentHex: '#F43F5E',
+    accentHex: '#818CF8',
   }),
 });
 
@@ -908,5 +924,6 @@ export function getBiomeForDepth(depthM) {
   if (d < BIOMES.kelp_forest.maxDepth) return BIOMES.kelp_forest;
   if (d < BIOMES.sunken_wreck.maxDepth) return BIOMES.sunken_wreck;
   if (d < BIOMES.basalt_canyon.maxDepth) return BIOMES.basalt_canyon;
-  return BIOMES.hydrothermal_trench;
+  if (d < BIOMES.abyssal_trench.maxDepth) return BIOMES.abyssal_trench;
+  return BIOMES.hadal_void;
 }

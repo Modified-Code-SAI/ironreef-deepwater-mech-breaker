@@ -453,10 +453,13 @@ test('24. OceanChunkManager 4-ring Quadtree partition tiles exact world area wit
 });
 
 test('25. Underwater audio lowpass depth sweep & UI profile/upgrade helpers operate cleanly in Node', () => {
-  assert.equal(computeUnderwaterCutoffHz(20, false, 0), 2600);
-  assert.equal(computeUnderwaterCutoffHz(250, false, 0), 750);
-  assert.equal(computeUnderwaterCutoffHz(520, false, 0), 360);
-  assert.equal(computeUnderwaterCutoffHz(15, true, 0), 360); // Stagger shock forces 360 Hz
+  const cShallow = computeUnderwaterCutoffHz(20, false, 0);
+  const cMid = computeUnderwaterCutoffHz(250, false, 0);
+  const cDeep = computeUnderwaterCutoffHz(1200, false, 0);
+  assert.ok(cShallow >= 10000, `Expected clear bright shallow audio cutoff >= 10kHz, got ${cShallow}`);
+  assert.ok(cMid > cDeep && cShallow > cMid, `Expected monotonic depth roll-off: ${cShallow} > ${cMid} > ${cDeep}`);
+  assert.ok(cDeep >= 1650 && cDeep <= 4200, `Expected warm audible abyssal cutoff, got ${cDeep}`);
+  assert.ok(computeUnderwaterCutoffHz(15, true, 0) <= 600); // Stagger shock clamps lowpass
 
   const profile = loadIronreefProfile();
   assert.equal(profile.selectedFrameId, 'breaker');

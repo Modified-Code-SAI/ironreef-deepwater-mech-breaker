@@ -12,7 +12,7 @@ const STEP_LOG_TITLES = Object.freeze({
   m2_s3_elite: 'Vanguard Kill Confirmed', m3_s1_bow: 'Carrier IX Bow Log',
   m3_s2_biolab: 'Bio-Lab Bulkhead Seal', m4_s1_bay: 'Reactor Door Breach',
   m4_s2_kraken: 'KRAKEN-CORE Offline', m5_s1_abyss4: 'Station Abyss-4 Dossier',
-  m5_s2_oasis: 'Black-Smoker Survey', m6_s1_caldera: 'Caldera Approach Comms',
+  m5_s2_oasis: 'Midnight Sanctum Survey', m6_s1_caldera: 'Abyssal Throne Comms',
   m6_s2_boss: 'Leviathan Signal Zero',
 });
 

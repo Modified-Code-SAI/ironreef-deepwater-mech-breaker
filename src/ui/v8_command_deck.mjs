@@ -9,6 +9,7 @@ import { V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from '../sim/v8_weapon_ballis
 import { HARD_SINKS, WORLD_TIERS, advanceWorldTier, getHardSinkCost } from '../sim/v10_economy_and_endgame.mjs';
 import { createV8BathymetricMap } from './v8_bathymetric_map.mjs';
 import { bindV8JournalAudioButtons, buildV8AudioLogsListHtml, buildV8JournalHtml } from './v8_story_journal.mjs';
+import { bindSuitUpgradeButton, buildSuitUpgradeCardHtml } from './v11_suit_upgrade_panel.mjs';
 import { ModalFocusStack } from './v10_focus_and_gamepad_nav.mjs';
 
 export const V8_DECK_STYLE_ID = 'ironreef-v8-deck-styles';
@@ -108,10 +109,7 @@ export function createV8CommandDeck({
   onOpenLegacyScreen = () => {},
   onStartOperation = () => {},
   onStartTraining = () => {},
-  onPurchaseSink = () => {},
-  onSetWorldTier = () => {},
-  onClose = () => {},
-  onTabAudio = () => {},
+  onPurchaseSink = () => {}, onUpgradeSuit = () => {}, onSetWorldTier = () => {}, onClose = () => {}, onTabAudio = () => {},
 } = {}) {
   if (typeof document === 'undefined' || !mountEl) {
     return { open: () => {}, close: () => {}, toggle: () => {}, isOpen: () => false, getTab: () => 'map', destroy: () => {} };
@@ -257,7 +255,6 @@ export function createV8CommandDeck({
       const eq = snap.equippedWeapons || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
       const pWeap = V8_PRIMARY_WEAPONS[eq.primary] || V8_PRIMARY_WEAPONS.twin_autocannon;
       const oWeap = V8_ORDNANCE_WEAPONS[eq.ordnance] || V8_ORDNANCE_WEAPONS.acoustic_torpedo;
-      const rated = (snap.baseRatedDepthM || 150) + (v8.ratedDepthBonusM || 0);
       const ico = (id) => id === 'thermal_plasma_lance' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h24l8-3-8-3H2v6z"/><path d="M6 12h16"/></svg>' : id === 'rail_flechette' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h32M4 5h16M4 11h16"/><circle cx="32" cy="8" r="2"/></svg>' : id === 'acoustic_torpedo' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h20l8 3-8 3H4V5z"/><path d="M2 3l3 2M2 13l3-2"/></svg>' : id === 'depth_charge_mortar' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="10" y="3" width="16" height="10" rx="2"/><path d="M6 8h4M26 8h4M15 3v10M21 3v10"/></svg>' : id === 'emp_shock_mine' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="8" r="5"/><path d="M18 1v2M18 13v2M11 8h-3M28 8h-3M13 3l2 2M21 11l2 2M13 13l2-2M21 5l2-2"/></svg>' : '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="16" height="8"/><path d="M18 6h14M18 10h14"/></svg>';
       const roleMap = { breaker: ['ASSAULT BREAKER', 'Balanced harpoon brawler · Dual-dart rapid cooling'], goliath: ['AEGIS GOLIATH', 'Heavy siege juggernaut · Reinforced thermal bulwark'], specter: ['SPECTER RECON', 'High-agility interceptor · Extended slingshot & lock'] };
       const [roleTitle, roleDesc] = roleMap[frameId] || roleMap.breaker;
@@ -284,14 +281,7 @@ export function createV8CommandDeck({
               ${Object.values(MECH_LIVERIES).slice(0, 6).map((lv) => `<button class="ir-v8-livery-btn" data-livery="${lv.id}" data-active="${(snap.selectedLiveryId || 'pelagic_standard') === lv.id}" type="button"><span class="ir-v8-liv-dot" style="background:linear-gradient(135deg,${lv.swatchHex || '#64748b'} 50%,${lv.accentHex || '#22d3ee'} 50%);"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${lv.label.toUpperCase()}</span></button>`).join('')}
             </div>
           </div>
-          <div class="ir-v8-j-card">
-            <div class="ir-v8-j-sub">EXPEDITION HULL RATING · ${rated}M</div>
-            <div class="ir-v8-depth-tiers">
-              <div class="ir-v8-depth-chip" data-active="${rated >= 150}">150M SHELF</div>
-              <div class="ir-v8-depth-chip" data-active="${rated >= 280}">280M WRECK</div>
-              <div class="ir-v8-depth-chip" data-active="${rated >= 460}">460M HADAL</div>
-            </div>
-          </div>
+          ${buildSuitUpgradeCardHtml({ suitPressureTier: v8.suitPressureTier || 1, frameBonusM: (frameId === 'goliath' ? 100 : 0) + (v8.ratedDepthBonusM || 0) + ((snap.profile?.upgrades?.pressure_hull || 0) * 95), salvageBank: v8.salvage || 0 })}
           <div class="ir-v8-j-card">
             ${[['DAMAGE', pWeap.stats.damage], ['HEAT COOL', pWeap.stats.cooling], ['STAGGER', pWeap.stats.stagger], ['BLAST', oWeap.stats.blast]].map(([k, val]) => `<div class="ir-v8-stat-row"><span class="ir-v8-stat-lbl">${k}</span><div class="ir-v8-stat-track"><div class="ir-v8-stat-fill" style="width:${val}%"></div></div><span>${val}%</span></div>`).join('')}
           </div>
@@ -300,7 +290,7 @@ export function createV8CommandDeck({
             <div style="font-size:12px;color:#E2E8F0;margin-bottom:8px;">${roleDesc}</div>
             <div class="ir-v8-role-meta">
               <span>SALVAGE: ${(v8.salvage || 0)} CR</span>
-              <span>POIS: ${(v8.discoveredPoiIds || ['poi_dry_dock']).length}/13</span>
+              <span>POIS: ${(v8.discoveredPoiIds || ['poi_dry_dock']).length}/15</span>
               <span>MISSIONS: ${(v8.completedMissionIds || []).length}/6</span>
               <span>BELLS: ${(v8.unlockedDiveBellIds || ['dry_dock_hub']).length}/4</span>
             </div>
@@ -313,9 +303,8 @@ export function createV8CommandDeck({
       for (const b of bodyEl.querySelectorAll('[data-wid]')) {
         b.addEventListener('click', () => { onEquipWeapon(b.dataset.slot, b.dataset.wid); renderBody(); });
       }
-      for (const b of bodyEl.querySelectorAll('[data-livery]')) {
-        b.addEventListener('click', () => { onSelectLivery(b.dataset.livery); renderBody(); });
-      }
+      for (const b of bodyEl.querySelectorAll('[data-livery]')) b.addEventListener('click', () => { onSelectLivery(b.dataset.livery); renderBody(); });
+      bindSuitUpgradeButton(bodyEl, () => { onUpgradeSuit(); renderBody(); });
     }
   }
 

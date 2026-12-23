@@ -40,8 +40,14 @@ export const V3_HUD_CSS = `
 .ir-relic-pill[data-cursed="abyss"] { border-color: #F43F5E; color: #FDA4AF; background: rgba(52, 8, 22, 0.86); box-shadow: 0 0 12px rgba(244, 63, 94, 0.42); }
 .ir-divebell-prompt { display: none; position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%) skewX(-4deg); padding: 4px 12px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; border-left: 3px solid #F59E0B; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; pointer-events: none; white-space: nowrap; }
 .ir-hud[data-divebell-visible="true"] .ir-ctx-prompt { opacity: 0 !important; }
-.ir-aim-reticle { width: 56px; height: 56px; }
-.ir-lock-reticle { width: 84px; height: 84px; }
+.ir-aim-reticle { width: 56px; height: 56px; transition: transform 0.06s ease, filter 0.08s ease; }
+.ir-aim-reticle[data-aim-state="enemy"] { filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.72)); }
+.ir-aim-reticle[data-aim-state="weak"] { filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.85)); }
+.ir-lock-reticle { width: 72px; height: 72px; pointer-events: none; transition: opacity 0.08s ease; }
+.ir-lock-meta { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 700; color: #E2F1F8; text-shadow: 0 1px 3px #000; }
+.ir-lock-hp { width: 48px; height: 3px; background: rgba(15,23,42,0.88); border: 1px solid rgba(34,211,238,0.45); overflow: hidden; }
+.ir-lock-hp-fill { height: 100%; width: 100%; background: #F59E0B; }
+.ir-muzzle-pip { position: fixed; width: 14px; height: 14px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; border: 1.5px dashed #F59E0B; border-radius: 50%; box-shadow: 0 0 6px rgba(245,158,11,0.5); z-index: 44; }
 `;
 
 export function injectV3HudStyles(doc = typeof document !== 'undefined' ? document : null) {
@@ -92,16 +98,15 @@ export function buildV3AimReticleHtml() {
 
 export function buildV3LockReticleHtml() {
   return (
-    '<svg viewBox="0 0 84 84" width="84" height="84" fill="none">' +
-    '<path d="M16 24 V16 H24 M60 16 H68 V24 M68 60 V68 H60 M24 68 H16 V60" stroke="#22D3EE" stroke-width="1.4" stroke-opacity="0.75"/>' +
-    '<polygon id="ir-ret-diamond" points="42,16 68,42 42,68 16,42" stroke="#22D3EE" stroke-width="1.7" stroke-opacity="0.95"/>' +
-    '<polygon points="42,27 57,42 42,57 27,42" stroke="#A5F3FC" stroke-width="1" stroke-opacity="0.55"/>' +
-    '<circle id="ir-ret-core" cx="42" cy="42" r="2.2" fill="#22D3EE"/>' +
-    '<circle id="ir-ret-stagger-bg" cx="42" cy="42" r="34" stroke="rgba(255,255,255,0.16)" stroke-width="2.3" stroke-dasharray="132 82" transform="rotate(148 42 42)"/>' +
-    '<circle id="ir-ret-stagger-arc" cx="42" cy="42" r="34" stroke="#F59E0B" stroke-width="2.7" stroke-dasharray="0 214" stroke-linecap="butt" transform="rotate(148 42 42)"/>' +
-    '<circle id="ir-ret-parry-tick" cx="42" cy="42" r="38" stroke="#22D3EE" stroke-width="2" stroke-dasharray="28 212" transform="rotate(-112 42 42)"/>' +
-    '<circle id="ir-ret-od-ring" cx="42" cy="42" r="38" stroke="#F59E0B" stroke-width="2" stroke-dasharray="0 240" transform="rotate(68 42 42)"/>' +
-    '<g id="ir-ret-threat" opacity="0" transform="rotate(0 42 42)"><polygon points="42,2 37.5,10 46.5,10" fill="#EF4444"/></g></svg>'
+    '<svg viewBox="0 0 72 72" width="72" height="72" fill="none">' +
+    '<path id="ir-ret-diamond" d="M8 22 V8 H22 M50 8 H64 V22 M64 50 V64 H50 M22 64 H8 V50" stroke="#F59E0B" stroke-width="2" stroke-opacity="0.92"/>' +
+    '<circle id="ir-ret-core" cx="36" cy="36" r="1.4" fill="#F59E0B" opacity="0"/>' +
+    '<circle id="ir-ret-stagger-bg" cx="36" cy="36" r="28" stroke="rgba(255,255,255,0.14)" stroke-width="1.8" stroke-dasharray="108 68" transform="rotate(148 36 36)"/>' +
+    '<circle id="ir-ret-stagger-arc" cx="36" cy="36" r="28" stroke="#22D3EE" stroke-width="2.2" stroke-dasharray="0 176" stroke-linecap="butt" transform="rotate(148 36 36)"/>' +
+    '<circle id="ir-ret-parry-tick" cx="36" cy="36" r="32" stroke="#22D3EE" stroke-width="1.6" stroke-dasharray="0 202" opacity="0"/>' +
+    '<circle id="ir-ret-od-ring" cx="36" cy="36" r="32" stroke="#F59E0B" stroke-width="1.6" stroke-dasharray="0 202" opacity="0"/>' +
+    '<g id="ir-ret-threat" opacity="0" transform="rotate(0 36 36)"><polygon points="36,1 32,8 40,8" fill="#EF4444"/></g></svg>' +
+    '<div class="ir-lock-meta" id="ir-lock-meta"><div class="ir-lock-hp"><div class="ir-lock-hp-fill" id="ir-lock-hp-fill"></div></div><span id="ir-lock-dist"></span></div>'
   );
 }
 
@@ -164,6 +169,20 @@ export function createV3HudReticleController({ hudEl } = {}) {
       parryTick: ret?.querySelector('#ir-ret-parry-tick') || null,
       odRing: ret?.querySelector('#ir-ret-od-ring') || null,
       threatTick: ret?.querySelector('#ir-ret-threat') || null,
+      lockHpFill: ret?.querySelector('#ir-lock-hp-fill') || null,
+      lockDist: ret?.querySelector('#ir-lock-dist') || null,
+      aimRet: hudEl.querySelector('#ir-aim-reticle'),
+      muzzlePip: (() => {
+        let p = hudEl.querySelector('#ir-muzzle-obstruction-pip');
+        if (!p && typeof document !== 'undefined') {
+          p = document.createElement('div');
+          p.id = 'ir-muzzle-obstruction-pip';
+          p.className = 'ir-muzzle-pip';
+          p.dataset.hudReticle = 'true';
+          hudEl.appendChild(p);
+        }
+        return p;
+      })(),
     };
     return _cache;
   };
@@ -226,20 +245,37 @@ export function createV3HudReticleController({ hudEl } = {}) {
     const c = getCache();
     const ret = c?.ret;
     if (!ret) return;
-    const { diamond, core, staggerBg, arc, parryTick, odRing, threatTick } = c;
-    const hasLock = Boolean(lockScreenPos && lockScreenPos.visible !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
+    const { diamond, core, staggerBg, arc, threatTick, lockHpFill, lockDist, aimRet, muzzlePip } = c;
+    const hasLock = Boolean(lockScreenPos && lockScreenPos.visible !== false && lockScreenPos.onScreen !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
     const hasThreat = incomingThreatAngleRad != null && Number.isFinite(incomingThreatAngleRad) && !inLookDevMode && screen === 'PLAYING';
-    if (threatTick) { threatTick.setAttribute('transform', `rotate(${hasThreat ? Math.round((incomingThreatAngleRad * 180) / Math.PI) : 0} 42 42)`); threatTick.setAttribute('opacity', hasThreat ? '0.95' : '0'); }
-    if (parryTick && player?.parryBuffer) {
-      const pr = player.parryBuffer.cooldownTimer > 0 ? Math.max(0, 1 - player.parryBuffer.cooldownTimer / 2.4) : 1;
-      parryTick.setAttribute('stroke-dasharray', `${Math.round(pr * 28)} 240`);
-      parryTick.setAttribute('stroke', player.parryBuffer.isActive ? '#FEF08A' : '#22D3EE');
+    if (threatTick) { threatTick.setAttribute('transform', `rotate(${hasThreat ? Math.round((incomingThreatAngleRad * 180) / Math.PI) : 0} 36 36)`); threatTick.setAttribute('opacity', hasThreat ? '0.95' : '0'); }
+
+    // ONE authoritative center firing reticle (#ir-aim-reticle): tint by target/weak-node state + dynamic heat spread
+    if (aimRet) {
+      const aimState = lockScreenPos?.aimHitWeakNode ? 'weak' : lockScreenPos?.aimHitKind === 'enemy' ? 'enemy' : 'idle';
+      aimRet.dataset.aimState = aimState;
+      const heatSpread = Math.min(0.28, (Number(player?.weaponHeat) || 0) * 0.0024);
+      const fireSpread = (player?.primaryFireAnimTimer || 0) > 0 ? 0.14 : 0;
+      const scale = (1.0 + heatSpread + fireSpread).toFixed(3);
+      aimRet.style.transform = `translate(-50%, -50%) scale(${scale})`;
+      const dot = aimRet.querySelector('circle');
+      if (dot) dot.setAttribute('fill', aimState === 'weak' ? '#F43F5E' : aimState === 'enemy' ? '#F59E0B' : '#22D3EE');
     }
-    if (odRing && player) {
-      const odR = (player.overdriveTimer || 0) > 0 ? Math.min(1, player.overdriveTimer / 8) : Math.min(1, (player.overdriveCharge || 0) / 100);
-      odRing.setAttribute('stroke-dasharray', `${Math.round(odR * 32)} 240`);
+
+    // Subtle muzzle-obstruction pip shown ONLY when an obstacle blocks the offset gun barrel (<28m)
+    if (muzzlePip) {
+      const mp = lockScreenPos?.muzzlePip;
+      if (mp && mp.visible && Number.isFinite(mp.x) && Number.isFinite(mp.y) && !inLookDevMode && screen === 'PLAYING') {
+        muzzlePip.style.opacity = '0.88';
+        muzzlePip.style.left = `${Math.round(mp.x)}px`;
+        muzzlePip.style.top = `${Math.round(mp.y)}px`;
+      } else {
+        muzzlePip.style.opacity = '0';
+      }
     }
-    if (hasLock) {
+
+    // World-locked target acquisition bracket (STRICTLY at target's exact projected screen coords — ZERO sideways teleport!)
+    if (hasLock && !inLookDevMode && screen === 'PLAYING') {
       const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -250,30 +286,32 @@ export function createV3HudReticleController({ hudEl } = {}) {
       const sz = _cachedSzRect;
       const szL = sz.width > 80 ? sz.left : 0;
       const szT = sz.height > 80 ? sz.top : 0;
-      const szR = sz.width > 80 ? sz.right : vw;
-      const szB = sz.height > 80 ? sz.bottom : vh;
-      const szW = Math.max(1, szR - szL);
-      const szH = Math.max(1, szB - szT);
-      let lx = Math.max(szL + 48, Math.min(szR - 48, Number(lockScreenPos.x)));
-      let ly = Math.max(szT + 64, Math.min(szB - 88, Number(lockScreenPos.y)));
-      const nx = (lx - szL) / szW;
-      const ny = (ly - szT) / szH;
-      let op = 1;
-      // Offset reticle outside player mech central silhouette envelope so it never overlaps helmet/dorsal pack/knee
-      if (nx >= 0.36 && nx <= 0.56 && ny >= 0.24 && ny <= 0.86) {
-        lx = nx < 0.46 ? szL + szW * 0.34 : szL + szW * 0.58;
-        op = 0.65;
-      }
-      ret.style.opacity = String(op); ret.style.left = `${Math.round(lx - szL)}px`; ret.style.top = `${Math.round(ly - szT)}px`;
-      [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
+      const lx = Math.max(szL + 36, Math.min((sz.width > 80 ? sz.right : vw) - 36, Number(lockScreenPos.x)));
+      const ly = Math.max(szT + 48, Math.min((sz.height > 80 ? sz.bottom : vh) - 64, Number(lockScreenPos.y)));
+      ret.style.opacity = '1';
+      ret.style.left = `${Math.round(lx - szL)}px`;
+      ret.style.top = `${Math.round(ly - szT)}px`;
+      [diamond, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
+      if (core) core.setAttribute('opacity', '0');
       const pct = Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0));
-      arc?.setAttribute('stroke-dasharray', `${Math.round(pct * 132)} 214`);
-      arc?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#F59E0B');
-      diamond?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#22D3EE');
+      arc?.setAttribute('stroke-dasharray', `${Math.round(pct * 108)} 176`);
+      arc?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#22D3EE');
+      diamond?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#F59E0B');
+      if (lockHpFill) {
+        lockHpFill.style.width = `${Math.round(Math.max(0, Math.min(1, lockScreenPos.hpRatio ?? 1)) * 100)}%`;
+        lockHpFill.style.background = lockScreenPos.staggered ? '#EF4444' : '#F59E0B';
+      }
+      if (lockDist) {
+        lockDist.textContent = Number.isFinite(lockScreenPos.distM) ? `${Math.round(lockScreenPos.distM)}M` : '';
+      }
     } else if (hasThreat) {
       ret.style.opacity = '1'; ret.style.left = '50%'; ret.style.top = '50%';
       [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '0'));
-    } else ret.style.opacity = '0';
+      if (lockDist) lockDist.textContent = '';
+    } else {
+      ret.style.opacity = '0';
+      if (lockDist) lockDist.textContent = '';
+    }
   };
 
   const getHudMetrics = () => {

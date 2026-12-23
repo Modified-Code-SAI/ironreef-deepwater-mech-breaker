@@ -201,7 +201,7 @@ async function main() {
     const hasOpsTab = await page.evaluate(() => document.querySelectorAll('[data-op-id]').length >= 5);
     const viewportsTested = {};
     let all4ViewportsPass = true;
-    for (const [vw, vh] of [[1280, 720], [1920, 1080], [2560, 1440], [5120, 1440]]) {
+    for (const [vw, vh] of [[1280, 720], [1280, 800], [1920, 1080], [2560, 1440], [5120, 1440]]) {
       await page.setViewportSize({ width: vw, height: vh });
       await page.waitForTimeout(160);
       const okVp = await page.evaluate(() => {
@@ -209,14 +209,17 @@ async function main() {
         const r = c?.getBoundingClientRect?.();
         const deck = document.getElementById('ir-v8-command-deck');
         const dr = deck?.getBoundingClientRect?.();
-        return Boolean(r && r.width >= 1000 && r.height >= 500 && deck?.dataset?.open === 'true' && dr && dr.width <= window.innerWidth + 1);
+        const sz = document.getElementById('hud-safezone');
+        const sr = sz?.getBoundingClientRect?.();
+        const uwOk = window.innerWidth < 3000 || (sr && sr.width <= 2562);
+        return Boolean(r && r.width >= 1000 && r.height >= 500 && deck?.dataset?.open === 'true' && dr && dr.width <= window.innerWidth + 1 && uwOk);
       });
       viewportsTested[`${vw}x${vh}`] = okVp;
       if (!okVp) all4ViewportsPass = false;
     }
     const viewport1080pPass = Boolean(viewportsTested['1920x1080']);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(500);
     await page.click('#ir-v8-deck-close');
     await page.waitForTimeout(200);
 
@@ -361,16 +364,88 @@ async function main() {
       const s = window.__GAME_DEBUG__?.netcode?.getStatus?.();
       return s?.connected === true && s?.role === 'client';
     }, null, { timeout: 12000 });
+    await tab2.waitForTimeout(250);
+    const preFailover = await tab2.evaluate(() => {
+      const g = window.inspectGame?.() || {};
+      return { tick: g.tick ?? 0, alphaScore: g.teamScores?.alpha ?? 0, enemiesAlive: g.counts?.enemiesAlive ?? 0 };
+    });
     await tab1.close({ runBeforeUnload: true });
     await tab2.waitForFunction(() => window.__GAME_DEBUG__?.netcode?.getStatus?.()?.role === 'host', null, { timeout: 12000 });
-    const mpOk = true;
+    await tab2.waitForTimeout(350);
+    const postFailover = await tab2.evaluate(() => {
+      const g = window.inspectGame?.() || {};
+      return {
+        tick: g.tick ?? 0,
+        alphaScore: g.teamScores?.alpha ?? 0,
+        players: g.counts?.players ?? 0,
+        enemiesAlive: g.counts?.enemiesAlive ?? 0,
+        playerAlive: Boolean(g.player?.alive),
+        posFinite: Array.isArray(g.player?.pos) && g.player.pos.every(Number.isFinite),
+      };
+    });
+    const mpContinuity = {
+      preFailover,
+      postFailover,
+      pass: postFailover.tick > preFailover.tick && postFailover.players >= 1 && postFailover.enemiesAlive > 0 && postFailover.playerAlive && postFailover.posFinite && postFailover.alphaScore >= preFailover.alphaScore,
+    };
+    const mpOk = Boolean(mpContinuity.pass);
     await mpCtx.close();
 
+    // 8. Live v11.0 Feature Verification (Audio DSP unity bypass, [Tab] shoulder swap, strict reticle, Hangar Mk I -> Mk II + Dual-HUD sync)
+    const v11Page = await ctx.newPage();
+    v11Page.on('pageerror', (e) => errors.push(`[v11:page] ${e?.message || e}`));
+    await v11Page.goto(`${srv.baseUrl}/?agent=1&title=1`, { waitUntil: 'domcontentloaded' });
+    await waitBootDone(v11Page);
+    await v11Page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('ironreef_profile_v1') || '{}');
+      raw.salvageBank = 1200;
+      localStorage.setItem('ironreef_profile_v1', JSON.stringify(raw));
+    });
+    await v11Page.reload({ waitUntil: 'domcontentloaded' });
+    await waitBootDone(v11Page);
+    await v11Page.click('#ir-v8-btn-continue');
+    await v11Page.waitForTimeout(800);
+    const v11Before = await v11Page.evaluate(() => {
+      const g = window.inspectGame?.() || {};
+      const lock = document.getElementById('ir-lock-reticle');
+      const aim = document.getElementById('ir-aim-reticle');
+      return {
+        audio: g.audioDiagnostics,
+        cam: g.cameraState,
+        aimVisible: aim ? getComputedStyle(aim).display !== 'none' : false,
+        lockOpacity: lock ? getComputedStyle(lock).opacity : '0',
+        suitBefore: g.suitState,
+      };
+    });
+    await v11Page.keyboard.press('Tab');
+    await v11Page.waitForTimeout(250);
+    const sideAfter = await v11Page.evaluate(() => window.inspectGame?.()?.cameraState?.shoulderSide);
+    await v11Page.evaluate(() => window.__ironreefV8?.openCommandDeck?.('hangar'));
+    await v11Page.waitForTimeout(250);
+    await v11Page.click('#ir-v11-upgrade-suit-btn');
+    await v11Page.waitForTimeout(300);
+    await v11Page.evaluate(() => window.__ironreefV8?.closeCommandDeck?.());
+    await v11Page.waitForTimeout(200);
+    const v11After = await v11Page.evaluate(() => ({
+      suitAfter: window.inspectGame?.()?.suitState,
+      pill: document.getElementById('ir-v8-suit-pill')?.textContent || '',
+      depthState: document.getElementById('ir-depth-val')?.dataset?.state || '',
+    }));
+    await v11Page.close();
+    const v11Checks = {
+      audioUnityBypass: v11Before.audio?.tinnitusType === 'peaking' && v11Before.audio?.tinnitusGainDb === 0 && (v11Before.audio?.masterGain || 0) > 0.5,
+      cameraClear: (v11Before.cam?.effectiveTrailDist || 0) > 2.25 && sideAfter !== v11Before.cam?.shoulderSide,
+      reticleClean: Boolean(v11Before.aimVisible && v11Before.lockOpacity === '0'),
+      suitUpgradeSynced: v11After.suitAfter?.tier === 2 && v11After.suitAfter?.ratedDepthM === 650 && v11After.pill.includes('MK II') && v11After.depthState !== 'crush',
+    };
+    const v11AllPass = Object.values(v11Checks).every(Boolean);
+
     const report = {
-      version: '10.0.0',
+      version: '11.0.0',
       generatedAt: new Date().toISOString(),
       generatedAtIso: new Date().toISOString(),
-      pass: errors.length === 0 && externalRequests.length === 0 && gate2.pass && settingsState.screen === 'PAUSED' && settingsState.pauseVisible && mapTabOpen && hasSearchBox && journalSearchFocusRetained && reducedMotionCssPresent && all4ViewportsPass && hasOpsTab && gBefore !== gAfter && rtlCheck.dir === 'rtl' && rtlCheck.ctaLocalized && mpOk && rotatingSeedResetOk && heapSlopeMbPerRestart <= 0.10 && gpuGeometryDrift === 0 && gpuTextureDrift === 0 && perfSample.avgWorkMs <= 6.5 && perfSample.p95WorkMs <= 16.67,
+      pass: errors.length === 0 && externalRequests.length === 0 && gate2.pass && settingsState.screen === 'PAUSED' && settingsState.pauseVisible && mapTabOpen && hasSearchBox && journalSearchFocusRetained && reducedMotionCssPresent && all4ViewportsPass && hasOpsTab && gBefore !== gAfter && rtlCheck.dir === 'rtl' && rtlCheck.ctaLocalized && mpOk && v11AllPass && rotatingSeedResetOk && heapSlopeMbPerRestart <= 0.10 && gpuGeometryDrift === 0 && gpuTextureDrift === 0 && perfSample.avgWorkMs <= 6.5 && perfSample.p95WorkMs <= 16.67,
+      v11Checks,
       consoleErrors: errors.length,
       consoleErrorCount: errors.length,
       errors,
@@ -393,7 +468,7 @@ async function main() {
       gpuTextureDrift,
       memory: { heapSamplesMb: heapSamples, drawCallSamples, gpuGeometrySamples, gpuTextureSamples, rotatingSeedResetOk, heapSlopeMbPerRestart, gpuGeometryDrift, gpuTextureDrift, gpuMemory },
       rtl: rtlCheck,
-      multiplayer: { roomCode, failoverPassed: mpOk },
+      multiplayer: { roomCode, failoverPassed: mpOk, mpContinuity },
       // Flat top-level fields expected by `run_bot_playtest.mjs --analyze`:
       episodes: gate2.skilled.episodes,
       skilledWinRate: +(gate2.skilled.winRatePct / 100).toFixed(4),

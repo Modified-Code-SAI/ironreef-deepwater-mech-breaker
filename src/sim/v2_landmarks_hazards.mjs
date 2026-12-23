@@ -1,6 +1,6 @@
 // Pure deterministic v2.0 Hero Landmarks (Sunken Kelp Cathedral Arch, Breached Dreadnought
-// Reactor Bay, Hadopelagic Caldera Ring), Dynamic Hazards (Thermocline Shear Currents,
-// Toxic Brine Pools with 5x Hadal rim relics), Depth-Tier Relics, and 8 Wreck SOS Beacons.
+// Reactor Bay, Hadal Abyssal Citadel), Dynamic Hazards (Thermocline Shear Currents,
+// Toxic Brine Pools with 6x Hadal rim relics), Depth-Tier Relics, and 8 Wreck SOS Beacons.
 // Zero DOM / Zero Three.js dependencies.
 
 import { SECTOR_SIZE } from './constants.mjs';
@@ -9,9 +9,9 @@ import { DEPTH_RELIC_TIERS, getDepthRelicTier } from './v2_augments.mjs';
 import { getCursedRelicTierForDepth } from './v3_cursed_relics.mjs';
 
 export const HERO_LANDMARK_SPECS = Object.freeze({
-  kelp_cathedral_arch: { id: 'kelp_cathedral_arch', name: 'Sunken Kelp Cathedral Arch', code: 'LANDMARK-01', minDepthM: 55, maxDepthM: 120, radiusM: 46, archHeightM: 28, relicTier: 'shallow_core' },
-  dreadnought_reactor_bay: { id: 'dreadnought_reactor_bay', name: 'Breached Dreadnought Reactor Bay', code: 'LANDMARK-02', minDepthM: 145, maxDepthM: 255, radiusM: 60, archHeightM: 34, relicTier: 'twilight_relic' },
-  hadal_caldera_ring: { id: 'hadal_caldera_ring', name: 'Hadopelagic Caldera Ring', code: 'LANDMARK-03', minDepthM: 320, maxDepthM: 520, radiusM: 76, archHeightM: 40, relicTier: 'hadal_artifact' },
+  kelp_cathedral_arch: { id: 'kelp_cathedral_arch', name: 'Sunken Kelp Cathedral Arch', code: 'LANDMARK-01', minDepthM: 55, maxDepthM: 145, radiusM: 46, archHeightM: 28, relicTier: 'shallow_core' },
+  dreadnought_reactor_bay: { id: 'dreadnought_reactor_bay', name: 'Breached Dreadnought Reactor Bay', code: 'LANDMARK-02', minDepthM: 165, maxDepthM: 345, radiusM: 60, archHeightM: 34, relicTier: 'twilight_relic' },
+  hadal_abyss_citadel: { id: 'hadal_abyss_citadel', name: 'Hadal Abyssal Citadel', code: 'LANDMARK-03', minDepthM: 750, maxDepthM: 1800, radiusM: 76, archHeightM: 40, relicTier: 'hadal_artifact' },
 });
 
 export const BRINE_POOL_DPS = 18.0;
@@ -30,18 +30,21 @@ export const WRECK_SOS_CODEX_IDS = Object.freeze([
   'log_sos_cartel_signal',
 ]);
 
-function makeHeroLandmarkObject(id, landmarkType, x, seabedY, z, yaw, scale = 1.0) {
-  const spec = HERO_LANDMARK_SPECS[landmarkType];
+function makeHeroLandmarkObject(id, landmarkType, x, seabedY, z, yaw, scale = 1.0, sampleHeightFn = null, seed = 1337) {
+  const spec = HERO_LANDMARK_SPECS[landmarkType] || HERO_LANDMARK_SPECS.kelp_cathedral_arch;
   const r = spec.radiusM * scale;
   const cy = Math.min(seabedY, clamp(seabedY, -spec.maxDepthM, -spec.minDepthM));
   const colliders = [];
-  const pillarCount = landmarkType === 'hadal_caldera_ring' ? 6 : landmarkType === 'dreadnought_reactor_bay' ? 4 : 3;
+  const pillarCount = landmarkType === 'hadal_abyss_citadel' ? 6 : landmarkType === 'dreadnought_reactor_bay' ? 4 : 3;
   for (let i = 0; i < pillarCount; i++) {
     const ang = yaw + (i / pillarCount) * Math.PI * 2;
     const pr = r * 0.68;
+    const cx = x + Math.cos(ang) * pr;
+    const cz = z + Math.sin(ang) * pr;
+    const gy = typeof sampleHeightFn === 'function' ? sampleHeightFn(cx, cz, seed) : cy;
     colliders.push({
       id: `${id}_col_${i}`, type: landmarkType, landmarkId: id,
-      pos: [x + Math.cos(ang) * pr, cy + 7.5, z + Math.sin(ang) * pr],
+      pos: [cx, gy + 7.5, cz],
       radiusM: landmarkType === 'dreadnought_reactor_bay' ? 9.5 : 8.0,
     });
   }
@@ -66,15 +69,14 @@ function makeHeroLandmarkObject(id, landmarkType, x, seabedY, z, yaw, scale = 1.
 export function getSectorHeroLandmarks(sectorX, sectorZ, seed, sampleHeightFn) {
   const landmarks = [];
   if (sectorX === 0 && sectorZ === -1) {
-    const ky = clamp(sampleHeightFn(-32, -114, seed), -118, -58);
-    landmarks.push(makeHeroLandmarkObject('lm_kelp_cathedral_core', 'kelp_cathedral_arch', -32, ky, -114, 0.35, 1.0));
-    const dy = clamp(sampleHeightFn(82, -204, seed), -250, -152);
-    landmarks.push(makeHeroLandmarkObject('lm_dreadnought_bay_core', 'dreadnought_reactor_bay', 82, dy, -204, -0.52, 1.0));
+    const ky = clamp(sampleHeightFn(-32, -114, seed), -145, -58);
+    landmarks.push(makeHeroLandmarkObject('lm_kelp_cathedral_core', 'kelp_cathedral_arch', -32, ky, -114, 0.35, 1.0, sampleHeightFn, seed));
+    const dy = clamp(sampleHeightFn(82, -204, seed), -340, -165);
+    landmarks.push(makeHeroLandmarkObject('lm_dreadnought_bay_core', 'dreadnought_reactor_bay', 82, dy, -204, -0.52, 1.0, sampleHeightFn, seed));
   } else if (sectorX === 0 && sectorZ === -2) {
-    const cy = clamp(sampleHeightFn(198, -352, seed), -510, -335);
-    landmarks.push(makeHeroLandmarkObject('lm_hadal_caldera_core', 'hadal_caldera_ring', 198, cy, -352, 0.9, 1.0));
+    const cy = clamp(sampleHeightFn(198, -352, seed), -1800, -750);
+    landmarks.push(makeHeroLandmarkObject('lm_hadal_citadel_core', 'hadal_abyss_citadel', 198, cy, -352, 0.9, 1.0, sampleHeightFn, seed));
   } else if (!(sectorX === 0 && sectorZ === 0)) {
-    // 360° Open-Ocean Sandbox: spread Hero Landmarks in all compass quadrants across 2+ km radius (sectors -4..+4 and beyond)
     const inSandboxRing = Math.abs(sectorX) <= 4 && Math.abs(sectorZ) <= 4;
     const isCardinalRing1 = Math.abs(sectorX) + Math.abs(sectorZ) === 1;
     const isChecker = ((sectorX + sectorZ) & 1) === 0;
@@ -85,8 +87,8 @@ export function getSectorHeroLandmarks(sectorX, sectorZ, seed, sampleHeightFn) {
       const lz = (sectorZ + 0.25 + rng() * 0.5) * SECTOR_SIZE;
       const sy = sampleHeightFn(lx, lz, seed);
       const depth = -sy;
-      const type = depth >= 300 ? 'hadal_caldera_ring' : depth >= 135 ? 'dreadnought_reactor_bay' : 'kelp_cathedral_arch';
-      landmarks.push(makeHeroLandmarkObject(`lm_${sectorX}_${sectorZ}`, type, lx, sy, lz, rng() * Math.PI * 2, 0.95 + rng() * 0.2));
+      const type = depth >= 650 ? 'hadal_abyss_citadel' : depth >= 175 ? 'dreadnought_reactor_bay' : 'kelp_cathedral_arch';
+      landmarks.push(makeHeroLandmarkObject(`lm_${sectorX}_${sectorZ}`, type, lx, sy, lz, rng() * Math.PI * 2, 0.95 + rng() * 0.2, sampleHeightFn, seed));
     }
   }
   return landmarks;

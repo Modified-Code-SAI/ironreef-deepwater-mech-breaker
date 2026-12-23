@@ -239,27 +239,27 @@ export function bakeHillshadedBathymetryCanvas(bounds, seed = 1337, w = 520, h =
       const ndotl = Math.max(0, Math.min(1, (nx * lx + ny * ly + nz * lz) / nLen));
       const shade = 0.62 + ndotl * 0.68;
 
-      const t = Math.min(1, d / 480);
-      let r = (12 + (1 - t) * 28) * shade;
-      let g = (28 + (1 - t) * 108) * shade;
-      let b = (56 + (1 - t) * 112) * shade;
+      const t = Math.min(1, d / 1800);
+      let r = (10 + (1 - t) * 30) * shade;
+      let g = (22 + (1 - t) * 114) * shade;
+      let b = (58 + (1 - t) * 110) * shade;
 
-      // Slope-normalized anti-aliased 30m major & 10m minor contour isolines with subtle ridged jitter
-      const ridgePerturb = (Math.sin(x * 0.14 + y * 0.09) * Math.cos(x * 0.07 - y * 0.13)) * 1.45;
+      // Slope-normalized anti-aliased 120m major & 40m minor contour isolines across 0..1850m abyss
+      const ridgePerturb = (Math.sin(x * 0.14 + y * 0.09) * Math.cos(x * 0.07 - y * 0.13)) * 2.4;
       const dCont = Math.max(0, d + ridgePerturb);
-      const dGrad = Math.max(0.35, Math.hypot(dhdx, dhdz) * Math.max(stepX, stepZ));
-      const dist30 = Math.min(dCont % 30, 30 - (dCont % 30));
-      const dist10 = Math.min(dCont % 10, 10 - (dCont % 10));
-      const w30 = Math.max(0, 1 - dist30 / (dGrad * 1.35));
-      const w10 = Math.max(0, 1 - dist10 / (dGrad * 0.95));
-      if (w30 > 0) {
-        r += (d > 380 ? 34 : 30) * w30;
-        g += (d > 380 ? 22 : 88) * w30;
-        b += (d > 380 ? 32 : 106) * w30;
-      } else if (w10 > 0) {
-        r += 10 * w10;
-        g += 26 * w10;
-        b += 34 * w10;
+      const dGrad = Math.max(0.55, Math.hypot(dhdx, dhdz) * Math.max(stepX, stepZ));
+      const distMaj = Math.min(dCont % 120, 120 - (dCont % 120));
+      const distMin = Math.min(dCont % 40, 40 - (dCont % 40));
+      const wMaj = Math.max(0, 1 - distMaj / (dGrad * 1.4));
+      const wMin = Math.max(0, 1 - distMin / (dGrad * 1.0));
+      if (wMaj > 0) {
+        r += (d > 900 ? 28 : 30) * wMaj;
+        g += (d > 900 ? 46 : 88) * wMaj;
+        b += (d > 900 ? 88 : 106) * wMaj;
+      } else if (wMin > 0) {
+        r += 10 * wMin;
+        g += 24 * wMin;
+        b += 36 * wMin;
       }
 
       const idx = (y * w + x) * 4;
