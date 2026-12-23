@@ -8,6 +8,54 @@ import {
   saveKeybinds,
 } from './keybinds.mjs';
 
+export const MIN_MOUSE_SENSITIVITY = 0.10;
+export const MAX_MOUSE_SENSITIVITY = 2.50;
+export const MOUSE_POINTER_LOCK_YAW_RAD_PER_PX = 0.00115;
+export const MOUSE_POINTER_LOCK_PITCH_RAD_PER_PX = 0.00105;
+export const MOUSE_DRAG_YAW_RAD_PER_PX = 0.0016;
+export const MOUSE_DRAG_PITCH_RAD_PER_PX = 0.0014;
+
+export function clampMouseSensitivity(raw, fallback = 1.0) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  const clamped = Math.max(MIN_MOUSE_SENSITIVITY, Math.min(MAX_MOUSE_SENSITIVITY, n));
+  return Math.round(clamped * 20) / 20;
+}
+
+export function filterPointerLockDelta(rawX, rawY, filterState, nowMs) {
+  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) {
+    return { dx: 0, dy: 0, rejected: true };
+  }
+  if (rawX === 0 && rawY === 0) {
+    return { dx: 0, dy: 0, rejected: false };
+  }
+  const mag = Math.hypot(rawX, rawY);
+  const sinceLockMs = nowMs - (filterState.lastLockAcquiredMs ?? -1e9);
+  const dtMs = nowMs - (filterState.lastMoveTimeMs ?? -1e9);
+
+  // Post-lock warp guard: reject Chromium cursor-to-center teleport spikes
+  if (sinceLockMs >= 0 && sinceLockMs < 80 && mag > 120) {
+    return { dx: 0, dy: 0, rejected: true };
+  }
+  // Hard teleport spike guard
+  if (Math.abs(rawX) > 260 || Math.abs(rawY) > 260) {
+    return { dx: 0, dy: 0, rejected: true };
+  }
+  // Isolated recenter-glitch guard
+  const decayedRecent = dtMs > 0 && dtMs < 250
+    ? (filterState.recentMoveMag || 0) * Math.exp(-dtMs / 45)
+    : 0;
+  if (mag > 130 && decayedRecent < 25 && dtMs >= 0 && dtMs < 40) {
+    return { dx: 0, dy: 0, rejected: true };
+  }
+
+  const dx = Math.max(-110, Math.min(110, rawX));
+  const dy = Math.max(-110, Math.min(110, rawY));
+  filterState.recentMoveMag = decayedRecent * 0.55 + Math.hypot(dx, dy) * 0.45;
+  filterState.lastMoveTimeMs = nowMs;
+  return { dx, dy, rejected: false };
+}
+
 let _activePointerLockRequester = null;
 
 /**
@@ -124,9 +172,15 @@ export function createInputController({
     yawDirectAccum: 0,
     pitchDirectAccum: 0,
     dragging: false,
+    hasDragOrigin: false,
     hasHover: false,
     lastX: 0,
     lastY: 0,
+  };
+  const pointerFilterState = {
+    lastLockAcquiredMs: -1e9,
+    lastMoveTimeMs: -1e9,
+    recentMoveMag: 0,
   };
   let wasPointerLocked = false;
   let lastUnlockMs = 0;
@@ -231,7 +285,7 @@ export function createInputController({
       };
 
       const flags = getFlags();
-      const sens = Number(flags.userMouseSensitivity) || 1.0;
+      const sens = clampMouseSensitivity(flags.userMouseSensitivity, 1.0);
       const pitchSign = flags.userInvertPitch ? -1 : 1;
 
       out.strafe = dz(axes[0] || 0);
@@ -366,11 +420,13 @@ export function createInputController({
     mouseState.downRight = false;
     mouseState.downMiddle = false;
     mouseState.dragging = false;
+    mouseState.hasDragOrigin = false;
     mouseState.hasHover = false;
     mouseState.yawAccum = 0;
     mouseState.pitchAccum = 0;
     mouseState.yawDirectAccum = 0;
     mouseState.pitchDirectAccum = 0;
+    pointerFilterState.recentMoveMag = 0;
     oneShotBoost = false;
     oneShotSonar = false;
     oneShotTorpedo = false;
@@ -437,6 +493,9 @@ export function createInputController({
       mouseState.yawDirectAccum = 0;
       mouseState.pitchDirectAccum = 0;
       mouseState.hasHover = false;
+      pointerFilterState.lastLockAcquiredMs = now;
+      pointerFilterState.lastMoveTimeMs = -1e9;
+      pointerFilterState.recentMoveMag = 0;
       callbacks.onPointerLockChange?.(true);
       wasPointerLocked = true;
       return;
@@ -518,16 +577,19 @@ export function createInputController({
     if (e.button === 0) {
       mouseState.downLeft = true;
       mouseState.dragging = true;
+      mouseState.hasDragOrigin = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
     } else if (e.button === 1) {
       e.preventDefault();
       mouseState.downMiddle = true;
+      mouseState.hasDragOrigin = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
       onQuickPingToggle();
     } else if (e.button === 2) {
       mouseState.downRight = true;
+      mouseState.hasDragOrigin = true;
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
       oneShotHarpoon = true;
@@ -546,6 +608,9 @@ export function createInputController({
     } else if (e.button === 2) {
       mouseState.downRight = false;
     }
+    if (!mouseState.dragging && !mouseState.downMiddle && !mouseState.downRight) {
+      mouseState.hasDragOrigin = false;
+    }
   });
 
   window.addEventListener('pointermove', (e) => {
@@ -554,24 +619,32 @@ export function createInputController({
     const fovScale = Number.isFinite(flags.userFov)
       ? Math.tan((Math.max(48, Math.min(92, flags.userFov)) * Math.PI) / 360) / Math.tan((62 * Math.PI) / 360)
       : 1.0;
-    const sens = (Number(flags.userMouseSensitivity) || 1.0) * fovScale;
+    const userSens = clampMouseSensitivity(flags.userMouseSensitivity, 1.0);
+    const sens = userSens * fovScale;
     const pitchSign = flags.userInvertPitch ? -1 : 1;
 
     if (isPointerLocked()) {
-      const mx = Math.max(-220, Math.min(220, e.movementX || 0));
-      const my = Math.max(-220, Math.min(220, e.movementY || 0));
-      mouseState.yawDirectAccum -= mx * 0.0028 * sens;
-      mouseState.pitchDirectAccum -= my * 0.0024 * sens * pitchSign;
+      const filtered = filterPointerLockDelta(e.movementX || 0, e.movementY || 0, pointerFilterState, getNowMs());
+      if (!filtered.rejected) {
+        mouseState.yawDirectAccum -= filtered.dx * MOUSE_POINTER_LOCK_YAW_RAD_PER_PX * sens;
+        mouseState.pitchDirectAccum -= filtered.dy * MOUSE_POINTER_LOCK_PITCH_RAD_PER_PX * sens * pitchSign;
+      }
     } else if (
       (flags.userPointerLock === false || isAgentMode) &&
       (mouseState.dragging || mouseState.downMiddle || mouseState.downRight)
     ) {
-      const dx = e.clientX - mouseState.lastX;
-      const dy = e.clientY - mouseState.lastY;
+      if (!mouseState.hasDragOrigin) {
+        mouseState.lastX = e.clientX;
+        mouseState.lastY = e.clientY;
+        mouseState.hasDragOrigin = true;
+        return;
+      }
+      const dx = Math.max(-110, Math.min(110, e.clientX - mouseState.lastX));
+      const dy = Math.max(-110, Math.min(110, e.clientY - mouseState.lastY));
       mouseState.lastX = e.clientX;
       mouseState.lastY = e.clientY;
-      mouseState.yawDirectAccum -= dx * 0.0036 * sens;
-      mouseState.pitchDirectAccum -= dy * 0.0030 * sens * pitchSign;
+      mouseState.yawDirectAccum -= dx * MOUSE_DRAG_YAW_RAD_PER_PX * sens;
+      mouseState.pitchDirectAccum -= dy * MOUSE_DRAG_PITCH_RAD_PER_PX * sens * pitchSign;
     }
   });
 
@@ -605,8 +678,8 @@ export function createInputController({
     mouseState.yawAccum = 0;
     mouseState.pitchAccum = 0;
 
-    const yawDirectDelta = Math.max(-0.55, Math.min(0.55, mouseState.yawDirectAccum));
-    const pitchDirectDelta = Math.max(-0.55, Math.min(0.55, mouseState.pitchDirectAccum));
+    const yawDirectDelta = Math.max(-0.35, Math.min(0.35, mouseState.yawDirectAccum));
+    const pitchDirectDelta = Math.max(-0.35, Math.min(0.35, mouseState.pitchDirectAccum));
     mouseState.yawDirectAccum = 0;
     mouseState.pitchDirectAccum = 0;
 
@@ -737,6 +810,14 @@ export function createInputController({
     exitGameplayPointerLock: exitLocalPointerLock,
     isPointerLocked,
     clearHeldInputs: clearAllHeldInputs,
+    requeueUnconsumedLookDelta: (yawDelta = 0, pitchDelta = 0) => {
+      if (Number.isFinite(yawDelta)) mouseState.yawDirectAccum += yawDelta;
+      if (Number.isFinite(pitchDelta)) mouseState.pitchDirectAccum += pitchDelta;
+    },
+    getPendingLookDelta: () => ({
+      yaw: Math.max(-0.35, Math.min(0.35, mouseState.yawDirectAccum)),
+      pitch: Math.max(-0.35, Math.min(0.35, mouseState.pitchDirectAccum)),
+    }),
     setAimProviders: ({ getAimWorldPoint: gAim, getAimRay: gRay, getMuzzleWorldHint: gMuzzle } = {}) => {
       if (gAim !== undefined) aimProviders.getAimWorldPoint = gAim;
       if (gRay !== undefined) aimProviders.getAimRay = gRay;

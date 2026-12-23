@@ -40,7 +40,7 @@ import { createV4BootOverlay, createV4MissionGuidanceHud } from './ui/v4_boot_an
 import { createV5PointerLockShield, deriveLockShieldState } from './ui/v5_pointer_lock_shield.mjs';
 
 import { createAssetLoader } from './app/asset_loader.mjs';
-import { createInputController } from './app/input_controller.mjs';
+import { clampMouseSensitivity, createInputController } from './app/input_controller.mjs';
 import { createCameraController, createOceanDome } from './app/camera_controller.mjs';
 import { createVisualSync } from './app/visual_sync.mjs';
 import { createLookDevStage } from './app/lookdev_stage.mjs';
@@ -943,7 +943,7 @@ const ui = createIronreefUI({
     userColorblindMode = prof.colorblindMode || 'default';
     userMotionBlur = Number.isFinite(prof.motionBlur) ? prof.motionBlur : 0.5;
     userHudScale = Number.isFinite(prof.hudScale) ? prof.hudScale : 1.0;
-    userMouseSensitivity = Number(prof.mouseSensitivity) || 1.0;
+    userMouseSensitivity = clampMouseSensitivity(prof.mouseSensitivity, 1.0);
     userInvertPitch = !!prof.invertPitch;
     userLiveryId = prof.selectedLiveryId || userLiveryId;
     highVisibilityMode = !!prof.highVisibility;
@@ -951,7 +951,7 @@ const ui = createIronreefUI({
     audioStudio.setVoVolume?.(prof.voVolume ?? 0.95);
     audioStudio.setUiVolume?.(prof.uiVolume ?? 0.75);
     audioStudio.setAmbienceVolume?.(prof.ambienceVolume ?? 0.80);
-    audioStudio.setMonoDownmix?.(Boolean(prof.monoMix));
+    try { audioStudio.setMonoDownmix?.(Boolean(prof.monoMix)); } catch (_) {}
     audioStudio.setTinnitusNotch?.(Number(prof.tinnitusNotchHz) || 0);
     v8Bridge?.setA11ySettings?.({
       subtitles: prof.subtitles !== false,
@@ -1038,7 +1038,7 @@ const ui = createIronreefUI({
   userColorblindMode = initProf.colorblindMode || 'default';
   userMotionBlur = Number.isFinite(initProf.motionBlur) ? initProf.motionBlur : 0.5;
   userHudScale = Number.isFinite(initProf.hudScale) ? initProf.hudScale : 1.0;
-  userMouseSensitivity = Number(initProf.mouseSensitivity) || 1.0;
+  userMouseSensitivity = clampMouseSensitivity(initProf.mouseSensitivity, 1.0);
   userInvertPitch = !!initProf.invertPitch;
   userLiveryId = initProf.selectedLiveryId || 'pelagic_standard';
   currentOperationId = initProf.selectedOperationId || 'op_1_sunlit_shelf';
@@ -1050,7 +1050,7 @@ const ui = createIronreefUI({
   audioStudio.setVoVolume?.(initProf.voVolume ?? 0.95);
   audioStudio.setUiVolume?.(initProf.uiVolume ?? 0.75);
   audioStudio.setAmbienceVolume?.(initProf.ambienceVolume ?? 0.80);
-  audioStudio.setMonoDownmix?.(Boolean(initProf.monoMix));
+  try { audioStudio.setMonoDownmix?.(Boolean(initProf.monoMix)); } catch (_) {}
   audioStudio.setTinnitusNotch?.(Number(initProf.tinnitusNotchHz) || 0);
   if (typeof document !== 'undefined' && document.documentElement?.dataset) {
     document.documentElement.dataset.reducedMotion = String(Boolean(initProf.reducedMotion));
@@ -1342,10 +1342,9 @@ function animate(nowMs) {
       const localCtrl = lockSt.active
         ? createNeutralControlInput()
         : inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
-      if (netcode.roomCode && !netcode.isHost) {
-        netcode.sendClientInput(localCtrl, ++inputSeq, nowMs);
-        v3Integration.routeLocalControl(localCtrl);
-      }
+      const frameYawDirect = localCtrl.yawDirectDelta || 0;
+      const framePitchDirect = localCtrl.pitchDirectDelta || 0;
+      const sendSnapshot = netcode.roomCode && !netcode.isHost ? { ...localCtrl } : null;
       const remoteInputs = netcode.isHost ? netcode.getRemoteInputs() : {};
       if (!window.__ironreefAllInputs) window.__ironreefAllInputs = {};
       const allInputs = window.__ironreefAllInputs;
@@ -1354,8 +1353,29 @@ function animate(nowMs) {
       allInputs[localPlayerId] = localCtrl;
 
       const simScale = matchState.slowMoTimer > 0 ? Math.max(0.25, Math.min(1.0, matchState.slowMoScale || 0.35)) : 1.0;
+      let simStepsThisFrame = 0;
       const stepRes = fixedEngine.step(rawDt * simScale, (stepDt) => {
         stepMatchSimulation(matchState, allInputs, stepDt);
+        simStepsThisFrame++;
+        if (simStepsThisFrame === 1 && allInputs[localPlayerId]) {
+          const lc = allInputs[localPlayerId];
+          lc.yawDirectDelta = 0;
+          lc.pitchDirectDelta = 0;
+          lc.boost = false;
+          lc.fireHarpoon = false;
+          lc.fireTorpedo = false;
+          lc.fireSonar = false;
+          lc.parry = false;
+          lc.interactBeacon = false;
+          lc.toggleFloodlight = false;
+          lc.overdrive = false;
+          lc.steamVent = false;
+          lc.hydroLaunch = false;
+          lc.releaseTether = false;
+          lc.chooseAugment = null;
+          lc.ping = null;
+          lc.diveBellAction = null;
+        }
         if (matchState.recentEvents?.length) {
           for (let ei = 0; ei < matchState.recentEvents.length; ei++) {
             const ev = matchState.recentEvents[ei];
@@ -1391,6 +1411,13 @@ function animate(nowMs) {
       });
       if (typeof stepRes === 'number') simAlpha = stepRes;
       else if (stepRes && typeof stepRes.alpha === 'number') simAlpha = stepRes.alpha;
+
+      if (simStepsThisFrame === 0 && !lockSt.active && (frameYawDirect !== 0 || framePitchDirect !== 0)) {
+        inputCtrl.requeueUnconsumedLookDelta?.(frameYawDirect, framePitchDirect);
+      } else if (simStepsThisFrame > 0 && sendSnapshot) {
+        netcode.sendClientInput(sendSnapshot, ++inputSeq, nowMs);
+        v3Integration.routeLocalControl(sendSnapshot);
+      }
 
       if (netcode.isHost && netcode.roomCode) {
         netcode.broadcastWorldSnapshot(matchState, nowMs);
@@ -1428,6 +1455,7 @@ function animate(nowMs) {
       userFov,
       userScreenShake,
       alpha: simAlpha,
+      pendingLookDelta: !inTitleMode && !lockSt.active ? inputCtrl.getPendingLookDelta?.() : null,
       occluderMeshes: !inTitleMode ? chunkManager.getOccluderMeshes?.() : null,
     });
 

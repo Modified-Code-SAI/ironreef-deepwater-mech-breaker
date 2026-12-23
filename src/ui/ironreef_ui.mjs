@@ -177,7 +177,13 @@ const STORAGE_KEY = 'ironreef_profile_v1';
 
 const VALID_SCREEN_SHAKES = Object.freeze([1.0, 0.5, 0.0]);
 const VALID_FOVS = Object.freeze([62, 70, 76]);
-const VALID_SENSITIVITIES = Object.freeze([0.65, 0.85, 1.0, 1.3, 1.65]);
+const VALID_SENSITIVITIES = Object.freeze([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]);
+
+function sanitizeMouseSensitivity(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_PROFILE.mouseSensitivity;
+  return Math.round(Math.max(0.10, Math.min(2.50, n)) * 20) / 20;
+}
 const VALID_MOTION_BLURS = Object.freeze([0.0, 0.5, 1.0]);
 const VALID_WINGMAN_MODES = Object.freeze(['solo', 'escort_1', 'escort_2']);
 const WINGMAN_LABELS = Object.freeze({ solo: 'SOLO', escort_1: '+1 WING', escort_2: '+2 WING' });
@@ -350,9 +356,7 @@ export function loadIronreefProfile() {
     const screenShake = VALID_SCREEN_SHAKES.find((v) => Math.abs(v - rawShake) < 0.05) ?? DEFAULT_PROFILE.screenShake;
     const rawFov = Number(parsed?.fov);
     const fov = VALID_FOVS.includes(rawFov) ? rawFov : DEFAULT_PROFILE.fov;
-    const rawSens = Number(parsed?.mouseSensitivity);
-    const mouseSensitivity =
-      VALID_SENSITIVITIES.find((v) => Math.abs(v - rawSens) < 0.05) ?? DEFAULT_PROFILE.mouseSensitivity;
+    const mouseSensitivity = sanitizeMouseSensitivity(parsed?.mouseSensitivity);
     const rawBlur = Number(parsed?.motionBlur);
     const motionBlur =
       VALID_MOTION_BLURS.find((v) => Math.abs(v - rawBlur) < 0.05) ?? DEFAULT_PROFILE.motionBlur;
@@ -1019,6 +1023,60 @@ export function createIronreefUI({
         padding-right: 4px;
         scrollbar-width: thin;
         scrollbar-color: rgba(34, 211, 238, 0.45) rgba(7, 11, 18, 0.4);
+      }
+      .ir-slider-card {
+        background: rgba(7, 11, 18, 0.88);
+        border: 1px solid rgba(34, 211, 238, 0.30);
+        border-left: 3px solid #22D3EE;
+        padding: 7px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ir-slider-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #E2F1F8;
+      }
+      .ir-slider-controls {
+        display: grid;
+        grid-template-columns: 26px 1fr 26px;
+        gap: 6px;
+        align-items: center;
+      }
+      .ir-step-btn {
+        pointer-events: auto;
+        cursor: pointer;
+        width: 26px;
+        height: 24px;
+        padding: 0;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(34, 211, 238, 0.40);
+        color: #22D3EE;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .ir-step-btn:hover {
+        background: rgba(34, 211, 238, 0.18);
+        border-color: #22D3EE;
+      }
+      .ir-range {
+        pointer-events: auto;
+        cursor: pointer;
+        width: 100%;
+        height: 6px;
+        margin: 0;
+        accent-color: #22D3EE;
       }
       .ir-dossier-card {
         padding: 7px 9px;
@@ -1979,8 +2037,19 @@ export function createIronreefUI({
         <button class="ir-seg-btn" data-ptab="CONTROLS" data-active="false">CONTROLS</button>
         <button class="ir-seg-btn" data-ptab="ACCESS" data-active="false">ACCESS</button>
       </div>
-      <div id="ir-ptab-system" style="display:flex;flex-direction:column;gap:7px;">
+      <div id="ir-ptab-system" class="ir-opt-scroll" style="display:flex;flex-direction:column;gap:7px;">
         <button class="ir-btn ir-btn-sm" id="ir-opt-quality"><span>QUALITY: AUTO</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
+        <div class="ir-slider-card" id="ir-opt-sens-card">
+          <div class="ir-slider-head">
+            <span>MOUSE SENSITIVITY</span>
+            <span id="ir-opt-sens-val" style="color:#22D3EE;">1.00X</span>
+          </div>
+          <div class="ir-slider-controls">
+            <button type="button" class="ir-step-btn" id="ir-opt-sens-dec" aria-label="Decrease Mouse Sensitivity">-</button>
+            <input type="range" class="ir-range" id="ir-opt-sens-slider" min="0.10" max="2.50" step="0.05" value="1.00" aria-label="Mouse Sensitivity" />
+            <button type="button" class="ir-step-btn" id="ir-opt-sens-inc" aria-label="Increase Mouse Sensitivity">+</button>
+          </div>
+        </div>
         <button class="ir-btn ir-btn-sm" id="ir-opt-volume"><span>MASTER AUDIO: 85%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-music"><span>MUSIC VOL: 72%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-sfx"><span>SFX VOL: 90%</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
@@ -2546,8 +2615,13 @@ export function createIronreefUI({
     const shakeLabel = profile.screenShake <= 0.01 ? 'OFF' : `${Math.round(profile.screenShake * 100)}%`;
     pauseBlade.querySelector('#ir-opt-shake span').textContent = `SHAKE: ${shakeLabel}`;
     pauseBlade.querySelector('#ir-opt-fov span').textContent = `FOV: ${profile.fov}`;
+    const sens = sanitizeMouseSensitivity(profile.mouseSensitivity ?? 1.0);
     const sensBtn = pauseBlade.querySelector('#ir-opt-sens span');
-    if (sensBtn) sensBtn.textContent = `AIM SENS: ${(profile.mouseSensitivity ?? 1.0).toFixed(2)}X`;
+    if (sensBtn) sensBtn.textContent = `AIM SENS: ${sens.toFixed(2)}X`;
+    const sensSlider = pauseBlade.querySelector('#ir-opt-sens-slider');
+    if (sensSlider) sensSlider.value = sens.toFixed(2);
+    const sensVal = pauseBlade.querySelector('#ir-opt-sens-val');
+    if (sensVal) sensVal.textContent = `${sens.toFixed(2)}X`;
     const invBtn = pauseBlade.querySelector('#ir-opt-invert span');
     if (invBtn) invBtn.textContent = `INVERT PITCH: ${profile.invertPitch ? 'ON' : 'OFF'}`;
     pauseBlade.querySelector('#ir-opt-radio span').textContent = `RADIO COMMS: ${profile.radioComms ? 'ON' : 'OFF'}`;
@@ -3234,13 +3308,34 @@ export function createIronreefUI({
     emitSettingsChange();
   });
 
-  pauseBlade.querySelector('#ir-opt-sens')?.addEventListener('click', () => {
-    onUiSound('confirm');
-    const idx = VALID_SENSITIVITIES.findIndex((v) => Math.abs(v - (profile.mouseSensitivity ?? 1.0)) < 0.05);
-    profile.mouseSensitivity = VALID_SENSITIVITIES[(idx + 1) % VALID_SENSITIVITIES.length];
+  const applyMouseSensitivity = (nextVal, playSound = true) => {
+    profile.mouseSensitivity = sanitizeMouseSensitivity(nextVal);
     saveIronreefProfile(profile);
     renderPauseOptions();
     emitSettingsChange();
+    if (playSound) onUiSound('confirm');
+  };
+
+  pauseBlade.querySelector('#ir-opt-sens-slider')?.addEventListener('input', (e) => {
+    applyMouseSensitivity(e.target?.value, false);
+  });
+
+  pauseBlade.querySelector('#ir-opt-sens-slider')?.addEventListener('change', () => {
+    onUiSound('confirm');
+  });
+
+  pauseBlade.querySelector('#ir-opt-sens-dec')?.addEventListener('click', () => {
+    applyMouseSensitivity((profile.mouseSensitivity ?? 1.0) - 0.05, true);
+  });
+
+  pauseBlade.querySelector('#ir-opt-sens-inc')?.addEventListener('click', () => {
+    applyMouseSensitivity((profile.mouseSensitivity ?? 1.0) + 0.05, true);
+  });
+
+  pauseBlade.querySelector('#ir-opt-sens')?.addEventListener('click', () => {
+    const cur = sanitizeMouseSensitivity(profile.mouseSensitivity ?? 1.0);
+    const nextPreset = VALID_SENSITIVITIES.find((v) => v > cur + 1e-6) ?? VALID_SENSITIVITIES[0];
+    applyMouseSensitivity(nextPreset, true);
   });
 
   pauseBlade.querySelector('#ir-opt-invert')?.addEventListener('click', () => {

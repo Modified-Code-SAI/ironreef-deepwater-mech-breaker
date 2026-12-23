@@ -193,6 +193,7 @@ export function createCameraController({
   let smoothedFovDelta = 0;
   let targetShoulderSign = 1.0; // +1 right shoulder, -1 left shoulder
   let smoothedShoulderSign = 1.0;
+  let smoothedStrafeLead = 0;
   let recoilPitchKick = 0;
   let recoilYawKick = 0;
   let fovPunchDeg = 0;
@@ -314,6 +315,7 @@ export function createCameraController({
   function resetTitleSnap() {
     titleCameraSnapped = false;
     gameplayLookSnapped = false;
+    smoothedStrafeLead = 0;
     clearAllObstructionFades();
   }
 
@@ -349,7 +351,7 @@ export function createCameraController({
 
   function updateGameplayCamera(
     dt,
-    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null, alpha = 1.0 } = {}
+    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null, alpha = 1.0, pendingLookDelta = null } = {}
   ) {
     if (!lp || !matchState) return;
 
@@ -401,10 +403,13 @@ export function createCameraController({
     }
 
     // Smooth full -75..+75 deg vertical pitch tracking with zero gimbal flip or body/reticle occlusion
-    const clampedPitch = THREE.MathUtils.clamp(Number(lp.pitch) || 0, -1.31, 1.31);
+    const pendingYaw = Number.isFinite(pendingLookDelta?.yaw) ? pendingLookDelta.yaw : 0;
+    const pendingPitch = Number.isFinite(pendingLookDelta?.pitch) ? pendingLookDelta.pitch : 0;
+    const renderYaw = (Number(lp.yaw) || 0) + pendingYaw;
+    const clampedPitch = THREE.MathUtils.clamp((Number(lp.pitch) || 0) + pendingPitch, -1.31, 1.31);
     const cosP = Math.cos(clampedPitch);
     const sinP = Math.sin(clampedPitch);
-    const basis = buildBasisFromEuler(lp.yaw, clampedPitch, 0);
+    const basis = buildBasisFromEuler(renderYaw, clampedPitch, 0);
     const magLocked = Boolean(lp.magLocked);
     const speedMps = Array.isArray(lp.vel) ? Math.hypot(lp.vel[0] || 0, lp.vel[1] || 0, lp.vel[2] || 0) : 0;
 
@@ -438,25 +443,28 @@ export function createCameraController({
 
     // Parallel-rail elevated over-the-shoulder rig (mech sits cleanly in lower-left/right third, ZERO reticle occlusion!)
     smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * expF(11.0);
-    recoilPitchKick *= Math.exp(-14.0 * dt);
-    recoilYawKick *= Math.exp(-14.0 * dt);
+    recoilPitchKick *= Math.exp(-18.0 * dt);
+    recoilYawKick *= Math.exp(-18.0 * dt);
 
     const geom = FRAME_CAMERA_GEOMETRY[lp.frameId] || FRAME_CAMERA_GEOMETRY.breaker;
     const uwPull = camera.aspect > 2.1 ? Math.min(1.6, (camera.aspect - 2.1) * 1.05) : 0;
     const baseTrailDist = (magLocked ? geom.trailDist - 1.1 : geom.trailDist) + uwPull + ((lp.boostActiveTimer || 0) > 0 ? 1.6 : lp.inSlipstream ? 0.9 : 0);
     const effShoulder = (magLocked ? geom.adsOffset : geom.shoulderOffset) * smoothedShoulderSign;
-    const horizRightX = Math.cos(lp.yaw);
-    const horizRightZ = -Math.sin(lp.yaw);
-    const horizBackX = Math.sin(lp.yaw);
-    const horizBackZ = Math.cos(lp.yaw);
+    const horizRightX = Math.cos(renderYaw);
+    const horizRightZ = -Math.sin(renderYaw);
+    const horizBackX = Math.sin(renderYaw);
+    const horizBackZ = Math.cos(renderYaw);
 
-    // Subtle strafe lead (<= 0.25m, strictly keeps mech clear of center reticle)
+    // Smoothly damped subtle strafe lead (<= 0.25m, strictly keeps mech clear of center reticle)
     const rawStrafeSpeed = Array.isArray(lp.vel) ? lp.vel[0] * horizRightX + lp.vel[2] * horizRightZ : 0;
-    const strafeLead = THREE.MathUtils.clamp(rawStrafeSpeed * 0.015, -0.25, 0.25);
+    const targetStrafeLead = THREE.MathUtils.clamp(rawStrafeSpeed * 0.015, -0.25, 0.25);
+    smoothedStrafeLead = !gameplayLookSnapped
+      ? targetStrafeLead
+      : smoothedStrafeLead + (targetStrafeLead - smoothedStrafeLead) * expF(10.0);
 
-    const pivotX = _tmpScenePos.x + horizRightX * (effShoulder + strafeLead);
+    const pivotX = _tmpScenePos.x + horizRightX * (effShoulder + smoothedStrafeLead);
     const pivotY = _tmpScenePos.y + geom.pivotHeight;
-    const pivotZ = _tmpScenePos.z + horizRightZ * (effShoulder + strafeLead);
+    const pivotZ = _tmpScenePos.z + horizRightZ * (effShoulder + smoothedStrafeLead);
 
     const aimFx = -horizBackX * cosP;
     const aimFy = sinP;
@@ -504,11 +512,18 @@ export function createCameraController({
       resolvedDist = Math.min(resolvedDist, Math.max(2.4, tCeil));
     }
 
-    effectiveTrailDist = resolvedDist;
+    // Asymmetric spring-arm damping: fast pull-in to avoid clipping, smooth recovery without pumping
+    if (!gameplayLookSnapped) {
+      effectiveTrailDist = resolvedDist;
+    } else if (resolvedDist < effectiveTrailDist) {
+      effectiveTrailDist += (resolvedDist - effectiveTrailDist) * expF(28.0);
+    } else {
+      effectiveTrailDist += (resolvedDist - effectiveTrailDist) * expF(7.5);
+    }
     _tmpCamDesired.set(
-      pivotX - aimFx * resolvedDist,
-      pivotY - aimFy * resolvedDist,
-      pivotZ - aimFz * resolvedDist
+      pivotX - aimFx * effectiveTrailDist,
+      pivotY - aimFy * effectiveTrailDist,
+      pivotZ - aimFz * effectiveTrailDist
     );
     const postWorldX = _tmpCamDesired.x + floatingOrigin.originX;
     const postWorldZ = _tmpCamDesired.z + floatingOrigin.originZ;
@@ -525,15 +540,8 @@ export function createCameraController({
       _tmpCamDesired.z += horizBackZ * ease * 9.0;
     }
 
-    const followH = expF(magLocked ? 22.0 : 18.0);
-    const followV = expF(magLocked ? 18.0 : 14.0);
-    if (!gameplayLookSnapped) {
-      camera.position.copy(_tmpCamDesired);
-    } else {
-      camera.position.x += (_tmpCamDesired.x - camera.position.x) * followH;
-      camera.position.z += (_tmpCamDesired.z - camera.position.z) * followH;
-      camera.position.y += (_tmpCamDesired.y - camera.position.y) * followV;
-    }
+    // Zero-lag orbital camera placement around the mech anchor (eliminates chord-swing whip & post-stop drift)
+    camera.position.copy(_tmpCamDesired);
     const clampedCurY = Math.max(postGroundY - 0.15, Math.min(ceilSceneY + 0.15, camera.position.y));
     camera.position.y = clampedCurY;
 
@@ -560,9 +568,9 @@ export function createCameraController({
 
     // Parallel-rail look target snapped immediately on mouse look (eliminates rapid-snap aim lag)
     _tmpCamLook.set(
-      unshakenLookX + basis.right[0] * (recoilYawKick * 12.0),
+      unshakenLookX + basis.right[0] * (recoilYawKick * 4.0),
       unshakenLookY + recoilPitchKick * lookDist,
-      unshakenLookZ + basis.right[2] * (recoilYawKick * 12.0)
+      unshakenLookZ + basis.right[2] * (recoilYawKick * 4.0)
     );
     smoothedGameplayLookAt.copy(_tmpCamLook);
     gameplayLookSnapped = true;
@@ -582,6 +590,7 @@ export function createCameraController({
 
   function resetGameplaySnap() {
     gameplayLookSnapped = false;
+    smoothedStrafeLead = 0;
   }
 
   return {
