@@ -530,18 +530,20 @@ export class OceanChunkManager {
     this._kelpGeo = createGiantKelpRibbonGeometry(THREE);
     this._kelpMat = new THREE.MeshStandardMaterial({
       map: createKelpFrondFallbackTexture(512, THREE),
-      color: 0xd9e89c,
+      color: 0x8e963a,
+      emissive: new THREE.Color('#282b08'),
+      emissiveIntensity: 0.22,
       transparent: false,
       alphaTest: 0.24,
       side: THREE.DoubleSide,
-      roughness: 0.74,
-      metalness: 0.02,
+      roughness: 0.82,
+      metalness: 0.0,
     });
     this._applyFoliageShader(this._kelpMat, {
       swaySpeed: 1.05,
       swayAmplitude: 0.42,
-      subsurfaceColor: '#c4e878',
-      subsurfaceStrength: 0.65,
+      subsurfaceColor: '#a6b63e',
+      subsurfaceStrength: 0.32,
       bendRadius: 5.8,
       bendStrength: 1.55,
       sightlineFadeRadius: 2.8,
@@ -600,28 +602,28 @@ export class OceanChunkManager {
     });
     this._streamSpriteTextures(this._seaFanMat, 'gorgonian_seafan', 0.85);
 
-    // 4. Abyssal Whip-Corals & Hydrothermal Tube-Worm Colonies
+    // 4. Abyssal Whip-Corals & Hydrothermal Tube-Worm Colonies (natural benthic chitin & crimson plumes — zero neon cyan wireframe!)
     this._deepFloraMat = new THREE.MeshStandardMaterial({
       map: createDeepFloraFallbackTexture(512, THREE),
-      color: 0xcffafe,
-      emissive: new THREE.Color('#0891b2'),
-      emissiveIntensity: 0.42,
+      color: 0x8a95a0,
+      emissive: new THREE.Color('#3a181e'),
+      emissiveIntensity: 0.14,
       transparent: false,
-      alphaTest: 0.20,
+      alphaTest: 0.24,
       side: THREE.DoubleSide,
-      roughness: 0.62,
-      metalness: 0.06,
+      roughness: 0.78,
+      metalness: 0.04,
     });
     this._applyFoliageShader(this._deepFloraMat, {
       swaySpeed: 0.72,
       swayAmplitude: 0.24,
-      subsurfaceColor: '#22d3ee',
-      subsurfaceStrength: 0.65,
+      subsurfaceColor: '#7c2d12',
+      subsurfaceStrength: 0.18,
       bendRadius: 4.6,
       bendStrength: 1.15,
       sightlineFadeRadius: 2.2,
-      causticIntensity: 0.25,
-      sonarBoost: 0.18,
+      causticIntensity: 0.18,
+      sonarBoost: 0.14,
     });
     this._streamSpriteTextures(this._deepFloraMat, 'deep_whip_tubeworm', 0.85);
   }
@@ -658,7 +660,7 @@ export class OceanChunkManager {
     const uvs = new Float32Array((segs + 1) * vertsPerRow * 2);
     const indices = new Uint16Array(segs * 6);
     const lengthM = 16.0;
-    const halfWidthM = 0.58;
+    const halfWidthM = 0.12;
 
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
@@ -710,7 +712,7 @@ export class OceanChunkManager {
       uniforms: {
         uTime: slipTimeUniform,
         uColor: { value: new THREE.Color('#38bdf8') },
-        uOpacity: { value: 0.34 },
+        uOpacity: { value: 0.09 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
@@ -1420,13 +1422,16 @@ export class OceanChunkManager {
           yaw: data.seaFanTransforms[o + 4],
         };
         if (data.seaFanTransforms[o + 5] >= 0.5) {
-          // Organic reef/vent colony clustering eliminates uniform cyan confetti grids in deep trenches
-          const wx = data.worldCenterX + entry.lx;
-          const wz = data.worldCenterZ + entry.lz;
-          const cluster = computeOrganicFloraClusterFactor(wx, wz, this.seed, Math.max(0, -entry.y));
-          if (cluster >= 0.16) {
-            entry.scale *= 0.78 + cluster * 0.68;
-            deepItems.push(entry);
+          // Authentic abyssal hydrothermal tubeworms grow strictly at deep vent zones (>= 420m), never on shallow Twilight wrecks!
+          const depthAbs = Math.max(0, -entry.y);
+          if (depthAbs >= 420) {
+            const wx = data.worldCenterX + entry.lx;
+            const wz = data.worldCenterZ + entry.lz;
+            const cluster = computeOrganicFloraClusterFactor(wx, wz, this.seed, depthAbs);
+            if (cluster >= 0.16) {
+              entry.scale *= 0.78 + cluster * 0.68;
+              deepItems.push(entry);
+            }
           }
         } else {
           shallowItems.push(entry);
@@ -2044,9 +2049,9 @@ export class OceanChunkManager {
   }
 
   resetForMatch(newSeed) {
-    this.heroLandmarkManager?.clearMatchEntities?.();
     const s = newSeed >>> 0;
     if (s !== this.seed) {
+      this.heroLandmarkManager?.clearMatchEntities?.();
       this.seed = s;
       for (const key of Array.from(this._chunks.keys())) this._disposeChunk(key);
       for (const sectorRec of this._loadedSectors.values()) {

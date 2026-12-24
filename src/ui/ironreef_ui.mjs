@@ -773,14 +773,14 @@ export function createIronreefUI({
         border-color: #22D3EE;
         border-left-color: #22D3EE;
         background: linear-gradient(90deg, rgba(34, 211, 238, 0.22), rgba(7, 11, 18, 0.92));
-        color: #FFFFFF;
+        color: #F8FAFC;
         transform: skewX(-4deg) translateX(6px);
       }
       .ir-btn[data-primary="true"] {
         border-color: rgba(245, 158, 11, 0.65);
         border-left-color: #F59E0B;
         background: linear-gradient(90deg, rgba(245, 158, 11, 0.24), rgba(7, 11, 18, 0.92));
-        color: #FFFFFF;
+        color: #F8FAFC;
       }
       .ir-btn[data-primary="true"]:hover {
         border-color: #F59E0B;
@@ -1128,7 +1128,7 @@ export function createIronreefUI({
       .ir-seg-btn[data-active="true"] {
         border-color: #22D3EE;
         background: rgba(34, 211, 238, 0.22);
-        color: #FFFFFF;
+        color: #F8FAFC;
       }
       .ir-code-row {
         display: grid;
@@ -1643,7 +1643,7 @@ export function createIronreefUI({
       }
       .ir-title-op:hover {
         border-color: #F59E0B;
-        color: #FFFFFF;
+        color: #F8FAFC;
       }
       .ir-op-strip {
         display: grid;
@@ -1667,7 +1667,7 @@ export function createIronreefUI({
       .ir-op-btn[data-active="true"] {
         border-color: #22D3EE;
         background: rgba(34, 211, 238, 0.22);
-        color: #FFFFFF;
+        color: #F8FAFC;
       }
       .ir-op-sub {
         font-size: 12px;
@@ -1701,7 +1701,7 @@ export function createIronreefUI({
       }
       .ir-livery-btn[data-active="true"] {
         border-color: #F59E0B;
-        color: #FFFFFF;
+        color: #F8FAFC;
         background: rgba(245, 158, 11, 0.16);
       }
       .ir-livery-dot {
@@ -1751,7 +1751,7 @@ export function createIronreefUI({
       /* Auto-fading Contextual Prompt & Handler Vane Radio Callout (shared single slot, <= 5 words) */
       .ir-ctx-prompt {
         position: fixed;
-        bottom: 84px;
+        bottom: 64px;
         left: 50%;
         transform: translateX(-50%) skewX(-4deg);
         padding: 5px 14px;
@@ -2062,6 +2062,7 @@ export function createIronreefUI({
         <button class="ir-btn ir-btn-sm" id="ir-opt-mono"><span>MONO MIX: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-tinnitus"><span>TINNITUS NOTCH: OFF</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-locale"><span>LOCALE: EN-US</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
+        <button class="ir-btn ir-btn-sm" id="ir-opt-glyphs"><span>INPUT GLYPHS: AUTO</span><span class="ir-opt-chev" aria-hidden="true">&gt;</span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-dynrange"><span>AUDIO RANGE: FULL CINEMA</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fps"><span>FPS OVERLAY: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
         <button class="ir-btn ir-btn-sm" id="ir-opt-fullscreen"><span>FULLSCREEN: OFF</span><span class="ir-opt-chev" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2L8.2 6L4 9.8"/></svg></span></button>
@@ -2186,7 +2187,7 @@ export function createIronreefUI({
     if (screen !== 'PLAYING') return;
     const hm = hudEl.querySelector('#ir-hitmarker');
     if (!hm) return;
-    const stroke = isKill ? '#EF4444' : isCrit ? '#FBBF24' : '#FFFFFF';
+    const stroke = isKill ? '#EF4444' : isCrit ? '#FBBF24' : '#F8FAFC';
     hm.querySelectorAll('line').forEach((ln) => ln.setAttribute('stroke', stroke));
     hm.setAttribute('opacity', '1');
     if (hitmarkerTimer) clearTimeout(hitmarkerTimer);
@@ -2574,6 +2575,8 @@ export function createIronreefUI({
     if (tnSpan) tnSpan.textContent = `TINNITUS NOTCH: ${profile.tinnitusNotchHz > 0 ? `${profile.tinnitusNotchHz} HZ` : 'OFF'}`;
     const locSpan = pauseBlade.querySelector('#ir-opt-locale span');
     if (locSpan) locSpan.textContent = `LOCALE: ${getLocale().toUpperCase()}${getTextDir() === 'rtl' ? ' RTL' : ''}`;
+    const glSpan = pauseBlade.querySelector('#ir-opt-glyphs span');
+    if (glSpan) glSpan.textContent = `INPUT GLYPHS: ${(profile.glyphOverride || 'auto').toUpperCase()}`;
     const ssSpan = pauseBlade.querySelector('#ir-opt-subscale span');
     if (ssSpan) ssSpan.textContent = `SUBTITLE SCALE: ${Math.round((profile.subtitleScale || 1.0) * 100)}%`;
     const srSpan = pauseBlade.querySelector('#ir-opt-radar span');
@@ -3211,6 +3214,15 @@ export function createIronreefUI({
     setLocale(nl); setTextDir(nd); applyDocumentDirection(document);
     saveIronreefProfile(profile); renderPauseOptions(); emitSettingsChange();
   });
+  pauseBlade.querySelector('#ir-opt-glyphs')?.addEventListener('click', () => {
+    onUiSound('confirm');
+    const order = ['auto', 'kbm', 'xbox', 'dualsense'];
+    const next = order[(order.indexOf(profile.glyphOverride || 'auto') + 1) % order.length];
+    profile.glyphOverride = next;
+    activeInputDevice = next === 'auto' ? 'kbm' : next;
+    syncHudInputGlyphs(hudEl, activeInputDevice, getKeybinds?.() || null);
+    saveIronreefProfile(profile); renderPauseOptions();
+  });
   pauseBlade.querySelector('#ir-opt-subscale')?.addEventListener('click', () => {
     onUiSound('confirm');
     const opts = [1.0, 1.25, 1.5, 1.75, 2.0];
@@ -3546,7 +3558,8 @@ export function createIronreefUI({
     setMissionGuidance: setMissionGuidanceInternal,
     getHudMetrics: () => v3HudCtrl.getHudMetrics(),
     setInputDevice(deviceFamily = 'kbm') {
-      const next = String(deviceFamily || 'kbm').toLowerCase();
+      const ov = profile.glyphOverride && profile.glyphOverride !== 'auto' ? profile.glyphOverride : null;
+      const next = ov || String(deviceFamily || 'kbm').toLowerCase();
       if (next === activeInputDevice) return;
       activeInputDevice = next;
       syncHudInputGlyphs(hudEl, activeInputDevice, getKeybinds?.() || null);

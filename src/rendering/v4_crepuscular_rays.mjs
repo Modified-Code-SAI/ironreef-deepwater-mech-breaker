@@ -117,14 +117,14 @@ const CREPUSCULAR_FS = /* glsl */ `
     float r1 = 0.5 + 0.5 * sin(s.x * 0.24 + s.y * 0.14 + t * 0.36);
     float r2 = 0.5 + 0.5 * cos(s.x * 0.42 - s.y * 0.28 - t * 0.54);
     float r3 = 0.5 + 0.5 * sin((s.x + s.y) * 0.58 + sheetU * 4.5 + t * 0.65);
-    return clamp(pow(clamp(r1, 0.0001, 1.0), 1.35) * 0.52 + pow(clamp(r2, 0.0001, 1.0), 1.65) * 0.34
-               + pow(clamp(r3, 0.0001, 1.0), 2.0) * 0.18, 0.0, 1.05);
+    return clamp(pow(max(0.0001, clamp(r1, 0.0001, 1.0)), 1.35) * 0.52 + pow(max(0.0001, clamp(r2, 0.0001, 1.0)), 1.65) * 0.34
+               + pow(max(0.0001, clamp(r3, 0.0001, 1.0)), 2.0) * 0.18, 0.0, 1.05);
   }
 
   void main() {
     if (uEnableGodRays < 0.5 || uOpacity < 0.002) discard;
     float ndotv = abs(dot(vViewNrm / max(length(vViewNrm), 0.0001), vViewDir / max(length(vViewDir), 0.0001)));
-    float fresnelFade = pow(clamp(ndotv, 0.0001, 1.0), 1.95);
+    float fresnelFade = pow(max(0.0001, clamp(ndotv, 0.0001, 1.0)), 1.95);
     float edgeX = smoothstep(0.0, 0.28, vUv.x) * (1.0 - smoothstep(0.72, 1.0, vUv.x));
     float axialFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.42, 0.96, vUv.y));
     // Broad player-exclusion fade so shafts never paint milky glare or ruler lines over the mech

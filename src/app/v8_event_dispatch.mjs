@@ -32,13 +32,29 @@ export function dispatchV8SimEvents({
     const ev = events[i];
     if (!ev) continue;
     if (ev.kind === 'projectile_fire' && ev.ownerId === lp?.id) {
-      const sp = toScene(ev.muzzlePos || ev.pos);
-      const dir = ev.aimDir || [0, 0, -1];
+      const basis = buildBasisFromEuler(lp.yaw || 0, lp.pitch || 0, lp.roll || 0);
+      const rawPos = ev.muzzlePos || (ev.pos ? [ev.pos[0], ev.pos[1] + 2.4, ev.pos[2]] : null);
+      const sp = toScene(rawPos);
+      const dir = ev.aimDir || basis.forward;
       if (sp) {
-        weaponVfx.spawnCavitationCone(sp, dir);
-        const basis = buildBasisFromEuler(lp.yaw || 0, lp.pitch || 0, lp.roll || 0);
+        const rx = basis.right[0] * 0.22, ry = basis.right[1] * 0.22, rz = basis.right[2] * 0.22;
+        const fwdOff = 0.55;
+        const fx = sp[0] + dir[0] * fwdOff, fy = sp[1] + dir[1] * fwdOff, fz = sp[2] + dir[2] * fwdOff;
+        weaponVfx.spawnCavitationCone([fx - rx, fy - ry, fz - rz], dir);
+        weaponVfx.spawnCavitationCone([fx + rx, fy + ry, fz + rz], dir);
         weaponVfx.spawnShellCasing(sp, basis.right, basis.up);
-        siltBubbles.emitBubbles(sp, 4, 0.45, 3.2, 0.85);
+        weaponVfx.spawnShellCasing([sp[0] + rx, sp[1] + 0.10, sp[2] + rz], basis.right, basis.up);
+        weaponVfx.spawnShockwaveRing([sp[0] + dir[0] * 1.4, sp[1] + dir[1] * 1.4, sp[2] + dir[2] * 1.4], ev.type === 'torpedo' ? 1.55 : 0.72, 0xdbeafe, dir);
+        if (ev.type === 'torpedo') {
+          weaponVfx.spawnShockwaveRing([sp[0] + dir[0] * 3.6, sp[1] + dir[1] * 3.6, sp[2] + dir[2] * 3.6], 1.35, 0xfbbf24, dir);
+          weaponVfx.spawnShockwaveRing([sp[0] + dir[0] * 5.8, sp[1] + dir[1] * 5.8, sp[2] + dir[2] * 5.8], 1.10, 0xe0f2fe, dir);
+          weaponVfx.spawnSteamPlume([sp[0] + dir[0] * 1.8, sp[1] + dir[1] * 1.8, sp[2] + dir[2] * 1.8], dir, 8);
+          for (let k = 1; k <= 4; k++) {
+            const ang = k * 1.55;
+            siltBubbles.emitBubbles([sp[0] + dir[0] * (k * 2.2) + Math.cos(ang) * 0.45, sp[1] + dir[1] * (k * 2.2) + Math.sin(ang) * 0.45, sp[2] + dir[2] * (k * 2.2)], 5, 0.38, 2.2, 0.92);
+          }
+        }
+        siltBubbles.emitBubbles(sp, 6, 0.55, 3.8, 0.96);
       }
       layeredAudio?.play4LayerWeaponShot(ev.type, ev.pos, canyonFactor);
       const localMesh = findLocalMechRoot();
@@ -52,8 +68,35 @@ export function dispatchV8SimEvents({
       const kickPitch = ev.type === 'torpedo' ? 0.032 : ev.type === 'plasma_lance' ? 0.022 : ev.type === 'rail_flechette' ? 0.026 : 0.011;
       cameraCtrl?.addRecoilKick?.(kickPitch, (Math.random() - 0.5) * kickPitch * 0.45);
       if (ev.type === 'torpedo' || ev.type === 'plasma_lance') cameraCtrl?.addFovPunch?.(1.8);
+    } else if (ev.kind === 'v13_arc_chain' && ev.from && ev.to) {
+      const a = toScene(ev.from), b = toScene(ev.to);
+      if (a && b) {
+        weaponVfx.spawnArcLightning?.([a[0], a[1] + 1.4, a[2]], [b[0], b[1] + 1.4, b[2]]);
+        weaponVfx.spawnShockwaveRing([b[0], b[1] + 1.4, b[2]], 1.4, 0x38bdf8);
+        siltBubbles.emitBubbles([b[0], b[1] + 1.4, b[2]], 8, 0.7, 3.6, 0.9);
+      }
+    } else if (ev.kind === 'v13_parry_nova' && ev.pos) {
+      const np = toScene(ev.pos);
+      if (np) {
+        weaponVfx.spawnShockwaveRing([np[0], np[1] + 1.6, np[2]], 2.8, 0xfbbf24);
+        weaponVfx.spawnSteamPlume([np[0], np[1] + 1.6, np[2]], [0, 0.6, 0], 14);
+        siltBubbles.emitBubbles([np[0], np[1] + 1.6, np[2]], 18, 2.2, 5.0, 1.15);
+      }
+    } else if (ev.kind === 'breach_rip' && ev.attackerId === lp?.id && ev.pos) {
+      const tp = toScene(ev.pos), bp = toScene(lp.pos);
+      if (tp && bp) {
+        const basis = buildBasisFromEuler(lp.yaw || 0, lp.pitch || 0, lp.roll || 0);
+        const startPos = [bp[0] - basis.right[0] * 1.1 + basis.forward[0] * 0.6, bp[1] + 2.4, bp[2] - basis.right[2] * 1.1 + basis.forward[2] * 0.6];
+        const endPos = [tp[0], tp[1] + 1.4, tp[2]];
+        const dx = endPos[0] - startPos[0], dy = endPos[1] - startPos[1], dz = endPos[2] - startPos[2];
+        const l = Math.max(0.001, Math.hypot(dx, dy, dz));
+        weaponVfx.triggerHarpoonBurst(startPos, endPos, 0.58);
+        weaponVfx.spawnShockwaveRing(endPos, 2.55, 0xfffbeb, [dx / l, dy / l, dz / l]);
+        weaponVfx.spawnSteamPlume([bp[0] - basis.forward[0] * 1.4, bp[1] + 2.9, bp[2] - basis.forward[2] * 1.4], [-basis.forward[0], 0.45, -basis.forward[2]], 8);
+        siltBubbles.emitBubbles(endPos, 14, 1.1, 4.5, 1.05);
+      }
     } else if (ev.kind === 'footstep_seabed' && ev.playerId === lp?.id) {
-      siltBubbles.emitSiltBurst(toScene(ev.pos), 6, 2.8, ev.intensity || 0.8);
+      siltBubbles.emitSiltBurst(toScene(ev.pos), 10, 3.4, (ev.intensity || 0.8) * 1.25);
       layeredAudio?.playFootstep(ev.pos, ev.intensity || 0.8);
     } else if (ev.kind === 'hydro_launch' && ev.playerId === lp?.id) {
       siltBubbles.emitSiltBurst(toScene(ev.pos), 12, 4.8, 1.35);

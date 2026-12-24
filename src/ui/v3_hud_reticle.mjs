@@ -20,10 +20,10 @@ export const V3_HUD_CSS = `
 .ir-skill-slot { position: relative; width: 58px; height: 56px; padding-top: 2px; box-sizing: border-box; background: rgba(6, 14, 26, 0.86); border: 1px solid rgba(34, 211, 238, 0.42); clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; color: #E2F1F8; overflow: hidden; }
 .ir-skill-lbl { font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0; color: #BAE6FD; line-height: 1.05; }
 .ir-skill-slot[data-ready="true"] { border-color: #F59E0B; box-shadow: 0 0 12px rgba(245, 158, 11, 0.38); color: #FDE68A; }
-.ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #FFFFFF; }
+.ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #F8FAFC; }
 .ir-skill-charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(245, 158, 11, 0.24); pointer-events: none; transition: height 90ms linear; }
 .ir-skill-key { position: absolute; bottom: 1px; right: 3px; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; color: #F59E0B; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95); }
-.ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: conic-gradient(rgba(13, 10, 18, 0.78) var(--cd-deg, 0deg), transparent 0deg); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; text-shadow: 0 1px 4px #000; pointer-events: none; z-index: 3; }
+.ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: conic-gradient(rgba(13, 10, 18, 0.78) var(--cd-deg, 0deg), transparent 0deg); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; text-shadow: 0 1px 4px #040B14; pointer-events: none; z-index: 3; }
 .ir-skill-cd:empty { display: none; }
 .ir-skill-slot[data-ready-flash="true"] { animation: irCdReadyPulse 160ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes irCdReadyPulse { 0% { box-shadow: 0 0 0 2px #FFFBEB, 0 0 18px rgba(251, 191, 36, 0.85); transform: scale(1.07); } 100% { transform: scale(1); } }
@@ -45,7 +45,7 @@ export const V3_HUD_CSS = `
 .ir-aim-reticle[data-aim-state="enemy"] { filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.72)); }
 .ir-aim-reticle[data-aim-state="weak"] { filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.85)); }
 .ir-lock-reticle { width: 72px; height: 72px; pointer-events: none; transition: opacity 0.08s ease; }
-.ir-lock-meta { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; color: #E2F1F8; text-shadow: 0 1px 3px #000; }
+.ir-lock-meta { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; color: #E2F1F8; text-shadow: 0 1px 3px #040B14; }
 .ir-lock-hp { width: 48px; height: 3px; background: rgba(15,23,42,0.88); border: 1px solid rgba(34,211,238,0.45); overflow: hidden; }
 .ir-lock-hp-fill { height: 100%; width: 100%; background: #F59E0B; }
 .ir-muzzle-pip { position: fixed; width: 14px; height: 14px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; border: 1.5px dashed #F59E0B; border-radius: 50%; box-shadow: 0 0 6px rgba(245,158,11,0.5); z-index: 44; }
@@ -93,7 +93,7 @@ export function buildV3AimReticleHtml() {
     '<line x1="9" y1="28" x2="17" y2="28" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
     '<line x1="39" y1="28" x2="47" y2="28" stroke="#E2F1F8" stroke-width="1.4" stroke-opacity="0.72"/>' +
     '<circle cx="28" cy="28" r="1.5" fill="#22D3EE" fill-opacity="0.92"/>' +
-    '<g id="ir-hitmarker" opacity="0"><line x1="19" y1="19" x2="24.5" y2="24.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="37" y1="19" x2="31.5" y2="24.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="19" y1="37" x2="24.5" y2="31.5" stroke="#FFFFFF" stroke-width="2.2"/><line x1="37" y1="37" x2="31.5" y2="31.5" stroke="#FFFFFF" stroke-width="2.2"/></g></svg>'
+    '<g id="ir-hitmarker" opacity="0"><line x1="19" y1="19" x2="24.5" y2="24.5" stroke="#F8FAFC" stroke-width="2.2"/><line x1="37" y1="19" x2="31.5" y2="24.5" stroke="#F8FAFC" stroke-width="2.2"/><line x1="19" y1="37" x2="24.5" y2="31.5" stroke="#F8FAFC" stroke-width="2.2"/><line x1="37" y1="37" x2="31.5" y2="31.5" stroke="#F8FAFC" stroke-width="2.2"/></g></svg>'
   );
 }
 
@@ -121,7 +121,15 @@ export function deriveShelfAndRelicHudState(player, state) {
   let shelfIndex = 1;
   if (v3?.currentShelf === 'TIER_3_HADAL' || v3?.currentShelf === 3 || depthM >= 285) shelfIndex = 3;
   else if (v3?.currentShelf === 'TIER_2_TWILIGHT' || v3?.currentShelf === 2 || depthM >= 125) shelfIndex = 2;
-  const shelfLabel = shelfIndex === 3 ? 'SHELF III' : shelfIndex === 2 ? 'SHELF II' : 'SHELF I';
+  let shelfLabel = shelfIndex === 3 ? 'SHELF III' : shelfIndex === 2 ? 'SHELF II' : 'SHELF I';
+  if (state?.v8Campaign?.active) {
+    if (depthM >= 1350) shelfLabel = 'HADAL VOID';
+    else if (depthM >= 750) shelfLabel = 'TRENCH';
+    else if (depthM >= 350) shelfLabel = 'CHASM';
+    else if (depthM >= 150) shelfLabel = 'WRECKS';
+    else if (depthM >= 60) shelfLabel = 'KELP';
+    else shelfLabel = 'CORAL REEF';
+  }
 
   const relicsArr = Array.isArray(player?.cursedRelics) ? player.cursedRelics : Array.isArray(player?.carriedRelics) ? player.carriedRelics : null;
   const curseStacks = relicsArr ? Math.max(relicsArr.length, Number(player?.curseStacks) || 0) : Math.max(0, Number(player?.curseStacks) || 0);
@@ -154,33 +162,18 @@ export function createV3HudReticleController({ hudEl } = {}) {
     const ret = hudEl.querySelector('#ir-lock-reticle');
     _cache = {
       cds: [0, 1, 2, 3, 4, 5].map((i) => hudEl.querySelector(`#ir-cd-${i}`)),
-      parrySlot: hudEl.querySelector('#ir-slot-4'),
-      odSlot: hudEl.querySelector('#ir-slot-5'),
-      odBar: hudEl.querySelector('#ir-od-charge-bar'),
-      magBadge: hudEl.querySelector('#ir-badge-mag'),
-      ripBadge: hudEl.querySelector('#ir-badge-rip'),
-      shelfEl: hudEl.querySelector('#ir-shelf-pill'),
-      relicEl: hudEl.querySelector('#ir-relic-pill'),
-      bellEl: hudEl.querySelector('#ir-divebell-prompt'),
-      ret,
-      diamond: ret?.querySelector('#ir-ret-diamond') || null,
-      core: ret?.querySelector('#ir-ret-core') || null,
-      staggerBg: ret?.querySelector('#ir-ret-stagger-bg') || null,
-      arc: ret?.querySelector('#ir-ret-stagger-arc') || null,
-      parryTick: ret?.querySelector('#ir-ret-parry-tick') || null,
-      odRing: ret?.querySelector('#ir-ret-od-ring') || null,
-      threatTick: ret?.querySelector('#ir-ret-threat') || null,
-      lockHpFill: ret?.querySelector('#ir-lock-hp-fill') || null,
-      lockDist: ret?.querySelector('#ir-lock-dist') || null,
-      aimRet: hudEl.querySelector('#ir-aim-reticle'),
+      parrySlot: hudEl.querySelector('#ir-slot-4'), odSlot: hudEl.querySelector('#ir-slot-5'), odBar: hudEl.querySelector('#ir-od-charge-bar'),
+      magBadge: hudEl.querySelector('#ir-badge-mag'), ripBadge: hudEl.querySelector('#ir-badge-rip'),
+      shelfEl: hudEl.querySelector('#ir-shelf-pill'), relicEl: hudEl.querySelector('#ir-relic-pill'), bellEl: hudEl.querySelector('#ir-divebell-prompt'),
+      ret, diamond: ret?.querySelector('#ir-ret-diamond') || null, core: ret?.querySelector('#ir-ret-core') || null,
+      staggerBg: ret?.querySelector('#ir-ret-stagger-bg') || null, arc: ret?.querySelector('#ir-ret-stagger-arc') || null,
+      parryTick: ret?.querySelector('#ir-ret-parry-tick') || null, odRing: ret?.querySelector('#ir-ret-od-ring') || null,
+      threatTick: ret?.querySelector('#ir-ret-threat') || null, lockHpFill: ret?.querySelector('#ir-lock-hp-fill') || null,
+      lockDist: ret?.querySelector('#ir-lock-dist') || null, aimRet: hudEl.querySelector('#ir-aim-reticle'),
       muzzlePip: (() => {
         let p = hudEl.querySelector('#ir-muzzle-obstruction-pip');
         if (!p && typeof document !== 'undefined') {
-          p = document.createElement('div');
-          p.id = 'ir-muzzle-obstruction-pip';
-          p.className = 'ir-muzzle-pip';
-          p.dataset.hudReticle = 'true';
-          hudEl.appendChild(p);
+          p = document.createElement('div'); p.id = 'ir-muzzle-obstruction-pip'; p.className = 'ir-muzzle-pip'; p.dataset.hudReticle = 'true'; hudEl.appendChild(p);
         }
         return p;
       })(),
@@ -189,42 +182,24 @@ export function createV3HudReticleController({ hudEl } = {}) {
   };
   const updateCore6Dock = ({ player, spec, lockScreenPos } = {}) => {
     if (!hudEl || !player || !spec) return;
-    const c = getCache();
-    const pb = player.parryBuffer;
-    const odAct = (player.overdriveTimer || 0) > 0;
-    const odCharge = Math.max(0, Math.min(100, Number(player.overdriveCharge) || 0));
-    const cds = [
-      [player.primaryCooldown || 0, spec.primary?.cooldownSec || 0.2],
-      [player.harpoonCooldown || 0, spec.harpoon?.cooldownSec || 3.5],
-      [player.sonarCooldown || 0, spec.sonar?.cooldownSec || 6.0],
-      [player.torpedoCooldown || 0, spec.torpedo?.cooldownSec || 5.0],
-      [pb?.cooldownTimer || 0, 2.4],
-      [odAct ? player.overdriveTimer : 0, 8.0],
-    ];
+    const c = getCache(), pb = player.parryBuffer, odAct = (player.overdriveTimer || 0) > 0, odCharge = Math.max(0, Math.min(100, Number(player.overdriveCharge) || 0));
+    const cds = [[player.primaryCooldown || 0, spec.primary?.cooldownSec || 0.2], [player.harpoonCooldown || 0, spec.harpoon?.cooldownSec || 3.5], [player.sonarCooldown || 0, spec.sonar?.cooldownSec || 6.0], [player.torpedoCooldown || 0, spec.torpedo?.cooldownSec || 5.0], [pb?.cooldownTimer || 0, 2.4], [odAct ? player.overdriveTimer : 0, 8.0]];
     for (let i = 0; i < 6; i++) {
-      const [rem, maxCd] = cds[i];
-      const el = c?.cds[i];
+      const [rem, maxCd] = cds[i], el = c?.cds[i];
       if (!el) continue;
       if (rem > 0.08 && maxCd > 0.25) {
-        el.style.display = 'flex';
-        el.style.setProperty('--cd-deg', `${Math.round(Math.max(0, Math.min(1, rem / maxCd)) * 360)}deg`);
+        el.style.display = 'flex'; el.style.setProperty('--cd-deg', `${Math.round(Math.max(0, Math.min(1, rem / maxCd)) * 360)}deg`);
         el.textContent = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
       } else el.style.display = 'none';
     }
-    const parrySlot = c?.parrySlot;
-    if (parrySlot) { parrySlot.dataset.active = String(Boolean(pb?.isActive || pb?.isWardGrace)); parrySlot.dataset.ready = String(Boolean(pb?.isActive)); }
-    const odSlot = c?.odSlot;
-    if (odSlot) { odSlot.dataset.active = String(odAct); odSlot.dataset.ready = String(odCharge >= 99 || odAct); }
-    const odBar = c?.odBar;
-    if (odBar) odBar.style.height = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
-    const magBadge = c?.magBadge;
-    if (magBadge) {
-      const canMag = Boolean(player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5));
-      magBadge.style.display = canMag ? 'inline-block' : 'none';
-      magBadge.dataset.tone = player.magLocked ? 'amber' : '';
+    if (c?.parrySlot) { c.parrySlot.dataset.active = String(Boolean(pb?.isActive || pb?.isWardGrace)); c.parrySlot.dataset.ready = String(Boolean(pb?.isActive)); }
+    if (c?.odSlot) { c.odSlot.dataset.active = String(odAct); c.odSlot.dataset.ready = String(odCharge >= 99 || odAct); }
+    if (c?.odBar) c.odBar.style.height = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
+    if (c?.magBadge) {
+      c.magBadge.style.display = (player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5)) ? 'inline-block' : 'none';
+      c.magBadge.dataset.tone = player.magLocked ? 'amber' : '';
     }
-    const ripBadge = c?.ripBadge;
-    if (ripBadge) ripBadge.style.display = lockScreenPos?.staggered ? 'inline-block' : 'none';
+    if (c?.ripBadge) c.ripBadge.style.display = lockScreenPos?.staggered ? 'inline-block' : 'none';
   };
 
   const updateShelfAndRelicPill = ({ player, state, inLookDevMode = false, screen = 'PLAYING' } = {}) => {

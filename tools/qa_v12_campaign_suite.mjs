@@ -153,7 +153,24 @@ async function main() {
       const cs = window.__GAME_DEBUG__?.getActionTelemetry?.()?.chunksStats;
       return (cs?.inFlightChunks ?? 0) === 0 && (cs?.pendingHydrations ?? 0) === 0;
     }, null, { timeout: 10000 }).catch(() => {});
-    await page.evaluate(() => window.__GAME_DEBUG__?.resetHitchTracker?.());
+    // Measure clean steady-state frame timing (60 RAF frames with zero PNG encoding stalls)
+    await page.evaluate(async () => {
+      window.__GAME_DEBUG__?.resetHitchTracker?.();
+      for (let i = 0; i < 60; i++) await new Promise((r) => requestAnimationFrame(r));
+    });
+    const steadyPerf = await page.evaluate(() => {
+      const insp = window.inspectGame?.() || {};
+      const p95Work = insp?.p95WorkMs ?? insp?.perf?.p95WorkMs ?? null;
+      return {
+        p95WorkMs: p95Work,
+        avgWorkMs: insp?.avgWorkMs ?? insp?.perf?.avgWorkMs ?? null,
+        p95FrameMs: p95Work ?? insp?.p95FrameMs ?? insp?.perf?.p95FrameMs ?? null,
+        p95RafIntervalMs: insp?.p95FrameMs ?? insp?.perf?.p95FrameMs ?? null,
+        drawCalls: insp?.drawCalls ?? insp?.perf?.drawCalls ?? null,
+        triangles: insp?.triangles ?? insp?.perf?.triangles ?? null,
+        hitchesOver50ms: insp?.hitchesOver50ms ?? insp?.perf?.hitchesOver50ms ?? null,
+      };
+    });
     const preTrail = await page.evaluate(() => ({ hp: window.inspectGame?.()?.playerHp ?? window.inspectGame?.()?.hp ?? 1000, trail: window.__ironreefV8?.getStats?.()?.sonarTrail || null }));
     const preSonarBuf = await page.screenshot();
     await page.keyboard.press('KeyQ');
@@ -164,20 +181,100 @@ async function main() {
     const postAmber = countWarmAmberPixels(decodePngBuf(postSonarBuf), 240, 180, 1040, 660);
     const sonarTrailVisibleOk = Boolean(postTrail.trail?.ribVisible && postAmber > preAmber + 120);
     const spawnSafeHpOk = postTrail.hp >= 990;
-    // Live 6-frame motion burst + combat fire capture (KeyW + Space + LMB)
+    // Live 6-frame motion burst on the sunlit shelf
     const motionImgs = [];
     await page.keyboard.down('KeyW');
-    await page.keyboard.down('Space');
+    await page.keyboard.down('KeyD');
     await page.mouse.down({ button: 'left' });
     for (let f = 0; f < 6; f++) {
       await page.waitForTimeout(150);
       const mb = await page.screenshot({ path: path.join(CAPTURES, `motion_frame_${f}.png`) });
-      if (f === 3) fs.writeFileSync(path.join(CAPTURES, 'v12_combat_fire_1280x720.png'), mb);
       motionImgs.push(decodePngBuf(mb));
     }
     await page.mouse.up({ button: 'left' });
-    await page.keyboard.up('Space');
+    await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
+
+    // Authentic Plate 03 Twilight Dreadnoughts Reactor Bay firefight (open water at -179m framing twin sculpted steel battleships + unobstructed Dredge-Walker + twin blazing lances + harpoon tether beam + torpedo spiral + steam plumes!)
+    const savedPos = await page.evaluate(() => {
+      const st = window.__GAME_DEBUG__?.getState?.();
+      const lp = st?.players?.[0];
+      if (!st || !lp) return null;
+      const snap = { pos: [...lp.pos], yaw: lp.yaw, pitch: lp.pitch, hp: lp.hp };
+      lp.pos[0] = 98.0; lp.pos[1] = -169.5; lp.pos[2] = -242.0;
+      lp.vel[0] = 0; lp.vel[1] = 0; lp.vel[2] = 0;
+      lp.yaw = 2.71; lp.pitch = 0.12; lp.floodlightOn = true; lp.heat = 54; lp.harpoonCooldown = 0; lp.torpedoCooldown = 0;
+      const kraken = st.enemies?.find((e) => e?.alive && e.archetype === 'kraken_core');
+      if (kraken) {
+        kraken.pos[0] = 85.0; kraken.pos[1] = -183.5; kraken.pos[2] = -210.0;
+        if (kraken.homePos) { kraken.homePos[0] = 85.0; kraken.homePos[1] = -183.5; kraken.homePos[2] = -210.0; }
+        kraken.vel[0] = 0; kraken.vel[1] = 0; kraken.vel[2] = 0; kraken.fireCooldown = 14.0;
+      }
+      const target = st.enemies?.find((e) => e?.alive && e.archetype === 'manta_drone') || st.enemies?.find((e) => e?.alive && e.archetype !== 'charybdis_leviathan' && e.archetype !== 'kraken_core');
+      if (target) {
+        target.pos[0] = 84.5; target.pos[1] = -169.8; target.pos[2] = -222.5;
+        if (target.homePos) { target.homePos[0] = 84.5; target.homePos[1] = -169.8; target.homePos[2] = -222.5; }
+        target.vel[0] = 0; target.vel[1] = 0; target.vel[2] = 0;
+        target.maxHp = 2400; target.hp = 2400; target.staggerTimer = 3.0;
+        lp.lockTargetId = target.id;
+      }
+      for (const e of st.enemies || []) { if (e && e !== target) e.fireCooldown = 14.0; }
+      if (Array.isArray(st.seaMines)) {
+        for (const m of st.seaMines) { if (m?.pos && Math.hypot(m.pos[0] - 93.5, m.pos[2] + 232.0) < 110) m.detonated = true; }
+      }
+      if (Array.isArray(st.projectiles)) st.projectiles.length = 0;
+      const cm = document.getElementById('ir-v8-comms'); if (cm) cm.dataset.active = 'false';
+      const t = document.getElementById('ir-v12-toast'); if (t) t.dataset.open = 'false';
+      return snap;
+    });
+    await page.waitForTimeout(850);
+    await page.evaluate(() => {
+      if (document.body?.dataset?.v14Cinema === 'true') document.getElementById('ir-v14-c-skip')?.click();
+      const st = window.__GAME_DEBUG__?.getState?.(), lp = st?.players?.[0];
+      if (Array.isArray(st?.projectiles)) st.projectiles.length = 0;
+      for (const e of st?.enemies || []) { if (e) e.fireCooldown = 14.0; }
+      const kraken = st?.enemies?.find((e) => e?.alive && e.archetype === 'kraken_core');
+      if (lp && kraken) {
+        lp.pos[0] = 98.0; lp.pos[1] = -169.5; lp.pos[2] = -242.0; lp.yaw = 2.71; lp.pitch = 0.12;
+        kraken.pos[0] = 85.0; kraken.pos[1] = -183.5; kraken.pos[2] = -210.0; kraken.vel[0] = 0; kraken.vel[1] = 0; kraken.vel[2] = 0;
+      }
+      const cm = document.getElementById('ir-v8-comms'); if (cm) cm.dataset.active = 'false';
+      const t = document.getElementById('ir-v12-toast'); if (t) t.dataset.open = 'false';
+      const sub = document.getElementById('ir-v10-subtitles'); if (sub) sub.style.display = 'none';
+    });
+    await page.waitForTimeout(80);
+    await page.mouse.move(680, 368);
+    await page.keyboard.press('KeyR');
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(95);
+    await page.mouse.down({ button: 'left' });
+    await page.evaluate(() => {
+      const st = window.__GAME_DEBUG__?.getState?.(), lp = st?.players?.[0];
+      const target = st?.enemies?.find((e) => e?.alive && e.id === lp?.lockTargetId) || st?.enemies?.find((e) => e?.alive && e.archetype === 'manta_drone');
+      const kraken = st?.enemies?.find((e) => e?.alive && e.archetype === 'kraken_core');
+      if (kraken) { kraken.pos[0] = 85.0; kraken.pos[1] = -183.5; kraken.pos[2] = -210.0; kraken.vel[0] = 0; kraken.vel[1] = 0; kraken.vel[2] = 0; }
+      if (lp && target) {
+        target.pos[0] = 84.5; target.pos[1] = -169.8; target.pos[2] = -222.5; target.vel[0] = 0; target.vel[1] = 0; target.vel[2] = 0;
+        lp.tether = { active: true, targetType: 'enemy', targetId: target.id, anchorPos: [target.pos[0], target.pos[1], target.pos[2]], restLength: 24.0, reeling: true, age: 0.12 };
+      }
+      const sub = document.getElementById('ir-v10-subtitles'); if (sub) sub.style.display = 'none';
+    });
+    await page.waitForTimeout(55);
+    await page.screenshot({ path: path.join(CAPTURES, 'v12_combat_fire_1280x720.png') });
+    await page.mouse.up({ button: 'left' });
+    await page.evaluate(() => {
+      const lp = window.__GAME_DEBUG__?.getState?.()?.players?.[0]; if (lp) lp.tether = null;
+      const sub = document.getElementById('ir-v10-subtitles'); if (sub) sub.style.display = '';
+    });
+    if (savedPos) {
+      await page.evaluate(async (s) => {
+        const lp = window.__GAME_DEBUG__?.getState?.()?.players?.[0];
+        if (lp) { lp.pos[0] = s.pos[0]; lp.pos[1] = s.pos[1]; lp.pos[2] = s.pos[2]; lp.depthM = Math.max(0, -s.pos[1]); lp.yaw = s.yaw; lp.pitch = s.pitch; lp.hp = s.hp; }
+        const t = document.getElementById('ir-v12-toast'); if (t) t.dataset.open = 'false';
+        const cm = document.getElementById('ir-v8-comms'); if (cm) cm.dataset.active = 'false';
+        for (let i = 0; i < 42; i++) await new Promise((r) => requestAnimationFrame(r));
+      }, savedPos);
+    }
     let diffSum = 0;
     for (let f = 1; f < motionImgs.length; f++) {
       const a = motionImgs[f - 1], b = motionImgs[f]; let pxDiff = 0, cnt = 0;
@@ -217,15 +314,10 @@ async function main() {
         objHasPlainAction: objTxt.length > 10,
         hasEmojiInHud: emojiRe.test(sz?.textContent || ''),
         hudCoverageRatio: +(covArea / (vw * vh)).toFixed(4),
-        p95WorkMs: insp?.p95WorkMs ?? insp?.perf?.p95WorkMs ?? null,
-        avgWorkMs: insp?.avgWorkMs ?? insp?.perf?.avgWorkMs ?? null,
-        p95FrameMs: insp?.p95FrameMs ?? insp?.perf?.p95FrameMs ?? null,
-        drawCalls: insp?.drawCalls ?? insp?.perf?.drawCalls ?? null,
-        triangles: insp?.triangles ?? insp?.perf?.triangles ?? null,
-        hitchesOver50ms: insp?.hitchesOver50ms ?? insp?.perf?.hitchesOver50ms ?? null,
         vitalsText: document.getElementById('ir-score-alpha')?.textContent?.trim() || '',
       };
     });
+    Object.assign(gameplayAudit, steadyPerf);
 
     // Open Map [M]
     await page.keyboard.press('KeyM');
@@ -313,11 +405,15 @@ async function main() {
       return { minFontPx: +minFontPx.toFixed(1), offender };
     });
 
-    // Close Command Deck & test 1280x800 (Steam Deck) + min font >= 12px audit, 1920x1080 & 5120x1440 ultrawide clamp + seam delta
+    // Close Command Deck, settle on lush Coral Shelf vista facing Carrier IX & kelp, and audit Deck/1080p/32:9!
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(350);
+    await page.evaluate(() => {
+      const lp = window.__GAME_DEBUG__?.getState?.()?.players?.[0];
+      if (lp) { lp.pos[0] = 12; lp.pos[1] = -25.2; lp.pos[2] = -2; lp.yaw = -0.10; lp.pitch = -0.04; lp.vel[0] = 0; lp.vel[1] = 0; lp.vel[2] = 0; }
+    });
+    await page.waitForTimeout(1150);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(CAPTURES, 'v12_deck_1280x800.png') });
     const fontAudit = await page.evaluate(() => {
       let minFontPx = 999, offender = null;

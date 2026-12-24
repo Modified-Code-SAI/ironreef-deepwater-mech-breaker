@@ -125,7 +125,7 @@ export function createV8BathymetricMap({
     const biomes = [
       ['CORAL SHELF · -25M', 350, -95],
       ['KELP FOREST · -110M', -115, -345],
-      ['DREADNOUGHTS · -260M', 140, -210],
+      ['DREADNOUGHTS · -260M', 290, -252],
       ['MIDNIGHT CHASM · -550M', 300, -470],
       ['ABYSSAL TRENCH · -1,050M', 355, -640],
       ['HADAL VOID · -1,720M', 220, -900],
@@ -150,7 +150,8 @@ export function createV8BathymetricMap({
       if (found && poi.id !== 'poi_dry_dock') {
         ctx.font = '600 12px "Chakra Petch", sans-serif';
         const lbl = poi.name.toUpperCase(), tw = ctx.measureText(lbl).width;
-        const p = placePill([[pt.x + 12, pt.y + 4], [pt.x - tw - 12, pt.y + 4], [pt.x - tw * 0.5, pt.y - 16]], tw, 16, placedBoxes, 118, w - 18, 22, h - 50);
+        const p = placePill([[pt.x + 18, pt.y + 4], [pt.x - tw - 18, pt.y + 4], [pt.x - tw * 0.5, pt.y - 18], [pt.x - tw * 0.5, pt.y + 22]], tw, 17, placedBoxes, 118, w - 18, 22, h - 50);
+        ctx.fillStyle = 'rgba(4,12,24,0.72)'; ctx.fillRect(p.x - 4, p.y - 12, tw + 8, 16);
         ctx.fillStyle = '#E2F1F8'; ctx.fillText(lbl, p.x, p.y);
       }
     }

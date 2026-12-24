@@ -235,30 +235,35 @@ export function applyV8MechKinematics(rig, mechRoot, player, dt = 1 / 60, { show
   const thighR = syncBoneBase(rig, 'thighR');
   const shinL = syncBoneBase(rig, 'shinL');
   const shinR = syncBoneBase(rig, 'shinR');
-  if (thighL) { applyLocalPitch(mechRoot, thighL, clamp(walkSwing + (0.16 + swimOsc * 0.65) * swimBase, -0.44, 0.46)); commitBoneOut(rig, 'thighL'); }
-  if (thighR) { applyLocalPitch(mechRoot, thighR, clamp(-walkSwing + (0.28 - swimOsc * 0.65) * swimBase, -0.44, 0.46)); commitBoneOut(rig, 'thighR'); }
-  if (shinL) { applyLocalPitch(mechRoot, shinL, clamp(-kneeBendL - 0.12 * swimBase, -0.52, 0.08)); commitBoneOut(rig, 'shinL'); }
-  if (shinR) { applyLocalPitch(mechRoot, shinR, clamp(-kneeBendR - 0.18 * swimBase, -0.52, 0.08)); commitBoneOut(rig, 'shinR'); }
+  const readyStance = rig.walkBlend * (1.0 - Math.min(1, speed01 * 2.5));
+  if (thighL) { applyLocalPitch(mechRoot, thighL, clamp(walkSwing - 0.10 * readyStance + (0.16 + swimOsc * 0.65) * swimBase, -0.44, 0.46)); commitBoneOut(rig, 'thighL'); }
+  if (thighR) { applyLocalPitch(mechRoot, thighR, clamp(-walkSwing + 0.12 * readyStance + (0.28 - swimOsc * 0.65) * swimBase, -0.44, 0.46)); commitBoneOut(rig, 'thighR'); }
+  if (shinL) { applyLocalPitch(mechRoot, shinL, clamp(-kneeBendL - 0.14 * readyStance - 0.12 * swimBase, -0.52, 0.08)); commitBoneOut(rig, 'shinL'); }
+  if (shinR) { applyLocalPitch(mechRoot, shinR, clamp(-kneeBendR - 0.16 * readyStance - 0.18 * swimBase, -0.52, 0.08)); commitBoneOut(rig, 'shinR'); }
 
   const hips = syncBoneBase(rig, 'hips');
   if (hips) {
     const bobWalk = Math.abs(Math.sin(stridePhase)) * 0.14 * speed01 * rig.walkBlend;
     const bobSwim = Math.sin(swimPhase * 0.9) * 0.055 * swimBase;
-    hips.position.y = rig.baseHipsY + bobWalk + bobSwim;
+    hips.position.y = rig.baseHipsY - 0.09 * readyStance + bobWalk + bobSwim;
     if (rig.walkBlend < 0.5) {
       applyLocalPitch(mechRoot, hips, clamp((-0.14 - 0.10 * speed01) * swimBase, -0.32, 0.0));
+    } else if (readyStance > 0.05) {
+      applyLocalYaw(mechRoot, hips, 0.08 * readyStance);
     }
     commitBoneOut(rig, 'hips');
   }
 
-  // 4. Spine bracing / cohesive forward dive lean / [R] thermal radiator open pose
+  // 4. Spine bracing / cohesive forward dive lean / athletic ready lean / [R] thermal radiator open pose
   const spine = syncBoneBase(rig, 'spine');
   if (spine) {
-    const diveLean = (-0.08 - 0.08 * speed01) * swimBase;
+    const diveLean = (-0.08 - 0.08 * speed01) * swimBase - 0.06 * readyStance;
     const braceBack = 0.09 * rig.recoilPos + 0.14 * rig.ventPose;
     applyLocalPitch(mechRoot, spine, clamp(diveLean + braceBack, -0.26, 0.24));
     if (rig.walkBlend > 0.05 && speed01 > 0.1) {
       applyLocalYaw(mechRoot, spine, -Math.sin(stridePhase) * 0.09 * speed01 * rig.walkBlend);
+    } else if (readyStance > 0.05) {
+      applyLocalYaw(mechRoot, spine, -0.10 * readyStance);
     }
     commitBoneOut(rig, 'spine');
   }

@@ -80,7 +80,7 @@ export const V3_MENU_CSS = `
 /* Primary Hero CTA (-4deg Chamfered Double-Stroke Blade) */
 .ir-dock-cta {
   pointer-events: auto; cursor: pointer; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 13px 18px; color: #FFFFFF; font-family: 'Orbitron', sans-serif; font-size: 16px; font-weight: 900;
+  padding: 13px 18px; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 16px; font-weight: 900;
   letter-spacing: 0.14em; text-transform: uppercase; transform: skewX(-4deg);
   background-color: rgba(10, 38, 60, 0.92);
   background-image: linear-gradient(90deg, rgba(245, 158, 11, 0.28) 0%, rgba(10, 42, 66, 0.92) 22%, rgba(10, 42, 66, 0.92) 78%, rgba(245, 158, 11, 0.28) 100%);
@@ -111,7 +111,7 @@ export const V3_MENU_CSS = `
   background: rgba(15, 32, 52, 0.76); border: 1px solid rgba(34, 211, 238, 0.32); color: #67E8F9;
   font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 900; transition: background 0.12s ease, border-color 0.12s ease;
 }
-.ir-op-arrow:hover, .ir-op-arrow:focus-visible { background: rgba(34, 211, 238, 0.24); border-color: #F59E0B; color: #FFFFFF; }
+.ir-op-arrow:hover, .ir-op-arrow:focus-visible { background: rgba(34, 211, 238, 0.24); border-color: #F59E0B; color: #F8FAFC; }
 .ir-op-brief-body {
   pointer-events: auto; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden;
   padding: 2px 5px; background: transparent; border: 0; color: #E2F1F8; text-align: left;
@@ -207,7 +207,7 @@ export const V3_MENU_CSS = `
   font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 900; letter-spacing: 0.08em;
   clip-path: polygon(0% 0%, calc(100% - 6px) 0%, 100% 6px, 100% 100%, 6px 100%, 0% calc(100% - 6px));
 }
-.ir-qr-action:hover, .ir-qr-action:focus-visible { background: rgba(245, 158, 11, 0.34); border-color: #FBBF24; color: #FFFFFF; }
+.ir-qr-action:hover, .ir-qr-action:focus-visible { background: rgba(245, 158, 11, 0.34); border-color: #FBBF24; color: #F8FAFC; }
 .ir-ui-root button:focus-visible, .ir-ui-root input:focus-visible, .ir-ui-root .ir-mech-card:focus-visible {
   outline: 2px solid #F59E0B; outline-offset: 2px;
 }

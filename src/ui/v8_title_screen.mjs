@@ -92,7 +92,9 @@ export function createV8TitleScreen({
       const lbl = el.querySelector('#ir-v8-cta-label');
       const sub = el.querySelector('#ir-v8-cta-sub');
       const foot = el.querySelector('#ir-v8-foot');
+      const newBtn = el.querySelector('#ir-v8-btn-new');
       if (lbl) lbl.textContent = t(hasProgress ? 'v8.continue' : 'v8.startCampaign');
+      if (newBtn) newBtn.style.display = hasProgress ? '' : 'none';
       if (sub) sub.textContent = missionLine;
       if (foot) foot.textContent = rankLine;
     },

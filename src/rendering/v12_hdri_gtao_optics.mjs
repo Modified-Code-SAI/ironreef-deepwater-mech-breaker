@@ -25,12 +25,12 @@ export const V12_GTAO_TIER_SPECS = Object.freeze({
     blendIntensity: 0.62,
   }),
   high: Object.freeze({
-    aoScale: 0.50,
-    maxPixels: 768 * 432,
-    samples: 10,
-    pdSamples: 8,
-    pdRings: 2,
-    radius: 1.35,
+    aoScale: 0.35,
+    maxPixels: 426 * 240,
+    samples: 6,
+    pdSamples: 4,
+    pdRings: 1,
+    radius: 1.32,
     distanceExponent: 1.8,
     thickness: 1.0,
     scale: 1.0,
@@ -101,17 +101,23 @@ function computeCappedGtaoSize(rawW, rawH, spec) {
   return [gw, gh];
 }
 
-function hideExcludedSubtree(node, cache) {
+function hideExcludedSubtree(node, cache, camX, camZ) {
   if (!node || !node.visible) return;
-  if (shouldExcludeObjectFromGtao(node)) {
-    node.visible = false;
-    cache.push(node);
-    return;
+  const ud = node.userData;
+  if (ud?.excludeFromGtao || ud?.isVFX || ud?.isVistaLayer || ud?.isCollider || ud?.isCutoutCardCluster || node.name === 'Ironreef_V7AmbientFauna' || node.name === 'Ironreef_V8LivingEcosystem' || node.name === 'Ironreef_V12UnderwaterImmersion' || node.name === 'Ironreef_V2BiolumHazards' || node.isPoints || node.isLine || node.isSprite || (node.isMesh && shouldExcludeObjectFromGtao(node))) {
+    node.visible = false; cache.push(node); return;
+  }
+  if (node.isMesh) {
+    if (node.name && node.name.startsWith('SeabedChunk_')) {
+      const dx = node.position.x - camX, dz = node.position.z - camZ;
+      if (dx * dx + dz * dz > 4096) { node.visible = false; cache.push(node); return; }
+    } else if (node.parent && (node.parent.name === 'Ironreef_V8PoiMarkers' || node.parent.name === 'Ironreef_V2HeroLandmarks')) {
+      const dx = node.position.x - camX, dz = node.position.z - camZ;
+      if (dx * dx + dz * dz > 3025) { node.visible = false; cache.push(node); return; }
+    }
   }
   const kids = node.children;
-  for (let i = 0; i < kids.length; i++) {
-    hideExcludedSubtree(kids[i], cache);
-  }
+  for (let i = 0; i < kids.length; i++) hideExcludedSubtree(kids[i], cache, camX, camZ);
 }
 
 export function installV12FilmicHdriGtaoOptics({
@@ -148,19 +154,34 @@ export function installV12FilmicHdriGtaoOptics({
     gtaoPass.output = GTAOPass.OUTPUT.Default;
     gtaoPass.enabled = true;
 
-    // Fast tree-walk exclusion (skips invisible subtrees & prevents alphaTest/VFX dark halos)
+    // Fast tree-walk exclusion (skips invisible subtrees, VFX, alphaTest & distant >115m terrain chunks)
     gtaoPass._overrideVisibility = function overrideVisibilityFiltered() {
       this._visibilityCache.length = 0;
-      hideExcludedSubtree(this.scene, this._visibilityCache);
+      const cp = this.camera?.position;
+      hideExcludedSubtree(this.scene, this._visibilityCache, cp ? cp.x : 0, cp ? cp.z : 0);
     };
 
-    // Enforce aspect-preserving half-res maxPixels cap even at 5120x1440 ultrawide x DPR
-    const origSetSize = GTAOPass.prototype.setSize;
+    // Enforce aspect-preserving half-res maxPixels cap + 2-frame temporal AO reuse on non-ultra tiers
+    let gtaoTick = 0, gtaoReady = false, prevCamX = 1e9, prevCamY = 1e9, prevCamZ = 1e9;
+    const origSetSize = GTAOPass.prototype.setSize, origRender = GTAOPass.prototype.render;
     gtaoPass.setSize = function setSizeCapped(w, h) {
-      lastRawW = Math.max(16, Number(w) || lastRawW);
-      lastRawH = Math.max(16, Number(h) || lastRawH);
-      const [gw, gh] = computeCappedGtaoSize(lastRawW, lastRawH, activeSpec);
-      origSetSize.call(this, gw, gh);
+      lastRawW = Math.max(16, Number(w) || lastRawW); lastRawH = Math.max(16, Number(h) || lastRawH); gtaoReady = false;
+      const [gw, gh] = computeCappedGtaoSize(lastRawW, lastRawH, activeSpec); origSetSize.call(this, gw, gh);
+    };
+    gtaoPass.render = function renderTemporalGtao(r, writeBuf, readBuf, dt, mask) {
+      const cp = this.camera?.position;
+      const movedSq = cp ? (cp.x - prevCamX) ** 2 + (cp.y - prevCamY) ** 2 + (cp.z - prevCamZ) ** 2 : 99;
+      const tick = gtaoTick++;
+      const stride = movedSq < 0.04 ? 6 : 4;
+      if (gtaoReady && activeTierKey !== 'ultra' && this.output === GTAOPass.OUTPUT.Default && movedSq < 22.0 && (tick % stride) !== 0) {
+        this.copyMaterial.uniforms.tDiffuse.value = readBuf.texture; this.copyMaterial.blending = THREE.NoBlending;
+        this._renderPass(r, this.copyMaterial, this.renderToScreen ? null : writeBuf);
+        this.blendMaterial.uniforms.intensity.value = this.blendIntensity; this.blendMaterial.uniforms.tDiffuse.value = this.pdRenderTarget.texture;
+        this._renderPass(r, this.blendMaterial, this.renderToScreen ? null : writeBuf);
+        return;
+      }
+      if (cp) { prevCamX = cp.x; prevCamY = cp.y; prevCamZ = cp.z; }
+      gtaoReady = true; origRender.call(this, r, writeBuf, readBuf, dt, mask);
     };
 
     composer.insertPass(gtaoPass, 1);
@@ -173,22 +194,8 @@ export function installV12FilmicHdriGtaoOptics({
     if (!gtaoPass) return;
     gtaoPass.enabled = true;
     gtaoPass.blendIntensity = activeSpec.blendIntensity;
-    gtaoPass.updateGtaoMaterial({
-      radius: activeSpec.radius,
-      distanceExponent: activeSpec.distanceExponent,
-      thickness: activeSpec.thickness,
-      scale: activeSpec.scale,
-      samples: activeSpec.samples,
-    });
-    gtaoPass.updatePdMaterial({
-      lumaPhi: 10,
-      depthPhi: 2,
-      normalPhi: 3,
-      radius: 6,
-      radiusExponent: 2,
-      rings: activeSpec.pdRings,
-      samples: activeSpec.pdSamples,
-    });
+    gtaoPass.updateGtaoMaterial({ radius: activeSpec.radius, distanceExponent: activeSpec.distanceExponent, thickness: activeSpec.thickness, scale: activeSpec.scale, samples: activeSpec.samples });
+    gtaoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 2, rings: activeSpec.pdRings, samples: activeSpec.pdSamples });
     gtaoPass.setSize(lastRawW, lastRawH);
     if (pipeline?.bloomPass) pipeline.bloomPass.enabled = true;
     if (renderer) renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -225,6 +232,7 @@ export function installV12FilmicHdriGtaoOptics({
   function applyEnvTexture(id, envRT) {
     if (!scene || !envRT?.texture) return;
     scene.environment = envRT.texture;
+    scene.environmentIntensity = id === 'pelagic_snell_reef' ? 0.42 : 0.68;
     scene.userData._v12RealHdriActive = true;
     hdriLoaded = true;
     activeHdriId = id;

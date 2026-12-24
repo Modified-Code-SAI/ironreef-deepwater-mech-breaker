@@ -3,6 +3,8 @@
 // 8 Side Quest hex markers, and interactive Legend / Track / Dry-Dock bar.
 
 import { V12_SIDE_QUESTS, getQuestWorldPos } from '../sim/v12_wayfinding_and_quests.mjs';
+import { V13_APEX_HUNTS, V13_EXTRA_POIS } from '../sim/v13_campaign_catalog.mjs';
+import { getApexHuntWorldPos } from '../sim/v13_sovereign_campaign.mjs';
 
 export function drawV12MapOverlays(ctx, {
   w,
@@ -92,6 +94,35 @@ export function drawV12MapOverlays(ctx, {
     ctx.lineWidth = tracked ? 2.4 : 1.6;
     ctx.strokeStyle = done ? '#5EEAD4' : '#2DD4BF';
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2b. v13 Deep-Ocean Extra POIs (16) & 6 Named Apex World Boss Hunts (crimson reticles)
+  const v13 = lastState?.v13Campaign || {};
+  const extraFound = new Set(v13.discoveredExtraPoiIds || []);
+  for (let i = 0; i < V13_EXTRA_POIS.length; i++) {
+    const poi = V13_EXTRA_POIS[i];
+    const pt = worldToPx(poi.pos[0], poi.pos[2], w, h);
+    const found = extraFound.has(poi.id);
+    ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = found ? '#38BDF8' : 'rgba(148,163,184,0.26)';
+    ctx.strokeStyle = found ? '#E0F2FE' : 'rgba(148,163,184,0.58)';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-3.5, -3.5, 7, 7); ctx.strokeRect(-3.5, -3.5, 7, 7);
+    ctx.restore();
+  }
+  const doneHunts = new Set(v13.completedHuntIds || []);
+  for (let i = 0; i < V13_APEX_HUNTS.length; i++) {
+    const hnt = V13_APEX_HUNTS[i];
+    if (doneHunts.has(hnt.id)) continue;
+    const hp = getApexHuntWorldPos(hnt, seed);
+    const pt = worldToPx(hp[0], hp[2], w, h);
+    const tracked = v13.trackedHuntId === hnt.id;
+    ctx.save(); ctx.translate(pt.x, pt.y);
+    ctx.strokeStyle = '#F43F5E'; ctx.lineWidth = tracked ? 2.4 : 1.6;
+    ctx.beginPath(); ctx.arc(0, 0, tracked ? 8 : 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(-4, 0); ctx.moveTo(4, 0); ctx.lineTo(9, 0);
+    ctx.moveTo(0, -9); ctx.lineTo(0, -4); ctx.moveTo(0, 4); ctx.lineTo(0, 9); ctx.stroke();
     ctx.restore();
   }
 

@@ -96,7 +96,7 @@ const OVERLAY_CSS = `
 .ir-hud .ir-skills { transform-origin: bottom right; transform: scale(var(--ir-hud-scale, 1)); }
 .ir-hud .ir-depth-rail { transform-origin: right center; transform: translateY(-50%) scale(var(--ir-hud-scale, 1)); }
 .ir-v2-reticle { position: fixed; left: 50%; top: 50%; width: 76px; height: 76px; transform: translate(-50%, -50%); pointer-events: none; background: transparent; display: none; }
-.ir-v2-augment-bar { display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); width: min(444px, 88vw); flex-direction: column; gap: 4px; pointer-events: auto; z-index: 46; }
+.ir-v2-augment-bar { display: none; position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%); width: min(444px, 88vw); flex-direction: column; gap: 4px; pointer-events: auto; z-index: 46; }
 .ir-v2-aug-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .ir-v2-aug-card { cursor: pointer; padding: 6px 7px; background: rgba(7,11,18,0.88); border: 1px solid rgba(34,211,238,0.32); border-top: 3px solid var(--card-col,#38BDF8); color: #E2F1F8; font-family: 'Orbitron',sans-serif; text-align: left; clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; flex-direction: column; gap: 2px; }
 .ir-v2-aug-card:hover, .ir-v2-aug-card[data-sel="true"] { border-color: var(--card-col,#22D3EE); background: rgba(15,28,44,0.94); }
@@ -255,18 +255,30 @@ export function createV2TacticalOverlays({
       else if (pb?.isActive) { stroke = '#FBBF24'; width = '3.4'; }
       else if (pb?.isWardGrace) { stroke = preset.accent; width = '2.8'; }
       else if (pb && pb.cooldownTimer > 0) { ratio = Math.max(0, Math.min(1, 1 - pb.cooldownTimer / 2.4)); stroke = 'rgba(148,163,184,0.65)'; }
-      parryArc.setAttribute('stroke', stroke); parryArc.setAttribute('stroke-width', width);
-      parryArc.setAttribute('stroke-dasharray', `${Math.round(ratio * 44)} 176`);
+      const pKey = `${stroke}|${width}|${Math.round(ratio * 44)}`;
+      if (parryArc._lastKey !== pKey) {
+        parryArc._lastKey = pKey;
+        parryArc.setAttribute('stroke', stroke); parryArc.setAttribute('stroke-width', width);
+        parryArc.setAttribute('stroke-dasharray', `${Math.round(ratio * 44)} 176`);
+      }
     }
 
     if (odArc) {
       const act = (player.overdriveTimer || 0) > 0;
       const r = act ? Math.max(0, Math.min(1, player.overdriveTimer / 8.0)) : Math.max(0, Math.min(1, (player.overdriveCharge || 0) / 100));
-      odArc.setAttribute('stroke', act ? '#FEF08A' : r >= 0.99 ? preset.relic : preset.accent);
-      odArc.setAttribute('stroke-width', act || r >= 0.99 ? '3.0' : '2.1');
-      odArc.setAttribute('stroke-dasharray', `${Math.round(r * 36)} 145`);
+      const oStroke = act ? '#FEF08A' : r >= 0.99 ? preset.relic : preset.accent;
+      const oWidth = act || r >= 0.99 ? '3.0' : '2.1';
+      const oDash = `${Math.round(r * 36)} 145`;
+      const oKey = `${oStroke}|${oWidth}|${oDash}`;
+      if (odArc._lastKey !== oKey) {
+        odArc._lastKey = oKey;
+        odArc.setAttribute('stroke', oStroke); odArc.setAttribute('stroke-width', oWidth); odArc.setAttribute('stroke-dasharray', oDash);
+      }
     }
-    if (magEl) magEl.setAttribute('opacity', player.magLocked ? '0.96' : '0.16');
+    if (magEl) {
+      const mOp = player.magLocked ? '0.96' : '0.16';
+      if (magEl._lastOp !== mOp) { magEl._lastOp = mOp; magEl.setAttribute('opacity', mOp); }
+    }
 
     const draft = Array.isArray(player.pendingAugmentDraft) && player.pendingAugmentDraft.length > 0 ? player.pendingAugmentDraft : null;
     if (draft) {

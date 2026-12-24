@@ -3,6 +3,10 @@
 // Zero DOM / Zero Three.js dependencies.
 
 import { FRAME_DEFAULT_WEAPONS, V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from './v8_weapon_ballistics.mjs';
+import { normalizeV13CampaignState } from './v13_sovereign_campaign.mjs';
+import { createDefaultV13SkillAndLootState } from './v13_skill_tree_and_loot.mjs';
+import { extractV14SaveData } from './v14_events_and_rift.mjs';
+import { createDefaultV15CraftingState } from './v15_crafting_and_loadouts.mjs';
 
 function sanitizeVec3(arr) {
   if (!Array.isArray(arr) || arr.length !== 3) return null;
@@ -67,6 +71,10 @@ export function createDefaultV8SaveState() {
     worldTier: 1,
     difficulty: 'standard',
     v12Quests: normalizeV12QuestsSave(null),
+    v13Campaign: normalizeV13CampaignState(null),
+    v13Skills: createDefaultV13SkillAndLootState(null),
+    v14Events: extractV14SaveData(null),
+    v15Crafting: createDefaultV15CraftingState(null),
     midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
       breaker: { primary: FRAME_DEFAULT_WEAPONS.breaker.primary, ordnance: FRAME_DEFAULT_WEAPONS.breaker.ordnance },
@@ -112,6 +120,10 @@ export function normalizeV8SaveState(raw) {
     worldTier: Math.max(1, Math.min(4, Math.floor(Number(raw.worldTier) || 1))),
     difficulty: ['explorer', 'standard', 'veteran'].includes(raw.difficulty) ? raw.difficulty : 'standard',
     v12Quests: normalizeV12QuestsSave(raw.v12Quests),
+    v13Campaign: normalizeV13CampaignState(raw.v13Campaign),
+    v13Skills: createDefaultV13SkillAndLootState(raw.v13Skills),
+    v14Events: extractV14SaveData(raw.v14Events),
+    v15Crafting: createDefaultV15CraftingState(raw.v15Crafting),
     midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
   };
@@ -153,6 +165,10 @@ export function extractV8SaveFromMatchState(state, existingSave = null) {
     worldTier: state.worldTier || c.worldTier || existingSave?.worldTier || 1,
     difficulty: state.v12Difficulty || existingSave?.difficulty || 'standard',
     v12Quests: state.v12Quests ? normalizeV12QuestsSave(state.v12Quests) : normalizeV12QuestsSave(existingSave?.v12Quests),
+    v13Campaign: state.v13Campaign ? normalizeV13CampaignState(state.v13Campaign) : normalizeV13CampaignState(existingSave?.v13Campaign),
+    v13Skills: state.v13Skills ? createDefaultV13SkillAndLootState(state.v13Skills) : createDefaultV13SkillAndLootState(existingSave?.v13Skills),
+    v14Events: state.v14Events ? extractV14SaveData(state.v14Events) : extractV14SaveData(existingSave?.v14Events),
+    v15Crafting: state.v15Crafting ? createDefaultV15CraftingState(state.v15Crafting) : createDefaultV15CraftingState(existingSave?.v15Crafting),
     midDiveCheckpoint,
     equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,
   });

@@ -78,6 +78,10 @@ export function collectActiveHudExclusionRects(doc = typeof document !== 'undefi
     '.ir-v8-keys',
     '#ir-ctx-prompt',
     '#ir-divebell-prompt',
+    '#ir-v12-biome-card[data-open="true"]',
+    '#ir-v12-toast[data-open="true"]',
+    '#ir-v12-coach[data-open="true"]',
+    '#ir-v15-boss-bar[data-open="true"]',
   ];
   const out = [];
   for (let i = 0; i < selectors.length; i++) {

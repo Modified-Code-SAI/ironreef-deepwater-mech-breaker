@@ -172,22 +172,29 @@ const GLSL_V4_BAYER = /* glsl */ `
 `;
 
 /** Injects zero-recompile 4x4 Bayer screen-door fade (uOccludeFade: 1.0 = solid, 0.0 = hidden) without touching mat.transparent. */
+function _v4DitherCacheKey() {
+  const prevKey = this.userData?._v4PrevKey;
+  return `${typeof prevKey === 'function' ? prevKey.call(this) || '' : ''}_v4_occlude_dither`;
+}
+function _v4DitherOnBeforeCompile(shader, renderer) {
+  const ud = this.userData;
+  if (typeof ud?._v4PrevCompile === 'function') ud._v4PrevCompile.call(this, shader, renderer);
+  shader.uniforms.uOccludeFade = ud._v4OccludeDitherUniform;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${GLSL_V4_BAYER}`)
+    .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n if (uOccludeFade < 0.995 && (uOccludeFade <= 0.005 || uOccludeFade < v4OccludeBayer4x4(gl_FragCoord.xy))) discard;`);
+}
+
 export function applyShaderObstructionDither(materialOrRoot) {
   forEachMaterial(materialOrRoot, (mat) => {
     if (!mat || !(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
     mat.userData = mat.userData || {};
     if (mat.userData._v4OccludeDitherUniform) return;
-    const uOccludeFade = { value: 1.0 };
-    mat.userData._v4OccludeDitherUniform = uOccludeFade;
-    const prevCompile = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
-    mat.customProgramCacheKey = function customProgramCacheKey() { return `${typeof prevKey === 'function' ? prevKey.call(this) || '' : ''}_v4_occlude_dither`; };
-    mat.onBeforeCompile = function onBeforeCompile(shader, renderer) {
-      if (typeof prevCompile === 'function') prevCompile.call(this, shader, renderer);
-      shader.uniforms.uOccludeFade = uOccludeFade;
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${GLSL_V4_BAYER}`)
-        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n if (uOccludeFade < 0.995 && (uOccludeFade <= 0.005 || uOccludeFade < v4OccludeBayer4x4(gl_FragCoord.xy))) discard;`);
-    };
+    mat.userData._v4OccludeDitherUniform = { value: 1.0 };
+    mat.userData._v4PrevCompile = mat.onBeforeCompile;
+    mat.userData._v4PrevKey = mat.customProgramCacheKey;
+    mat.customProgramCacheKey = _v4DitherCacheKey;
+    mat.onBeforeCompile = _v4DitherOnBeforeCompile;
     mat.needsUpdate = true;
   });
   return materialOrRoot;

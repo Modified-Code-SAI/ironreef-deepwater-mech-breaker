@@ -132,7 +132,7 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
       const ang = k * Math.PI + 0.65;
       const rx = bx + Math.cos(ang) * (radiusM + 3.5);
       const rz = bz + Math.sin(ang) * (radiusM + 3.5);
-      const ry = sampleWorldFn(rx, rz, seed).seabedY + 2.4;
+      const ry = sampleWorldFn(rx, rz, seed).seabedY + 0.52;
       rimRelics.push([rx, ry, rz]);
       depthRelics.push({
         id: `${id}_rim_relic_${k}`, tierId: 'hadal_artifact', cursedTierId: 'hadal_singularity',
@@ -163,7 +163,7 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
     depthRelics.push({
       id: `relic_${sectorX}_${sectorZ}_${i}`, tierId: tier.id, cursedTierId: cTier.id,
       multiplier: tier.multiplier, displayMultiplier: cTier.multiplier, displayLabel: `RELIC ${cTier.multiplier}X`,
-      baseValue: tier.baseValue, pos: [rx, ws.seabedY + 2.6, rz], collected: false, rimHazard: false,
+      baseValue: tier.baseValue, pos: [rx, ws.seabedY + 0.52, rz], collected: false, rimHazard: false,
     });
   }
 
@@ -171,10 +171,10 @@ export function getSectorDynamicHazards(sectorX, sectorZ, seed, sampleWorldFn) {
   const canonicalSos = [
     { sx: 0, sz: 0, id: 'sos_beacon_1', codexId: 'log_sos_kelp_arch', x: -34, z: -74 },
     { sx: 0, sz: -1, id: 'sos_beacon_2', codexId: 'log_sos_reactor_bay', x: 66, z: -188 },
-    { sx: 0, sz: -1, id: 'sos_beacon_3', codexId: 'log_sos_kraken_ai', x: 94, z: -222 },
+    { sx: 0, sz: -1, id: 'sos_beacon_3', codexId: 'log_sos_kraken_ai', x: 74, z: -206 },
     { sx: 0, sz: -1, id: 'sos_beacon_4', codexId: 'log_sos_thermocline', x: 120, z: -140 },
     { sx: 0, sz: -2, id: 'sos_beacon_5', codexId: 'log_sos_brine_pool', x: 162, z: -362 },
-    { sx: 0, sz: -2, id: 'sos_beacon_6', codexId: 'log_sos_hadal_caldera', x: 218, z: -338 },
+    { sx: 0, sz: -2, id: 'sos_beacon_6', codexId: 'log_sos_hadal_caldera', x: 194, z: -326 },
     { sx: -1, sz: -1, id: 'sos_beacon_7', codexId: 'log_sos_leech_packs', x: -92, z: -156 },
     { sx: 1, sz: -1, id: 'sos_beacon_8', codexId: 'log_sos_cartel_signal', x: 295, z: -165 },
   ];

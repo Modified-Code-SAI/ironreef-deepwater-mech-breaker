@@ -7,16 +7,11 @@ import * as THREE from 'three';
 import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mjs';
 import { computeGroundedPlacement, localToWorldXZ } from '../sim/v11_grounding_math.mjs';
 
-const PART_FOOTPRINT_RADIUS = Object.freeze({
-  prop_basalt_arch: 9.0,
-  prop_sunken_wreck: 14.0,
-  prop_coral_outcrop: 5.0,
-  prop_salvage_beacon: 2.5,
-});
+const PART_FOOTPRINT_RADIUS = Object.freeze({ prop_basalt_arch: 9.0, prop_sunken_wreck: 14.0, prop_coral_outcrop: 5.0, prop_salvage_beacon: 2.5 });
 
 const LANDMARK_BLUEPRINTS = Object.freeze({
   kelp_cathedral_arch: {
-    stripHex: '#22d3ee', cradleHex: '#5eead4', stripCount: 4, stripSpan: 24, stripY: 11.5,
+    cradleHex: '#5eead4',
     parts: [
       { key: 'prop_basalt_arch', pos: [0, -1.2, 0], rotY: 0, scale: 2.35 },
       { key: 'prop_basalt_arch', pos: [0, -1.5, -18], rotY: Math.PI * 0.12, scale: 1.95 },
@@ -25,7 +20,7 @@ const LANDMARK_BLUEPRINTS = Object.freeze({
     ],
   },
   dreadnought_reactor_bay: {
-    stripHex: '#f59e0b', cradleHex: '#fb923c', stripCount: 6, stripSpan: 28, stripY: 9.0,
+    cradleHex: '#fb923c',
     parts: [
       { key: 'prop_sunken_wreck', pos: [-21, -2.0, 0], rotY: 0.14, scale: 2.05 },
       { key: 'prop_sunken_wreck', pos: [21, -2.0, -4], rotY: Math.PI - 0.14, scale: 2.05 },
@@ -34,7 +29,7 @@ const LANDMARK_BLUEPRINTS = Object.freeze({
     ],
   },
   hadal_abyss_citadel: {
-    stripHex: '#38bdf8', cradleHex: '#818cf8', stripCount: 6, stripSpan: 34, stripY: 8.5,
+    cradleHex: '#818cf8',
     parts: [
       { key: 'prop_basalt_arch', pos: [30, -1.6, 0], rotY: 0.0, scale: 2.25 },
       { key: 'prop_basalt_arch', pos: [-30, -1.6, 0], rotY: 3.14, scale: 2.25 },
@@ -50,37 +45,19 @@ const resolveBlueprint = (lmType) =>
   LANDMARK_BLUEPRINTS[lmType] ||
   (lmType === 'hadal_caldera_ring' ? LANDMARK_BLUEPRINTS.hadal_abyss_citadel : LANDMARK_BLUEPRINTS.kelp_cathedral_arch);
 
-const STRIP_VS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
-const STRIP_FS = `
-  uniform float uTime; uniform vec3 uColor; uniform float uPulse; varying vec2 vUv;
-  void main(){
-    float run = 0.55 + 0.45 * sin(vUv.x * 22.0 - uTime * 3.4);
-    float edge = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
-    float ends = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.92, 1.0, vUv.x));
-    float a = clamp(edge * ends * run * 0.72 * uPulse, 0.0, 0.85);
-    if (a < 0.01) discard;
-    gl_FragColor = vec4(clamp(max(uColor * (1.25 + run * 0.85) * uPulse, vec3(0.0)), vec3(0.0), vec3(4.5)), a);
-  }`;
-const SOS_BEAM_VS = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vec3 n=normalMatrix*normal; vN=n/max(length(n),0.0001); vV=(-mv.xyz)/max(length(mv.xyz),0.0001); gl_Position=projectionMatrix*mv; }`;
+const SOS_BEAM_VS = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDist; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vDist=length(mv.xyz); vec3 n=normalMatrix*normal; vN=n/max(length(n),0.0001); vV=(-mv.xyz)/max(length(mv.xyz),0.0001); gl_Position=projectionMatrix*mv; }`;
 const SOS_BEAM_FS = `
-  uniform float uTime; uniform vec3 uColor; uniform float uStrobe; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  uniform float uTime; uniform vec3 uColor; uniform float uStrobe; varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDist;
   void main(){
     float ndotv = clamp(abs(dot(vN / max(length(vN), 0.0001), vV / max(length(vV), 0.0001))), 0.0, 1.0);
-    float edgeSoft = pow(max(ndotv, 0.0001), 2.8);
-    float fade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
-    float band = 0.65 + 0.35 * sin(vUv.y * 14.0 - uTime * 4.4);
-    float a = clamp(edgeSoft * fade * band * 0.22 * uStrobe, 0.0, 0.16);
-    if (a < 0.006) discard;
-    gl_FragColor = vec4(clamp(max(uColor * 1.35, vec3(0.0)), vec3(0.0), vec3(3.2)), a);
+    float edgeSoft = pow(max(ndotv, 0.0001), 4.4);
+    float fade = smoothstep(0.02, 0.18, vUv.y) * (1.0 - smoothstep(0.24, 1.0, vUv.y));
+    float nearFade = smoothstep(4.5, 16.0, vDist);
+    float band = 0.72 + 0.28 * sin(vUv.y * 8.0 - uTime * 3.2);
+    float a = clamp(edgeSoft * fade * nearFade * band * 0.022 * uStrobe, 0.0, 0.022);
+    if (a < 0.005) discard;
+    gl_FragColor = vec4(clamp(max(uColor * 0.60, vec3(0.0)), vec3(0.0), vec3(0.85)), a);
   }`;
-
-function makeStripMat(hex, uTime) {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime, uColor: { value: new THREE.Color(hex) }, uPulse: { value: 1.0 } },
-    vertexShader: STRIP_VS, fragmentShader: STRIP_FS,
-  });
-}
 
 function makeSosBeamMat(uTime) {
   return new THREE.ShaderMaterial({
@@ -109,10 +86,9 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   const floatingOrigin = options.floatingOrigin || null;
   let activeAssetLoader = assetLoader || null;
 
-  // Shared VFX-only geometries (emissive navigation light strips & SOS strobes — zero structural primitives or flat ground rings)
-  const stripGeo = new THREE.PlaneGeometry(14.0, 0.42, 1, 1);
-  const sosBeamGeo = new THREE.CylinderGeometry(0.90, 1.55, 20.0, 16, 1, true);
-  sosBeamGeo.translate(0, 10.0, 0);
+  // Shared VFX-only geometry (SOS strobe — zero floating mid-air strips or flat ground primitives)
+  const sosBeamGeo = new THREE.CylinderGeometry(0.08, 0.20, 1.2, 10, 1, true);
+  sosBeamGeo.translate(0, 0.6, 0);
 
   const landmarks = new Map();
   const sosNodes = new Map();
@@ -158,9 +134,10 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       // Ground EACH child part individually to true seabed height at its rotated world (wx, wz)!
       const [wx, wz] = localToWorldXZ(lmPos[0], lmPos[2], part.pos[0], part.pos[2], lmYaw);
       const partRad = (PART_FOOTPRINT_RADIUS[part.key] || 5.0) * (part.scale * lmScale) * 0.55;
+      const isWreckHull = part.key === 'prop_sunken_wreck';
       const grounded = computeGroundedPlacement(wx, wz, partRad, seed, {
-        extraSinkM: 0.85,
-        maxTiltRad: 0.34,
+        extraSinkM: isWreckHull ? 3.2 : 0.85,
+        maxTiltRad: isWreckHull ? 0.08 : 0.34,
       });
       inst.root.position.set(part.pos[0], grounded.y - lmPos[1], part.pos[2]);
       inst.root.rotation.order = 'YXZ';
@@ -190,18 +167,6 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     root.name = `HeroLandmark_${lm.id}`;
     root.rotation.y = lm.yaw || 0;
 
-    const stripMats = [];
-    for (let i = 0; i < bp.stripCount; i++) {
-      const ang = (i / bp.stripCount) * Math.PI * 2;
-      const mat = makeStripMat(bp.stripHex, uTime);
-      const strip = new THREE.Mesh(stripGeo, mat);
-      strip.userData.isVFX = true;
-      strip.position.set(Math.cos(ang) * bp.stripSpan, bp.stripY, Math.sin(ang) * bp.stripSpan);
-      strip.rotation.y = -ang + Math.PI * 0.5;
-      root.add(strip);
-      stripMats.push(mat);
-    }
-
     const cradleField = createSoftFresnelFieldMesh(5.1, bp.cradleHex, sharedUniforms, {
       opacity: 0.44, pulseSpeed: 2.0, dashFreq: 8.0, ringRadius: 0.84, ringWidth: 0.075,
     });
@@ -210,7 +175,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     root.add(cradleRing);
 
     group.add(root);
-    rec = { spec: lm, root, hydratedParts: new Set(), stripMats, cradleField, cradleRing, occluders: [], tris: 0 };
+    rec = { spec: lm, root, hydratedParts: new Set(), cradleField, cradleRing, occluders: [], tris: 0 };
     landmarks.set(lm.id, rec);
     return rec;
   }
@@ -223,8 +188,8 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     const beamMat = makeSosBeamMat(uTime);
     const beam = new THREE.Mesh(sosBeamGeo, beamMat);
     beam.userData.isVFX = true;
-    const ringField = createSoftFresnelFieldMesh(2.95, '#f43f5e', sharedUniforms, {
-      opacity: 0.55, pulseSpeed: 3.4, dashFreq: 8.0, ringRadius: 0.82, ringWidth: 0.08,
+    const ringField = createSoftFresnelFieldMesh(1.10, '#f43f5e', sharedUniforms, {
+      opacity: 0.14, pulseSpeed: 2.2, dashFreq: 8.0, ringRadius: 0.80, ringWidth: 0.05,
     });
     const ringMesh = ringField.mesh;
     ringMesh.position.y = 0.25;
@@ -267,7 +232,6 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       if (!rec.root.visible) continue;
       rec.root.position.set(lm.pos[0] - ox, lm.pos[1] - oy, lm.pos[2] - oz);
       hydrateLandmarkParts(rec, isActiveDive && distXZ <= cullDistM + 45, hydrateBudget);
-      for (let s = 0; s < rec.stripMats.length; s++) rec.stripMats[s].uniforms.uPulse.value = bioBoost;
       rec.cradleRing.rotation.y = t * 0.45 + i;
       rec.cradleField.setOpacity(Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost));
     }
@@ -337,7 +301,6 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
   }
   function clearMatchEntities() {
     for (const rec of landmarks.values()) {
-      for (const m of rec.stripMats) m.dispose();
       rec.cradleField.dispose(); disposeClonedMats(rec.root); group.remove(rec.root);
     }
     for (const rec of sosNodes.values()) {
@@ -346,7 +309,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     landmarks.clear(); sosNodes.clear(); pendingKeys.clear();
   }
   function dispose() {
-    clearMatchEntities(); stripGeo.dispose(); sosBeamGeo.dispose();
+    clearMatchEntities(); sosBeamGeo.dispose();
     if (group.parent) group.parent.remove(group);
   }
   return { group, sync, getOccluderMeshes, getTriangleCount, setQualityTier, setAssetLoader, clearMatchEntities, dispose };

@@ -207,8 +207,8 @@ export function computePrecisionAimSolution({
     }
   }
 
-  // 5. Binary-refined seabed terrain raymarch (36 steps + 6 bisections)
-  const terrainT = raycastSeabed(ox, oy, oz, dx, dy, dz, seed, minT, bestT, 36);
+  // 5. Binary-refined seabed terrain raymarch (skip upward surface rays; 16 coarse steps + 6 bisections)
+  const terrainT = (dy > 0.06 && oy > -60) ? -1 : raycastSeabed(ox, oy, oz, dx, dy, dz, seed, minT, bestT, 16);
   if (terrainT >= 0 && terrainT < bestT) {
     bestT = terrainT; hitKind = 'seabed'; hitEntityId = null; hitWeakNode = false;
   }

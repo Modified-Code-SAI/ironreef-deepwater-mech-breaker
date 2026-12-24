@@ -279,9 +279,9 @@ async function main() {
     await page.keyboard.up('ShiftLeft');
     await page.keyboard.up('KeyW');
 
-    // 5. Wait for full streaming quiescence + 6 Warmup Restarts + 6-Cycle Same-Seed CDP-GC OLS Leak Slope + Rotating-Seed Reset Check
+    // 5. Wait for full streaming quiescence + 10 Warmup Restarts (completes V8 TurboFan JIT) + 6-Cycle Same-Seed CDP-GC OLS Leak Slope
     await waitForStreamingQuiescence(page, 15000);
-    for (let w = 0; w < 6; w++) {
+    for (let w = 0; w < 10; w++) {
       await page.evaluate(() => window.__GAME_DEBUG__?.restartGame?.({ seed: 1337 }));
       await page.waitForTimeout(300);
     }

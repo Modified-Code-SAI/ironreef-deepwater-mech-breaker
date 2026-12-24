@@ -153,7 +153,7 @@ test('OPT-06: ocean_vfx.mjs tightens muzzle flash halo/quad/cone, softens marine
   assert.ok(src.includes('-0.44, -0.44, 0.14'), 'starburst quad must be tightened to 0.44');
   assert.ok(src.includes('0.11, 0, 2.85'), 'axial muzzle cone must extend to 2.85');
   assert.ok(src.includes('uAlpha * 0.58'), 'halo alpha must be <= 0.58');
-  assert.ok(src.includes('pow(clamp(1.0 - r * 2.0, 0.0001, 1.0), 2.4)'), 'marine snow must use bokeh falloff');
+  assert.ok(src.includes('pow(max(0.0001, clamp(1.0 - r * 2.0, 0.0001, 1.0)), 2.4)') || src.includes('pow(clamp(1.0 - r * 2.0, 0.0001, 1.0), 2.4)'), 'marine snow must use bokeh falloff');
   assert.ok(src.includes('mix(0.24, 0.36, deepFactor)'), 'marine snow alpha must be capped <= 0.36');
   assert.ok(src.includes('Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48)'), 'applyMechWarmRimShader must cap rimStrength <= 0.48');
 });

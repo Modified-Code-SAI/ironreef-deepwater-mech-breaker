@@ -1,6 +1,8 @@
 // Ironreef v12.0: Ultra-Subtle Peripheral Bathysphere Hydro-Visor & Biome Arrival Watermarks.
 // Center 88% stays 100% clear; respects reducedMotion & highVisibility accessibility toggles.
 
+import { invalidateHudExclusionCache } from './v9_hud_and_map_polish.mjs';
+
 export const V12_VISOR_STYLE_ID = 'ironreef-v12-visor-styles';
 
 const BIOME_DISPLAY = Object.freeze({
@@ -18,8 +20,9 @@ const VISOR_CSS = `
 .ir-v12-visor-rim { position:absolute; inset:0; box-shadow:inset 0 0 84px rgba(14,116,144,0.28), inset 0 22px 60px rgba(125,211,252,0.12); transition:box-shadow 900ms ease; }
 .ir-v12-visor-rim[data-deep="true"] { box-shadow:inset 0 0 110px rgba(4,12,32,0.58), inset 0 0 36px rgba(56,189,248,0.16); }
 .ir-v12-visor-flash { position:absolute; inset:0; opacity:0; background:radial-gradient(ellipse at 50% 50%, transparent 56%, rgba(186,230,253,0.26) 100%); transition:opacity 240ms ease; }
-.ir-v12-biome-card { position:fixed; top:140px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; z-index:44; opacity:0; transition:opacity 520ms ease; }
+.ir-v12-biome-card { position:fixed; top:184px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; z-index:44; opacity:0; transition:opacity 520ms ease; }
 .ir-v12-biome-card[data-open="true"] { opacity:1; }
+body[data-v15-boss-open="true"] .ir-v12-biome-card { opacity:0 !important; display:none !important; }
 .ir-v12-biome-title { font-family:'Orbitron',sans-serif; font-size:clamp(18px,2vw,26px); font-weight:800; letter-spacing:0.20em; color:#F8FAFC; text-shadow:0 2px 16px rgba(2,12,26,0.92),0 0 24px rgba(34,211,238,0.45); }
 .ir-v12-biome-sub { font-family:'Chakra Petch',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.18em; color:#BAE6FD; margin-top:3px; text-shadow:0 1px 8px rgba(2,8,18,0.95); }
 `;
@@ -73,20 +76,29 @@ export function createV12UnderwaterVisorFx({ mountEl = null } = {}) {
         flashRem = Math.max(0, flashRem - dt);
         if (flashRem <= 0 && flashEl) flashEl.style.opacity = '0';
       }
-      if (biomeId && biomeId !== lastBiomeId) {
+      const dM = Math.max(0, Number(depthM) || 0);
+      const depthBiomeId = dM < 60 ? 'coral_shelf' : dM < 150 ? 'kelp_forest' : dM < 350 ? 'sunken_wreck' : dM < 750 ? 'basalt_canyon' : dM < 1350 ? 'abyssal_trench' : 'hadal_void';
+      const activeBiome = depthBiomeId || biomeId;
+      if (activeBiome && activeBiome !== lastBiomeId) {
         const firstCheck = lastBiomeId === null;
-        lastBiomeId = biomeId;
-        const info = BIOME_DISPLAY[biomeId];
+        lastBiomeId = activeBiome;
+        const info = BIOME_DISPLAY[activeBiome];
         if (info && !firstCheck) {
           if (titleEl) titleEl.textContent = info.title;
           if (subEl) subEl.textContent = info.sub;
           if (cardEl) cardEl.dataset.open = 'true';
+          if (document.body?.dataset) document.body.dataset.v12BiomeOpen = 'true';
+          invalidateHudExclusionCache();
           biomeCardRem = 3.2;
         }
       }
       if (biomeCardRem > 0) {
         biomeCardRem = Math.max(0, biomeCardRem - dt);
-        if (biomeCardRem <= 0 && cardEl) cardEl.dataset.open = 'false';
+        if (biomeCardRem <= 0 && cardEl) {
+          cardEl.dataset.open = 'false';
+          if (document.body?.dataset) document.body.dataset.v12BiomeOpen = 'false';
+          invalidateHudExclusionCache();
+        }
       }
     },
     destroy() { root.remove(); },

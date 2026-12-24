@@ -1,0 +1,25 @@
+{
+  "pass": true,
+  "errors": [],
+  "multiHz": {
+    "drift30": 0,
+    "drift120": 0,
+    "nanCount": 0,
+    "pass": true
+  },
+  "bot100": {
+    "seeds": 100,
+    "nanErrors": 0,
+    "avgMasherDmg": 731.1,
+    "avgSkilledDmg": 1204.5,
+    "avgMasherHp": 797.7,
+    "avgSkilledHp": 911.7,
+    "masherWinRate": 0,
+    "skilledWinRate": 1,
+    "pass": true
+  },
+  "synthWorked": true,
+  "infuseWorked": true,
+  "bossHudVisible": true,
+  "deckMinFont": 12
+}

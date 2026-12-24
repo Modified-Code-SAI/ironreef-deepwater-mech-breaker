@@ -1,64 +1,64 @@
 {
-  "schema_version": "v12.0-pass10-aces-hdri-gtao-parity",
+  "schema_version": "v16.3-aces-hdri-gtao-parity",
   "ok": true,
-  "mean_correlation": 0.8693,
+  "mean_correlation": 0.8772,
   "min_correlation_threshold": 0.78,
   "motion_verified": true,
-  "motion_mean_l1": 13.264,
+  "motion_mean_l1": 17.034,
   "plates": {
     "01_gameplay_hud": {
-      "correlation": 0.9123,
-      "rgb_cosine": 0.8433,
-      "hue_cosine": 0.9966,
-      "ref_mean_saturation": 0.4711,
-      "live_mean_saturation": 0.4189,
-      "saturation_ratio": 0.8892,
-      "grayscale_p95_p05_span": 0.5851
+      "correlation": 0.9306,
+      "rgb_cosine": 0.9059,
+      "hue_cosine": 0.9608,
+      "ref_mean_saturation": 0.4818,
+      "live_mean_saturation": 0.4703,
+      "saturation_ratio": 0.9761,
+      "grayscale_p95_p05_span": 0.618
     },
     "02_ocean_vista_snell": {
-      "correlation": 0.8637,
-      "rgb_cosine": 0.7579,
-      "hue_cosine": 0.9931,
-      "ref_mean_saturation": 0.5637,
-      "live_mean_saturation": 0.4436,
-      "saturation_ratio": 0.7869,
-      "grayscale_p95_p05_span": 0.5872
+      "correlation": 0.815,
+      "rgb_cosine": 0.8196,
+      "hue_cosine": 0.8094,
+      "ref_mean_saturation": 0.5712,
+      "live_mean_saturation": 0.483,
+      "saturation_ratio": 0.8455,
+      "grayscale_p95_p05_span": 0.6232
     },
     "03_weapon_vfx_detail": {
-      "correlation": 0.7174,
-      "rgb_cosine": 0.4918,
-      "hue_cosine": 0.9931,
-      "ref_mean_saturation": 0.3764,
-      "live_mean_saturation": 0.6424,
-      "saturation_ratio": 1.7067,
-      "grayscale_p95_p05_span": 0.5344
+      "correlation": 0.9225,
+      "rgb_cosine": 0.8725,
+      "hue_cosine": 0.9838,
+      "ref_mean_saturation": 0.3885,
+      "live_mean_saturation": 0.6531,
+      "saturation_ratio": 1.681,
+      "grayscale_p95_p05_span": 0.4398
     },
     "04_title_command_deck": {
-      "correlation": 0.8692,
-      "rgb_cosine": 0.8478,
-      "hue_cosine": 0.8954,
-      "ref_mean_saturation": 0.5123,
-      "live_mean_saturation": 0.4247,
-      "saturation_ratio": 0.8291,
-      "grayscale_p95_p05_span": 0.6096
+      "correlation": 0.8323,
+      "rgb_cosine": 0.8469,
+      "hue_cosine": 0.8146,
+      "ref_mean_saturation": 0.5214,
+      "live_mean_saturation": 0.4601,
+      "saturation_ratio": 0.8824,
+      "grayscale_p95_p05_span": 0.5888
     },
     "05_bathymetric_map_journal": {
-      "correlation": 0.9568,
-      "rgb_cosine": 0.9219,
-      "hue_cosine": 0.9996,
-      "ref_mean_saturation": 0.6641,
-      "live_mean_saturation": 0.6729,
-      "saturation_ratio": 1.0133,
-      "grayscale_p95_p05_span": 0.3458
+      "correlation": 0.8471,
+      "rgb_cosine": 0.896,
+      "hue_cosine": 0.7874,
+      "ref_mean_saturation": 0.6758,
+      "live_mean_saturation": 0.6835,
+      "saturation_ratio": 1.0113,
+      "grayscale_p95_p05_span": 0.3737
     },
     "06_mech_hangar_loadout": {
-      "correlation": 0.8966,
-      "rgb_cosine": 0.8199,
-      "hue_cosine": 0.9904,
-      "ref_mean_saturation": 0.4411,
-      "live_mean_saturation": 0.6377,
-      "saturation_ratio": 1.4456,
-      "grayscale_p95_p05_span": 0.4656
+      "correlation": 0.9155,
+      "rgb_cosine": 0.8943,
+      "hue_cosine": 0.9413,
+      "ref_mean_saturation": 0.4602,
+      "live_mean_saturation": 0.5802,
+      "saturation_ratio": 1.2608,
+      "grayscale_p95_p05_span": 0.2804
     }
   }
 }

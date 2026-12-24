@@ -17,15 +17,17 @@ import { createV12WayfindingHud } from '../ui/v12_wayfinding_hud.mjs';
 import { createV12UnderwaterVisorFx } from '../ui/v12_underwater_visor_fx.mjs';
 import { createV12UnderwaterImmersion } from '../rendering/v12_underwater_immersion.mjs';
 import { createV12HydroImmersionAudio } from '../audio/v12_hydro_immersion_audio.mjs';
+import { readAtomicEnvelope, writeAtomicEnvelope } from '../sim/v10_save_manager.mjs';
+import { createV13RuntimeController } from './v13_runtime_controller.mjs';
 
 const V12_REWARDS_KEY = 'ironreef_v12_rewards_v1';
 
 function loadV12Rewards() {
   try {
     if (typeof localStorage === 'undefined') return createDefaultV12RewardsState();
-    const raw = localStorage.getItem(V12_REWARDS_KEY);
-    if (!raw) return createDefaultV12RewardsState();
-    return normalizeV12RewardsState(JSON.parse(raw));
+    const env = readAtomicEnvelope(localStorage, V12_REWARDS_KEY);
+    if (env.data) return normalizeV12RewardsState(env.data);
+    return createDefaultV12RewardsState();
   } catch (_) {
     return createDefaultV12RewardsState();
   }
@@ -34,12 +36,12 @@ function loadV12Rewards() {
 function saveV12Rewards(rew) {
   try {
     if (typeof localStorage === 'undefined' || !rew) return;
-    localStorage.setItem(V12_REWARDS_KEY, JSON.stringify(normalizeV12RewardsState(rew)));
+    writeAtomicEnvelope(localStorage, V12_REWARDS_KEY, normalizeV12RewardsState(rew));
   } catch (_) {}
 }
 
 export function createV12RuntimeController({
-  scene, floatingOrigin, cameraCtrl = null, audioStudio = null,
+  scene, floatingOrigin, cameraCtrl = null, audioStudio = null, assetLoader = null,
   getMatchState = () => null, getLocalPlayer = () => null, getProfileSnapshot = () => null,
   onPersistProfile = () => {}, onSaveV8Campaign = () => {}, onShowUpgradeEffect = () => {}, openDeckTab = () => {},
 } = {}) {
@@ -55,11 +57,17 @@ export function createV12RuntimeController({
   });
   const visorFx = createV12UnderwaterVisorFx({ mountEl: overlayEl });
   const immersion3D = createV12UnderwaterImmersion(scene);
+  const v13Ctrl = createV13RuntimeController({
+    scene, floatingOrigin, audioStudio, assetLoader, wayfindingHud, getMatchState, getLocalPlayer, getProfileSnapshot,
+    getRewards: () => rewards, onPersistProfile, onSaveV8Campaign, onShowUpgradeEffect,
+    triggerTrail: (sec) => immersion3D.triggerBreadcrumbTrail(sec),
+  });
   let hydroAudio = null;
   let audioInit = false;
   const utcDay = () => new Date().toISOString().slice(0, 10);
   let lastWaypointId = null;
-  let activeDiveAccum = 0, distAccum = 0, lastPlayerPos = null, lastSonarPos = null, prevWeaponHeat = 0, lastSaveSec = 0, coachStartedForSession = false, masteryDirty = false;
+  let activeDiveAccum = 0, distAccum = 0, hasLastPos = false, lastSonarX = 0, lastSonarZ = 0, hasLastSonar = false, prevWeaponHeat = 0, lastSaveSec = 0, coachStartedForSession = false, masteryDirty = false;
+  const lastPlayerPos = [0, 0, 0];
   const masteryBox = { frameMasteryXp: normalizeFrameMasteryXp(getProfileSnapshot()?.frameMasteryXp) };
   const flushMastery = (force = false) => {
     if (!force && !masteryDirty) return;
@@ -120,13 +128,13 @@ export function createV12RuntimeController({
       if (!res.ok) return;
       syncPlayerLiveUpgrades(prof); onPersistProfile({ salvageBank: res.salvageBank, upgrades: res.upgrades });
       hydroAudio?.playUpgradeChime?.();
-      wayfindingHud.pushToast({ eyebrow: 'SUIT UPGRADED', title: `${res.label} TIER ${res.newTier}`, sub: 'Your mech is stronger right now!', tone: 'amber', durationSec: 2.8 });
+      wayfindingHud.pushToast({ eyebrow: 'SUIT UPGRADED', title: `${res.label} TIER ${res.newTier}`, sub: 'Your mech is stronger right now!', tone: 'amber', durationSec: 2.8, priority: true });
     },
     onPurchaseModule: (modId) => {
       ensureAudio(); const prof = getProfileSnapshot(), res = purchaseFrameModule(prof, modId);
       if (!res.ok) return;
       onPersistProfile({ salvageBank: res.salvageBank, unlockedMods: { ...prof.unlockedMods } }); onShowUpgradeEffect(prof); hydroAudio?.playUpgradeChime?.();
-      wayfindingHud.pushToast({ eyebrow: 'MODULE UNLOCKED', title: (res.label || modId).toUpperCase(), sub: 'Click EQUIP in Signature Modules!', tone: 'cyan', durationSec: 2.8 });
+      wayfindingHud.pushToast({ eyebrow: 'MODULE UNLOCKED', title: (res.label || modId).toUpperCase(), sub: 'Click EQUIP in Signature Modules!', tone: 'cyan', durationSec: 2.8, priority: true });
     },
     onEquipModule: (modId) => {
       ensureAudio(); const prof = getProfileSnapshot(), fid = getLocalPlayer()?.frameId || prof?.selectedFrameId || 'breaker';
@@ -140,7 +148,7 @@ export function createV12RuntimeController({
       const res = craftWeaponBlueprint(prof, st.v8Campaign, weaponId);
       if (!res.ok) return;
       onPersistProfile({ salvageBank: res.salvageBank }); onSaveV8Campaign(st.v8Campaign); onShowUpgradeEffect(prof); hydroAudio?.playUpgradeChime?.();
-      wayfindingHud.pushToast({ eyebrow: 'WEAPON CRAFTED', title: weaponId.replace(/_/g, ' ').toUpperCase(), sub: 'Ready to equip in Hangar!', tone: 'cyan', durationSec: 3.0 });
+      wayfindingHud.pushToast({ eyebrow: 'WEAPON CRAFTED', title: weaponId.replace(/_/g, ' ').toUpperCase(), sub: 'Ready to equip in Hangar!', tone: 'cyan', durationSec: 3.0, priority: true });
     },
     onTrackQuest: (questId) => {
       ensureAudio(); const st = getMatchState();
@@ -201,7 +209,9 @@ export function createV12RuntimeController({
     return V12_CORE_SYSTEM_ORDER.some((id) => (up[id] || 0) < 5 && bank >= computeCoreSystemCost(id, up[id] || 0));
   }
 
-  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, showGuidance = true, highVisibility = false, camera = null } = {}) {
+  let lastOceanX = 1e9, lastOceanZ = 1e9, cachedBiomeId = 'coral_shelf';
+  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, hangarInspect = false, showGuidance = true, highVisibility = false, camera = null } = {}) {
+    v13Ctrl.update({ dt, elapsedSec, events, inTitleMode, isPaused, deckOpen, hangarInspect, camera });
     const st = getMatchState();
     const lp = getLocalPlayer();
     const prof = getProfileSnapshot();
@@ -221,7 +231,6 @@ export function createV12RuntimeController({
     const waypoint = st && lp ? resolveUnifiedWaypoint(st, lp) : null;
     if (activePlay && waypoint && waypoint.id !== lastWaypointId) {
       lastWaypointId = waypoint.id;
-      immersion3D.triggerBreadcrumbTrail(7.5);
     }
 
     // Track continuous play rewards just from playing!
@@ -234,7 +243,7 @@ export function createV12RuntimeController({
         if (st) st.frameMasteryXp = { ...masteryBox.frameMasteryXp };
         activeDiveAccum = 0;
       }
-      if (lastPlayerPos) {
+      if (hasLastPos) {
         const dMoved = Math.hypot(lp.pos[0] - lastPlayerPos[0], lp.pos[1] - lastPlayerPos[1], lp.pos[2] - lastPlayerPos[2]);
         if (dMoved > 0.05 && dMoved < 40) {
           distAccum += dMoved;
@@ -248,15 +257,15 @@ export function createV12RuntimeController({
           distAccum = 0;
         }
       }
-      lastPlayerPos = [...lp.pos];
+      lastPlayerPos[0] = lp.pos[0]; lastPlayerPos[1] = lp.pos[1]; lastPlayerPos[2] = lp.pos[2]; hasLastPos = true;
       const nearEnemy = Boolean((st?.enemies || []).some((e) => e?.alive && Math.hypot(e.pos[0] - lp.pos[0], e.pos[2] - lp.pos[2]) <= 95));
-      const movedSinceSonarM = lastSonarPos ? Math.hypot(lp.pos[0] - lastSonarPos[0], lp.pos[2] - lastSonarPos[2]) : 999;
+      const movedSinceSonarM = hasLastSonar ? Math.hypot(lp.pos[0] - lastSonarX, lp.pos[2] - lastSonarZ) : 999;
 
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (!ev) continue;
         const r = (t, amt = 1, extra = {}) => { masteryDirty = true; handleRewardEvents(recordPlayActivity(rewards, masteryBox, t, amt, { frameId: lp.frameId, rewardMult, ...extra })); if (st) st.frameMasteryXp = { ...masteryBox.frameMasteryXp }; };
-        if (ev.kind === 'acoustic' && ev.event?.type === 'sonar_ping') { immersion3D.triggerBreadcrumbTrail(12.0); wayfindingHud.advanceCoach('sonar'); r('sonar', 1, { enforceAntiSpam: true, simTimeSec: elapsedSec, nearEnemy, movedSinceSonarM }); lastSonarPos = [...lp.pos]; }
+        if (ev.kind === 'acoustic' && ev.event?.type === 'sonar_ping') { immersion3D.triggerBreadcrumbTrail(12.0); wayfindingHud.advanceCoach('sonar'); r('sonar', 1, { enforceAntiSpam: true, simTimeSec: elapsedSec, nearEnemy, movedSinceSonarM }); lastSonarX = lp.pos[0]; lastSonarZ = lp.pos[2]; hasLastSonar = true; }
         else if (ev.kind === 'projectile_fire' && ev.ownerId === lp.id) wayfindingHud.advanceCoach('fire');
         else if (ev.kind === 'enemy_killed') r(ev.isElite ? 'eliteKills' : 'kills');
         else if (ev.kind === 'parry_success' && ev.playerId === lp.id) r('parries');
@@ -290,14 +299,18 @@ export function createV12RuntimeController({
     // Visual & Audio Immersion updates
     if (lp) {
       const spd = Array.isArray(lp.vel) ? Math.hypot(lp.vel[0], lp.vel[1], lp.vel[2]) : 0;
-      const ocean = st ? sampleOceanWorld(lp.pos[0], lp.pos[2], st.seed) : null;
+      if (st && Math.hypot(lp.pos[0] - lastOceanX, lp.pos[2] - lastOceanZ) > 2.0) {
+        lastOceanX = lp.pos[0]; lastOceanZ = lp.pos[2];
+        cachedBiomeId = sampleOceanWorld(lp.pos[0], lp.pos[2], st.seed)?.biomeId || 'coral_shelf';
+      }
       immersion3D.update({ dt, elapsedSec, player: lp, floatingOrigin, waypoint, inTitleMode: inTitleMode || deckOpen, seed: st?.seed || 1337 });
-      visorFx.update({ biomeId: ocean?.biomeId || 'coral_shelf', depthM: lp.depthM || 0, dt, highVisibility });
+      visorFx.update({ biomeId: cachedBiomeId, depthM: lp.depthM || 0, dt, highVisibility });
       hydroAudio?.update?.(spd, lp.depthM || 0, activePlay);
     }
 
     wayfindingHud.update({
-      waypoint, player: lp, state: st, camera, floatingOrigin, dt, elapsedSec, showGuidance,
+      waypoint, player: lp, state: st, camera, floatingOrigin, dt, elapsedSec,
+      showGuidance: Boolean(showGuidance && !st?.v14Events?.riftActive),
       unclaimedRewards: countUnclaimedRewards(rewards, utcDay()),
       canUpgrade: canAffordAnyUpgrade(prof, st),
     });
@@ -306,11 +319,11 @@ export function createV12RuntimeController({
 
   return {
     rewards,
-    handlers,
+    handlers: { ...handlers, ...v13Ctrl.handlers },
     update,
     getSnapshotExtras: () => {
       const st = getMatchState(), lp = getLocalPlayer(), lv = computePilotLevelFromXp(rewards.pilotXp);
-      return { v12Rewards: rewards, v12Quests: st?.v12Quests || null, difficulty: st?.v12Difficulty || 'standard', activeWaypoint: st && lp ? resolveUnifiedWaypoint(st, lp) : null, pilotLevel: lv.level, pilotTitle: lv.title, unclaimedRewards: countUnclaimedRewards(rewards, utcDay()) };
+      return { v12Rewards: rewards, v12Quests: st?.v12Quests || null, v13Campaign: st?.v13Campaign || null, v13Skills: st?.v13Skills || null, v13Combo: st?.v13Combo || null, v14Events: st?.v14Events || null, v15Crafting: st?.v15Crafting || null, difficulty: st?.v12Difficulty || 'standard', activeWaypoint: st && lp ? resolveUnifiedWaypoint(st, lp) : null, pilotLevel: lv.level, pilotTitle: lv.title, unclaimedRewards: countUnclaimedRewards(rewards, utcDay()) };
     },
     onDeckOpened: (tab) => { ensureAudio(); wayfindingHud.advanceCoach('menus'); if (tab === 'rewards') saveV12Rewards(rewards); flushMastery(); },
     onSuitUpgraded: (newTier) => { ensureAudio(); onShowUpgradeEffect(getProfileSnapshot()); hydroAudio?.playUpgradeChime?.(); wayfindingHud.pushToast({ eyebrow: 'SUIT HULL UPGRADED', title: `MK ${newTier} PRESSURE SHELL`, sub: 'Deeper abyss zones unlocked!', tone: 'amber', durationSec: 3.2 }); },
@@ -319,6 +332,7 @@ export function createV12RuntimeController({
     triggerHelpCoach: () => wayfindingHud.startCoach(),
     openUpgrades: () => openDeckTab('hangar'),
     openRewards: () => openDeckTab('rewards'),
-    destroy: () => { saveV12Rewards(rewards); flushMastery(); wayfindingHud.destroy(); visorFx.destroy(); immersion3D.dispose(); hydroAudio?.dispose(); },
+    resetForMatch: () => { lastWaypointId = null; hasLastPos = false; hasLastSonar = false; v13Ctrl.v14Ctrl.resetForMatch(); },
+    destroy: () => { saveV12Rewards(rewards); flushMastery(); v13Ctrl.destroy(); wayfindingHud.destroy(); visorFx.destroy(); immersion3D.dispose(); hydroAudio?.dispose(); },
   };
 }

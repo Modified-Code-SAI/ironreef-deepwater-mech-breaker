@@ -144,9 +144,9 @@ function applyMechLocalPitchToBone(mechRoot, bone, angleRad) {
 const RELIC_TIER_HEX = Object.freeze({
   shallow_core: 0x22d3ee,
   twilight_relic: 0xf59e0b,
-  abyssal_heart: 0xe879f9,
-  hadal_artifact: 0xf43f5e,
-  hadal_singularity: 0xf43f5e,
+  abyssal_heart: 0x38bdf8,
+  hadal_artifact: 0x6366f1,
+  hadal_singularity: 0x818cf8,
 });
 
 const ELITE_MUTATOR_HEX = Object.freeze({
@@ -194,6 +194,10 @@ export function createVisualSync({
   const enemyVisuals = new Map();
   const projectileVisuals = new Map();
   const vaultVisuals = new Map();
+  const recycledPlayerVisuals = new Map();
+  const recycledEnemyVisuals = new Map();
+  const recycledVaultVisuals = [];
+  let _recycleSeq = 1;
   const _activeEnemyIds = new Set();
   const _activeProjIds = new Set();
   const sessionClipsPlayed = new Set();
@@ -367,37 +371,46 @@ export function createVisualSync({
   krakenCoreGlow.visible = false;
   v2Group.add(krakenCoreGlow);
 
-  // B. Depth-Tier Relics Pool (16 beacon crystals)
-  const relicCoreGeo = new THREE.OctahedronGeometry(0.95, 0);
-  const relicRingGeo = new THREE.TorusGeometry(1.45, 0.08, 8, 20);
-  const relicSpireGeo = new THREE.CylinderGeometry(0.14, 0.55, 22.0, 10, 1, true);
-  relicSpireGeo.translate(0, 11.0, 0);
-  const relicSlots = Array.from({ length: 16 }, (_, idx) => {
+  // B. Depth-Tier Relics Pool (28 deep-anchored titanium salvage pedestals — clearly grounded even in dark chasms!)
+  const relicCoreGeo = new THREE.CylinderGeometry(0.28, 0.30, 0.56, 8);
+  const relicCollarGeo = new THREE.CylinderGeometry(0.44, 0.52, 0.18, 8);
+  const relicPadGeo = new THREE.CylinderGeometry(0.88, 1.24, 0.36, 8);
+  const relicPlinthGeo = new THREE.CylinderGeometry(0.72, 1.18, 3.6, 8);
+  const relicCollarMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, emissive: 0x16293d, emissiveIntensity: 0.42, roughness: 0.54, metalness: 0.68 });
+  const relicRingGeo = new THREE.TorusGeometry(0.86, 0.036, 6, 20);
+  relicRingGeo.rotateX(Math.PI * 0.5);
+  const relicSpireGeo = new THREE.CylinderGeometry(0.025, 0.10, 1.4, 8, 1, true);
+  relicSpireGeo.translate(0, 0.7, 0);
+  const relicSlots = Array.from({ length: 28 }, (_, idx) => {
     const grp = markVfxObj(new THREE.Group());
     grp.name = `Ironreef_DepthRelic_${idx}`;
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending,
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.62, roughness: 0.34, metalness: 0.62,
     });
     const spireMat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: 0x38bdf8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    const plinth = markVfxObj(new THREE.Mesh(relicPlinthGeo, relicCollarMat)); plinth.position.y = -2.35;
+    const pad = markVfxObj(new THREE.Mesh(relicPadGeo, relicCollarMat)); pad.position.y = -0.52;
     const core = markVfxObj(new THREE.Mesh(relicCoreGeo, coreMat));
-    const ring = markVfxObj(new THREE.Mesh(relicRingGeo, coreMat));
+    const capTop = markVfxObj(new THREE.Mesh(relicCollarGeo, relicCollarMat)); capTop.position.y = 0.30;
+    const collar = markVfxObj(new THREE.Mesh(relicCollarGeo, relicCollarMat)); collar.position.y = -0.28;
+    const ring = markVfxObj(new THREE.Mesh(relicRingGeo, spireMat)); ring.position.y = -0.34;
     const spire = markVfxObj(new THREE.Mesh(relicSpireGeo, spireMat));
-    grp.add(core, ring, spire);
+    grp.add(plinth, pad, core, capTop, collar, ring, spire);
     grp.visible = false;
     v2Group.add(grp);
     return { grp, core, ring, spire, coreMat, spireMat };
   });
 
   // C. Tactical Quick-Ping 3D World Pillars (8 slots — soft Fresnel projection, zero flat ground rings)
-  const pingPillarGeo = new THREE.CylinderGeometry(0.32, 0.72, 42.0, 10, 1, true);
-  pingPillarGeo.translate(0, 21.0, 0);
+  const pingPillarGeo = new THREE.CylinderGeometry(0.14, 0.42, 12.0, 10, 1, true);
+  pingPillarGeo.translate(0, 6.0, 0);
   const pingSlots = Array.from({ length: 8 }, (_, idx) => {
     const grp = markVfxObj(new THREE.Group());
     grp.name = `Ironreef_QuickPing_${idx}`;
     const mat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: 0x22d3ee, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const pillar = markVfxObj(new THREE.Mesh(pingPillarGeo, mat));
     const ringField = createSoftFresnelFieldMesh(2.85, '#22d3ee', sharedUniforms, {
@@ -525,6 +538,9 @@ export function createVisualSync({
     if (shadow?.mesh?.material && typeof shadow.mesh.material.dispose === 'function') {
       try { shadow.mesh.material.dispose(); } catch (_) {}
     }
+    if (shadow?.mesh?.geometry && !shadow.mesh.geometry.userData?.isShared && typeof shadow.mesh.geometry.dispose === 'function') {
+      try { shadow.mesh.geometry.dispose(); } catch (_) {}
+    }
     if (!root || typeof root.traverse !== 'function') return;
     const disposedMats = new Set();
     const disposedGeos = new Set();
@@ -552,21 +568,47 @@ export function createVisualSync({
 
   function clearVisualRegistries() {
     for (const [id, v] of playerVisuals.entries()) {
-      actorsGroup.remove(v.root);
-      if (v.shadow?.mesh) actorsGroup.remove(v.shadow.mesh);
-      vfx.detachMechFloodlights(id);
-      vfx.detachMechThrusters?.(id);
-      vfx.detachOverdriveAura(id);
-      disposeV12MechUpgradeRig(v.v12UpgradeRig);
-      disposeVisualRoot(v.root, v.animCtrl, v.shadow);
+      const bucket = recycledPlayerVisuals.get(v.frameId) || [];
+      if (bucket.length < 2) {
+        const poolKeyId = `__pool_p_${_recycleSeq++}`;
+        v.root.visible = false;
+        if (v.shadow?.mesh) v.shadow.mesh.visible = false;
+        vfx.setFloodlightsEnabled?.(id, false);
+        vfx.setOverdriveAuraState?.(id, false);
+        vfx.rebindEntityAttachments?.(id, poolKeyId);
+        v.vfxId = poolKeyId;
+        bucket.push(v);
+        recycledPlayerVisuals.set(v.frameId, bucket);
+      } else {
+        vfx.detachMechFloodlights(id);
+        vfx.detachMechThrusters?.(id);
+        vfx.detachOverdriveAura(id);
+        actorsGroup.remove(v.root);
+        if (v.shadow?.mesh) actorsGroup.remove(v.shadow.mesh);
+        disposeV12MechUpgradeRig(v.v12UpgradeRig);
+        disposeVisualRoot(v.root, v.animCtrl, v.shadow);
+      }
     }
     playerVisuals.clear();
 
     for (const [id, v] of enemyVisuals.entries()) {
-      actorsGroup.remove(v.root);
-      if (v.shadow?.mesh) actorsGroup.remove(v.shadow.mesh);
-      vfx.detachOverdriveAura(id);
-      disposeVisualRoot(v.root, v.animCtrl, v.shadow);
+      const pk = v.poolKey || v.archetype;
+      const bucket = recycledEnemyVisuals.get(pk) || [];
+      if (bucket.length < 12) {
+        const poolKeyId = `__pool_e_${_recycleSeq++}`;
+        v.root.visible = false;
+        if (v.shadow?.mesh) v.shadow.mesh.visible = false;
+        vfx.setOverdriveAuraState?.(id, false);
+        vfx.rebindEntityAttachments?.(id, poolKeyId);
+        v.vfxId = poolKeyId;
+        bucket.push(v);
+        recycledEnemyVisuals.set(pk, bucket);
+      } else {
+        vfx.detachOverdriveAura(id);
+        actorsGroup.remove(v.root);
+        if (v.shadow?.mesh) actorsGroup.remove(v.shadow.mesh);
+        disposeVisualRoot(v.root, v.animCtrl, v.shadow);
+      }
     }
     enemyVisuals.clear();
 
@@ -577,8 +619,13 @@ export function createVisualSync({
     projectileVisuals.clear();
 
     for (const v of vaultVisuals.values()) {
-      vaultsGroup.remove(v.root);
-      disposeVisualRoot(v.root, null, null);
+      if (recycledVaultVisuals.length < 16) {
+        v.root.visible = false;
+        recycledVaultVisuals.push(v);
+      } else {
+        vaultsGroup.remove(v.root);
+        disposeVisualRoot(v.root, null, null);
+      }
     }
     vaultVisuals.clear();
     vfx.resetMatchState?.();
@@ -620,6 +667,26 @@ export function createVisualSync({
       disposeVisualRoot(rec.root, rec.animCtrl, rec.shadow);
     }
     const liveryId = isLocal ? ctx.userLiveryId || 'pelagic_standard' : null;
+    const pBucket = recycledPlayerVisuals.get(p.frameId);
+    let reused = pBucket && pBucket.length > 0 ? pBucket.pop() : null;
+    if (reused) {
+      reused.root.name = `PlayerMech_${p.id}`;
+      reused.root.userData.entityId = p.id;
+      reused.root.visible = true;
+      if (reused.shadow?.mesh) reused.shadow.mesh.visible = true;
+      if (liveryId && liveryId !== reused.liveryId) {
+        assetLoader.applyMechLivery(reused.root, liveryId);
+        reused.liveryId = liveryId;
+      }
+      reused.animCtrl?.play?.('idle', { fadeSec: 0.0 });
+      vfx.rebindEntityAttachments?.(reused.vfxId || p.id, p.id);
+      reused.vfxId = p.id;
+      reused.team = p.team; reused.lastAnim = 'idle'; reused.swimLean = 0; reused.smoothedAimPitch = 0;
+      reused.combatReadyTimer = 0; reused.goliathReadyLift = p.frameId === 'goliath' ? 0.56 : 0;
+      reused.recoilKick = 0; reused.altBarrel = false; reused.hasBaseAimQuats = false;
+      playerVisuals.set(p.id, reused);
+      return reused;
+    }
     const inst = assetLoader.instantiateModel(p.frameId, {
       isActor: true,
       rimHex: p.team === 'bravo' ? '#fbbf24' : '#67e8f9',
@@ -660,6 +727,7 @@ export function createVisualSync({
       shadow,
       v12UpgradeRig: attachV12MechUpgradeRig(inst.root, p.frameId),
       frameId: p.frameId,
+      liveryId,
       team: p.team,
       lastAnim: 'idle',
       swimLean: 0,
@@ -743,6 +811,7 @@ export function createVisualSync({
     const rec = playerVisuals.get(ctx.localPlayerId);
     if (rec?.root) {
       assetLoader.applyMechLivery(rec.root, liveryId);
+      rec.liveryId = liveryId;
     }
   }
 
@@ -769,6 +838,20 @@ export function createVisualSync({
               : e.archetype === 'charybdis_leviathan'
                 ? '#fb7185'
                 : '#f59e0b';
+    const poolKey = `${e.archetype}|${e.id === 'hunt_void_monarch' ? 'monarch' : e.isElite ? 'elite' : 'std'}`;
+    const eBucket = recycledEnemyVisuals.get(poolKey);
+    if (eBucket && eBucket.length > 0) {
+      const rv = eBucket.pop();
+      rv.root.name = `Enemy_${e.id}_${e.archetype}`;
+      rv.root.visible = true;
+      if (rv.shadow?.mesh) rv.shadow.mesh.visible = true;
+      rv.animCtrl?.play?.('idle', { fadeSec: 0.0 });
+      rv.lastAnim = 'idle';
+      vfx.rebindEntityAttachments?.(rv.vfxId || e.id, e.id);
+      rv.vfxId = e.id;
+      enemyVisuals.set(e.id, rv);
+      return rv;
+    }
     const inst = assetLoader.instantiateModel(e.archetype, {
       isActor: true,
       isEnemy: true,
@@ -780,6 +863,30 @@ export function createVisualSync({
     inst.root.name = `Enemy_${e.id}_${e.archetype}`;
     if (e.isElite && e.archetype !== 'charybdis_leviathan' && e.archetype !== 'kraken_core') {
       inst.root.scale.setScalar(1.18);
+    } else if (e.archetype === 'charybdis_leviathan' || e.archetype === 'kraken_core') {
+      if (e.archetype === 'charybdis_leviathan') inst.root.scale.setScalar(e.id === 'hunt_void_monarch' ? 1.48 : 1.24);
+      inst.root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        if (e.archetype !== 'charybdis_leviathan' || !o.material) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (let mi = 0; mi < ms.length; mi++) {
+          const m = ms[mi];
+          if (!m) continue;
+          if (/WeakNode/i.test(String(m.name || ''))) {
+            if (m.color) m.color.setHex(0x164e63);
+            if (m.emissive) m.emissive.setHex(0x0ea5e9);
+            m.emissiveIntensity = 0.28;
+            continue;
+          }
+          if (m.emissive) {
+            const hasEm = (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05;
+            if (!hasEm) m.emissive.setHex(e.id === 'hunt_void_monarch' ? 0x0e7490 : 0x1e3a5f);
+            m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, hasEm ? 1.45 : 0.65);
+          }
+          if (m.color) m.color.offsetHSL(0, 0.05, 0.14);
+        }
+      });
     }
     actorsGroup.add(inst.root);
 
@@ -807,6 +914,7 @@ export function createVisualSync({
       animCtrl: inst.animCtrl,
       shadow,
       archetype: e.archetype,
+      poolKey,
       lastAnim: 'idle',
     };
     enemyVisuals.set(e.id, rec);
@@ -816,6 +924,13 @@ export function createVisualSync({
   function ensureVaultVisual(vault) {
     let rec = vaultVisuals.get(vault.id);
     if (rec) return rec;
+    if (recycledVaultVisuals.length > 0) {
+      const rv = recycledVaultVisuals.pop();
+      rv.root.name = `SalvageVault_${vault.id}`;
+      rv.root.visible = true;
+      vaultVisuals.set(vault.id, rv);
+      return rv;
+    }
     if (instantiationBudget.active && instantiationBudget.used >= instantiationBudget.max) return null;
     const ctx = getContext();
     if (!requestModelLazily('prop_salvage_beacon', !ctx.inTitleMode)) return null;
@@ -929,8 +1044,15 @@ export function createVisualSync({
     const heroGroundY = heroAnchor
       ? sampleSeabedHeight(heroAnchor.pos[0], heroAnchor.pos[2], matchState.seed)
       : -26.8;
+    const hangarInspect = Boolean(
+      !activeLookDevPreset &&
+      typeof document !== 'undefined' &&
+      document.body?.dataset?.v8DeckOpen === 'true' &&
+      document.getElementById('ir-v8-command-deck')?.dataset?.tab === 'hangar'
+    );
     v3TitleStage?.update?.({
       inTitleMode: Boolean(inTitleMode && !activeLookDevPreset),
+      hangarInspect,
       uiScreen,
       elapsedSec,
       heroWorldPos: heroAnchor?.pos || [0, -26.8, 0],
@@ -1002,7 +1124,11 @@ export function createVisualSync({
       }
 
       floatingOrigin.worldToSceneVec(pos, _tmpScenePos);
-      let groundY = sampleSeabedHeight(pos[0], pos[2], matchState.seed);
+      let groundY = rec._lastGy;
+      if (groundY === undefined || Math.abs(pos[0] - rec._lastGx) > 0.35 || Math.abs(pos[2] - rec._lastGz) > 0.35 || rec._lastSeed !== matchState.seed) {
+        groundY = sampleSeabedHeight(pos[0], pos[2], matchState.seed);
+        rec._lastGy = groundY; rec._lastGx = pos[0]; rec._lastGz = pos[2]; rec._lastSeed = matchState.seed;
+      }
       const basis = buildBasisFromEuler(yaw, pitch, roll);
       _tmpFwd.set(basis.forward[0], basis.forward[1], basis.forward[2]);
       _tmpRight.set(basis.right[0], basis.right[1], basis.right[2]);
@@ -1184,13 +1310,15 @@ export function createVisualSync({
       );
       const horizSpeedMps = Math.hypot(p.vel[0], p.vel[2]);
       vfx.updateMechWake(p.id, _tmpScenePos, _tmpFwd, _tmpRight, horizSpeedMps, p.boostActiveTimer > 0, teamCol);
+      const siltDepth = -groundY;
+      const siltBiomeId = siltDepth < 70 ? 'coral_shelf' : siltDepth < 175 ? 'kelp_forest' : siltDepth < 350 ? 'sunken_wreck' : siltDepth < 750 ? 'basalt_canyon' : siltDepth < 1350 ? 'abyssal_trench' : 'hadal_void';
       vfx.emitSeabedSkimSilt(
         p.id,
         _tmpScenePos,
         seabedSceneY,
         inTitleMode ? 0 : speedMps,
         dt,
-        sampleOceanWorld(pos[0], pos[2], matchState.seed).biomeId
+        siltBiomeId
       );
       vfx.setOverdriveAuraState(
         p.id,
@@ -1296,13 +1424,22 @@ export function createVisualSync({
         _tmpScenePos.y += Math.cos(elapsedSec * 330.0 + i * 1.7) * amp * 0.65;
         _tmpScenePos.z += Math.sin(elapsedSec * 260.0 - i * 1.3) * amp;
       }
+      if (rec._lastGy === undefined || Math.abs(e.pos[0] - rec._lastGx) > 1.5 || Math.abs(e.pos[2] - rec._lastGz) > 1.5) {
+        rec._lastGy = sampleSeabedHeight(e.pos[0], e.pos[2], matchState.seed);
+        rec._lastGx = e.pos[0]; rec._lastGz = e.pos[2];
+      }
+      if (e.archetype === 'dredge_walker') {
+        const floorSceneY = rec._lastGy - floatingOrigin.originY;
+        if (_tmpScenePos.y > floorSceneY + 0.15 && _tmpScenePos.y < floorSceneY + 12.0) {
+          _tmpScenePos.y = floorSceneY - 0.12;
+        }
+      }
       rec.root.position.copy(_tmpScenePos);
       rec.root.rotation.order = 'YXZ';
       rec.root.rotation.set(e.pitch * 0.65, eYaw, Math.sin(e.animPhase) * 0.08);
 
       if (rec.shadow && doFarStep) {
-        const gy = sampleSeabedHeight(e.pos[0], e.pos[2], matchState.seed);
-        rec.shadow.syncToActor(_tmpScenePos, gy - floatingOrigin.originY, 20.0);
+        rec.shadow.syncToActor(_tmpScenePos, rec._lastGy - floatingOrigin.originY, 20.0);
       }
 
       if (rec.animCtrl && doFarStep) {
@@ -1530,16 +1667,18 @@ export function createVisualSync({
         if (!rl || rl.collected || !rl.pos) continue;
         const slot = relicSlots[relUsed++];
         floatingOrigin.worldToSceneVec(rl.pos, _tmpFxPos);
-        const bob = Math.sin(elapsedSec * 2.6 + i * 1.1) * 0.45;
-        slot.grp.position.set(_tmpFxPos.x, _tmpFxPos.y + bob, _tmpFxPos.z);
+        const bob = Math.sin(elapsedSec * 2.4 + i * 1.1) * 0.06;
+        slot.grp.position.set(_tmpFxPos.x, _tmpFxPos.y, _tmpFxPos.z);
+        slot.core.position.y = bob;
         slot.core.rotation.y = elapsedSec * 1.9 + i;
-        slot.core.rotation.x = Math.sin(elapsedSec * 1.3 + i) * 0.35;
+        slot.ring.position.y = bob;
         slot.ring.rotation.x = elapsedSec * 2.1;
         slot.ring.rotation.y = elapsedSec * 1.5;
         const hex = RELIC_TIER_HEX[rl.tierId] || 0x22d3ee;
         slot.coreMat.color.setHex(hex);
+        if (slot.coreMat.emissive) slot.coreMat.emissive.setHex(hex);
         slot.spireMat.color.setHex(hex);
-        slot.spireMat.opacity = 0.18 + 0.08 * Math.sin(elapsedSec * 3.8 + i);
+        slot.spireMat.opacity = 0.10 + 0.05 * Math.sin(elapsedSec * 3.8 + i);
         slot.grp.visible = true;
       }
       for (let i = relUsed; i < relicSlots.length; i++) relicSlots[i].grp.visible = false;
@@ -1693,16 +1832,6 @@ export function createVisualSync({
         if (ev.attackerId === localPlayerId || !ev.attackerId) {
           ui?.flashHitmarker?.({ isCrit: true, isKill: false });
           audioStudio.playHitmarker?.(true, false);
-          const sc = projectWorldToScreen(ev.pos, 2.2);
-          if (sc) {
-            ui?.spawnDamageNumber?.({
-              x: sc.x,
-              y: sc.y,
-              label: ev.siphonHeal ? `BREACH +${ev.siphonHeal} HP` : 'BREACH RIP!',
-              isCrit: true,
-              color: '#22D3EE',
-            });
-          }
         }
         ui?.flashContextualPrompt('BREACH RIP', 1800);
       } else if (ev.kind === 'impact' && ev.pos) {
@@ -1730,17 +1859,7 @@ export function createVisualSync({
           const isCrit = Boolean(ev.directCore || ev.staggeredNow || ev.flankCrit || ev.rearFlank);
           ui?.flashHitmarker?.({ isCrit, isKill: Boolean(ev.killed) });
           audioStudio.playHitmarker?.(isCrit, Boolean(ev.killed));
-          const sc = projectWorldToScreen(ev.pos, 1.8);
-          if (sc) {
-            ui?.spawnDamageNumber?.({
-              x: sc.x,
-              y: sc.y,
-              amount: ev.damage,
-              isCrit,
-              label: ev.killed ? `KO ${Math.round(ev.damage)}` : ev.shieldBroken ? 'SHIELD BREAK' : ev.flankCrit ? 'FLANK CRIT' : '',
-              color: ev.killed ? '#EF4444' : isCrit ? '#FBBF24' : '#F8FAFC',
-            });
-          }
+          // Numeric damage popups unified in v14_combat_popups_and_cinematics.mjs (zero duplicate legacy popups!)
         } else if (ev.targetId === localPlayerId && ev.damage > 0) {
           cameraRig.addTrauma(0.28 * userScreenShake);
           inputCtrl.triggerGamepadRumble(0.5, 0.3, 120);
@@ -2208,7 +2327,7 @@ export function createVisualSync({
           bestVault = v;
         }
       }
-      if (bestVault) {
+      if (bestVault && !bossHud?.visible) {
         const lbl =
           bestVault.winchProgress > 0.02 ? `VAULT ${Math.round(bestVault.winchProgress * 100)}%` : 'VAULT [F]';
         projectMarker(bestVault.pos, 3.6, 'vault', lbl, bestVault.winchProgress || 0);

@@ -533,27 +533,54 @@ export function createAssetLoader({
         obj.visible = false;
         return;
       }
+      if (!isActor && obj.material && !Array.isArray(obj.material) && /dreadnought_Encrust/i.test(String(obj.material.name || ''))) {
+        obj.visible = false;
+        return;
+      }
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
         for (const m of mats) {
           m.userData = { ...(m.userData || {}), isClonedInstance: true };
+          const mName = String(m.name || '');
+          if (!isActor && /dreadnought_Beacon|divebell_Amber/i.test(mName)) {
+            if (m.emissive) m.emissive.setHex(0x000000);
+            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 0.0;
+            if (m.color && /dreadnought_Beacon/i.test(mName)) m.color.setHex(0x3a4854);
+          }
           if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
             const isHeroActor = isActor && !isEnemy;
             const isOpticGlass = /OpticGlass/i.test(String(m.name || ''));
             if (isHeroActor) {
-              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? 1.0 : Math.min(m.metalness, 0.92);
-              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.08);
+              if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? 1.0 : Math.min(m.metalness, 0.90);
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.18);
               m.envMapIntensity = isOpticGlass ? 1.38 : 0.94;
-              if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.95) m.emissiveIntensity = 0.85;
+              // Soften Breaker shoulder lamp & non-optic emissives below UnrealBloom 1.04 threshold (zero blinding white headlight orbs!)
+              if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.45) {
+                m.emissiveIntensity = 0.42;
+                if (m.emissive) m.emissive.multiplyScalar(0.72);
+              }
             } else if (!isActor) {
-              // Natural matte organic clamping for coral/limestone/boulder/sponge reef props (zero aluminum foil!)
-              if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.08);
-              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 0.96 : Math.min(Math.max(m.roughness, 0.56), 0.84);
-              m.envMapIntensity = 0.42;
+              // Natural matte organic clamping for coral/limestone/boulder/sponge reef props (zero chalky sunlit tops!)
+              if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.05);
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 0.98 : Math.min(Math.max(m.roughness, 0.80), 0.95);
+              m.envMapIntensity = 0.09;
+              if (m.color && !m.userData._coralClamped) { m.color.multiplyScalar(0.48); m.userData._coralClamped = true; }
             } else {
               if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, 0.65) : Math.min(m.metalness, 0.22);
               if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);
               m.envMapIntensity = 0.40;
+              if (/charybdis_WeakNode/i.test(mName)) {
+                if (m.color) m.color.setHex(0x134e66);
+                if (m.emissive) m.emissive.setHex(0x0ea5e9);
+                m.emissiveIntensity = 0.34;
+                m.roughness = 0.28;
+              } else if (/dredge_PlasmaShield/i.test(mName)) {
+                if (m.color) m.color.setHex(0x6e5620);
+                if (m.emissive) m.emissive.setHex(0xd97706);
+                m.emissiveIntensity = 0.34;
+                m.roughness = 0.36;
+                m.metalness = 0.52;
+              }
             }
             const hasRealNormal = Boolean(m.normalMap && !m.normalMap.userData?._v4OwnedPlaceholder);
             if (isHeroActor && hasRealNormal) {

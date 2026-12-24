@@ -1,5 +1,6 @@
 // Ironreef v8.0 "Abyssal Odyssey" — Unified Runtime Bridge (<= 350 LOC).
 import { V8_STORY_MISSIONS, V8_WORLD_POIS, fastTravelToDiveBell, getActiveV8Guidance, setCustomMapWaypoint } from '../sim/v8_open_world_campaign.mjs';
+import { V13_ALL_POIS, fastTravelV13DiveBell } from '../sim/v13_sovereign_campaign.mjs';
 import { resolvePlayerWeapons } from '../sim/v8_weapon_ballistics.mjs';
 import { createDefaultV8SaveState, extractV8SaveFromMatchState, normalizeV8SaveState } from '../sim/v8_loadouts_and_save.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
@@ -87,7 +88,7 @@ export function createV8RuntimeBridge({
   }
 
   const v12Ctrl = createV12RuntimeController({
-    scene, floatingOrigin, cameraCtrl, audioStudio, getMatchState, getLocalPlayer, getProfileSnapshot,
+    scene, floatingOrigin, cameraCtrl, audioStudio, assetLoader, getMatchState, getLocalPlayer, getProfileSnapshot,
     onPersistProfile: (patch) => onMissionReward({ sinkUpdated: true, salvageBank: patch.salvageBank ?? null, sinkInventory: patch.sinkInventory ?? null, upgrades: patch.upgrades, v12Patch: patch }),
     onSaveV8Campaign: (v8) => { const st = getMatchState(); if (st) persistFromMatch(st); else commitV8Save(v8 || saved); },
     onShowUpgradeEffect: () => { globalThis.__ironreefHangarZoomPulse = 1.0; const lp = getLocalPlayer(); if (!lp) return; const ox = floatingOrigin?.originX || 0, oy = floatingOrigin?.originY || 0, oz = floatingOrigin?.originZ || 0; siltBubbles.emitBubbles([lp.pos[0] - ox, lp.pos[1] + 2.4 - oy, lp.pos[2] - oz], 18, 1.5, 4.8, 1.15); siltBubbles.emitBubbles([lp.pos[0] - ox, lp.pos[1] + 3.1 - oy, lp.pos[2] - oz], 12, 1.1, 3.6, 0.85); },
@@ -116,7 +117,7 @@ export function createV8RuntimeBridge({
       if (lp) lp[slot === 'primary' ? 'equippedPrimaryId' : 'equippedOrdnanceId'] = weaponId;
       commitV8Save(saved); layeredAudio?.playMapPing();
     },
-    onFastTravel: (bellId) => { const st = getMatchState(), lp = getLocalPlayer(); if (st && lp && fastTravelToDiveBell(st, lp, bellId)) { layeredAudio?.playFastTravel(); persistFromMatch(st); } },
+    onFastTravel: (bellId) => { const st = getMatchState(), lp = getLocalPlayer(); if (st && lp && (fastTravelToDiveBell(st, lp, bellId) || fastTravelV13DiveBell(st, lp, bellId))) { layeredAudio?.playFastTravel(); persistFromMatch(st); } },
     onSetWaypoint: (wp) => { const st = getMatchState(); if (st) { setCustomMapWaypoint(st, wp); layeredAudio?.playMapPing(); ecosystem.triggerAcousticGuide(); persistFromMatch(st); } },
     onPlayAudioLog: (voKey, meta = {}) => { audioStudio?.unlock?.(); audioStudio?.v5Player?.playVoiceOver?.(voKey, meta); },
     onOpenLegacyScreen: (scr) => onOpenLegacyScreen(scr),
@@ -171,11 +172,8 @@ export function createV8RuntimeBridge({
   };
   const onPtrUp = () => { dragActive = false; };
   const onEscKey = (ev) => {
-    if (ev.code === 'Escape' && commandDeck.isOpen()) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      commandDeck.close();
-    }
+    if (ev.code === 'Escape' && commandDeck.isOpen()) { ev.preventDefault(); ev.stopPropagation(); commandDeck.close(); }
+    else if (ev.code === 'KeyU' && !ev.repeat && !isInTitleMode()) { ev.preventDefault(); api.toggleCommandDeck('skills'); }
   };
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', onPtrDown);
@@ -197,11 +195,26 @@ export function createV8RuntimeBridge({
     }
   }
 
+  let cachedKbRef = null, cachedKeyLabels = null;
+  function getCachedKeyLabels() {
+    const kb = getKeybinds?.();
+    if (!kb) return null;
+    if (kb === cachedKbRef && cachedKeyLabels) return cachedKeyLabels;
+    cachedKbRef = kb;
+    const fmt = (c, fb) => (c ? String(c).replace(/^Key|^Digit/, '') : fb);
+    cachedKeyLabels = { map: fmt(kb.openMap, 'M'), journal: fmt(kb.openJournal, 'J'), vent: fmt(kb.steamVent, 'R'), anchor: fmt(kb.anchorBrace, 'C') };
+    return cachedKeyLabels;
+  }
+
+  let cachedMechRoot = null, cachedMechId = '';
   function findLocalMechRoot() {
     if (!actorsGroup?.children) return null;
     const lp = getLocalPlayer();
     if (!lp) return null;
-    return actorsGroup.children.find((c) => c?.userData?.entityId === lp.id || c?.name?.includes(lp.id)) || actorsGroup.children[0] || null;
+    if (cachedMechRoot && cachedMechId === lp.id && cachedMechRoot.parent === actorsGroup) return cachedMechRoot;
+    cachedMechId = lp.id;
+    cachedMechRoot = actorsGroup.children.find((c) => c?.userData?.entityId === lp.id || c?.name?.includes(lp.id)) || actorsGroup.children[0] || null;
+    return cachedMechRoot;
   }
 
   function applySaveWeaponsToPlayer(lp) {
@@ -221,10 +234,11 @@ export function createV8RuntimeBridge({
       const m = V8_STORY_MISSIONS[saved.activeMissionIndex] || V8_STORY_MISSIONS[0];
       const hasProg = saved.completedMissionIds.length > 0 || saved.activeStepIndex > 0;
       const extras = v12Ctrl.getSnapshotExtras();
+      const totalDoneCh = (saved.completedMissionIds?.length || 0) + (saved.v13Campaign?.completedExpansionIds?.length || 0);
       titleScreen.updateSummary({
         hasProgress: hasProg,
         missionLine: `${m.act} · ${m.title.toUpperCase()} · LV ${extras.pilotLevel}`,
-        rankLine: `${extras.pilotTitle} · POIS ${saved.discoveredPoiIds.length}/${V8_WORLD_POIS.length} · ${extras.unclaimedRewards > 0 ? `${extras.unclaimedRewards} ${extras.unclaimedRewards === 1 ? 'REWARD' : 'REWARDS'}` : `MISSIONS ${saved.completedMissionIds.length}/6`}`,
+        rankLine: `${extras.pilotTitle} · POIS ${saved.discoveredPoiIds.length}/${V13_ALL_POIS.length} · ${extras.unclaimedRewards > 0 ? `${extras.unclaimedRewards} ${extras.unclaimedRewards === 1 ? 'REWARD' : 'REWARDS'}` : `CH ${totalDoneCh}/18`}`,
       });
     }
 
@@ -250,13 +264,10 @@ export function createV8RuntimeBridge({
       ecosystem.update(lp.pos, guidance?.worldPos || null, dt, elapsedSec, { showcaseMode: inTitle || deckOpen });
 
       const ox = floatingOrigin?.originX || 0, oy = floatingOrigin?.originY || 0, oz = floatingOrigin?.originZ || 0;
-      if (lp.tether?.active && lp.tether.anchorPos) {
-        weaponVfx.updateCatenaryHarpoon(
-          [lp.pos[0] - ox, lp.pos[1] + 2.2 - oy, lp.pos[2] - oz],
-          [lp.tether.anchorPos[0] - ox, lp.tether.anchorPos[1] - oy, lp.tether.anchorPos[2] - oz],
-          true, elapsedSec
-        );
-      } else {
+      const tEnd = lp.tether?.active ? (lp.tether.anchorPos || st?.enemies?.find((e) => e?.alive && e.id === lp.tether.targetId)?.pos) : st?.projectiles?.find((pr) => pr?.type === 'harpoon' && pr.ownerId === lp.id)?.pos;
+      if (tEnd) {
+        weaponVfx.updateCatenaryHarpoon([lp.pos[0] - ox, lp.pos[1] + 2.3 - oy, lp.pos[2] - oz], [tEnd[0] - ox, tEnd[1] + 1.1 - oy, tEnd[2] - oz], true, elapsedSec);
+      } else if (!(weaponVfx.harpoonBurstRem > 0)) {
         weaponVfx.updateCatenaryHarpoon(null, null);
       }
 
@@ -278,12 +289,9 @@ export function createV8RuntimeBridge({
       if (!deckOpen && !inTitle) {
         globalThis.__ironreefHangarYawOffset = 0;
       }
-      const wp12 = v12Ctrl.update({ dt, elapsedSec, events: frameEvents, inTitleMode: inTitle, isPaused: isPaused(), deckOpen, showGuidance: Boolean(getMissionGuidance()), highVisibility: false, camera: cameraCtrl?.camera || scene?.userData?.activeCamera || null });
+      const wp12 = v12Ctrl.update({ dt, elapsedSec, events: frameEvents, inTitleMode: inTitle, isPaused: isPaused(), deckOpen, hangarInspect: deckOpen && commandDeck.getTab() === 'hangar', showGuidance: Boolean(getMissionGuidance()), highVisibility: false, camera: cameraCtrl?.camera || scene?.userData?.activeCamera || null });
       if (showHud) {
-        const kb = getKeybinds?.();
-        const fmt = (c, fb) => (c ? String(c).replace(/^Key|^Digit/, '') : fb);
-        const keyLabels = kb ? { map: fmt(kb.openMap, 'M'), journal: fmt(kb.openJournal, 'J'), vent: fmt(kb.steamVent, 'R'), anchor: fmt(kb.anchorBrace, 'C') } : null;
-        diegeticHud.update({ guidance: wp12 || guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: Boolean(getMissionGuidance()), keyLabels, salvageBank: getProfileSnapshot()?.salvageBank ?? 0 });
+        diegeticHud.update({ guidance: wp12 || guidance, player: lp, weaponLabel: resolvePlayerWeapons(lp).primary.label, showObjective: Boolean(getMissionGuidance()), keyLabels: getCachedKeyLabels(), salvageBank: getProfileSnapshot()?.salvageBank ?? 0, riftState: st?.v14Events || null });
       }
     }
 

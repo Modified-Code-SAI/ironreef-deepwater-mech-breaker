@@ -37,10 +37,10 @@ test('V9-01. All v8_*.mjs and v9_*.mjs modules stay strictly <= 350 LOC', () => 
   }
 });
 
-test('V9-02. Zero inverted numeric smoothstep(high, low, x) literals in src/rendering, src/world, and src/engine', () => {
+test('V9-02. Zero inverted numeric smoothstep(high, low, x) literals in src/rendering, src/world, src/engine, and src/sim', () => {
   const numRe = /smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g;
   const bad = [];
-  for (const sub of ['src/rendering', 'src/world', 'src/engine']) {
+  for (const sub of ['src/rendering', 'src/world', 'src/engine', 'src/sim']) {
     const walk = (d) => {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const p = path.join(d, e.name);

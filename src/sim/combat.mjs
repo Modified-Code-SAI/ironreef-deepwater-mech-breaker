@@ -19,62 +19,31 @@ import {
 } from './v2_parry_combos.mjs';
 
 export function segmentSphereHit(p0, p1, center, radius) {
-  const dx = p1[0] - p0[0];
-  const dy = p1[1] - p0[1];
-  const dz = p1[2] - p0[2];
-  const fx = p0[0] - center[0];
-  const fy = p0[1] - center[1];
-  const fz = p0[2] - center[2];
-
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+  const fx = p0[0] - center[0], fy = p0[1] - center[1], fz = p0[2] - center[2];
   const a = dx * dx + dy * dy + dz * dz;
-  if (a < 1e-8) {
-    return fx * fx + fy * fy + fz * fz <= radius * radius ? 0 : -1;
-  }
-  const b = 2 * (fx * dx + fy * dy + fz * dz);
-  const c = fx * fx + fy * fy + fz * fz - radius * radius;
+  if (a < 1e-8) return fx * fx + fy * fy + fz * fz <= radius * radius ? 0 : -1;
+  const b = 2 * (fx * dx + fy * dy + fz * dz), c = fx * fx + fy * fy + fz * fz - radius * radius;
   let disc = b * b - 4 * a * c;
   if (disc < 0) return -1;
   disc = Math.sqrt(disc);
-  const t1 = (-b - disc) / (2 * a);
-  const t2 = (-b + disc) / (2 * a);
+  const t1 = (-b - disc) / (2 * a), t2 = (-b + disc) / (2 * a);
   if (t1 >= 0 && t1 <= 1) return t1;
   if (t2 >= 0 && t2 <= 1) return t2;
-  if (t1 < 0 && t2 > 1) return 0; // segment lies completely inside sphere
-  return -1;
+  return (t1 < 0 && t2 > 1) ? 0 : -1;
 }
 
-/**
- * First-order ballistic intercept direction toward a moving target, clamped to t in [0, 1.5].
- */
-export function computePredictiveAimDir(
-  shooterPos,
-  projSpeed,
-  targetPos,
-  targetVel = [0, 0, 0],
-  fallbackDir = [0, 0, -1]
-) {
-  const dx = targetPos[0] - shooterPos[0];
-  const dy = targetPos[1] - shooterPos[1];
-  const dz = targetPos[2] - shooterPos[2];
+export function computePredictiveAimDir(shooterPos, projSpeed, targetPos, targetVel = [0, 0, 0], fallbackDir = [0, 0, -1]) {
+  const dx = targetPos[0] - shooterPos[0], dy = targetPos[1] - shooterPos[1], dz = targetPos[2] - shooterPos[2];
   const dist = Math.hypot(dx, dy, dz);
   if (dist < 1e-4 || !(projSpeed > 1e-3)) {
     const fl = Math.hypot(fallbackDir[0], fallbackDir[1], fallbackDir[2]) || 1;
     return [fallbackDir[0] / fl, fallbackDir[1] / fl, fallbackDir[2] / fl];
   }
-  const vx = targetVel ? targetVel[0] || 0 : 0;
-  const vy = targetVel ? targetVel[1] || 0 : 0;
-  const vz = targetVel ? targetVel[2] || 0 : 0;
-
+  const vx = targetVel ? targetVel[0] || 0 : 0, vy = targetVel ? targetVel[1] || 0 : 0, vz = targetVel ? targetVel[2] || 0 : 0;
   let t = clamp(dist / projSpeed, 0, 1.5);
-  const rx1 = dx + vx * t;
-  const ry1 = dy + vy * t;
-  const rz1 = dz + vz * t;
-  t = clamp(Math.hypot(rx1, ry1, rz1) / projSpeed, 0, 1.5);
-
-  const ax = dx + vx * t;
-  const ay = dy + vy * t;
-  const az = dz + vz * t;
-  const aLen = Math.hypot(ax, ay, az);
+  t = clamp(Math.hypot(dx + vx * t, dy + vy * t, dz + vz * t) / projSpeed, 0, 1.5);
+  const ax = dx + vx * t, ay = dy + vy * t, az = dz + vz * t, aLen = Math.hypot(ax, ay, az);
   if (aLen < 1e-5) {
     const fl = Math.hypot(fallbackDir[0], fallbackDir[1], fallbackDir[2]) || 1;
     return [fallbackDir[0] / fl, fallbackDir[1] / fl, fallbackDir[2] / fl];
@@ -290,86 +259,34 @@ export function applySplashDamage(centerPos, splashRadiusM, candidates, hitOptio
   return results;
 }
 
-/**
- * Decay stagger resonance, stagger overload timer, and tactical status timers per fixed tick.
- */
 export function stepStaggerTimers(entity, dt) {
-  if (entity.hitFlashTimer > 0) {
-    entity.hitFlashTimer = Math.max(0, entity.hitFlashTimer - dt);
-  }
-  if (entity.sonarTaggedTimer > 0) {
-    entity.sonarTaggedTimer = Math.max(0, entity.sonarTaggedTimer - dt);
-  }
-  if (entity.burnTimer > 0) {
-    entity.burnTimer = Math.max(0, entity.burnTimer - dt);
-  }
-  if (entity.jammedTimer > 0) {
-    entity.jammedTimer = Math.max(0, entity.jammedTimer - dt);
-  }
-  if (entity.shieldBrokenTimer > 0) {
-    entity.shieldBrokenTimer = Math.max(0, entity.shieldBrokenTimer - dt);
-  }
-  if (entity.staggerTimer > 0) {
-    entity.staggerTimer = Math.max(0, entity.staggerTimer - dt);
-    return;
-  }
-  if (entity.resonanceDecayTimer > 0) {
-    entity.resonanceDecayTimer = Math.max(0, entity.resonanceDecayTimer - dt);
-  } else if (entity.resonance > 0) {
-    entity.resonance = Math.max(0, entity.resonance - STAGGER_DECAY_PER_SEC * dt);
-  }
+  if (entity.hitFlashTimer > 0) entity.hitFlashTimer = Math.max(0, entity.hitFlashTimer - dt);
+  if (entity.sonarTaggedTimer > 0) entity.sonarTaggedTimer = Math.max(0, entity.sonarTaggedTimer - dt);
+  if (entity.burnTimer > 0) entity.burnTimer = Math.max(0, entity.burnTimer - dt);
+  if (entity.jammedTimer > 0) entity.jammedTimer = Math.max(0, entity.jammedTimer - dt);
+  if (entity.shieldBrokenTimer > 0) entity.shieldBrokenTimer = Math.max(0, entity.shieldBrokenTimer - dt);
+  if (entity.staggerTimer > 0) { entity.staggerTimer = Math.max(0, entity.staggerTimer - dt); return; }
+  if (entity.resonanceDecayTimer > 0) entity.resonanceDecayTimer = Math.max(0, entity.resonanceDecayTimer - dt);
+  else if (entity.resonance > 0) entity.resonance = Math.max(0, entity.resonance - STAGGER_DECAY_PER_SEC * dt);
 }
 
-/**
- * Compute physical two-way acoustic sonar echo delay in seawater (1500 m/s).
- */
-export function computeSonarEchoDelaySec(distanceM) {
-  return clamp((2.0 * Math.max(0, distanceM)) / SPEED_OF_SOUND_WATER, 0.02, 3.0);
-}
+export function computeSonarEchoDelaySec(distanceM) { return clamp((2.0 * Math.max(0, distanceM)) / SPEED_OF_SOUND_WATER, 0.02, 3.0); }
 
-/**
- * Create a 3D expanding acoustic wave event (sonar ping, beacon winch, leviathan roar, breach rip).
- * Propagates at 1500 m/s across the boundless ocean so rival squads and allies read bearings organically.
- */
 export function createAcousticEvent(id, { type, origin, radiusM, sourceTeam, sourceId, strength = 1.0, createdAt = 0 }) {
-  return {
-    id,
-    type, // 'sonar_ping' | 'salvage_winch' | 'leviathan_roar' | 'breach_rip' | 'torpedo_blast'
-    origin: [origin[0], origin[1], origin[2]],
-    radiusM,
-    currentRadiusM: 0,
-    maxAgeSec: Math.max(1.8, radiusM / SPEED_OF_SOUND_WATER + 1.4),
-    ageSec: 0,
-    sourceTeam,
-    sourceId,
-    strength,
-    createdAt,
-  };
+  return { id, type, origin: [origin[0], origin[1], origin[2]], radiusM, currentRadiusM: 0, maxAgeSec: Math.max(1.8, radiusM / SPEED_OF_SOUND_WATER + 1.4), ageSec: 0, sourceTeam, sourceId, strength, createdAt };
 }
 
-/**
- * Find the best target strictly within a tight camera-aim cone (default ~15 deg, minDot 0.965).
- * Keeps homing torpedoes & target lock brackets aligned accurately to where the player aims.
- */
 export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 165, minDot = 0.965) {
-  let best = null;
-  let bestScore = -1e9;
+  let best = null, bestScore = -1e9;
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
     if (!c.alive) continue;
-    const dx = c.pos[0] - shooterPos[0];
-    const dy = c.pos[1] - shooterPos[1];
-    const dz = c.pos[2] - shooterPos[2];
-    const dist = Math.hypot(dx, dy, dz);
+    const dx = c.pos[0] - shooterPos[0], dy = c.pos[1] - shooterPos[1], dz = c.pos[2] - shooterPos[2], dist = Math.hypot(dx, dy, dz);
     if (dist < 1.5 || dist > maxRangeM) continue;
     const dot = (dx * aimDir[0] + dy * aimDir[1] + dz * aimDir[2]) / dist;
     if (dot < minDot) continue;
-    // Prioritize tight crosshair alignment + close proximity + staggered/boss targets
     const score = dot * 120 - dist * 0.35 + (c.staggerTimer > 0 ? 18 : 0) + (c.archetype === 'charybdis_leviathan' ? 12 : 0);
-    if (score > bestScore) {
-      bestScore = score;
-      best = c;
-    }
+    if (score > bestScore) { bestScore = score; best = c; }
   }
   return best;
 }

@@ -36,7 +36,7 @@ export function buildV12RewardsHubHtml(snap = {}) {
         ? '<span style="font-size:12px;color:#5EEAD4;font-weight:700;">CLAIMED</span>'
         : unlocked
           ? `<button class="ir-v8-bell-btn" data-claim-level="${r.level}" type="button" style="padding:4px 6px;">CLAIM</button>`
-          : '<span style="font-size:12px;color:#64748B;">LOCKED</span>'}
+          : '<span style="font-size:12px;color:#94A3B8;">LOCKED</span>'}
     </div>`;
   }).join('');
 
@@ -74,9 +74,9 @@ export function buildV12RewardsHubHtml(snap = {}) {
   const achDone = unlockedAch.size;
   const achHtml = IRONREEF_ACHIEVEMENTS.map((a) => {
     const done = unlockedAch.has(a.id);
-    return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid rgba(148,163,184,0.12);">
+    return `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid rgba(148,163,184,0.12);">
       <span style="color:${done ? '#5EEAD4' : '#CBD5E1'};font-weight:${done ? '700' : '500'};">${a.title}</span>
-      <span style="color:${done ? '#5EEAD4' : '#64748B'};">${done ? 'EARNED' : a.desc}</span>
+      <span style="color:${done ? '#5EEAD4' : '#94A3B8'};">${done ? 'EARNED' : a.desc}</span>
     </div>`;
   }).join('');
 
@@ -99,20 +99,20 @@ export function buildV12RewardsHubHtml(snap = {}) {
       </div>
       <div class="ir-v8-j-card">
         <div class="ir-v8-j-sub">COMMENDATIONS · ${achDone}/${IRONREEF_ACHIEVEMENTS.length} (SCROLL FOR ALL)</div>
-        <div style="max-height:220px;overflow-y:auto;padding-right:4px;">${achHtml}</div>
+        <div style="max-height:112px;overflow-y:auto;padding-right:4px;">${achHtml}</div>
       </div>
     </div>
     <div class="ir-v8-map-right">
       <div class="ir-v8-j-card">
-        <div class="ir-v8-j-sub">PLAYTIME SUPPLY DROP (${dropPct}%)</div>
-        <div style="font-size:12px;color:#CBD5E1;margin-bottom:6px;">Fills every 3 minutes just by diving &amp; playing!</div>
+        <div class="ir-v8-j-sub">FIELD RESUPPLY POD (${dropPct}%)</div>
+        <div style="font-size:12px;color:#CBD5E1;margin-bottom:6px;">Pelagic surface cranes dispatch resupply pods every 3m on dive.</div>
         <div class="ir-v8-stat-track" style="margin-bottom:8px;"><div class="ir-v8-stat-fill" style="width:${dropReady > 0 ? 100 : dropPct}%;background:${dropReady > 0 ? '#F59E0B' : '#2DD4BF'};"></div></div>
-        <button class="ir-v8-bell-btn" data-claim-drop="true" ${dropReady > 0 ? '' : 'disabled'} type="button" style="width:100%;">${dropReady > 0 ? `OPEN SUPPLY DROP (${dropReady} READY)` : 'CHARGING IN DIVE...'}</button>
+        <button class="ir-v8-bell-btn" data-claim-drop="true" ${dropReady > 0 ? '' : 'disabled'} type="button" style="width:100%;">${dropReady > 0 ? `UNPACK RESUPPLY POD (${dropReady} READY)` : 'CHARGING IN DIVE...'}</button>
       </div>
       <div class="ir-v8-j-card">
-        <div class="ir-v8-j-sub">7-DAY DIVE STREAK</div>
+        <div class="ir-v8-j-sub">PELAGIC SUPPLY MANIFEST (7-CYCLE)</div>
         <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:8px;">${streakHtml}</div>
-        <button class="ir-v8-bell-btn" data-claim-daily="true" ${dailyReady ? '' : 'disabled'} type="button" style="width:100%;">${dailyReady ? `CLAIM DAY ${curDay} BONUS` : 'CLAIMED TODAY — COME BACK TOMORROW'}</button>
+        <button class="ir-v8-bell-btn" data-claim-daily="true" ${dailyReady ? '' : 'disabled'} type="button" style="width:100%;">${dailyReady ? `CLAIM CYCLE ${curDay} REQUISITION` : 'REQUISITION LOGGED TODAY'}</button>
       </div>
       <div class="ir-v8-j-card">
         <div class="ir-v8-j-sub">CAMPAIGN DIFFICULTY</div>

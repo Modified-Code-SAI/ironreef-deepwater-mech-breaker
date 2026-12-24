@@ -252,7 +252,7 @@ export class V2OnboardingTour {
           border: 1px solid rgba(148,163,184,0.35); color: #94A3B8;
           font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700;
         }
-        .ir-v2-tour-skip:hover, .ir-v2-tour-skip:focus-visible { border-color: #22D3EE; color: #FFFFFF; outline: 1px solid #F59E0B; }
+        .ir-v2-tour-skip:hover, .ir-v2-tour-skip:focus-visible { border-color: #22D3EE; color: #F8FAFC; outline: 1px solid #F59E0B; }
       `;
       document.head.appendChild(st);
     }

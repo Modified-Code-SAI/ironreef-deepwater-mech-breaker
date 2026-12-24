@@ -108,20 +108,23 @@ const SNELL_FS = /* glsl */ `
     float causticNet = snellCausticWeb(p + nrm.xz * 6.0, uTime);
 
     // Sparkling azure-turquoise sky core inside Snell's Window vs. rich sapphire-teal TIR water
-    vec3 skyCol = mix(vec3(0.32, 0.90, 1.0), vec3(1.0, 0.99, 0.90), clamp(sunHalo * 0.65 + windowMask * 0.34, 0.0, 1.0));
-    skyCol += vec3(0.38, 0.62, 0.68) * causticNet + uSunColor * sparkle * 0.65;
-    vec3 tirCol = mix(vec3(0.015, 0.14, 0.28), vec3(0.04, 0.30, 0.44), 0.35 + 0.48 * smoothstep(-0.4, 0.6, h0));
-    tirCol += vec3(0.08, 0.38, 0.48) * causticNet * 0.65 + uSunColor * sparkle * 0.28;
-    vec3 col = mix(tirCol, skyCol, windowMask) + uSunColor * (sunDisc * 1.25 + sunHalo * 0.45) * windowMask;
+    // Controlled HDR luminance avoids milky bloom washout across hero helmet near -2m surface!
+    float nearSurfaceCalm = smoothstep(2.5, 14.0, max(-uCameraWorldPos.y, 0.0));
+    float skyCap = mix(0.92, 1.38, nearSurfaceCalm);
+    vec3 skyCol = mix(vec3(0.24, 0.78, 0.90), vec3(0.92, 0.96, 0.88), clamp(sunHalo * 0.50 + windowMask * 0.28, 0.0, 1.0)) * skyCap;
+    skyCol += vec3(0.26, 0.48, 0.56) * causticNet + uSunColor * sparkle * (0.34 + 0.22 * nearSurfaceCalm);
+    vec3 tirCol = mix(vec3(0.012, 0.12, 0.24), vec3(0.032, 0.26, 0.40), 0.35 + 0.48 * smoothstep(-0.4, 0.6, h0));
+    tirCol += vec3(0.06, 0.32, 0.44) * causticNet * 0.62 + uSunColor * sparkle * 0.22;
+    vec3 col = mix(tirCol, skyCol, windowMask) + uSunColor * (sunDisc * 0.65 + sunHalo * 0.26) * windowMask * (0.55 + 0.45 * nearSurfaceCalm);
 
     // Seamless edge, horizon & Beer-Lambert depth fade (zero sharp horizon seam!)
     float horizR = length(vWorldPos.xz - uCameraWorldPos.xz);
     float edgeFade = 1.0 - smoothstep(240.0, 460.0, horizR);
     float depthM = max(-uCameraWorldPos.y, 0.0);
     float depthVis = (1.0 - smoothstep(52.0, 136.0, depthM)) * clamp(0.55 + uCausticStrength * 0.65, 0.0, 1.15);
-    float alpha = clamp(horizFade * edgeFade * depthVis * (0.54 + 0.40 * windowMask), 0.0, 0.94);
+    float alpha = clamp(horizFade * edgeFade * depthVis * (0.48 + 0.38 * windowMask), 0.0, 0.88);
     if (alpha < 0.005) discard;
-    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(3.6)), alpha);
+    gl_FragColor = vec4(clamp(max(col, vec3(0.0)), vec3(0.0), vec3(1.62)), alpha);
   }
 `;
 

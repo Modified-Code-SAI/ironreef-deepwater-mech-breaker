@@ -55,17 +55,17 @@ export function buildV12HangarHtml(snap = {}) {
     const pips = Array.from({ length: spec.maxTier }, (_, i) =>
       `<span style="display:inline-block;width:14px;height:6px;background:${i < tier ? '#F59E0B' : 'rgba(148,163,184,0.22)'};border:1px solid rgba(255,255,255,0.18);"></span>`
     ).join('');
-    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16);">
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.16);">
       <div style="min-width:0;flex:1;">
         <div style="display:flex;align-items:center;gap:8px;">
           <strong style="font-family:Orbitron,sans-serif;font-size:12px;color:#F8FAFC;">${spec.label}</strong>
           <span style="display:inline-flex;gap:3px;">${pips}</span>
         </div>
-        <div style="font-size:12px;color:#67E8F9;margin-top:2px;">${spec.gainText}</div>
+        <div style="font-size:12px;color:#67E8F9;margin-top:1px;">${spec.gainText}</div>
       </div>
       ${isMax
         ? '<span style="font-family:Orbitron,sans-serif;font-size:12px;color:#5EEAD4;font-weight:700;">MAX</span>'
-        : `<button class="ir-v8-bell-btn" data-core-up="${sysId}" ${canBuy ? '' : 'disabled'} type="button" style="flex-shrink:0;padding:6px 10px;">UP ${cost} CR</button>`}
+        : `<button class="ir-v8-bell-btn" data-core-up="${sysId}" ${canBuy ? '' : 'disabled'} type="button" style="flex-shrink:0;padding:4px 9px;">UP ${cost} CR</button>`}
     </div>`;
   }).join('');
 
@@ -120,14 +120,14 @@ export function buildV12HangarHtml(snap = {}) {
     <div class="ir-v8-frame-row">
       ${['breaker', 'goliath', 'specter'].map((fid) => `<button class="ir-v8-pill" data-frame="${fid}" data-active="${frameId === fid}" type="button">${fid.toUpperCase()}</button>`).join('')}
     </div>
-    <div class="ir-v8-role-card" style="margin-top:0;">
+    <div class="ir-v8-role-card" style="margin-top:0;padding:7px 10px;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span class="ir-v8-j-sub" style="margin:0;">${roleTitle} · RANK ${mastery.rank}/5</span>
         <span style="font-family:Orbitron,sans-serif;font-size:12px;color:#FDE68A;font-weight:800;">PWR ${mods.powerRating} · ${bank} CR</span>
       </div>
-      <div style="font-size:12px;color:#CBD5E1;margin:3px 0 6px;">${roleDesc}</div>
+      <div style="font-size:12px;color:#CBD5E1;margin:2px 0 4px;">${roleDesc}</div>
       <div class="ir-v8-stat-track"><div class="ir-v8-stat-fill" style="width:${Math.round(mastery.progress01 * 100)}%;background:#F59E0B;"></div></div>
-      <div style="font-size:12px;color:#CBD5E1;margin-top:3px;">Mastery XP: ${mastery.xp}${mastery.nextRankXp ? ` / ${mastery.nextRankXp}` : ' (MAX)'} · Armor: ${Math.round(mods.armorMitigation * 100)}% DR</div>
+      <div style="font-size:12px;color:#CBD5E1;margin-top:2px;">Mastery XP: ${mastery.xp}${mastery.nextRankXp ? ` / ${mastery.nextRankXp}` : ' (MAX)'} · Armor: ${Math.round(mods.armorMitigation * 100)}% DR</div>
     </div>
     ${buildSuitUpgradeCardHtml({
       suitPressureTier: suitTier,

@@ -9,7 +9,7 @@ import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mj
 let THREE = null;
 try { THREE = await import('three'); } catch (_) { THREE = null; }
 
-const SHELF_COLORS = Object.freeze({ 1: '#22d3ee', 2: '#f59e0b', 3: '#fb7185' });
+const SHELF_COLORS = Object.freeze({ 1: '#22d3ee', 2: '#f59e0b', 3: '#38bdf8' });
 
 const BEACON_SHAFT_VS = /* glsl */ `
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
@@ -104,8 +104,8 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     shaftMesh.userData.isVFX = true;
     root.add(shaftMesh);
 
-    const fieldHalo = createSoftFresnelFieldMesh(8.2, '#22d3ee', sharedUniforms, {
-      opacity: 0.42, pulseSpeed: 2.6, dashFreq: 10.0, ringRadius: 0.84, ringWidth: 0.065,
+    const fieldHalo = createSoftFresnelFieldMesh(5.8, '#22d3ee', sharedUniforms, {
+      opacity: 0.22, pulseSpeed: 2.2, dashFreq: 10.0, ringRadius: 0.86, ringWidth: 0.055,
     });
     fieldHalo.mesh.position.y = 0.22;
     root.add(fieldHalo.mesh);
@@ -151,6 +151,13 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
       if (o.userData?.isCollider) { o.visible = false; return; }
       o.castShadow = true;
       o.receiveShadow = true;
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (let mi = 0; mi < ms.length; mi++) {
+          const m = ms[mi];
+          if (m && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.14) m.emissiveIntensity = 0.14;
+        }
+      }
     });
     slot.modelAnchor.add(meshRoot);
     slot.glbRoot = meshRoot;
@@ -212,8 +219,8 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
       const dSq = (bell.pos[0] - px) ** 2 + (bell.pos[1] - py) ** 2 + (bell.pos[2] - pz) ** 2;
       if (dSq < nearestDistSq && !isCompleted) {
-        nearestDistSq = dSq; nx = sx; ny = sy + 5.8; nz = sz; nCol = colorHex;
-        nInt = (isBanking || isDescending ? 38.0 : 24.0) + smoothstep(80, 340, Math.max(0, -bell.pos[1])) * 22.0;
+        nearestDistSq = dSq; nx = sx; ny = sy + 11.5; nz = sz; nCol = isBanking ? '#f59e0b' : '#22d3ee';
+        nInt = (isBanking || isDescending ? 24.0 : 14.0) + smoothstep(80, 340, Math.max(0, -bell.pos[1])) * 8.0;
       }
     }
 

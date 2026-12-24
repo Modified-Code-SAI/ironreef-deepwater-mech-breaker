@@ -115,7 +115,7 @@ const SHIELD_CSS = `
 .ir-lockshield-btn:focus-visible {
   border-color: #22D3EE;
   background: rgba(34, 211, 238, 0.20);
-  color: #FFFFFF;
+  color: #F8FAFC;
 }
 .ir-lockshield-btn[data-tone="amber"] {
   border-color: rgba(245, 158, 11, 0.65);
@@ -124,7 +124,7 @@ const SHIELD_CSS = `
 .ir-lockshield-btn[data-tone="amber"]:hover {
   border-color: #FBBF24;
   background: rgba(245, 158, 11, 0.25);
-  color: #FFFFFF;
+  color: #F8FAFC;
 }
 `;
 

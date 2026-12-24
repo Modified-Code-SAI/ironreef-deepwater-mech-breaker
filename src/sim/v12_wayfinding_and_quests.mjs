@@ -6,6 +6,7 @@ import { sampleSeabedHeight } from './world_gen.mjs';
 import { createEnemyEntity } from './enemies.mjs';
 import { assignEliteMutator } from './v3_pack_ai.mjs';
 import { V8_STORY_MISSIONS, V8_WORLD_POIS, findPoiById, getPoiWorldPos } from './v8_open_world_campaign.mjs';
+import { resolveV13ActiveWaypoint } from './v13_sovereign_campaign.mjs';
 import { clamp } from './prng.mjs';
 
 export const V12_DIFFICULTY_PRESETS = Object.freeze({
@@ -239,6 +240,9 @@ export function resolveUnifiedWaypoint(state, player = null) {
     }
   }
 
+  const v13Wp = resolveV13ActiveWaypoint(state, p);
+  if (v13Wp && v13Wp.badge === 'APEX HUNT') return v13Wp;
+
   if (camp?.active && !camp.campaignCompleted) {
     const mission = V8_STORY_MISSIONS[clamp(camp.activeMissionIndex || 0, 0, V8_STORY_MISSIONS.length - 1)];
     const step = mission.steps[clamp(camp.activeStepIndex || 0, 0, mission.steps.length - 1)];
@@ -272,6 +276,9 @@ export function resolveUnifiedWaypoint(state, player = null) {
       requiredSuitTier: mission.recommendedDepthM > 1050 ? 4 : mission.recommendedDepthM > 450 ? 2 : 1,
     });
   }
+
+  // Acts IV-V (Chapters 7-18) seamless campaign continuation after M6!
+  if (v13Wp) return v13Wp;
 
   // Post-campaign exploration: point toward next undiscovered landmark
   const discovered = new Set(camp?.discoveredPoiIds || []);

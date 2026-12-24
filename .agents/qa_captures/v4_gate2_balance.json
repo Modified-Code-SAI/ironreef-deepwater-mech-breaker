@@ -1,6 +1,6 @@
 {
   "pass": true,
-  "elapsedSec": 91.13,
+  "elapsedSec": 107.53,
   "checks": {
     "idleSoloZeroWinsStage0": true,
     "escortLeashZeroAutonomy": true,
@@ -18,6 +18,18 @@
     "maxStageIndex": 0,
     "nanCount": 0,
     "details": [
+      {
+        "ep": 4,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
       {
         "ep": 9,
         "playersCount": 1,
@@ -43,67 +55,7 @@
         "nan": false
       },
       {
-        "ep": 4,
-        "playersCount": 1,
-        "status": "active",
-        "won": false,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "vaults": 0,
-        "sos": 0,
-        "relics": 0,
-        "nan": false
-      },
-      {
         "ep": 6,
-        "playersCount": 1,
-        "status": "active",
-        "won": false,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "vaults": 0,
-        "sos": 0,
-        "relics": 0,
-        "nan": false
-      },
-      {
-        "ep": 1,
-        "playersCount": 1,
-        "status": "active",
-        "won": false,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "vaults": 0,
-        "sos": 0,
-        "relics": 0,
-        "nan": false
-      },
-      {
-        "ep": 5,
-        "playersCount": 1,
-        "status": "active",
-        "won": false,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "vaults": 0,
-        "sos": 0,
-        "relics": 0,
-        "nan": false
-      },
-      {
-        "ep": 0,
-        "playersCount": 1,
-        "status": "active",
-        "won": false,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "vaults": 0,
-        "sos": 0,
-        "relics": 0,
-        "nan": false
-      },
-      {
-        "ep": 8,
         "playersCount": 1,
         "status": "active",
         "won": false,
@@ -127,7 +79,55 @@
         "nan": false
       },
       {
+        "ep": 5,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 1,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 8,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
         "ep": 3,
+        "playersCount": 1,
+        "status": "active",
+        "won": false,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "vaults": 0,
+        "sos": 0,
+        "relics": 0,
+        "nan": false
+      },
+      {
+        "ep": 0,
         "playersCount": 1,
         "status": "active",
         "won": false,
@@ -152,19 +152,6 @@
     "nanCount": 0,
     "details": [
       {
-        "ep": 0,
-        "playersCount": 3,
-        "status": "active",
-        "won": false,
-        "stolen": 0,
-        "epAvgDistM": 26,
-        "epMaxDistM": 54.9,
-        "endDistM": 21.8,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "nan": false
-      },
-      {
         "ep": 4,
         "playersCount": 3,
         "status": "active",
@@ -173,6 +160,19 @@
         "epAvgDistM": 24.5,
         "epMaxDistM": 60.2,
         "endDistM": 38.5,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
+      },
+      {
+        "ep": 0,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 26,
+        "epMaxDistM": 54.9,
+        "endDistM": 21.8,
         "stageIndex": 0,
         "extractionUnlocked": false,
         "nan": false
@@ -191,19 +191,6 @@
         "nan": false
       },
       {
-        "ep": 3,
-        "playersCount": 3,
-        "status": "active",
-        "won": false,
-        "stolen": 0,
-        "epAvgDistM": 25.7,
-        "epMaxDistM": 54.1,
-        "endDistM": 23.7,
-        "stageIndex": 0,
-        "extractionUnlocked": false,
-        "nan": false
-      },
-      {
         "ep": 1,
         "playersCount": 3,
         "status": "active",
@@ -215,6 +202,19 @@
         "stageIndex": 0,
         "extractionUnlocked": false,
         "nan": false
+      },
+      {
+        "ep": 3,
+        "playersCount": 3,
+        "status": "active",
+        "won": false,
+        "stolen": 0,
+        "epAvgDistM": 25.7,
+        "epMaxDistM": 54.1,
+        "endDistM": 23.7,
+        "stageIndex": 0,
+        "extractionUnlocked": false,
+        "nan": false
       }
     ],
     "pass": true
@@ -222,23 +222,23 @@
   "skilled": {
     "strategy": "skilled",
     "episodes": 100,
-    "wins": 80,
-    "winRatePct": 80,
+    "wins": 83,
+    "winRatePct": 83,
     "nanCount": 0,
     "stallCount": 0,
-    "avgScore": 10325,
+    "avgScore": 10537,
     "byOp": {
       "op_1_sunlit_shelf": {
         "episodes": 25,
-        "wins": 19,
-        "winRatePct": 76,
+        "wins": 20,
+        "winRatePct": 80,
         "avgStage": 2.72
       },
       "op_2_dreadnought_purge": {
         "episodes": 25,
-        "wins": 23,
-        "winRatePct": 92,
-        "avgStage": 2.84
+        "wins": 25,
+        "winRatePct": 100,
+        "avgStage": 3
       },
       "op_3_charybdis_abyss": {
         "episodes": 25,
@@ -291,17 +291,17 @@
   },
   "deathBuckets": {
     "gridCellM": 4,
-    "totalDeaths": 2590,
-    "uniqueBuckets": 1776,
-    "maxBucketCount": 11,
-    "maxZoneDeathShare": 0.0042
+    "totalDeaths": 2606,
+    "uniqueBuckets": 1807,
+    "maxBucketCount": 13,
+    "maxZoneDeathShare": 0.005
   },
   "playerDeathBuckets": {
     "gridCellM": 4,
-    "totalDeaths": 27,
-    "uniqueBuckets": 26,
-    "maxBucketCount": 2,
-    "maxZoneDeathShare": 0.0741
+    "totalDeaths": 29,
+    "uniqueBuckets": 29,
+    "maxBucketCount": 1,
+    "maxZoneDeathShare": 0.0345
   },
   "restarts": {
     "clean": 100,

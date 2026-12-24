@@ -107,14 +107,14 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
   ensureImmutablePbrPlaceholders(chainMat, { anisotropy: 2 });
 
   const hazardMat = new THREE.MeshStandardMaterial({
-    color: 0xd99026,
-    roughness: 0.56,
+    color: 0x7c5824,
+    roughness: 0.64,
     metalness: 0.0,
   });
   ensureImmutablePbrPlaceholders(hazardMat, { anisotropy: 2 });
 
   const floodBulbMat = new THREE.MeshBasicMaterial({
-    color: 0xffdf9e,
+    color: 0xfad282,
   });
   floodBulbMat.userData = { excludeFromGtao: true };
 
@@ -126,8 +126,9 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
     const [cx, cz] = colPositions[i];
     const col = makeBeam(colGeo, trussMat, cx, 5.4, cz, 0, 0, 0, false);
     const foot = makeBeam(footGeo, trussMat, cx, -0.35, cz, 0, 0, 0, false);
-    const band = makeBeam(new THREE.BoxGeometry(0.76, 0.42, 0.76), hazardMat, cx, 1.9, cz, 0, 0, 0, false);
-    group.add(col, foot, band);
+    const band = makeBeam(new THREE.BoxGeometry(0.75, 0.16, 0.75), hazardMat, cx, 1.9, cz, 0, 0, 0, false);
+    const collar = makeBeam(new THREE.BoxGeometry(0.78, 0.28, 0.78), trussMat, cx, 1.68, cz, 0, 0, 0, false);
+    group.add(col, foot, band, collar);
   }
 
   // 2. Overhead cantilevered horizontal truss beams (y = 9.4m — frames Breaker/Goliath/Specter with zero crop)
@@ -205,7 +206,63 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
     group.add(lamp);
   }
 
-  // 7. Ambient rising dry-dock micro-bubbles (hollow-core Fresnel translucent shader outside turntable!)
+  // 7. Plate 06 Enclosed Flooded Steel Dry-Dock Bay (visible exclusively during Hangar inspection!)
+  const hangarBay = new THREE.Group();
+  hangarBay.name = 'Ironreef_Plate06HangarBay';
+  hangarBay.visible = false;
+  const bayWallMat = new THREE.MeshStandardMaterial({
+    color: 0x1d2e3f, map: steelAlbedo, normalMap: steelNorm, normalScale: new THREE.Vector2(0.32, 0.32), roughnessMap: steelOrm, metalnessMap: steelOrm, aoMap: steelOrm,
+    roughness: 0.64, metalness: 0.68, envMapIntensity: 0.54,
+  });
+  ensureImmutablePbrPlaceholders(bayWallMat, { anisotropy: 4 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x152230, roughness: 0.88, metalness: 0.28, envMapIntensity: 0.22 });
+  ensureImmutablePbrPlaceholders(ceilingMat, { anisotropy: 2 });
+  const skylightMat = new THREE.MeshBasicMaterial({ color: 0x2c9ec4, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+  skylightMat.userData = { excludeFromGtao: true };
+  // Ribbed metallic dark-steel dry-dock bulkhead wall at z=9.2 + smooth matte coffered ceiling (zero grazing speckle!)
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(26.0, 9.6, 0.6), bayWallMat, 0, 4.0, 9.4));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(0.6, 9.6, 22.0), bayWallMat, -12.0, 4.0, 0.2));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(0.6, 9.6, 22.0), bayWallMat, 12.0, 4.0, 0.2));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(26.0, 0.6, 22.0), bayWallMat, 0, -0.78, 0.2));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(26.0, 0.55, 8.6), ceilingMat, 0, 7.1, -6.2));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(26.0, 0.55, 7.2), ceilingMat, 0, 7.1, 6.8));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(8.6, 0.55, 5.4), ceilingMat, -8.8, 7.1, 0.7));
+  hangarBay.add(makeBeam(new THREE.BoxGeometry(8.6, 0.55, 5.4), ceilingMat, 9.0, 7.1, 0.7));
+  const skyPane = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 3.8), skylightMat);
+  skyPane.rotation.x = Math.PI * 0.5; skyPane.position.set(0.1, 7.42, 0.7); skyPane.userData.isVFX = true;
+  hangarBay.add(skyPane, makeBeam(new THREE.BoxGeometry(9.2, 0.24, 0.24), trussMat, 0.1, 7.02, 0.7), makeBeam(new THREE.BoxGeometry(0.24, 0.24, 4.4), trussMat, 0.1, 7.02, 0.7));
+  const ribGeo = new THREE.BoxGeometry(0.56, 8.6, 1.05), panelGeo = new THREE.BoxGeometry(2.8, 3.1, 0.24), catGeo = new THREE.BoxGeometry(22.0, 0.20, 1.85);
+  const girderGeo = new THREE.BoxGeometry(24.0, 0.46, 0.92), pipeGeo = new THREE.CylinderGeometry(0.11, 0.11, 8.4, 8);
+  const pendShadeGeo = new THREE.ConeGeometry(0.52, 0.34, 10, 1, true), pendBulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
+  const pendMat = new THREE.MeshBasicMaterial({ color: 0xe2b164 }); pendMat.userData = { excludeFromGtao: true };
+  for (let rx = -10; rx <= 10; rx += 3.33) {
+    hangarBay.add(makeBeam(ribGeo, trussMat, rx, 3.8, 8.75));
+    if (rx < 9.5) hangarBay.add(makeBeam(panelGeo, trussMat, rx + 1.66, 2.0, 9.02), makeBeam(panelGeo, trussMat, rx + 1.66, 5.4, 9.02));
+  }
+  for (const px of [-5.2, -4.75, 4.9, 5.35]) hangarBay.add(makeBeam(pipeGeo, chainMat, px, 3.8, 8.35));
+  for (const gy of [0.35, 4.15, 6.95]) hangarBay.add(makeBeam(girderGeo, trussMat, 0, gy, 8.65));
+  // Upper steel maintenance catwalk + bolted handrail stanchions right in upper Hangar frame!
+  hangarBay.add(makeBeam(catGeo, trussMat, 0, 4.15, 7.85), makeBeam(new THREE.BoxGeometry(22.0, 0.07, 0.07), hazardMat, 0, 5.10, 6.98));
+  for (let px = -9; px <= 9; px += 3) hangarBay.add(makeBeam(new THREE.BoxGeometry(0.08, 0.96, 0.08), trussMat, px, 4.62, 6.98));
+  for (const [lx, lz] of [[-4.4, 4.4], [4.6, 4.4], [-4.2, -0.6], [4.8, -0.6]]) {
+    hangarBay.add(makeBeam(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), chainMat, lx, 6.2, lz));
+    hangarBay.add(makeBeam(pendShadeGeo, trussMat, lx, 5.42, lz));
+    const pb = new THREE.Mesh(pendBulbGeo, pendMat); pb.position.set(lx, 5.26, lz); pb.userData.isVFX = true; pb.userData.excludeFromGtao = true;
+    hangarBay.add(pb);
+  }
+  // Grounded dark-steel overhead gantry stanchions + hydraulic arm (ZERO bare floating yellow wall bar!)
+  const craneMastGeo = new THREE.BoxGeometry(0.56, 7.6, 0.56), craneBaseGeo = new THREE.BoxGeometry(1.35, 0.50, 1.35);
+  for (const [cx, cz, dir] of [[-8.6, 7.0, 1], [8.6, 6.8, -1]]) {
+    const craneGrp = new THREE.Group(); craneGrp.position.set(cx, 0, cz); craneGrp.rotation.y = dir * 0.42;
+    craneGrp.add(makeBeam(craneBaseGeo, trussMat, 0, -0.45, 0), makeBeam(craneMastGeo, trussMat, 0, 3.4, 0));
+    craneGrp.add(makeBeam(new THREE.BoxGeometry(0.30, 0.34, 4.8), trussMat, 0, 5.65, -2.2, 0.14, 0, 0));
+    craneGrp.add(makeBeam(new THREE.BoxGeometry(0.64, 0.20, 0.64), hazardMat, 0, 2.2, 0));
+    hangarBay.add(craneGrp);
+  }
+  hangarBay.traverse((o) => { if (o !== hangarBay) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
+  group.add(hangarBay);
+
+  // 8. Ambient rising dry-dock micro-bubbles (hollow-core Fresnel translucent shader outside turntable!)
   const bubGeo = new THREE.SphereGeometry(0.055, 8, 7);
   const bubMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -239,19 +296,21 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
     if (url?.endsWith('/rusted_hull_albedo.png')) {
       const c = tex.clone(); c.colorSpace = THREE.SRGBColorSpace; c.repeat.set(2, 2);
       c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
-      trussMat.map = c;
+      trussMat.map = c; bayWallMat.map = c;
     } else if (url?.endsWith('/rusted_hull_normal.png')) {
       const c = tex.clone(); c.repeat.set(2, 2);
       c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
-      trussMat.normalMap = c;
+      trussMat.normalMap = c; bayWallMat.normalMap = c;
     } else if (url?.endsWith('/rusted_hull_orm.png')) {
       const c = tex.clone(); c.repeat.set(2, 2);
       c.wrapS = THREE.RepeatWrapping; c.wrapT = THREE.RepeatWrapping; c.needsUpdate = true;
       trussMat.roughnessMap = c; trussMat.metalnessMap = c; trussMat.aoMap = c;
+      bayWallMat.roughnessMap = c; bayWallMat.metalnessMap = c; bayWallMat.aoMap = c;
     }
   }
 
-  function update(elapsedSec = 0) {
+  function update(elapsedSec = 0, hangarInspect = false) {
+    hangarBay.visible = Boolean(hangarInspect);
     const t = Number(elapsedSec) || 0;
     hoistGroup.rotation.z = Math.sin(t * 0.55) * 0.025;
     for (let i = 0; i < BUBBLE_COUNT; i++) {
@@ -273,6 +332,10 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
       if (o.isMesh && o.geometry) o.geometry.dispose();
     });
     trussMat.dispose();
+    bayWallMat.dispose();
+    ceilingMat.dispose();
+    skylightMat.dispose();
+    pendMat.dispose();
     chainMat.dispose();
     hazardMat.dispose();
     floodBulbMat.dispose();

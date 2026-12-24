@@ -12,6 +12,8 @@ import { bindV8JournalAudioButtons, buildV8AudioLogsListHtml, buildV8JournalHtml
 import { bindV12HangarEvents, buildV12HangarHtml } from './v12_hangar_advancement_ui.mjs';
 import { bindV12RewardsEvents, buildV12RewardsHubHtml } from './v12_rewards_hub_ui.mjs';
 import { buildV12SideQuestsHtml } from './v12_map_enhancements.mjs';
+import { bindV13DeckEvents, buildV13CampaignAndFactionsHtml, buildV13SkillsAndForgeHtml } from './v13_sovereign_deck_ui.mjs';
+import { V13_ALL_DIVE_BELLS } from '../sim/v13_sovereign_campaign.mjs';
 import { ModalFocusStack } from './v10_focus_and_gamepad_nav.mjs';
 
 export const V8_DECK_STYLE_ID = 'ironreef-v8-deck-styles';
@@ -27,14 +29,15 @@ const DECK_CSS = `
 .ir-v8-tab[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.16); box-shadow:0 0 14px rgba(245,158,11,0.22); }
 .ir-v8-close { padding:7px 14px; background:rgba(15,23,42,0.88); border:1px solid rgba(34,211,238,0.48); color:#67E8F9; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.09em; cursor:pointer; }
 .ir-v8-deck-body { flex:1; display:flex; min-height:0; padding:18px 28px; gap:20px; overflow:hidden; }
-.ir-v8-map-left { flex:1.7; display:flex; flex-direction:column; gap:10px; min-width:0; }
+.ir-v8-map-left { flex:1.7; display:flex; flex-direction:column; gap:10px; min-width:0; scrollbar-width:thin; scrollbar-color:#22D3EE rgba(6,14,26,0.9); }
+.ir-v8-deck[data-tab="skills"] .ir-v8-map-left { padding-bottom:24px; -webkit-mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); }
 .ir-v8-map-canvas-wrap { flex:1; min-height:320px; position:relative; }
-.ir-v8-bell-bar { display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; }
-.ir-v8-bell-btn { padding:6px 10px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.05em; cursor:pointer; white-space:nowrap; }
+.ir-v8-bell-bar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.ir-v8-bell-btn { padding:5px 7px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.04em; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
 .ir-v8-bell-btn:disabled { border-color:rgba(148,163,184,0.45); color:#CBD5E1; cursor:not-allowed; }
-.ir-v8-map-right { flex:1; overflow-y:auto; max-width:420px; display:flex; flex-direction:column; gap:10px; }
-.ir-v8-journal-wrap { display:flex; flex-direction:column; gap:12px; width:100%; overflow-y:auto; }
-.ir-v8-j-card { background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.28); border-left:3px solid #22D3EE; padding:11px 13px; }
+.ir-v8-map-right { flex:1; overflow-y:auto; max-width:420px; padding-bottom:24px; display:flex; flex-direction:column; gap:10px; scrollbar-width:thin; scrollbar-color:#22D3EE rgba(6,14,26,0.9); -webkit-mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); }
+.ir-v8-journal-wrap { display:flex; flex-direction:column; gap:12px; width:100%; overflow-y:auto; padding-bottom:24px; -webkit-mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); mask-image:linear-gradient(to bottom,#040B14 calc(100% - 28px),transparent 100%); }
+.ir-v8-j-card { background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.28); border-left:3px solid #22D3EE; padding:8px 11px; }
 .ir-v8-j-active { border-left-color:#F59E0B; }
 .ir-v8-j-eyebrow { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; color:#FDE68A; }
 .ir-v8-j-title { font-family:'Orbitron',sans-serif; font-size:15px; font-weight:800; color:#F8FAFC; margin:2px 0 6px; }
@@ -46,12 +49,12 @@ const DECK_CSS = `
 .ir-v8-step-dot { width:8px; height:8px; border-radius:50%; background:#94A3B8; flex-shrink:0; }
 .ir-v8-step[data-state="now"] .ir-v8-step-dot { background:#F59E0B; box-shadow:0 0 8px #F59E0B; }
 .ir-v8-step[data-state="done"] .ir-v8-step-dot { background:#22D3EE; }
-.ir-v8-dossier-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.ir-v8-dossier { background:rgba(4,10,20,0.88); border:1px solid rgba(34,211,238,0.30); padding:6px; text-align:center; }
-.ir-v8-dossier-img { width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:2px; background:#0B1826; }
-.ir-v8-dossier-name { font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ir-v8-dossier-role { font-size:12px; color:#CBD5E1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ir-v8-logs-list { display:flex; flex-direction:column; gap:6px; }
+.ir-v8-dossier-row { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.ir-v8-dossier { background:rgba(4,10,20,0.88); border:1px solid rgba(34,211,238,0.30); padding:4px; text-align:center; }
+.ir-v8-dossier-img { width:100%; max-height:46px; aspect-ratio:1/1; object-fit:cover; border-radius:2px; background:#0B1826; }
+.ir-v8-dossier-name { font-family:'Chakra Petch',system-ui,sans-serif; font-size:12px; font-weight:700; letter-spacing:0.03em; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ir-v8-dossier-role { display:none; }
+.ir-v8-logs-list { display:flex; flex-direction:column; gap:6px; max-height:192px; overflow-y:auto; padding-bottom:14px; -webkit-mask-image:linear-gradient(to bottom,#040B14 calc(100% - 20px),transparent 100%); mask-image:linear-gradient(to bottom,#040B14 calc(100% - 20px),transparent 100%); }
 .ir-v8-log-btn { display:flex; align-items:center; gap:8px; width:100%; text-align:left; background:rgba(6,14,26,0.88); border:1px solid rgba(34,211,238,0.28); padding:7px 9px; color:#E2E8F0; cursor:pointer; min-width:0; }
 .ir-v8-log-btn:hover { border-color:#22D3EE; background:rgba(34,211,238,0.12); }
 .ir-v8-log-play { color:#22D3EE; font-size:12px; flex-shrink:0; }
@@ -85,6 +88,8 @@ const DECK_CSS = `
 .ir-v8-role-card { background:rgba(6,14,26,0.90); border:1px solid rgba(34,211,238,0.28); padding:10px 13px; margin-top:auto; }
 .ir-v8-role-meta { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; font-size:12px; color:#CBD5E1; font-variant-numeric:tabular-nums; }
 .ir-v8-orbit-hint { position:fixed; bottom:18px; right:32px; padding:4px 12px; background:rgba(4,12,24,0.72); border:1px solid rgba(34,211,238,0.32); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; pointer-events:none; display:none; }
+.ir-v8-deck-foot { display:flex; align-items:center; justify-content:space-between; padding:6px 28px; border-top:1px solid rgba(34,211,238,0.22); background:rgba(4,10,20,0.94); font-family:'Chakra Petch',system-ui,sans-serif; font-size:12px; color:#94A3B8; letter-spacing:0.06em; }
+.ir-v8-deck[data-tab="hangar"] .ir-v8-deck-foot { display:none; }
 .ir-v8-deck[data-open="true"][data-tab="hangar"] .ir-v8-orbit-hint { display:block; }
 body[data-v8-deck-open="true"] .ir-hud,body[data-v8-deck-open="true"] #ir-hud,body[data-v8-deck-open="true"] .ir-skills,body[data-v8-deck-open="true"] .ir-depth-rail,body[data-v8-deck-open="true"] #ir-lock-reticle,body[data-v8-deck-open="true"] #ir-aim-reticle,body[data-v8-deck-open="true"] #ir-v12-radar,body[data-v8-deck-open="true"] #ir-v12-wp,body[data-v8-deck-open="true"] #ir-v12-coach,body[data-v8-deck-open="true"] #ir-v12-badges,body[data-v8-deck-open="true"] #ir-v8-obj,body[data-v8-deck-open="true"] #ir-v8-comms,body[data-v8-deck-open="true"] #ir-v8-heat-box,body[data-v8-deck-open="true"] .ir-compass { opacity:0 !important; pointer-events:none !important; visibility:hidden !important; }
 `;
@@ -141,6 +146,7 @@ export function createV8CommandDeck({
         <button class="ir-v8-tab" role="tab" data-v8tab="map" type="button">MAP</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="journal" type="button">JOURNAL</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="hangar" type="button">HANGAR</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="skills" type="button">SKILLS</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="rewards" type="button">REWARDS</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="ops" type="button">OPS</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="mp" type="button">CO-OP &amp; 2V2</button>
@@ -149,13 +155,26 @@ export function createV8CommandDeck({
       <button class="ir-v8-close" id="ir-v8-deck-close" type="button">CLOSE &nbsp;<span style="border:1px solid rgba(103,232,249,0.55);padding:1px 6px;border-radius:2px;font-size:12px;">ESC</span></button>
     </div>
     <div class="ir-v8-deck-body" id="ir-v8-deck-body"></div>
+    <div class="ir-v8-deck-foot"><span>[ESC/B] CLOSE · [M/J/I/U/K] TABS</span><span style="display:inline-flex;align-items:center;gap:12px;"><button class="ir-v8-bell-btn" id="ir-v8-glyph-btn" type="button" style="padding:2px 8px;border-color:rgba(103,232,249,0.45);color:#BAE6FD;">GLYPHS: KBM</button><span id="ir-v8-foot-hint">[CLICK MAP] PIN WAYPOINT · [Q] SONAR</span></span></div>
     <div class="ir-v8-orbit-hint" aria-hidden="true">DRAG TO ORBIT MECH</div>
   `;
   mountEl.appendChild(el);
 
   const bodyEl = el.querySelector('#ir-v8-deck-body');
+  const footHintEl = el.querySelector('#ir-v8-foot-hint');
   const tabBtns = Array.from(el.querySelectorAll('[data-v8tab]'));
+  const FOOT_HINTS = {
+    map: '[CLICK MAP] PIN WAYPOINT · [Q] SONAR',
+    journal: '[SCROLL] VIEW BOSS HUNTS & AUDIO LOGS',
+    skills: '[CLICK] UNLOCK NODE · SYNTHESIZE RELIC',
+    rewards: '[CLICK] CLAIM BOUNTIES & SUPPLY POD',
+    ops: '[CLICK] DEPLOY OPERATION / ENTER RIFT',
+    hangar: '[DRAG] ORBIT MECH · [CLICK] UPGRADE',
+  };
   el.querySelector('#ir-v8-deck-close')?.addEventListener('click', () => close());
+  const glyphBtn = el.querySelector('#ir-v8-glyph-btn');
+  const GLYPH_MODES = ['KBM', 'XBOX', 'PS5']; let glyphIdx = 0;
+  glyphBtn?.addEventListener('click', () => { glyphIdx = (glyphIdx + 1) % 3; const m = GLYPH_MODES[glyphIdx]; glyphBtn.textContent = `GLYPHS: ${m}`; if (document.body?.dataset) document.body.dataset.inputDevice = m === 'KBM' ? 'kbm' : m === 'XBOX' ? 'xbox' : 'playstation'; onTabAudio(); });
 
   for (const b of tabBtns) {
     b.addEventListener('click', () => {
@@ -165,6 +184,7 @@ export function createV8CommandDeck({
       if (next === 'settings') { close(); onOpenLegacyScreen('OPTIONS'); return; }
       activeTab = next;
       el.dataset.tab = next;
+      document.body.dataset.v8DeckTab = next;
       syncTabButtons();
       renderBody();
     });
@@ -172,6 +192,7 @@ export function createV8CommandDeck({
 
   function syncTabButtons() {
     for (const b of tabBtns) b.dataset.active = String(b.dataset.v8tab === activeTab);
+    if (footHintEl) footHintEl.textContent = FOOT_HINTS[activeTab] || FOOT_HINTS.map;
   }
 
   function refreshJournalLogsInPlace(q) {
@@ -189,12 +210,12 @@ export function createV8CommandDeck({
   function renderBody() {
     const snap = getSnapshot() || {};
     const v8 = snap.v8Campaign || {};
-    const unlockedBells = new Set(v8.unlockedDiveBellIds || ['dry_dock_hub']);
+    const unlockedBells = new Set([...(v8.unlockedDiveBellIds || ['dry_dock_hub']), ...(snap.v13Campaign?.unlockedExtraBells || [])]);
     if (activeTab === 'map') {
-      const bellsHtml = Object.values(V8_DIVE_BELLS).map((bl) => {
+      const bellsHtml = Object.values(V13_ALL_DIVE_BELLS).map((bl) => {
         const ok = unlockedBells.has(bl.id);
-        const shortLbl = bl.label.replace(/^SUBMERGED |^DIVE-BELL /i, '');
-        return `<button class="ir-v8-bell-btn" data-bell-id="${bl.id}" ${ok ? '' : 'disabled'} type="button">${ok ? 'TRAVEL: ' : 'LOCKED: '}${shortLbl}</button>`;
+        const shortLbl = bl.label.replace(/^SUBMERGED |^DIVE-BELL |^BELL |^CARTEL /i, '').replace(/SINGULARITY .*/i, 'SINGULARITY').replace(/FOUNDRY .*/i, 'FOUNDRY');
+        return `<button class="ir-v8-bell-btn" data-bell-id="${bl.id}" ${ok ? '' : 'disabled'} type="button" title="${bl.label}">${ok ? '' : 'LOCK: '}${shortLbl}</button>`;
       }).join('');
       const clearPinHtml = Array.isArray(v8.customWaypoint) ? `<button class="ir-v8-bell-btn" id="ir-v8-clear-pin" type="button" style="border-color:#38BDF8;color:#BAE6FD;">CLEAR PIN</button>` : '';
       bodyEl.innerHTML = `
@@ -222,9 +243,13 @@ export function createV8CommandDeck({
           <p class="ir-v8-j-sum">${m.summary}</p>
         </div>`;
       }).join('');
-      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${buildV12SideQuestsHtml(snap.v12Quests, v8.suitPressureTier || 1)}${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>`;
+      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${buildV13CampaignAndFactionsHtml(snap)}${buildV12SideQuestsHtml(snap.v12Quests, v8.suitPressureTier || 1)}${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>`;
       for (const qb of bodyEl.querySelectorAll('[data-track-quest]')) qb.addEventListener('click', () => { v12Handlers.onTrackQuest?.(qb.dataset.trackQuest); renderBody(); });
+      bindV13DeckEvents(bodyEl, { ...v12Handlers, rerender: renderBody });
       bindV8JournalAudioButtons(bodyEl, (k, meta) => { activeLogKey = activeLogKey === k ? null : k; onPlayAudioLog(k, meta); refreshJournalLogsInPlace(journalSearch); }, refreshJournalLogsInPlace);
+    } else if (activeTab === 'skills') {
+      bodyEl.innerHTML = buildV13SkillsAndForgeHtml(snap);
+      bindV13DeckEvents(bodyEl, { ...v12Handlers, rerender: renderBody });
     } else if (activeTab === 'rewards') {
       bodyEl.innerHTML = buildV12RewardsHubHtml(snap);
       bindV12RewardsEvents(bodyEl, { ...v12Handlers, onReturnDryDock: () => { onFastTravel('dry_dock_hub'); close(); }, rerender: renderBody });
@@ -249,7 +274,18 @@ export function createV8CommandDeck({
       }).join('');
       const wtHtml = WORLD_TIERS.map((wt) => `<button class="ir-v8-pill" data-wt="${wt.tier}" data-active="${curTier === wt.tier}" ${(wt.unlockRequiresCampaign && !v8.campaignCompleted) ? 'disabled' : ''} type="button">${wt.label}</button>`).join('');
       const canAscend = Boolean(v8.campaignCompleted && curTier < WORLD_TIERS.length);
+      const v14 = snap.v14Events || { riftActive: false, bestRiftFloor: 0, totalEventsCleared: 0 };
       bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">
+        <div class="ir-v8-j-card" style="border-left-color:#A855F7;"><div class="ir-v8-j-sub" style="color:#D8B4FE;">ENDLESS ABYSSAL RIFT &amp; WORLD EVENTS · BEST FLOOR ${v14.bestRiftFloor || 0} · EVENTS ${v14.totalEventsCleared || 0}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;gap:10px;">
+            <div><strong style="color:#F8FAFC;">ENDLESS ABYSSAL RIFT DUNGEON</strong><div style="font-size:12px;color:#CBD5E1;">Escalating floor affixes, guaranteed Sovereign/Mythic loot &amp; bonus Skill Points every 2 floors</div></div>
+            <button class="ir-v8-bell-btn" data-v14-rift="${v14.riftActive ? 'stop' : 'start'}" type="button" style="border-color:#A855F7;color:#E9D5FF;">${v14.riftActive ? 'EXIT RIFT' : 'ENTER RIFT'}</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(148,163,184,0.18);gap:10px;">
+            <div><strong style="color:#FDE68A;">DYNAMIC WORLD EVENT SCANNER</strong><div style="font-size:12px;color:#CBD5E1;">Intercept a live Cartel Supply Convoy, Survey SOS, or Bioluminescent Bloom right now</div></div>
+            <button class="ir-v8-bell-btn" data-v14-evt="true" ${v14.activeEvent ? 'disabled' : ''} type="button">${v14.activeEvent ? 'EVENT ACTIVE' : 'SCAN EVENT'}</button>
+          </div>
+        </div>
         <div class="ir-v8-j-card"><div class="ir-v8-j-sub">EXPEDITION OPERATIONS &amp; TRAINING</div>
           ${ops.map(([id, title, desc]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.18);"><div><strong style="color:#F8FAFC;">${title}</strong><div style="font-size:12px;color:#CBD5E1;">${desc}</div></div><button class="ir-v8-bell-btn" data-op-id="${id}" type="button">DEPLOY</button></div>`).join('')}
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;"><div><strong style="color:#67E8F9;">DROP PROLOGUE &amp; TRAINING</strong><div style="font-size:12px;color:#CBD5E1;">90s guided dive-bell controls tutorial</div></div><button class="ir-v8-bell-btn" data-start-training="true" type="button">TRAIN</button></div>
@@ -258,6 +294,8 @@ export function createV8CommandDeck({
           <div class="ir-v8-j-card"><div class="ir-v8-j-sub">ABYSSAL ASCENSION · SALVAGE ${bank} CR</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">${wtHtml}</div><button class="ir-v8-bell-btn" data-wt-ascend="true" ${canAscend ? '' : 'disabled'} type="button" style="width:100%;margin-top:8px;">${canAscend ? 'ASCEND WORLD TIER' : 'CAMPAIGN REQUIRED TO ASCEND'}</button></div>
           <div class="ir-v8-j-card"><div class="ir-v8-j-sub">HARD SALVAGE SINKS</div>${sinksHtml}</div>
         </div>`;
+      bodyEl.querySelector('[data-v14-rift]')?.addEventListener('click', (ev) => { close(); if (ev.currentTarget.dataset.v14Rift === 'stop') v12Handlers.onStopEndlessRift?.(); else v12Handlers.onStartEndlessRift?.(); });
+      bodyEl.querySelector('[data-v14-evt]')?.addEventListener('click', () => { close(); v12Handlers.onTriggerWorldEvent?.(); });
       for (const b of bodyEl.querySelectorAll('[data-op-id]')) b.addEventListener('click', () => { close(); onStartOperation(b.dataset.opId); });
       bodyEl.querySelector('[data-start-training]')?.addEventListener('click', () => { close(); onStartTraining(); });
       for (const b of bodyEl.querySelectorAll('[data-wt]')) b.addEventListener('click', () => { onSetWorldTier(Number(b.dataset.wt)); renderBody(); });
@@ -275,10 +313,11 @@ export function createV8CommandDeck({
 
   function open(tab = 'map') {
     opened = true;
-    activeTab = ['hangar', 'journal', 'ops', 'rewards'].includes(tab) ? tab : 'map';
+    activeTab = ['hangar', 'journal', 'ops', 'rewards', 'skills'].includes(tab) ? tab : 'map';
     el.dataset.open = 'true';
     el.dataset.tab = activeTab;
     document.body.dataset.v8DeckOpen = 'true';
+    document.body.dataset.v8DeckTab = activeTab;
     syncTabButtons();
     renderBody();
     focusStack.push('v8_deck', el, close);
@@ -289,6 +328,7 @@ export function createV8CommandDeck({
     opened = false;
     el.dataset.open = 'false';
     document.body.dataset.v8DeckOpen = 'false';
+    document.body.dataset.v8DeckTab = '';
     focusStack.pop('v8_deck');
     onClose();
   }

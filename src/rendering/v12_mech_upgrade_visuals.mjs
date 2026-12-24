@@ -81,7 +81,7 @@ export function attachV12MechUpgradeRig(mechRoot, frameId = 'breaker') {
     lampGroup.name = 'Ironreef_BreakerLampLenses';
     lampGroup.userData.isVFX = true;
 
-    const lensGeo = mkGeo(new THREE.SphereGeometry(0.155, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
+    const lensGeo = mkGeo(new THREE.SphereGeometry(0.118, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5));
     lensGeo.rotateX(-Math.PI * 0.5);
     lensGeo.scale(1.0, 1.0, 0.20);
     lampLensMat = mkMat(new THREE.ShaderMaterial({
@@ -91,10 +91,10 @@ export function attachV12MechUpgradeRig(mechRoot, frameId = 'breaker') {
       blending: THREE.AdditiveBlending,
       uniforms: { uPulse: { value: 1.0 } },
       vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uPulse; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(dot(vN, vV), 0.0, 1.0); float core = pow(max(0.0001, ndv), 2.2); float rim = pow(max(0.0001, 1.0 - ndv), 2.6); vec3 col = mix(vec3(0.98, 0.68, 0.20), vec3(1.0, 0.96, 0.80), core) + vec3(0.46, 0.82, 0.98) * rim * 0.35; float a = clamp((0.32 + 0.50 * core + 0.16 * rim) * uPulse, 0.0, 0.88); gl_FragColor = vec4(col * (0.70 + 0.32 * uPulse), a); }`,
+      fragmentShader: `uniform float uPulse; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(dot(vN, vV), 0.0, 1.0); float core = pow(max(0.0001, ndv), 2.8); float rim = pow(max(0.0001, 1.0 - ndv), 2.8); vec3 col = mix(vec3(0.76, 0.42, 0.12), vec3(0.92, 0.78, 0.48), core) + vec3(0.22, 0.50, 0.66) * rim * 0.14; float a = clamp((0.14 + 0.24 * core + 0.06 * rim) * uPulse, 0.0, 0.40); gl_FragColor = vec4(col * (0.28 + 0.10 * uPulse), a); }`,
     }));
 
-    const haloGeo = mkGeo(new THREE.CircleGeometry(0.180, 20));
+    const haloGeo = mkGeo(new THREE.CircleGeometry(0.142, 20));
     lampHaloMat = mkMat(new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -102,7 +102,7 @@ export function attachV12MechUpgradeRig(mechRoot, frameId = 'breaker') {
       blending: THREE.AdditiveBlending,
       uniforms: { uPulse: { value: 1.0 } },
       vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uPulse; varying vec2 vUv; void main() { float d = clamp(length(vUv - vec2(0.5)) * 2.0, 0.0, 1.0); float g = pow(max(0.0001, 1.0 - d), 2.4); vec3 col = mix(vec3(0.48, 0.80, 0.96), vec3(1.0, 0.82, 0.44), pow(max(0.0001, 1.0 - d), 1.4)); gl_FragColor = vec4(col, g * 0.26 * uPulse); }`,
+      fragmentShader: `uniform float uPulse; varying vec2 vUv; void main() { float d = clamp(length(vUv - vec2(0.5)) * 2.0, 0.0, 1.0); float g = pow(max(0.0001, 1.0 - d), 2.8); vec3 col = mix(vec3(0.38, 0.64, 0.78), vec3(0.88, 0.66, 0.30), pow(max(0.0001, 1.0 - d), 1.4)); gl_FragColor = vec4(col, g * 0.06 * uPulse); }`,
     }));
 
     for (const sx of [-0.74, 0.74]) {

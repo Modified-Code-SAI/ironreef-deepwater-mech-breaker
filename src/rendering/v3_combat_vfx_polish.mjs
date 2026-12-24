@@ -224,34 +224,31 @@ export function createDiegeticStaggerSparks(radius = 2.0, height = 4.6, sharedUn
   };
 }
 
-/** Pooled glowing Cursed Relic carrier orbital rig (3 orbiting soft-Fresnel energy orbs above dorsal chassis). */
+/** Pooled crisp crystalline Cursed Relic carrier motes (3 tiny faceted octahedra — ZERO giant camera bokeh!). */
 export function createCursedRelicOrbitalRig(sharedUniforms = null) {
   if (!THREE) return null;
   const group = new THREE.Group();
   group.userData.isVFX = true;
-  const geo = new THREE.PlaneGeometry(0.95, 0.95, 1, 1);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: sharedUniforms?.uTime || { value: 0.0 }, uColor: { value: new THREE.Color('#f59e0b') }, uOpacity: { value: 0.85 } },
-    vertexShader: QUAD_VS, fragmentShader: ORB_FS,
-  });
-  const orbs = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(geo, mat); m.userData.isVFX = true; group.add(m); return m; });
+  const geo = new THREE.OctahedronGeometry(0.14, 0);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72, depthWrite: false });
+  mat.userData = { excludeFromGtao: true };
+  const orbs = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(geo, mat); m.userData.isVFX = true; m.userData.excludeFromGtao = true; group.add(m); return m; });
   group.visible = false;
   return {
     group,
-    sync(scenePos, curseStacks, colorHex, elapsedSec, cameraPos) {
+    sync(scenePos, curseStacks, colorHex, elapsedSec, _cameraPos) {
       const stacks = Math.max(0, Math.min(3, Math.ceil(Number(curseStacks) || 0)));
       if (stacks <= 0 || !scenePos) { group.visible = false; return; }
       group.visible = true;
-      group.position.set(scenePos.x, scenePos.y + 3.45, scenePos.z);
-      mat.uniforms.uColor.value.set(colorHex || '#f59e0b');
-      mat.uniforms.uOpacity.value = 0.68 + Math.min(0.24, stacks * 0.08);
+      group.position.set(scenePos.x, scenePos.y + 3.85, scenePos.z);
+      mat.color.set(colorHex || '#f59e0b');
+      mat.opacity = 0.55 + Math.min(0.20, stacks * 0.06);
       for (let i = 0; i < orbs.length; i++) {
         orbs[i].visible = i < stacks;
         if (i >= stacks) continue;
-        const ang = elapsedSec * 2.3 + (i * Math.PI * 2) / stacks;
-        orbs[i].position.set(Math.cos(ang) * 1.45, Math.sin(elapsedSec * 3.1 + i * 1.7) * 0.28, Math.sin(ang) * 1.45);
-        if (cameraPos) orbs[i].lookAt(cameraPos);
+        const ang = elapsedSec * 2.1 + (i * Math.PI * 2) / stacks;
+        orbs[i].position.set(Math.cos(ang) * 0.92, Math.sin(elapsedSec * 2.8 + i * 1.7) * 0.16, Math.sin(ang) * 0.92);
+        orbs[i].rotation.set(elapsedSec * 1.6, ang, elapsedSec * 1.1);
       }
     },
     dispose() { geo.dispose(); mat.dispose(); },

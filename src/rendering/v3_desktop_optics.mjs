@@ -107,7 +107,8 @@ export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 
         if (typeof m.metalness === 'number') {
           m.metalness = m.metalnessMap ? 1.0 : clampNum(m.metalness, 0.0, 1.0);
         }
-        m.envMapIntensity = isOpticGlass ? 1.38 : 0.94;
+        m.envMapIntensity = isOpticGlass ? 1.28 : 0.78;
+        if (!isOpticGlass && typeof m.metalness === 'number' && !m.metalnessMap) m.metalness = Math.min(m.metalness, 0.58);
         if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.95) m.emissiveIntensity = 0.85;
         if (m.normalMap && m.normalScale) {
           const nx = clampNum(Math.abs(m.normalScale.x ?? 0.95), 0.35, 0.98);

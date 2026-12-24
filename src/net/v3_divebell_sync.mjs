@@ -149,34 +149,21 @@ export function applyV4CampaignSnapshot(matchState, rawCampaign) {
   if (src.totalStages !== undefined) dst.totalStages = Math.max(1, Math.floor(Number(src.totalStages) || 4));
   dst.stageProgress = Math.max(0, Math.min(1, Number(src.stageProgress ?? dst.stageProgress ?? 0)));
   dst.extractionUnlocked = Boolean(src.extractionUnlocked);
-  if (src.extractionCompletedByPlayer !== undefined) {
-    dst.extractionCompletedByPlayer = Boolean(src.extractionCompletedByPlayer);
-  }
+  if (src.extractionCompletedByPlayer !== undefined) dst.extractionCompletedByPlayer = Boolean(src.extractionCompletedByPlayer);
   if (src.isCampaignOp !== undefined) dst.isCampaignOp = Boolean(src.isCampaignOp);
   if (src.bankedCountAtUnlock !== undefined) dst.bankedCountAtUnlock = Math.max(0, Math.floor(Number(src.bankedCountAtUnlock) || 0));
-  if (src.kelpArchInvestigated) dst.kelpArchInvestigated = true;
-  if (src.op1InterceptorSlain) dst.op1InterceptorSlain = true;
-  if (src.hadalRelicSecured) dst.hadalRelicSecured = true;
-  if (src.introBeatEmitted) dst.introBeatEmitted = true;
+  for (const k of ['kelpArchInvestigated', 'op1InterceptorSlain', 'hadalRelicSecured', 'introBeatEmitted']) if (src[k]) dst[k] = true;
   if (Array.isArray(src.discoveredStoryIds)) {
-    dst.discoveredStoryIds = Array.from(
-      new Set([...(Array.isArray(dst.discoveredStoryIds) ? dst.discoveredStoryIds : []), ...src.discoveredStoryIds.filter((s) => typeof s === 'string')])
-    );
-  } else if (!Array.isArray(dst.discoveredStoryIds)) {
-    dst.discoveredStoryIds = [];
-  }
+    dst.discoveredStoryIds = Array.from(new Set([...(Array.isArray(dst.discoveredStoryIds) ? dst.discoveredStoryIds : []), ...src.discoveredStoryIds.filter((s) => typeof s === 'string')]));
+  } else if (!Array.isArray(dst.discoveredStoryIds)) dst.discoveredStoryIds = [];
   if (Array.isArray(src.storyBeacons)) {
     if (!Array.isArray(dst.storyBeacons)) dst.storyBeacons = [];
     for (const sb of src.storyBeacons) {
       if (!sb?.id) continue;
       let ex = dst.storyBeacons.find((b) => b && b.id === sb.id);
-      if (!ex) {
-        ex = { id: sb.id, pos: sb.pos ? [...sb.pos] : [0, -24, -180], scanned: false, scanProgress: 0, stageIndex: sb.stageIndex ?? 0 };
-        dst.storyBeacons.push(ex);
-      }
+      if (!ex) { ex = { id: sb.id, pos: sb.pos ? [...sb.pos] : [0, -24, -180], scanned: false, scanProgress: 0, stageIndex: sb.stageIndex ?? 0 }; dst.storyBeacons.push(ex); }
       if (Array.isArray(sb.pos)) ex.pos = [...sb.pos];
-      ex.scanned = Boolean(sb.scanned);
-      ex.scanProgress = Number(sb.scanProgress ?? (sb.scanned ? 1 : 0));
+      ex.scanned = Boolean(sb.scanned); ex.scanProgress = Number(sb.scanProgress ?? (sb.scanned ? 1 : 0));
       if (Number.isFinite(sb.stageIndex)) ex.stageIndex = Math.floor(sb.stageIndex);
     }
   }
@@ -188,36 +175,23 @@ export function packV3TierSnapshot(matchState) {
   if (!matchState || typeof matchState !== 'object') return null;
   const vt = matchState.v3Tier && typeof matchState.v3Tier === 'object' ? matchState.v3Tier : null;
   const packedTier = vt ? {
-    currentShelf: cleanShelfId(vt.currentShelf),
-    shelfIndex: shelfIndexOf(vt.shelfIndex ?? vt.currentShelf),
-    shelfName: String(vt.shelfName || 'SUNLIT CORAL SHELF'),
-    activeBellId: vt.activeBellId ?? null,
-    bankBonusMult: r2(vt.bankBonusMult ?? 1.25),
-    shelfMultiplier: r2(vt.shelfMultiplier ?? vt.relicMultiplier ?? matchState.shelfMultiplier ?? vt.bankBonusMult ?? 1.0),
-    descentCount: Number(vt.descentCount ?? 0) || 0,
-    voteSummary: vt.voteSummary && typeof vt.voteSummary === 'object' ? JSON.parse(JSON.stringify(vt.voteSummary)) : null,
+    currentShelf: cleanShelfId(vt.currentShelf), shelfIndex: shelfIndexOf(vt.shelfIndex ?? vt.currentShelf),
+    shelfName: String(vt.shelfName || 'SUNLIT CORAL SHELF'), activeBellId: vt.activeBellId ?? null,
+    bankBonusMult: r2(vt.bankBonusMult ?? 1.25), shelfMultiplier: r2(vt.shelfMultiplier ?? vt.relicMultiplier ?? matchState.shelfMultiplier ?? vt.bankBonusMult ?? 1.0),
+    descentCount: Number(vt.descentCount ?? 0) || 0, voteSummary: vt.voteSummary && typeof vt.voteSummary === 'object' ? JSON.parse(JSON.stringify(vt.voteSummary)) : null,
     diveBells: Array.isArray(vt.diveBells) ? vt.diveBells.map(packBell).filter(Boolean) : [],
   } : null;
-
   const cursedRelics = Array.isArray(matchState.cursedRelics) ? matchState.cursedRelics.map(packRelic).filter(Boolean) : [];
-  const depthRelicMeta = Array.isArray(matchState.depthRelics)
-    ? matchState.depthRelics.filter((r) => r && (r.carrierId || r.ownerId || r.cursed || (r.curseStacks || 0) > 0 || r.banked)).map(packRelic).filter(Boolean)
-    : [];
-
+  const depthRelicMeta = Array.isArray(matchState.depthRelics) ? matchState.depthRelics.filter((r) => r && (r.carrierId || r.ownerId || r.cursed || (r.curseStacks || 0) > 0 || r.banked)).map(packRelic).filter(Boolean) : [];
   const players = [];
   for (const p of matchState.players || []) {
-    if (!p?.id) continue;
-    if (p.curseStacks === undefined && !Array.isArray(p.cursedRelics) && !Array.isArray(p.cursedRelicIds) && p.shelfMultiplier === undefined && p.relicMultiplier === undefined && p.cursedRelicMultiplier === undefined) continue;
+    if (!p?.id || (p.curseStacks === undefined && !Array.isArray(p.cursedRelics) && !Array.isArray(p.cursedRelicIds) && p.shelfMultiplier === undefined && p.relicMultiplier === undefined && p.cursedRelicMultiplier === undefined)) continue;
     const rec = { id: String(p.id), curseStacks: Number(p.curseStacks ?? 0) || 0 };
     if (Array.isArray(p.cursedRelics)) rec.cursedRelics = p.cursedRelics.map(clonePlayerRelic).filter(Boolean);
     if (Array.isArray(p.cursedRelicIds)) rec.cursedRelicIds = p.cursedRelicIds.map(String);
-    if (p.shelfMultiplier !== undefined) rec.shelfMultiplier = r2(p.shelfMultiplier);
-    if (p.relicMultiplier !== undefined) rec.relicMultiplier = r2(p.relicMultiplier);
-    if (p.cursedRelicMultiplier !== undefined) rec.cursedRelicMultiplier = r2(p.cursedRelicMultiplier);
-    if (p.acousticHeatMult !== undefined) rec.acousticHeatMult = r2(p.acousticHeatMult);
+    for (const k of ['shelfMultiplier', 'relicMultiplier', 'cursedRelicMultiplier', 'acousticHeatMult']) if (p[k] !== undefined) rec[k] = r2(p[k]);
     players.push(rec);
   }
-
   const elites = [];
   for (const e of matchState.enemies || []) {
     if (!e?.id) continue;
@@ -227,29 +201,15 @@ export function packV3TierSnapshot(matchState) {
     if (!e.isElite && !mutator && !hasMutators && !hasTelegraph && !(e.shelfTier > 1)) continue;
     const rec = { id: String(e.id), isElite: Boolean(e.isElite) };
     if (mutator !== null) rec.mutator = String(mutator);
-    if (e.eliteMutator !== undefined) rec.eliteMutator = e.eliteMutator ? String(e.eliteMutator) : null;
-    if (e.mutatorId !== undefined) rec.mutatorId = e.mutatorId ? String(e.mutatorId) : null;
-    if (e.mutatorType !== undefined) rec.mutatorType = e.mutatorType ? String(e.mutatorType) : null;
+    for (const k of ['eliteMutator', 'mutatorId', 'mutatorType', 'telegraphFlag', 'telegraphType', 'packRole']) if (e[k] !== undefined) rec[k] = e[k] ? String(e[k]) : null;
     if (hasMutators) rec.mutators = e.mutators.map(String);
     if (e.shelfTier !== undefined) rec.shelfTier = Number(e.shelfTier) || 1;
     if (e.telegraphUnblockable !== undefined || e.unblockableTelegraph !== undefined) rec.telegraphUnblockable = Boolean(e.telegraphUnblockable ?? e.unblockableTelegraph);
-    if (e.telegraphFlag !== undefined) rec.telegraphFlag = e.telegraphFlag ? String(e.telegraphFlag) : null;
-    if (e.telegraphType !== undefined) rec.telegraphType = e.telegraphType ? String(e.telegraphType) : null;
     if (typeof e.telegraphTimer === 'number') rec.telegraphTimer = r2(e.telegraphTimer);
-    if (e.packRole !== undefined) rec.packRole = e.packRole ? String(e.packRole) : null;
     elites.push(rec);
   }
-
-  const v4Campaign = packV4CampaignSnapshot(matchState.v4Campaign);
-  const wingmanMode = matchState.wingmanMode ? normalizeWingmanMode(matchState.wingmanMode) : undefined;
-
-  return {
-    v: 3,
-    shelfMultiplier: r2(matchState.shelfMultiplier ?? packedTier?.shelfMultiplier ?? packedTier?.bankBonusMult ?? 1.0),
-    v3Tier: packedTier, cursedRelics, depthRelicMeta, players, elites,
-    ...(v4Campaign ? { v4Campaign } : {}),
-    ...(wingmanMode ? { wingmanMode } : {}),
-  };
+  const v4Campaign = packV4CampaignSnapshot(matchState.v4Campaign), wingmanMode = matchState.wingmanMode ? normalizeWingmanMode(matchState.wingmanMode) : undefined;
+  return { v: 3, shelfMultiplier: r2(matchState.shelfMultiplier ?? packedTier?.shelfMultiplier ?? packedTier?.bankBonusMult ?? 1.0), v3Tier: packedTier, cursedRelics, depthRelicMeta, players, elites, ...(v4Campaign ? { v4Campaign } : {}), ...(wingmanMode ? { wingmanMode } : {}) };
 }
 
 /** Apply a packed v3.0 Dive-Bell, Cursed Relic, and Depth-Tier Elite snapshot onto `matchState`. */
@@ -325,7 +285,6 @@ export function applyV3TierSnapshot(matchState, rawSnap) {
       if (sm.multiplier) ex.multiplier = sm.multiplier;
     }
   }
-
   if (Array.isArray(snap.players) && Array.isArray(matchState.players)) {
     for (const sp of snap.players) {
       const p = matchState.players.find((x) => x?.id === sp.id);
@@ -333,42 +292,22 @@ export function applyV3TierSnapshot(matchState, rawSnap) {
       p.curseStacks = Number(sp.curseStacks ?? 0) || 0;
       if (Array.isArray(sp.cursedRelics)) p.cursedRelics = sp.cursedRelics.map(clonePlayerRelic).filter(Boolean);
       if (Array.isArray(sp.cursedRelicIds)) p.cursedRelicIds = [...sp.cursedRelicIds];
-      if (sp.shelfMultiplier !== undefined) p.shelfMultiplier = sp.shelfMultiplier;
-      if (sp.relicMultiplier !== undefined) p.relicMultiplier = sp.relicMultiplier;
-      if (sp.cursedRelicMultiplier !== undefined) p.cursedRelicMultiplier = sp.cursedRelicMultiplier;
-      if (sp.acousticHeatMult !== undefined) p.acousticHeatMult = sp.acousticHeatMult;
+      for (const k of ['shelfMultiplier', 'relicMultiplier', 'cursedRelicMultiplier', 'acousticHeatMult']) if (sp[k] !== undefined) p[k] = sp[k];
     }
   }
-
   if (Array.isArray(snap.elites) && Array.isArray(matchState.enemies)) {
     for (const se of snap.elites) {
       const e = matchState.enemies.find((x) => x?.id === se.id);
       if (!e) continue;
       e.isElite = Boolean(se.isElite);
-      if (se.mutator !== undefined) e.mutator = se.mutator;
-      if (se.eliteMutator !== undefined) e.eliteMutator = se.eliteMutator;
-      if (se.mutatorId !== undefined) e.mutatorId = se.mutatorId;
-      if (se.mutatorType !== undefined) e.mutatorType = se.mutatorType;
+      for (const k of ['mutator', 'eliteMutator', 'mutatorId', 'mutatorType', 'shelfTier', 'telegraphFlag', 'telegraphType', 'packRole']) if (se[k] !== undefined) e[k] = se[k];
       if (Array.isArray(se.mutators)) e.mutators = [...se.mutators];
-      if (se.shelfTier !== undefined) e.shelfTier = se.shelfTier;
-      if (se.telegraphUnblockable !== undefined) {
-        e.telegraphUnblockable = Boolean(se.telegraphUnblockable);
-        if (e.unblockableTelegraph !== undefined) e.unblockableTelegraph = Boolean(se.telegraphUnblockable);
-      }
-      if (se.telegraphFlag !== undefined) e.telegraphFlag = se.telegraphFlag;
-      if (se.telegraphType !== undefined) e.telegraphType = se.telegraphType;
+      if (se.telegraphUnblockable !== undefined) { e.telegraphUnblockable = Boolean(se.telegraphUnblockable); if (e.unblockableTelegraph !== undefined) e.unblockableTelegraph = Boolean(se.telegraphUnblockable); }
       if (typeof se.telegraphTimer === 'number') e.telegraphTimer = se.telegraphTimer;
-      if (se.packRole !== undefined) e.packRole = se.packRole;
     }
   }
-
-  if (snap.v4Campaign && typeof snap.v4Campaign === 'object') {
-    applyV4CampaignSnapshot(matchState, snap.v4Campaign);
-  }
-  if (snap.wingmanMode) {
-    matchState.wingmanMode = normalizeWingmanMode(snap.wingmanMode);
-  }
-
+  if (snap.v4Campaign && typeof snap.v4Campaign === 'object') applyV4CampaignSnapshot(matchState, snap.v4Campaign);
+  if (snap.wingmanMode) matchState.wingmanMode = normalizeWingmanMode(snap.wingmanMode);
   return matchState;
 }
 
@@ -381,21 +320,11 @@ export function encodeDiveBellVoteEvent(playerId, bellId, action = 'bank') {
 export function buildTitleQuickRoomLink({ roomCode = '', mode = 'coop_pve', opId = '', operationId = '', wingmanMode = '', baseUrl = '' } = {}) {
   const code = normalizeQuickCode(roomCode);
   if (!code) return '';
-  const params = new URLSearchParams();
-  params.set('room', code);
-  params.set('mode', mode === 'pvpve_2v2' ? 'pvpve_2v2' : 'coop_pve');
+  const params = new URLSearchParams({ room: code, mode: mode === 'pvpve_2v2' ? 'pvpve_2v2' : 'coop_pve' });
   const cleanOp = String(opId || operationId || '').trim();
   if (cleanOp) params.set('op', cleanOp);
   if (wingmanMode && wingmanMode !== 'solo') params.set('wingman', normalizeWingmanMode(wingmanMode));
-
   const href = baseUrl || (typeof window !== 'undefined' && /^https?:/i.test(window.location?.href || '') ? window.location.href : '');
   if (!href) return `?${params.toString()}`;
-  try {
-    const u = new URL(href);
-    u.search = params.toString();
-    u.hash = '';
-    return u.toString();
-  } catch (_) {
-    return `?${params.toString()}`;
-  }
+  try { const u = new URL(href); u.search = params.toString(); u.hash = ''; return u.toString(); } catch (_) { return `?${params.toString()}`; }
 }

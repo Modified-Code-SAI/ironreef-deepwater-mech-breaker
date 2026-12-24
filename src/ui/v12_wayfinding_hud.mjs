@@ -31,14 +31,20 @@ const WF_CSS = `
 .ir-v12-wp-sub { font-size:12px; font-weight:700; color:#F8FAFC; padding:1px 6px; background:rgba(4,11,22,0.78); border-radius:2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .ir-v12-radar { position:absolute; bottom:168px; left:18px; width:100px; height:100px; border-radius:50%; background:rgba(5,13,24,0.86); border:1.5px solid rgba(34,211,238,0.52); box-shadow:0 6px 22px rgba(2,8,18,0.68),inset 0 0 18px rgba(34,211,238,0.14); overflow:hidden; pointer-events:none; }
 .ir-v12-radar canvas { width:100%; height:100%; display:block; }
-.ir-v12-coach { position:absolute; top:54px; left:50%; transform:translateX(-50%); display:none; align-items:center; gap:10px; padding:6px 14px; background:rgba(8,18,32,0.92); border:1px solid rgba(34,211,238,0.55); border-left:3px solid #F59E0B; border-radius:3px; pointer-events:auto; max-width:min(540px,54%); white-space:nowrap; }
+.ir-v12-coach { position:absolute; top:54px; left:50%; transform:translateX(-50%); display:none; align-items:center; gap:10px; padding:6px 14px; background:rgba(8,18,32,0.92); border:1px solid rgba(34,211,238,0.55); border-left:3px solid #F59E0B; border-radius:3px; pointer-events:auto; max-width:min(540px,54%); white-space:nowrap; transition:opacity 180ms ease; }
 .ir-v12-coach[data-open="true"] { display:flex; }
+body[data-v15-boss-open="true"] .ir-v12-coach,body[data-v12-biome-open="true"] .ir-v12-coach,body[data-v13-decision-open="true"] .ir-v12-coach,body[data-v12-biome-open="true"] .ir-v12-wp { opacity:0 !important; pointer-events:none !important; }
 .ir-v12-coach-key { padding:2px 7px; background:rgba(245,158,11,0.20); border:1px solid #F59E0B; color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:800; letter-spacing:0.06em; }
 .ir-v12-coach-txt { font-size:12.5px; font-weight:600; color:#F8FAFC; }
 .ir-v12-coach-step { font-family:'Orbitron',sans-serif; font-size:12px; color:#67E8F9; font-variant-numeric:tabular-nums; }
 .ir-v12-coach-skip { background:transparent; border:1px solid rgba(148,163,184,0.45); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; padding:2px 7px; cursor:pointer; }
-.ir-v12-toast { position:fixed; top:72px; left:50%; transform:translateX(-50%); z-index:95; display:none; flex-direction:column; align-items:center; gap:2px; padding:8px 18px; background:rgba(8,18,32,0.94); border:1px solid rgba(245,158,11,0.72); border-top:3px solid #F59E0B; min-width:220px; text-align:center; box-shadow:0 12px 32px rgba(2,8,18,0.72); pointer-events:none; font-family:'Chakra Petch',system-ui,sans-serif; color:#F2EFE9; }
+.ir-v12-toast { position:fixed; top:56px; right:18px; left:auto; transform:none; z-index:95; display:none; flex-direction:column; align-items:flex-end; gap:2px; padding:7px 14px; background:rgba(8,18,32,0.94); border:1px solid rgba(245,158,11,0.72); border-right:3px solid #F59E0B; min-width:210px; max-width:340px; text-align:right; box-shadow:0 12px 32px rgba(2,8,18,0.72); pointer-events:none; font-family:'Chakra Petch',system-ui,sans-serif; color:#F2EFE9; }
+body[data-v8-comms-active="true"]:not([data-v8-deck-open="true"]) .ir-v12-toast { top:176px; }
 body[data-v8-deck-open="true"] .ir-v12-toast { top:auto; bottom:56px; left:auto; right:28px; transform:none; align-items:flex-end; text-align:right; }
+body[data-v8-deck-open="true"]:not([data-v8-deck-tab="hangar"]) .ir-v12-toast { top:auto; bottom:44px; left:auto; right:24px; transform:none; flex-direction:column; align-items:flex-end; gap:2px; padding:6px 14px; min-width:200px; max-width:340px; height:auto; text-align:right; border-right:3px solid #F59E0B; border-left:1px solid rgba(245,158,11,0.72); box-shadow:0 10px 26px rgba(2,8,18,0.82); white-space:normal; overflow:visible; }
+body[data-v8-deck-open="true"]:not([data-v8-deck-tab="hangar"]) .ir-v12-toast-sub { display:block; }
+body[data-v8-deck-open="true"]:not([data-v8-deck-tab="hangar"]) .ir-v12-toast-title { font-size:13px; }
+body[data-v8-deck-open="true"][data-v8-deck-tab="journal"] .ir-v12-toast,body[data-v8-deck-open="true"][data-v8-deck-tab="skills"] .ir-v12-toast,body[data-v15-boss-open="true"] .ir-v12-toast { display:none !important; }
 .ir-v12-toast[data-open="true"] { display:flex; }
 .ir-v12-toast[data-tone="cyan"] { border-color:rgba(34,211,238,0.72); border-top-color:#22D3EE; }
 .ir-v12-toast[data-tone="teal"] { border-color:rgba(45,212,191,0.76); border-top-color:#2DD4BF; }
@@ -132,32 +138,27 @@ export function createV12WayfindingHud({ mountEl = null, onCoachDone = () => {} 
   let coachIdx = 0;
   const toastQueue = [];
   let activeToastRem = 0;
-  let lastTagTxt = '';
-  let lastSubTxt = '';
+  let lastTagTxt = '', lastSubTxt = '', lastCoachDisp = '', lastWpDisp = 'none', lastWpX = -1, lastWpY = -1, lastWpAng = -999, lastWpOff = '', lastWpCol = '';
 
   function renderCoach() {
-    if (!coachActive || coachIdx >= COACH_STEPS.length) {
-      refs.coach.dataset.open = 'false';
+    if (!coachActive || coachIdx >= COACH_STEPS.length) { refs.coach.dataset.open = 'false'; return; }
+    const st = COACH_STEPS[coachIdx];
+    refs.coach.dataset.open = 'true'; refs.coachStep.textContent = `${coachIdx + 1}/${COACH_STEPS.length}`;
+    refs.coachKey.textContent = st.key; refs.coachTxt.textContent = st.text;
+  }
+  el.querySelector('#ir-v12-coach-skip')?.addEventListener('click', () => { coachActive = false; renderCoach(); onCoachDone(false); });
+
+  function pushToast({ eyebrow = 'UPDATE', title = '', sub = '', tone = 'amber', durationSec = 3.4, priority = false } = {}) {
+    if (!title) return;
+    const item = { eyebrow, title, sub, tone, durationSec };
+    if (priority) {
+      toastQueue.length = 0; activeToastRem = 0; toastQueue.push(item); stepToast(0);
       return;
     }
-    const st = COACH_STEPS[coachIdx];
-    refs.coach.dataset.open = 'true';
-    refs.coachStep.textContent = `${coachIdx + 1}/${COACH_STEPS.length}`;
-    refs.coachKey.textContent = st.key;
-    refs.coachTxt.textContent = st.text;
-  }
-
-  el.querySelector('#ir-v12-coach-skip')?.addEventListener('click', () => {
-    coachActive = false;
-    renderCoach();
-    onCoachDone(false);
-  });
-
-  function pushToast({ eyebrow = 'UPDATE', title = '', sub = '', tone = 'amber', durationSec = 3.4 } = {}) {
-    if (!title) return;
     if (toastQueue.length >= 6) toastQueue.shift();
-    toastQueue.push({ eyebrow, title, sub, tone, durationSec });
+    toastQueue.push(item);
   }
+  function clearToasts() { toastQueue.length = 0; activeToastRem = 0; refs.toast.dataset.open = 'false'; }
 
   function stepToast(dt) {
     if (activeToastRem > 0) {
@@ -266,8 +267,9 @@ export function createV12WayfindingHud({ mountEl = null, onCoachDone = () => {} 
       refs.wp.style.display = 'none';
       return;
     }
-    const szRect = mountEl.getBoundingClientRect();
-    const vw = Math.max(1, szRect.width || window.innerWidth || 1280), vh = Math.max(1, szRect.height || window.innerHeight || 720);
+    const rawW = window.innerWidth || 1280, vh = Math.max(1, window.innerHeight || 720);
+    const vw = Math.max(1, Math.min(rawW, 2560));
+    const szLeft = Math.max(0, (rawW - vw) * 0.5);
     const sx = waypoint.worldPos[0] - (Number(floatingOrigin?.originX) || 0), sy = waypoint.worldPos[1] - (Number(floatingOrigin?.originY) || 0), sz = waypoint.worldPos[2] - (Number(floatingOrigin?.originZ) || 0);
     const mv = camera.matrixWorldInverse.elements, vx = mv[0] * sx + mv[4] * sy + mv[8] * sz + mv[12], vy = mv[1] * sx + mv[5] * sy + mv[9] * sz + mv[13], vz = mv[2] * sx + mv[6] * sy + mv[10] * sz + mv[14];
     const cx = vw * 0.5, cy = vh * 0.5, padX = 76, padTop = 94, padBot = 152;
@@ -284,29 +286,27 @@ export function createV12WayfindingHud({ mountEl = null, onCoachDone = () => {} 
       const sc = Math.min(Math.abs(dx) > 1e-4 ? hw / Math.abs(dx) : 1e6, Math.abs(dy) > 1e-4 ? hh / Math.abs(dy) : 1e6);
       px = Math.max(padX, Math.min(vw - padX, cx + dx * sc)); py = Math.max(padTop, Math.min(vh - padBot, cy + dy * sc));
     }
+    // Never pin downhill quest waypoints onto foreground sand or crates under the mech's boots (S2-10)
+    if (Math.abs(px - cx) < 210 && py > vh * 0.44) py = Math.min(py, vh * 0.40);
 
     const excl = collectActiveHudExclusionRects(document).map((r) => ({
-      left: r.left - szRect.left, right: r.right - szRect.left, top: r.top - szRect.top, bottom: r.bottom - szRect.top,
+      left: r.left - szLeft, right: r.right - szLeft, top: r.top, bottom: r.bottom,
     }));
     if (px > vw * 0.24 && px < vw * 0.49 && py > vh * 0.48) py = Math.min(py, vh * 0.42);
-    const ctxPromptEl = document.getElementById('ir-ctx-prompt');
-    if (ctxPromptEl && parseFloat(getComputedStyle(ctxPromptEl).opacity || '0') > 0.1) {
-      const cr = ctxPromptEl.getBoundingClientRect();
-      if (cr.width > 4 && cr.height > 4) excl.push({ left: cr.left - szRect.left - 8, right: cr.right - szRect.left + 8, top: cr.top - szRect.top - 8, bottom: cr.bottom - szRect.top + 8 });
-    }
     const safe = applyHudExclusion(px, py, 108, 64, excl, vw, vh, 10);
-    const outX = safe.hidden ? Math.max(88, Math.min(vw - 88, px)) : safe.x;
-    const outY = safe.hidden ? Math.max(106, Math.min(vh * 0.43, py)) : safe.y;
+    const outX = safe.hidden ? Math.max(88, Math.min(vw - 88, px < vw * 0.5 ? vw * 0.24 : vw * 0.76)) : safe.x;
+    const outY = safe.hidden ? Math.max(118, Math.min(vh * 0.42, py)) : safe.y;
 
-    const col = waypoint.accentHex || '#F59E0B';
-    refs.wp.style.display = 'flex';
-    refs.wp.style.left = `${Math.round(outX)}px`;
-    refs.wp.style.top = `${Math.round(outY)}px`;
-    refs.wp.dataset.offscreen = String(offscreen);
-    refs.wpPoly.setAttribute('stroke', col);
-    refs.wpCore.setAttribute('fill', col);
-    refs.wpArrow.style.transform = `rotate(${Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg)`;
-    refs.wpTag.dataset.kind = waypoint.kind || 'objective';
+    const col = waypoint.accentHex || '#F59E0B', rx = Math.round(outX), ry = Math.round(outY);
+    const ang = Math.round((Math.atan2(dy, dx) * 180) / Math.PI), offS = String(offscreen);
+    if (lastWpDisp !== 'flex') { lastWpDisp = 'flex'; refs.wp.style.display = 'flex'; }
+    if (rx !== lastWpX) { lastWpX = rx; refs.wp.style.left = `${rx}px`; }
+    if (ry !== lastWpY) { lastWpY = ry; refs.wp.style.top = `${ry}px`; }
+    if (offS !== lastWpOff) { lastWpOff = offS; refs.wp.dataset.offscreen = offS; }
+    if (col !== lastWpCol) { lastWpCol = col; refs.wpPoly.setAttribute('stroke', col); refs.wpCore.setAttribute('fill', col); }
+    if (ang !== lastWpAng) { lastWpAng = ang; refs.wpArrow.style.transform = `rotate(${ang}deg)`; }
+    const nextKind = waypoint.kind || 'objective';
+    if (refs.wpTag.dataset.kind !== nextKind) refs.wpTag.dataset.kind = nextKind;
     const nextTag = `${waypoint.badge === 'SIDE QUEST' ? 'QUEST' : waypoint.kind === 'boss' ? 'BOSS' : 'GOAL'} · ${waypoint.distanceM}M`;
     if (nextTag !== lastTagTxt) { lastTagTxt = nextTag; refs.wpTag.textContent = nextTag; }
     const nextSub = waypoint.depthCue === 'LEVEL' ? 'LEVEL' : waypoint.depthCue.startsWith('UP') ? `▲ ${waypoint.depthCue}` : `▼ ${waypoint.depthCue}`;
@@ -325,15 +325,17 @@ export function createV12WayfindingHud({ mountEl = null, onCoachDone = () => {} 
       if (coachIdx >= COACH_STEPS.length) { coachActive = false; renderCoach(); onCoachDone(true); pushToast({ eyebrow: 'READY TO DIVE', title: 'ALL CONTROLS MASTERED', sub: 'Follow the Gold Star to begin your adventure', tone: 'teal' }); }
       else renderCoach();
     },
-    pushToast,
+    pushToast, clearToasts,
     update({ waypoint = null, player = null, state = null, camera = null, floatingOrigin = null, dt = 0.016, elapsedSec = 0, showGuidance = true, unclaimedRewards = 0, canUpgrade = false } = {}) {
       stepToast(dt);
       if (!visible) return;
       refs.chipRew.dataset.open = String(unclaimedRewards > 0);
       if (unclaimedRewards > 0) refs.chipRew.textContent = `${unclaimedRewards} REWARD${unclaimedRewards > 1 ? 'S' : ''} [K]`;
       refs.chipUp.dataset.open = String(Boolean(canUpgrade));
-      if (showGuidance && waypoint) updateWaypointProjection(waypoint, camera, floatingOrigin);
-      else refs.wp.style.display = 'none';
+      if (showGuidance && waypoint) { updateWaypointProjection(waypoint, camera, floatingOrigin); }
+      else if (lastWpDisp !== 'none') { lastWpDisp = 'none'; refs.wp.style.display = 'none'; }
+      const nextCoachDisp = showGuidance ? '' : 'none';
+      if (refs.coach && nextCoachDisp !== lastCoachDisp) { lastCoachDisp = nextCoachDisp; refs.coach.style.display = nextCoachDisp; }
       if (radarEnabled && (radarAccum += dt) >= 0.033) {
         radarAccum = 0;
         drawMiniRadar(player, state, waypoint, elapsedSec);

@@ -276,106 +276,32 @@ export function createV3HydroSixStem(ctx, buses = {}) {
     }
   }
 
-  /** Dynamic Exploration-to-Combat Hydrophone Mix: lush harmonic discovery swell on stage advance, landmarks & SOS logs. */
   function playDiscoverySwell(kind = 'stage', worldPos = null) {
     if (!ctx || disposed) return;
-    const now = ctx.currentTime;
-    const mode = String(kind || 'stage').toLowerCase();
-    const wetOut = wetDest(worldPos, 320);
-    const isExtract = mode.includes('extract');
-    const isLandmark = mode.includes('landmark');
-    const isSos = mode.includes('sos') || mode.includes('story');
-
+    const now = ctx.currentTime, mode = String(kind || 'stage').toLowerCase(), wetOut = wetDest(worldPos, 320);
+    const isExtract = mode.includes('extract'), isLandmark = mode.includes('landmark'), isSos = mode.includes('sos') || mode.includes('story');
     if ((isExtract || mode.includes('stage')) && duckFn) duckFn(-4, 0.018, 0.65);
-
-    // Warm underwater D-Dorian / Lydian harmonic swell pad on Wet Exterior
-    const padNotes = isExtract
-      ? [293.66, 440.0, 587.33, 880.0]
-      : isLandmark
-        ? [220.0, 329.63, 440.0]
-        : isSos
-          ? [293.66, 440.0, 659.25]
-          : [293.66, 440.0, 587.33, 739.99];
+    const padNotes = isExtract ? [293.66, 440.0, 587.33, 880.0] : isLandmark ? [220.0, 329.63, 440.0] : isSos ? [293.66, 440.0, 659.25] : [293.66, 440.0, 587.33, 739.99];
     if (wetOut) {
       for (let i = 0; i < padNotes.length; i++) {
-        const t0 = now + i * (isLandmark ? 0.14 : 0.085);
-        tone(wetOut, {
-          type: i === 0 ? 'triangle' : 'sine',
-          f0: padNotes[i],
-          f1: padNotes[i] * 1.004,
-          start: t0,
-          dur: isLandmark ? 1.65 : isExtract ? 1.45 : 1.15,
-          peak: (isLandmark ? 0.12 : 0.15) / (1 + i * 0.22),
-          atk: isLandmark ? 0.34 : 0.14,
-          flt: { type: 'lowpass', freq: isLandmark ? 860 : 1280, end: 420, Q: 1.2 },
-        });
+        tone(wetOut, { type: i === 0 ? 'triangle' : 'sine', f0: padNotes[i], f1: padNotes[i] * 1.004, start: now + i * (isLandmark ? 0.14 : 0.085), dur: isLandmark ? 1.65 : isExtract ? 1.45 : 1.15, peak: (isLandmark ? 0.12 : 0.15) / (1 + i * 0.22), atk: isLandmark ? 0.34 : 0.14, flt: { type: 'lowpass', freq: isLandmark ? 860 : 1280, end: 420, Q: 1.2 } });
       }
     }
-
-    // Crisp crystalline Dry Cockpit harmonic shimmer (unfiltered 2-5 kHz presence)
     if (dryBus) {
       const shimmer = isExtract ? [1174.66, 1760.0, 2349.32] : isSos ? [1318.51, 1975.53] : isLandmark ? [880.0, 1318.51] : [1174.66, 1479.98, 1760.0];
-      for (let i = 0; i < shimmer.length; i++) {
-        const t0 = now + 0.04 + i * 0.068;
-        tone(dryBus, {
-          type: 'sine',
-          f0: shimmer[i],
-          start: t0,
-          dur: 0.42 + i * 0.08,
-          peak: isLandmark ? 0.065 : 0.10,
-          atk: 0.012,
-        });
-      }
+      for (let i = 0; i < shimmer.length; i++) tone(dryBus, { type: 'sine', f0: shimmer[i], start: now + 0.04 + i * 0.068, dur: 0.42 + i * 0.08, peak: isLandmark ? 0.065 : 0.10, atk: 0.012 });
     }
   }
 
-  /** Spatial gun-muzzle mechanical percussion (breech/bolt click) + pressurized hydraulic recoil cue. */
   function playMuzzleMechanics(weaponType = 'cavitation_bolt', worldPos = null) {
     const out = wetDest(worldPos, 210);
     if (!ctx || !out || disposed) return;
-    const now = ctx.currentTime;
-    const jitter = 0.93 + Math.random() * 0.14;
-    const wt = String(weaponType || 'cavitation_bolt').toLowerCase();
-
-    const isHeavy = wt === 'plasma_lance' || wt === 'depth_mortar' || wt === 'torpedo' || wt === 'emp_torpedo';
-    const isRail = wt === 'rail_flechette';
-    const isHarpoon = wt === 'harpoon';
-
-    // Layer 1: Crisp metallic breech/bolt percussion transient
+    const now = ctx.currentTime, jitter = 0.93 + Math.random() * 0.14, wt = String(weaponType || 'cavitation_bolt').toLowerCase();
+    const isHeavy = wt === 'plasma_lance' || wt === 'depth_mortar' || wt === 'torpedo' || wt === 'emp_torpedo', isRail = wt === 'rail_flechette', isHarpoon = wt === 'harpoon';
     const boltHz = isRail ? 2450 : isHarpoon ? 640 : isHeavy ? 520 : 1280;
-    tone(out, {
-      type: isRail ? 'square' : 'triangle',
-      f0: boltHz * jitter,
-      f1: boltHz * 0.34 * jitter,
-      start: now,
-      dur: isHeavy ? 0.062 : 0.038,
-      peak: isHeavy ? 0.34 : 0.24,
-      atk: 0.002,
-      flt: { type: 'bandpass', freq: boltHz * 1.4, end: boltHz * 0.6, Q: 3.4 },
-    });
-
-    // Layer 2: Hydraulic recoil piston thump & damping cushion
-    tone(out, {
-      type: 'sine',
-      f0: (isHeavy ? 132 : isHarpoon ? 148 : 168) * jitter,
-      f1: isHeavy ? 38 : 54,
-      start: now + 0.004,
-      dur: isHeavy ? 0.135 : 0.082,
-      peak: isHeavy ? 0.44 : 0.30,
-      atk: 0.003,
-    });
-
-    // Layer 3: Brief muzzle barrel cavitation vent burst
-    noise(out, {
-      start: now,
-      dur: isHeavy ? 0.085 : 0.048,
-      peak: isHeavy ? 0.24 : 0.16,
-      atk: 0.002,
-      f0: isRail ? 3400 : isHeavy ? 1450 : 2350,
-      f1: isHeavy ? 340 : 620,
-      Q: 1.9,
-      rate: jitter,
-    });
+    tone(out, { type: isRail ? 'square' : 'triangle', f0: boltHz * jitter, f1: boltHz * 0.34 * jitter, start: now, dur: isHeavy ? 0.062 : 0.038, peak: isHeavy ? 0.34 : 0.24, atk: 0.002, flt: { type: 'bandpass', freq: boltHz * 1.4, end: boltHz * 0.6, Q: 3.4 } });
+    tone(out, { type: 'sine', f0: (isHeavy ? 132 : isHarpoon ? 148 : 168) * jitter, f1: isHeavy ? 38 : 54, start: now + 0.004, dur: isHeavy ? 0.135 : 0.082, peak: isHeavy ? 0.44 : 0.30, atk: 0.003 });
+    noise(out, { start: now, dur: isHeavy ? 0.085 : 0.048, peak: isHeavy ? 0.24 : 0.16, atk: 0.002, f0: isRail ? 3400 : isHeavy ? 1450 : 2350, f1: isHeavy ? 340 : 620, Q: 1.9, rate: jitter });
   }
 
   function dispose() {

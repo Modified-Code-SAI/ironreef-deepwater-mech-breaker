@@ -21,13 +21,15 @@ export class V8SiltAndBubbleSystem {
       transparent: true,
       depthWrite: false,
       uniforms: { uColor: { value: new THREE.Color(0xb0a184) } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 2.3); gl_FragColor = vec4(uColor, soft * 0.22); }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 2.3); gl_FragColor = vec4(uColor, soft * 0.24); }`,
     });
     this.siltMesh = new THREE.InstancedMesh(siltGeo, siltMat, SILT_POOL);
     this.siltMesh.frustumCulled = false;
     this.siltMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.siltMesh.userData.isVFX = true;
+    this.siltMesh.userData.excludeFromGtao = true;
+    siltMat.userData = { excludeFromGtao: true };
     this.silts = [];
     for (let i = 0; i < SILT_POOL; i++) {
       this.silts.push({ active: false, pos: [0, 0, 0], vel: [0, 0, 0], age: 0, maxAge: 2.4, baseScale: 1.0 });
@@ -46,13 +48,15 @@ export class V8SiltAndBubbleSystem {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: { uColor: { value: new THREE.Color(0xcffafe) } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(0.0001, 1.0 - ndv), 2.1); float spec = pow(max(0.0001, clamp(dot(normalize(vN), normalize(vec3(0.35, 0.78, 0.52))), 0.0, 1.0)), 16.0); gl_FragColor = vec4(uColor, clamp(rim * 0.65 + spec * 0.85, 0.0, 0.72)); }`,
     });
     this.bubbleMesh = new THREE.InstancedMesh(bubGeo, bubMat, BUBBLE_POOL);
     this.bubbleMesh.frustumCulled = false;
     this.bubbleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.bubbleMesh.userData.isVFX = true;
+    this.bubbleMesh.userData.excludeFromGtao = true;
+    bubMat.userData = { excludeFromGtao: true };
     this.bubbles = [];
     for (let i = 0; i < BUBBLE_POOL; i++) {
       this.bubbles.push({ active: false, pos: [0, 0, 0], vel: [0, 0, 0], age: 0, maxAge: 2.0, baseScale: 1.0 });
@@ -105,7 +109,7 @@ export class V8SiltAndBubbleSystem {
 
   update(dt = 1 / 60, timeSec = 0) {
     const safeDt = Math.max(0, Math.min(0.05, dt));
-    let dirtySilt = false;
+    let dirtySilt = false, activeSilts = 0;
     for (let i = 0; i < SILT_POOL; i++) {
       const s = this.silts[i];
       if (!s.active) continue;
@@ -119,6 +123,7 @@ export class V8SiltAndBubbleSystem {
         this.siltMesh.setMatrixAt(i, _dummy.matrix);
         continue;
       }
+      activeSilts++;
       const t = s.age / s.maxAge;
       const damp = Math.exp(-1.9 * safeDt);
       s.vel[0] *= damp;
@@ -134,8 +139,9 @@ export class V8SiltAndBubbleSystem {
       this.siltMesh.setMatrixAt(i, _dummy.matrix);
     }
     if (dirtySilt) this.siltMesh.instanceMatrix.needsUpdate = true;
+    this.siltMesh.visible = activeSilts > 0;
 
-    let dirtyBub = false;
+    let dirtyBub = false, activeBubs = 0;
     for (let i = 0; i < BUBBLE_POOL; i++) {
       const b = this.bubbles[i];
       if (!b.active) continue;
@@ -149,6 +155,7 @@ export class V8SiltAndBubbleSystem {
         this.bubbleMesh.setMatrixAt(i, _dummy.matrix);
         continue;
       }
+      activeBubs++;
       const t = b.age / b.maxAge;
       b.pos[0] += (b.vel[0] + Math.sin(timeSec * 6.5 + i * 1.7) * 0.48) * safeDt;
       b.pos[1] += b.vel[1] * safeDt;
@@ -160,5 +167,6 @@ export class V8SiltAndBubbleSystem {
       this.bubbleMesh.setMatrixAt(i, _dummy.matrix);
     }
     if (dirtyBub) this.bubbleMesh.instanceMatrix.needsUpdate = true;
+    this.bubbleMesh.visible = activeBubs > 0;
   }
 }

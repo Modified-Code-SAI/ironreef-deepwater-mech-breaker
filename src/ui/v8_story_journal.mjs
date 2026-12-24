@@ -3,6 +3,8 @@
 
 import { BLACK_BOX_CODEX } from '../sim/constants.mjs';
 import { V8_CHARACTERS, V8_STORY_MISSIONS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mjs';
+import { V13_ALL_CHARACTERS, V13_ALL_POIS } from '../sim/v13_campaign_catalog.mjs';
+import { V15_EXPANSION_LOGS } from '../sim/v15_story_codex_and_epilogue.mjs';
 import { IRONREEF_ACHIEVEMENTS, generateDailyBountyDirectives } from '../sim/v5_synergies_and_progression.mjs';
 import { buildAudioWaveformSvg } from './v9_hud_and_map_polish.mjs';
 import { buildV12SideQuestsHtml } from './v12_map_enhancements.mjs';
@@ -61,6 +63,12 @@ export function buildV8AudioLogsListHtml({ v8Campaign = {}, searchQuery = '', ac
     const dur = estimateAudioDuration(p.voKey, p.logText);
     logEntries.push({ voKey: p.voKey, title: p.logTitle, speaker: `${ch.name} · ${fmtSec(dur)}`, rawSpeaker: ch.name, text: p.logText, hex: ch.accentHex });
   }
+  for (const l of V15_EXPANSION_LOGS) {
+    catalogKeys.add(l.id);
+    if (!logSet.has(l.id) && (v8Campaign.completedMissionIds?.length || 0) < Math.max(6, l.chapterNum - 1)) continue;
+    const ch = V13_ALL_CHARACTERS[l.speakerId] || V8_CHARACTERS.vane;
+    logEntries.push({ voKey: l.id, title: `CH ${l.chapterNum} · ${l.title}`, speaker: `${ch.name} · ${fmtSec(l.durationSec)}`, rawSpeaker: ch.name, text: l.text, hex: ch.accentHex });
+  }
   const filteredLogs = q
     ? logEntries.filter((l) => l.title.toLowerCase().includes(q) || l.text.toLowerCase().includes(q) || l.speaker.toLowerCase().includes(q))
     : logEntries;
@@ -99,10 +107,10 @@ export function buildV8JournalHtml({
     return `<div class="ir-v8-step" data-state="${done ? 'done' : isNow ? 'now' : 'todo'}"><span class="ir-v8-step-dot"></span><span>${st.label}</span></div>`;
   }).join('');
 
-  const charsHtml = Object.values(V8_CHARACTERS).map((c) => `
+  const charsHtml = Object.values(V13_ALL_CHARACTERS).map((c) => `
     <div class="ir-v8-dossier">
       <img src="${c.portraitPath}" alt="${c.name}" class="ir-v8-dossier-img" />
-      <div class="ir-v8-dossier-name" style="color:${c.accentHex}">${c.name.replace(/^HANDLER |^CAPTAIN |^DR\. /, '')}</div>
+      <div class="ir-v8-dossier-name" style="color:${c.accentHex}">${c.name.replace(/^HANDLER |^CAPTAIN |^DR\. |^CHIEF |^DIRECTOR |^SIGNAL GHOST /, '')}</div>
       <div class="ir-v8-dossier-role">${c.callsign}</div>
     </div>`).join('');
 
@@ -114,7 +122,7 @@ export function buildV8JournalHtml({
     const unlocked = codexSet.has(cid);
     return `<div style="padding:5px 7px;border-inline-start:2px solid ${unlocked ? '#22D3EE' : '#334155'};background:rgba(4,10,20,0.68);margin-bottom:4px;font-size:12px;">
       <strong style="color:${unlocked ? '#67E8F9' : '#94A3B8'};">${unlocked ? entry.title : 'ENCRYPTED BLACK-BOX'}</strong>
-      <div style="color:${unlocked ? '#CBD5E1' : '#64748B'};margin-top:2px;">${unlocked ? entry.text : 'Explore POIs or scan SOS beacons to decrypt.'}</div>
+      <div style="color:${unlocked ? '#CBD5E1' : '#94A3B8'};margin-top:2px;">${unlocked ? entry.text : 'Explore POIs or scan SOS beacons to decrypt.'}</div>
     </div>`;
   }).join('');
 
@@ -149,7 +157,7 @@ export function buildV8JournalHtml({
       </div>
       <div class="ir-v8-j-card"><div class="ir-v8-j-sub">CHARACTER DOSSIER</div><div class="ir-v8-dossier-row">${charsHtml}</div></div>
       <div class="ir-v8-j-card">
-        <div class="ir-v8-j-sub">RECOVERED AUDIO LOGS · <span data-journal-log-count>${logsBundle.unlockedCount}/${logsBundle.totalCount}</span> · ${discSet.size}/${V8_WORLD_POIS.length} POIS</div>
+        <div class="ir-v8-j-sub">RECOVERED AUDIO LOGS · <span data-journal-log-count>${logsBundle.unlockedCount}/${logsBundle.totalCount}</span> · ${discSet.size}/${V13_ALL_POIS.length} POIS</div>
         <input type="search" data-journal-search="true" value="${escapeHtml(searchQuery)}" placeholder="Filter transcripts..." aria-label="Filter audio log transcripts" style="width:100%;margin-bottom:8px;padding:6px 8px;background:rgba(4,10,20,0.92);border:1px solid rgba(34,211,238,0.34);color:#F8FAFC;font-size:12px;" />
         <div class="ir-v8-logs-list">${logsBundle.html}</div>
       </div>

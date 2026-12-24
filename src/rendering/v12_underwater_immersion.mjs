@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 
-const STREAK_COUNT = 72;
+const STREAK_COUNT = 32;
 const PLANKTON_COUNT = 260;
 const RIBBON_SEGS = 56;
-const GATE_COUNT = 5;
+const GATE_COUNT = 14;
 const _dummy = new THREE.Object3D();
 const _quat = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
@@ -18,59 +18,32 @@ const _fwd = new THREE.Vector3(0, 0, 1);
 const _dir = new THREE.Vector3();
 
 const BIOME_MOTES_COLOR = [
-  new THREE.Color('#a7f3d0'), // 0: coral shelf warm aqua
-  new THREE.Color('#6ee7b7'), // 1: kelp emerald spores
-  new THREE.Color('#93c5fd'), // 2: dreadnought steel silt
-  new THREE.Color('#38bdf8'), // 3: midnight chasm biolume
-  new THREE.Color('#60a5fa'), // 4: abyssal trench blue
-  new THREE.Color('#a78bfa'), // 5: hadal void violet
+  new THREE.Color('#a7f3d0'), new THREE.Color('#6ee7b7'), new THREE.Color('#93c5fd'),
+  new THREE.Color('#38bdf8'), new THREE.Color('#60a5fa'), new THREE.Color('#a78bfa'),
 ];
 
 export function createV12UnderwaterImmersion(scene) {
   const root = new THREE.Group();
-  root.name = 'Ironreef_V12UnderwaterImmersion';
-  root.userData.isVFX = true;
+  root.name = 'Ironreef_V12UnderwaterImmersion'; root.userData.isVFX = true;
   scene.add(root);
 
-  // 1. Ocean Current Flow Streaks (translucent gliding water ribbons)
-  const streakGeo = new THREE.CylinderGeometry(0.018, 0.018, 3.2, 4, 1, true);
+  // 1. Ocean Current Flow Streaks (ultra-fine gossamer micro-currents; shown only while swimming >2.4 m/s)
+  const streakGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.55, 4, 1, true);
   const streakMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uColor: { value: new THREE.Color('#7dd3fc') },
-      uAlpha: { value: 0.14 },
-    },
-    vertexShader: `varying vec2 vUv;
-void main() {
-  vUv = uv;
-#ifdef USE_INSTANCING
-  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-#else
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-#endif
-  gl_Position = projectionMatrix * mv;
-}`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uColor: { value: new THREE.Color('#38bdf8') }, uAlpha: { value: 0.022 } },
+    vertexShader: `varying vec2 vUv;\nvoid main(){ vUv=uv;\n#ifdef USE_INSTANCING\nvec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.0);\n#else\nvec4 mv=modelViewMatrix*vec4(position,1.0);\n#endif\ngl_Position=projectionMatrix*mv; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main() { float fade = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265); gl_FragColor = vec4(uColor, fade * uAlpha); }`,
   });
   const streakMesh = new THREE.InstancedMesh(streakGeo, streakMat, STREAK_COUNT);
-  streakMesh.frustumCulled = false;
-  streakMesh.userData.isVFX = true;
-  streakMesh.userData.excludeFromGtao = true;
+  streakMesh.frustumCulled = false; streakMesh.userData.isVFX = true; streakMesh.userData.excludeFromGtao = true;
   streakMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   const streaks = [];
   let sSeed = 918273;
   const srand = () => ((sSeed = (1664525 * sSeed + 1013904223) >>> 0) / 0xffffffff);
   for (let i = 0; i < STREAK_COUNT; i++) {
-    streaks.push({
-      ox: (srand() - 0.5) * 58,
-      oy: (srand() - 0.5) * 30,
-      oz: (srand() - 0.5) * 58,
-      spd: 0.65 + srand() * 0.75,
-      scale: 0.65 + srand() * 0.9,
-    });
+    streaks.push({ ox: (srand() - 0.5) * 58, oy: (srand() - 0.5) * 30, oz: (srand() - 0.5) * 58, spd: 0.65 + srand() * 0.75, scale: 0.65 + srand() * 0.9 });
   }
   root.add(streakMesh);
 
@@ -133,11 +106,11 @@ void main() {
   planktonPts.userData.excludeFromGtao = true;
   root.add(planktonPts);
 
-  // 3. Active Objective 3D Holographic Beacon + Rising Pulse Rings
+  // 3. Active Objective 3D Holographic Beacon + Rising Pulse Rings (sleek 9m grounded marker)
   const beaconGroup = new THREE.Group();
   beaconGroup.userData.isVFX = true;
-  const beaconGeo = new THREE.CylinderGeometry(0.18, 1.45, 38, 16, 1, true);
-  beaconGeo.translate(0, 19, 0);
+  const beaconGeo = new THREE.CylinderGeometry(0.08, 0.68, 9.0, 14, 1, true);
+  beaconGeo.translate(0, 4.5, 0);
   const beaconMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -148,7 +121,7 @@ void main() {
       uTime: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 1.5); float vert = pow(max(0.0001, 1.0 - vUv.y), 1.6) * smoothstep(0.0, 0.08, vUv.y); float pulse = 0.72 + 0.28 * sin(uTime * 3.0 - vUv.y * 8.0); gl_FragColor = vec4(uColor, rim * vert * pulse * 0.24); }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 1.8); float vert = pow(max(0.0001, 1.0 - vUv.y), 2.1) * smoothstep(0.0, 0.12, vUv.y); float pulse = 0.72 + 0.28 * sin(uTime * 3.0 - vUv.y * 8.0); gl_FragColor = vec4(uColor, rim * vert * pulse * 0.13); }`,
   });
   const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
   beaconMesh.userData.excludeFromGtao = true;
@@ -184,32 +157,36 @@ void main() {
   ribGeo.setIndex(ribIdx);
   const ribMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending,
-    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#f59e0b') }, uAlpha: { value: 0.94 } },
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#f59e0b') }, uAlpha: { value: 0.92 } },
     vertexShader: `varying vec2 vUv;\nvoid main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;
 void main(){
   float d = abs(vUv.y - 0.5) * 2.0;
-  float edge = 1.0 - smoothstep(0.78, 1.0, d);
-  float rimToCore = smoothstep(0.18, 0.72, 1.0 - d);
-  float core = 1.0 - smoothstep(0.18, 0.54, d);
-  float chev = smoothstep(0.24, 0.84, sin((vUv.x * 26.0 - d * 1.4 - uTime * 3.0) * 3.14159265) * 0.5 + 0.5);
-  float ends = smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
-  vec3 bodyCol = mix(vec3(0.02, 0.10, 0.16), uColor * 1.15, rimToCore);
-  vec3 col = mix(bodyCol, vec3(1.0, 0.98, 0.88), core * (0.45 + 0.55 * chev));
-  gl_FragColor = vec4(col, edge * ends * (0.46 + 0.54 * core) * uAlpha);
+  float edge = 1.0 - smoothstep(0.76, 1.0, d);
+  float border = smoothstep(0.56, 0.88, d);
+  float core = 1.0 - smoothstep(0.14, 0.56, d);
+  float chev = smoothstep(0.16, 0.80, sin((vUv.x * 30.0 - d * 2.1 - uTime * 3.8) * 3.14159265) * 0.5 + 0.5);
+  float ends = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
+  vec3 rimCol = vec3(0.76, 0.34, 0.02);
+  vec3 goldCore = mix(uColor, vec3(1.0, 0.84, 0.22), 0.35 + 0.45 * chev);
+  vec3 col = mix(goldCore, rimCol, border * 0.72);
+  gl_FragColor = vec4(col, clamp(edge * ends * (0.74 + 0.24 * core) * uAlpha, 0.0, 0.94));
 }`,
   });
   const ribMesh = new THREE.Mesh(ribGeo, ribMat);
   ribMesh.frustumCulled = false; ribMesh.userData.isVFX = true; ribMesh.userData.excludeFromGtao = true; ribMesh.visible = false;
   root.add(ribMesh);
 
-  const gateGeo = new THREE.TorusGeometry(0.95, 0.075, 6, 20);
-  const gateMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.86, depthWrite: false });
+  const gateGeo = new THREE.ConeGeometry(0.68, 1.42, 3);
+  gateGeo.rotateX(Math.PI * 0.5);
+  gateGeo.scale(1.0, 0.22, 1.0);
+  const gateMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.94, depthWrite: false, blending: THREE.NormalBlending });
   const gateMesh = new THREE.InstancedMesh(gateGeo, gateMat, GATE_COUNT);
   gateMesh.frustumCulled = false; gateMesh.userData.isVFX = true; gateMesh.userData.excludeFromGtao = true;
   gateMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); gateMesh.visible = false;
   root.add(gateMesh);
   const pathPts = Array.from({ length: RIBBON_SEGS + 1 }, () => [0, 0, 0]);
+  let lastRibX = 1e9, lastRibY = 1e9, lastRibZ = 1e9, lastRibWpX = 1e9, lastRibWpZ = 1e9, lastRibOx = 1e9, lastRibOz = 1e9;
 
   let trailTimer = 0;
   const _colTmp = new THREE.Color();
@@ -236,30 +213,34 @@ void main(){
     const pz = player.pos[2] - oz;
     const depthM = Math.max(0, Number(player.depthM) || 0);
 
-    // 1. Ocean Current Flow Streaks
-    const vx = -(player.vel?.[0] || 0) - 0.8;
-    const vy = -(player.vel?.[1] || 0) - 0.08;
-    const vz = -(player.vel?.[2] || 0) - 1.1;
-    const spd = Math.hypot(vx, vy, vz);
-    _dir.set(vx, vy, vz).divideScalar(Math.max(0.01, spd));
-    _quat.setFromUnitVectors(_up, _dir);
-    streakMat.uniforms.uAlpha.value = Math.min(0.20, 0.05 + spd * 0.008);
-    streakMesh.position.set(px, py + 2.5, pz);
-    for (let i = 0; i < STREAK_COUNT; i++) {
-      const s = streaks[i];
-      const flow = elapsedSec * (2.5 + spd * 0.55) * s.spd;
-      const rx = ((((s.ox + _dir.x * flow) + 29) % 58) + 58) % 58 - 29;
-      const ry = ((((s.oy + _dir.y * flow) + 15) % 30) + 30) % 30 - 15;
-      const rz = ((((s.oz + _dir.z * flow) + 29) % 58) + 58) % 58 - 29;
-      _dummy.position.set(rx, ry, rz);
-      _dummy.quaternion.copy(_quat);
-      const rDist = Math.hypot(rx, ry, rz);
-      const lenScale = rDist < 6.0 ? 0.0001 : s.scale * Math.min(2.2, 0.55 + spd * 0.05);
-      _dummy.scale.set(rDist < 6.0 ? 0.0001 : 0.85, lenScale, rDist < 6.0 ? 0.0001 : 0.85);
-      _dummy.updateMatrix();
-      streakMesh.setMatrixAt(i, _dummy.matrix);
+    // 1. Ocean Current Flow Streaks (hidden when stationary/walking to prevent razor-thin abyssal lines & save CPU)
+    const playerSpd = Math.hypot(player.vel?.[0] || 0, player.vel?.[1] || 0, player.vel?.[2] || 0);
+    streakMesh.visible = !inTitleMode && playerSpd > 2.4;
+    if (streakMesh.visible) {
+      const vx = -(player.vel?.[0] || 0) - 0.8;
+      const vy = -(player.vel?.[1] || 0) - 0.08;
+      const vz = -(player.vel?.[2] || 0) - 1.1;
+      const spd = Math.hypot(vx, vy, vz);
+      _dir.set(vx, vy, vz).divideScalar(Math.max(0.01, spd));
+      _quat.setFromUnitVectors(_up, _dir);
+      streakMat.uniforms.uAlpha.value = Math.min(0.026, (playerSpd - 2.4) * 0.004);
+      streakMesh.position.set(px, py + 2.5, pz);
+      for (let i = 0; i < STREAK_COUNT; i++) {
+        const s = streaks[i];
+        const flow = elapsedSec * (2.5 + spd * 0.55) * s.spd;
+        const rx = ((((s.ox + _dir.x * flow) + 29) % 58) + 58) % 58 - 29;
+        const ry = ((((s.oy + _dir.y * flow) + 15) % 30) + 30) % 30 - 15;
+        const rz = ((((s.oz + _dir.z * flow) + 29) % 58) + 58) % 58 - 29;
+        _dummy.position.set(rx, ry, rz);
+        _dummy.quaternion.copy(_quat);
+        const rDist = Math.hypot(rx, ry, rz);
+        const lenScale = rDist < 16.0 ? 0.0001 : s.scale * Math.min(1.2, 0.45 + spd * 0.03);
+        _dummy.scale.set(rDist < 16.0 ? 0.0001 : 0.65, lenScale, rDist < 16.0 ? 0.0001 : 0.65);
+        _dummy.updateMatrix();
+        streakMesh.setMatrixAt(i, _dummy.matrix);
+      }
+      streakMesh.instanceMatrix.needsUpdate = true;
     }
-    streakMesh.instanceMatrix.needsUpdate = true;
 
     // 2. Depth-Coupled Bioluminescent Plankton
     const bIdx = depthM < 60 ? 0 : depthM < 150 ? 1 : depthM < 320 ? 2 : depthM < 750 ? 3 : depthM < 1350 ? 4 : 5;
@@ -277,51 +258,71 @@ void main(){
       beaconMat.uniforms.uTime.value = elapsedSec;
       const tA = (elapsedSec * 0.45) % 1;
       const tB = (elapsedSec * 0.45 + 0.5) % 1;
-      ringA.position.y = 1.0 + tA * 18.0;
-      ringA.scale.setScalar(0.8 + tA * 1.5);
+      ringA.position.y = 0.8 + tA * 5.2;
+      ringA.scale.setScalar(0.65 + tA * 0.95);
       ringA.material.color.copy(_colTmp);
-      ringA.material.opacity = (1 - tA) * 0.48;
-      ringB.position.y = 1.0 + tB * 18.0;
-      ringB.scale.setScalar(0.8 + tB * 1.5);
+      ringA.material.opacity = (1 - tA) * 0.28;
+      ringB.position.y = 0.8 + tB * 5.2;
+      ringB.scale.setScalar(0.65 + tB * 0.95);
       ringB.material.color.copy(_colTmp);
-      ringB.material.opacity = (1 - tB) * 0.48;
+      ringB.material.opacity = (1 - tB) * 0.28;
     } else {
       beaconGroup.visible = false;
     }
 
-  // 4. Smooth Single-Profile Seafloor-Hugging Sonar Ribbon + 5 Spaced Hoops
+  // 4. Smooth Single-Profile 3D Swimming Sonar Ribbon + 5 Spaced Hoops (auto-clears on >55m warp!)
+    if (lastRibX < 1e8 && Math.hypot(player.pos[0] - lastRibX, player.pos[2] - lastRibZ) > 55) { trailTimer = 0; lastRibX = 1e9; }
     if (!inTitleMode && trailTimer > 0 && waypoint?.worldPos) {
       trailTimer = Math.max(0, trailTimer - dt);
       const fade = Math.min(1, trailTimer * 0.48);
       ribMesh.visible = true; gateMesh.visible = true;
       _colTmp.set(waypoint.accentHex || '#f59e0b');
       ribMat.uniforms.uTime.value = elapsedSec; ribMat.uniforms.uColor.value.copy(_colTmp); ribMat.uniforms.uAlpha.value = 0.96 * fade;
-      gateMat.color.copy(_colTmp); gateMat.opacity = 0.88 * fade;
+      gateMat.color.copy(_colTmp); gateMat.opacity = 0.84 * fade;
       const dx = waypoint.worldPos[0] - player.pos[0], dy = waypoint.worldPos[1] - player.pos[1], dz = waypoint.worldPos[2] - player.pos[2];
-      const totalD = Math.max(1, Math.hypot(dx, dy, dz)), startOff = Math.min(8.5, totalD * 0.16), span = Math.min(1, 96 / totalD);
-      const hLen = Math.max(0.01, Math.hypot(dx, dz)), rx = (-dz / hLen) * 0.64, rz = (dx / hLen) * 0.64;
-      for (let i = 0; i <= RIBBON_SEGS; i++) {
-        const u = i / RIBBON_SEGS, frac = (startOff / totalD) + u * Math.max(0.05, span - startOff / totalD);
-        const wx = player.pos[0] + dx * frac, wz = player.pos[2] + dz * frac;
-        const wy = Math.max(sampleSeabedHeight(wx, wz, seed) + 0.95, player.pos[1] + 0.75 + dy * frac + Math.sin(u * Math.PI) * 0.55) + (u < 0.32 ? Math.sin((u / 0.32) * Math.PI) * 0.65 : 0);
-        pathPts[i][0] = wx - ox; pathPts[i][1] = wy - oy; pathPts[i][2] = wz - oz;
+      const totalD = Math.max(1, Math.hypot(dx, dy, dz)), span = Math.min(1, 96 / totalD);
+      const yaw = Number(player.yaw) || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rgtX = Math.cos(yaw), rgtZ = -Math.sin(yaw);
+      const movedRib = Math.hypot(player.pos[0] - lastRibX, player.pos[1] - lastRibY, player.pos[2] - lastRibZ) > 0.45
+        || Math.abs(waypoint.worldPos[0] - lastRibWpX) > 0.5 || Math.abs(waypoint.worldPos[2] - lastRibWpZ) > 0.5
+        || ox !== lastRibOx || oz !== lastRibOz;
+      if (movedRib) {
+        lastRibX = player.pos[0]; lastRibY = player.pos[1]; lastRibZ = player.pos[2]; lastRibWpX = waypoint.worldPos[0]; lastRibWpZ = waypoint.worldPos[2]; lastRibOx = ox; lastRibOz = oz;
+        // Sweeping seafloor-hugging golden chevron pathfinder gliding cleanly along open center sunlit sand toward GOAL!
+        const hLen = Math.max(0.01, Math.hypot(dx, dz)), dirX = dx / hLen, dirZ = dz / hLen;
+        const p0x = player.pos[0] + fx * 3.4 + rgtX * 1.45, p0z = player.pos[2] + fz * 3.4 + rgtZ * 1.45;
+        const p1x = player.pos[0] + fx * 11.5 + rgtX * 0.75, p1z = player.pos[2] + fz * 11.5 + rgtZ * 0.75;
+        const p3x = player.pos[0] + dx * span, p3z = player.pos[2] + dz * span;
+        const p2x = player.pos[0] + fx * 22.0 + dirX * Math.min(34.0, totalD * 0.42), p2z = player.pos[2] + fz * 22.0 + dirZ * Math.min(34.0, totalD * 0.42);
+        for (let i = 0; i <= RIBBON_SEGS; i++) {
+          const u = i / RIBBON_SEGS, omt = 1 - u, b0 = omt * omt * omt, b1 = 3 * omt * omt * u, b2 = 3 * omt * u * u, b3 = u * u * u;
+          const wx = b0 * p0x + b1 * p1x + b2 * p2x + b3 * p3x;
+          const wz = b0 * p0z + b1 * p1z + b2 * p2z + b3 * p3z;
+          const sy = sampleSeabedHeight(wx, wz, seed);
+          const swimY = player.pos[1] + 0.45 + dy * span * u * 0.36;
+          const blend = Math.max(0, Math.min(1, (u - 0.18) / 0.38));
+          const wy = Math.max(sy + 0.46, sy + 0.46 + (swimY - (sy + 0.46)) * blend);
+          pathPts[i][0] = wx - ox; pathPts[i][1] = wy - oy; pathPts[i][2] = wz - oz;
+        }
+        const posAttr = ribGeo.getAttribute('position');
+        for (let i = 0; i <= RIBBON_SEGS; i++) {
+          const cur = pathPts[i], nxt = pathPts[Math.min(RIBBON_SEGS, i + 1)], prv = pathPts[Math.max(0, i - 1)];
+          const tx = nxt[0] - prv[0], tz = nxt[2] - prv[2], tl = Math.max(0.001, Math.hypot(tx, tz));
+          const sx = (-tz / tl), sz = (tx / tl), o = i * 2;
+          const wScale = 0.68 + 0.28 * Math.sin((i / RIBBON_SEGS) * Math.PI);
+          posAttr.setXYZ(o, cur[0] - sx * wScale, cur[1] + 0.04, cur[2] - sz * wScale);
+          posAttr.setXYZ(o + 1, cur[0] + sx * wScale, cur[1] + 0.04, cur[2] + sz * wScale);
+        }
+        posAttr.needsUpdate = true;
       }
-      for (let p = 0; p < 4; p++) for (let i = 1; i < RIBBON_SEGS; i++) pathPts[i][1] = Math.max(pathPts[i][1] * 0.5 + (pathPts[i - 1][1] + pathPts[i + 1][1]) * 0.25, sampleSeabedHeight(pathPts[i][0] + ox, pathPts[i][2] + oz, seed) + 0.90 - oy);
-      const posAttr = ribGeo.getAttribute('position');
-      for (let i = 0; i <= RIBBON_SEGS; i++) {
-        const sx = pathPts[i][0], sy = pathPts[i][1], sz = pathPts[i][2], o = i * 2;
-        posAttr.setXYZ(o, sx - rx, sy + 0.08, sz - rz); posAttr.setXYZ(o + 1, sx + rx, sy + 0.08, sz + rz);
-      }
-      posAttr.needsUpdate = true;
       for (let i = 0; i < GATE_COUNT; i++) {
-        const u = 0.12 + (((i / GATE_COUNT) + elapsedSec * 0.16) % 1) * 0.82;
+        const u = 0.02 + (((i / GATE_COUNT) + elapsedSec * 0.14) % 1) * 0.88;
         const fIdx = Math.min(RIBBON_SEGS - 1, Math.floor(u * RIBBON_SEGS));
         const a = pathPts[fIdx], b = pathPts[fIdx + 1];
-        const nearPlayer = Math.hypot(a[0] - px, a[2] - pz) < 7.5;
+        const nearPlayer = Math.hypot(a[0] - px, a[2] - pz) < 2.6;
         _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
         _quat.setFromUnitVectors(_fwd, _dir);
-        _dummy.position.set(a[0], a[1] + 0.35, a[2]); _dummy.quaternion.copy(_quat);
-        _dummy.scale.setScalar(nearPlayer ? 0.0001 : 0.82 + 0.25 * Math.sin(u * Math.PI));
+        _dummy.position.set(a[0], a[1] + 0.22, a[2]); _dummy.quaternion.copy(_quat);
+        _dummy.scale.setScalar(nearPlayer ? 0.0001 : 0.96 + 0.28 * Math.sin(u * Math.PI));
         _dummy.updateMatrix(); gateMesh.setMatrixAt(i, _dummy.matrix);
       }
       gateMesh.instanceMatrix.needsUpdate = true;

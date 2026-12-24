@@ -67,6 +67,7 @@ export function initV7ReefFishSchools({
   instMesh.receiveShadow = false;
   instMesh.frustumCulled = false;
   instMesh.userData.isCutoutCardCluster = true;
+  instMesh.userData.excludeFromGtao = true;
   instMesh.count = Math.min(maxFish, initialCount);
 
   const schoolCount = 7;
@@ -114,19 +115,38 @@ export function initV7AbyssalJellyfish({
   initialCount = 36,
   maxJellies = 48,
 } = {}) {
-  const geo = createMedusaJellyfishGeometry(THREE);
+  // Crossed soft-billboard double-plane geometry mapped 1:1 to painted abyssal_jellyfish_albedo.png (ZERO stretched wireframe!)
+  const pA = new THREE.PlaneGeometry(1.45, 2.05, 4, 8);
+  const pB = new THREE.PlaneGeometry(1.45, 2.05, 4, 8);
+  pB.rotateY(Math.PI * 0.5);
+  const geo = new THREE.BufferGeometry();
+  const posA = pA.attributes.position.array, posB = pB.attributes.position.array;
+  const nrmA = pA.attributes.normal.array, nrmB = pB.attributes.normal.array;
+  const uvA = pA.attributes.uv.array, uvB = pB.attributes.uv.array;
+  const idxA = pA.index.array, idxB = pB.index.array, vOff = posA.length / 3;
+  const pos = new Float32Array(posA.length + posB.length); pos.set(posA); pos.set(posB, posA.length);
+  const nrm = new Float32Array(nrmA.length + nrmB.length); nrm.set(nrmA); nrm.set(nrmB, nrmA.length);
+  const uvs = new Float32Array(uvA.length + uvB.length); uvs.set(uvA); uvs.set(uvB, uvA.length);
+  for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1.0 - uvs[i]; // Match flipY:false spriteSrgb so medusa bell is upright!
+  const idx = new Uint16Array(idxA.length + idxB.length); idx.set(idxA); for (let i = 0; i < idxB.length; i++) idx[idxA.length + i] = idxB[i] + vOff;
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  pA.dispose(); pB.dispose();
   const tex = createMedusaJellyfishFallbackTexture(512, THREE);
   const mat = new THREE.MeshStandardMaterial({
     map: tex,
-    color: 0xe0f2fe,
-    emissive: new THREE.Color('#38bdf8'),
-    emissiveIntensity: 0.78,
+    color: 0xbfe9ff,
+    emissive: new THREE.Color('#1d4ed8'),
+    emissiveIntensity: 0.28,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.62,
+    alphaTest: 0.04,
     depthWrite: false,
     side: THREE.DoubleSide,
-    roughness: 0.25,
-    metalness: 0.05,
+    roughness: 0.55,
+    metalness: 0.0,
   });
   ensureImmutablePbrPlaceholders(mat, { wrap: THREE.ClampToEdgeWrapping, anisotropy: maxAnisotropy });
 
@@ -173,6 +193,7 @@ export function initV7AbyssalJellyfish({
   instMesh.frustumCulled = false;
   instMesh.visible = false;
   instMesh.userData.isCutoutCardCluster = true;
+  instMesh.userData.excludeFromGtao = true;
   instMesh.count = Math.min(maxJellies, initialCount);
 
   const jellyData = [];
@@ -217,6 +238,8 @@ export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSe
   const oz = floatingOrigin ? floatingOrigin.originZ : 0;
   const anchorX = Math.floor(focusWorldX / 64.0) * 64.0 + 32.0;
   const anchorZ = Math.floor(focusWorldZ / 64.0) * 64.0 + 32.0;
+  fishState._frameTick = ((fishState._frameTick || 0) + 1) | 0;
+  const tick = fishState._frameTick;
 
   for (let i = 0; i < mesh.count; i++) {
     const f = fishData[i];
@@ -238,7 +261,10 @@ export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSe
         sz += (distF > 0.01 ? dzF * inv : 0) * shift;
       }
     }
-    const groundY = sampleSeabedHeight(sx, sz, worldSeed);
+    if (f._groundY === undefined || ((i + tick) % 24) === 0) {
+      f._groundY = sampleSeabedHeight(sx, sz, worldSeed);
+    }
+    const groundY = f._groundY;
     const desiredY = Math.min(-4.5, Math.max(groundY + 3.2, sc.depthOffset + f.localY + Math.sin(elapsedSec * 1.4 + f.localAngle) * 1.2));
     const yaw = Math.atan2(Math.sin(orbitAng), -Math.cos(orbitAng));
     dummy.position.set(sx - ox, desiredY - oy, sz - oz);
@@ -263,6 +289,8 @@ export function updateV7AbyssalJellyfish(jellyState, floatingOrigin, worldSeed, 
   const oz = floatingOrigin ? floatingOrigin.originZ : 0;
   const anchorX = Math.floor(focusWorldX / 96.0) * 96.0 + 48.0;
   const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
+  jellyState._frameTick = ((jellyState._frameTick || 0) + 1) | 0;
+  const jTick = jellyState._frameTick;
 
   for (let i = 0; i < mesh.count; i++) {
     const j = jellyData[i];
@@ -270,20 +298,25 @@ export function updateV7AbyssalJellyfish(jellyState, floatingOrigin, worldSeed, 
     const baseRad = 22.0 + (j.colonyIdx % 3) * 18.0;
     let colX = anchorX + Math.cos(colAng) * baseRad;
     let colZ = anchorZ + Math.sin(colAng) * baseRad;
-    let colCluster = computeOrganicFloraClusterFactor(colX, colZ, worldSeed, depthM);
-    if (colCluster < 0.22) {
-      colX = anchorX + Math.cos(colAng + 0.55) * (baseRad + 16.0);
-      colZ = anchorZ + Math.sin(colAng + 0.55) * (baseRad + 16.0);
-      colCluster = computeOrganicFloraClusterFactor(colX, colZ, worldSeed, depthM);
-    }
     const theta = j.angle + elapsedSec * j.driftSpeed;
-    const wx = colX + Math.cos(theta) * j.localR;
-    const wz = colZ + Math.sin(theta) * j.localR;
-    const cluster = Math.max(colCluster, computeOrganicFloraClusterFactor(wx, wz, worldSeed, depthM));
-    const groundY = sampleSeabedHeight(wx, wz, worldSeed);
+    let wx = colX + Math.cos(theta) * j.localR;
+    let wz = colZ + Math.sin(theta) * j.localR;
+    const dxJ = wx - focusWorldX, dzJ = wz - focusWorldZ, distJ = Math.hypot(dxJ, dzJ);
+    if (distJ < 26.0) {
+      const inv = 1 / Math.max(distJ, 0.01);
+      wx = focusWorldX + (distJ > 0.01 ? dxJ * inv : 1) * 26.0;
+      wz = focusWorldZ + (distJ > 0.01 ? dzJ * inv : 0) * 26.0;
+    }
+    if (j._groundY === undefined || ((i + jTick) % 24) === 0 || Math.abs(wx - j._gx) > 6.0 || Math.abs(wz - j._gz) > 6.0) {
+      j._cluster = computeOrganicFloraClusterFactor(wx, wz, worldSeed, depthM);
+      j._groundY = sampleSeabedHeight(wx, wz, worldSeed);
+      j._gx = wx; j._gz = wz;
+    }
+    const cluster = j._cluster;
+    const groundY = j._groundY;
     const bob = Math.sin(elapsedSec * j.bobSpeed + j.phase) * j.bobAmp;
     const desiredY = Math.min(-42.0, Math.max(groundY + 5.0, focusWorldY + (j.colonyIdx - 2) * 4.5 + j.yOffset + bob));
-    const organicScale = cluster >= 0.14 ? j.scale * (0.68 + cluster * 0.58) : 0.001;
+    const organicScale = cluster >= 0.14 ? j.scale * 0.56 * (0.68 + cluster * 0.58) : 0.001;
 
     dummy.position.set(wx - ox, desiredY - oy, wz - oz);
     dummy.rotation.set(

@@ -110,6 +110,11 @@ import { applyWorldSnapshotCore, encodeWorldSnapshotCore } from './snapshot_code
 import { createOpenWorldCampaignState, stepOpenWorldCampaign } from './v8_open_world_campaign.mjs';
 import { computeMechAdvancementModifiers, normalizeCoreUpgrades, normalizeFrameMasteryXp } from './v12_mech_advancements.mjs';
 import { applyDifficultyToMatchState, createDefaultV12QuestsState, getDifficultySpec, stepV12SideQuests } from './v12_wayfinding_and_quests.mjs';
+import { computeFactionModifiers, createDefaultV13CampaignState, stepV13SovereignCampaign } from './v13_sovereign_campaign.mjs';
+import { computeV13ProgressionBonuses, createDefaultV13SkillAndLootState } from './v13_skill_tree_and_loot.mjs';
+import { createDefaultComboState, penalizeComboOnHullHit, recordBestiaryKill, recordStyleAction, spawnWorldLootDrop, stepComboDecay, stepWorldLootPickups } from './v13_dopamine_combo_engine.mjs';
+import { createDefaultV14EventAndRiftState, stepV14EventsAndRift } from './v14_events_and_rift.mjs';
+import { computeV15InfusionBonuses, createDefaultV15CraftingState, evaluateV15MasteryMilestones } from './v15_crafting_and_loadouts.mjs';
 import {
   STEAM_VENT_RADIUS_M,
   addWeaponHeat,
@@ -843,6 +848,11 @@ export function createMatchState({
   state.v8Campaign = createOpenWorldCampaignState(numericSeed, opts.savedV8Campaign || null);
   state.v8Campaign.active = Boolean(opts.openWorldCampaign);
   state.v12Quests = createDefaultV12QuestsState(opts.savedV12Quests || opts.savedV8Campaign?.v12Quests || null);
+  state.v13Campaign = createDefaultV13CampaignState(opts.savedV13Campaign || opts.savedV8Campaign?.v13Campaign || null);
+  state.v13Skills = createDefaultV13SkillAndLootState(opts.savedV13Skills || opts.savedV8Campaign?.v13Skills || null);
+  state.v13Combo = createDefaultComboState();
+  state.v14Events = createDefaultV14EventAndRiftState(opts.savedV14Events || opts.savedV8Campaign?.v14Events || null);
+  state.v15Crafting = createDefaultV15CraftingState(opts.savedV15Crafting || opts.savedV8Campaign?.v15Crafting || null);
   state.v12Difficulty = getDifficultySpec(opts.difficulty || opts.savedV8Campaign?.difficulty || 'standard').id;
   state.frameMasteryXp = normalizeFrameMasteryXp(opts.frameMasteryXp || opts.savedV8Campaign?.frameMasteryXp || null);
   if (state.v8Campaign.active) {
@@ -1071,6 +1081,21 @@ function applyParrySuccessRewards(state, defender, attacker, parryRes, augMods, 
     }
   }
 
+  // Keystone Mechanic: AEGIS PARRY NOVA (Bastion) — blasts 16m shockwave staggering nearby foes + heals hull!
+  const pBon = defender._v13Bonuses;
+  if (pBon?.parryHealBonus > 0) defender.hp = Math.min(defender.maxHp, (defender.hp || 0) + pBon.parryHealBonus);
+  if (pBon?.parryNovaRadius > 0 && Array.isArray(state.enemies)) {
+    const rad = pBon.parryNovaRadius;
+    pushEvent(state, { kind: 'v13_parry_nova', playerId: defender.id, pos: [...defender.pos], radius: rad });
+    for (let i = 0; i < state.enemies.length; i++) {
+      const en = state.enemies[i];
+      if (!en?.alive || en === attacker) continue;
+      if (Math.hypot(en.pos[0] - defender.pos[0], en.pos[1] - defender.pos[1], en.pos[2] - defender.pos[2]) <= rad) {
+        const nRes = applyCombatHit(en, { rawDamage: 85, resonanceImpact: 65, attackerTeam: defender.team, attackerId: defender.id, hitDir: [0, 0, -1], pierceShieldFactor: 0.8 });
+        if (nRes.applied && nRes.killed) handleEnemyKilled(state, en, defender.id, defender.team);
+      }
+    }
+  }
   pushEvent(state, {
     kind: 'parry_success',
     type: 'parry_success',
@@ -1226,6 +1251,33 @@ function applyPostHitEffects(state, target, pr, res) {
     const aSpec = MECH_FRAMES[attacker.frameId] || MECH_FRAMES.breaker;
     const aMods = computePlayerAugmentModifiers(attacker);
     applySynergyPostHitEffects({ attacker, target, res, augMods: aMods, maxCap: aSpec.maxCapacitor + aMods.maxCapBonus });
+    if (target.kind === 'enemy' && res.damage > 0 && attacker.isHuman) {
+      pushEvent(state, {
+        kind: 'v14_dmg_number',
+        pos: [...target.pos],
+        damage: Math.round(res.damage),
+        isCrit: Boolean(res.isWeakPoint || res.isFlankCrit || res.directCore),
+        staggeredNow: Boolean(res.staggeredNow),
+      });
+      // Keystone Mechanic: ARC CHAIN HARPOON (Vanguard) — crits arc resonance lightning to nearby foes!
+      const arcHits = Math.floor(attacker._v13Bonuses?.arcChainHits || 0);
+      if (arcHits > 0 && (res.isWeakPoint || res.isFlankCrit || res.directCore) && Array.isArray(state.enemies)) {
+        let chained = 0;
+        for (let i = 0; i < state.enemies.length && chained < arcHits; i++) {
+          const other = state.enemies[i];
+          if (!other?.alive || other === target) continue;
+          if (Math.hypot(other.pos[0] - target.pos[0], other.pos[1] - target.pos[1], other.pos[2] - target.pos[2]) <= 18) {
+            chained++;
+            const aRes = applyCombatHit(other, { rawDamage: Math.round(res.damage * 0.45), resonanceImpact: 24, attackerTeam: attacker.team, attackerId: attacker.id, hitDir: [0, 0, -1], pierceShieldFactor: 0.6 });
+            if (aRes.applied) {
+              pushEvent(state, { kind: 'v13_arc_chain', attackerId: attacker.id, from: [...target.pos], to: [...other.pos] });
+              pushEvent(state, { kind: 'v14_dmg_number', pos: [...other.pos], damage: Math.round(aRes.damage), isCrit: true, staggeredNow: Boolean(aRes.staggeredNow) });
+              if (aRes.killed) handleEnemyKilled(state, other, attacker.id, attacker.team);
+            }
+          }
+        }
+      }
+    }
   }
   if (res.staggeredNow && target.kind !== 'enemy') state.stats.staggerBreaksCount++;
   if (res.hitStopMs > 0 && target.kind === 'enemy') {
@@ -1807,6 +1859,37 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     const v12Mods = p.isHuman
       ? computeMechAdvancementModifiers(p.frameId, p.upgrades, state.frameMasteryXp, p.equippedMods, suitTier)
       : null;
+    if (v12Mods && p.isHuman && state.v13Skills) {
+      const fMods = computeFactionModifiers(state.v13Campaign?.factionRep);
+      const b13 = computeV13ProgressionBonuses(state.v13Skills, p.equippedPrimaryId || 'twin_autocannon', fMods);
+      const b15Inf = computeV15InfusionBonuses(state.v15Crafting, state.v13Skills);
+      const b15Ms = evaluateV15MasteryMilestones(state).bonuses;
+      v12Mods.hpBonus += Math.round(b13.hpBonus + b15Inf.hpBonus + b15Ms.hpBonus);
+      v12Mods.armorRating += Math.round(b13.armorBonus + b15Inf.armorBonus);
+      v12Mods.damageMult = (v12Mods.damageMult || 1) + (b15Inf.damageMult || 0) + (b15Ms.damageMult || 0);
+      v12Mods.weakPointMult = (v12Mods.weakPointMult || 1) + (b15Inf.weakPointMult || 0) + (b15Ms.weakPointMult || 0);
+      v12Mods.thrustMult = (v12Mods.thrustMult || 1) + (b15Inf.thrustMult || 0) + (b15Ms.thrustMult || 0);
+      v12Mods.armorMitigation = v12Mods.armorRating > 0 ? clamp(v12Mods.armorRating / (v12Mods.armorRating + 200), 0, 0.64) : 0;
+      v12Mods.depthBonusM += Math.round(b13.depthBonusM);
+      v12Mods.thrustMult += b13.thrustMult;
+      v12Mods.capBonus += Math.round(b13.capBonus);
+      v12Mods.capRegenBonus += b13.capRegenBonus;
+      v12Mods.damageMult += b13.damageMult + ((p.magLocked || p.locomotionMode === 'seafloor_walk') ? b13.anchoredDmgMult : 0);
+      v12Mods.coolMult += b13.coolMult;
+      v12Mods.heatCostMult = Math.max(0.42, v12Mods.heatCostMult - b13.heatCostReduce);
+      v12Mods.resonanceMult += b13.resonanceMult;
+      v12Mods.breachDamageMult += b13.breachDmgMult;
+      v12Mods.breachHealBonus += Math.round(b13.breachHealBonus);
+      v12Mods.sonarRangeMult += b13.sonarRangeMult;
+      v12Mods.lockRangeBonus += Math.round(b13.lockRangeBonus);
+      v12Mods.weakPointMult += b13.weakPointMult;
+      v12Mods.overdriveDurationBonus += b13.overdriveDurationBonus;
+      v12Mods.overdriveShieldBonus += Math.round(b13.overdriveShieldBonus);
+      v12Mods._v13Bonuses = b13;
+      if (b13.hullRegenPerSec > 0 && !(p.crushStress > 0.05) && p.hp > 0 && p.hp < p.maxHp) {
+        p.hp = clamp(p.hp + b13.hullRegenPerSec * dt, 1, p.maxHp);
+      }
+    }
     p._v12Mods = v12Mods;
     p.armorMitigation = v12Mods ? v12Mods.armorMitigation : 0;
     const expectedMaxHp = fSpecDepth.maxHp + (v12Mods ? v12Mods.hpBonus : (p.upgrades?.pressure_hull || 0) * 120);
@@ -2542,7 +2625,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           });
         }
         state.stats.whiffVfxCount++;
-        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'depth_mortar', pos: [...p.pos], ownerId: p.id });
+        const ordDirM = resolveMuzzleAimDir(p.pos, p, basis, oSpd, lockTarget, control.aimWorldPoint);
+        const ordMuzM = [p.pos[0] + basis.up[0] * 2.4 + ordDirM[0] * 1.4, p.pos[1] + 2.4 + ordDirM[1] * 0.5, p.pos[2] + basis.up[2] * 2.4 + ordDirM[2] * 1.4];
+        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'depth_mortar', pos: ordMuzM, muzzlePos: ordMuzM, aimDir: ordDirM, ownerId: p.id });
       } else if ((useCustomOrd && ordCfg.id === 'emp_shock_mine') || (!useCustomOrd && p.frameId === 'specter')) {
         // 2-round EMP Resonance Torpedo (uses custom ordCfg stats when Hangar-equipped!)
         const cloakMod = hasMod(p, 'specter_phase_cloak');
@@ -2582,7 +2667,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           });
         }
         state.stats.whiffVfxCount++;
-        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'emp_torpedo', pos: [...p.pos], ownerId: p.id });
+        const ordDirE = resolveMuzzleAimDir(p.pos, p, basis, oSpd, lockTarget, control.aimWorldPoint);
+        const ordMuzE = [p.pos[0] + ordDirE[0] * 1.4, p.pos[1] + 2.4 + ordDirE[1] * 0.5, p.pos[2] + ordDirE[2] * 1.4];
+        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'emp_torpedo', pos: ordMuzE, muzzlePos: ordMuzE, aimDir: ordDirE, ownerId: p.id });
       } else {
         // Breaker: 2-round homing Siege Torpedo Salvo (uses custom ordCfg stats when Hangar-equipped!)
         const oCount = useCustomOrd ? ordCfg.count : spec.torpedo.count;
@@ -2624,7 +2711,9 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           });
         }
         state.stats.whiffVfxCount++;
-        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'torpedo', pos: [...p.pos], ownerId: p.id });
+        const ordDirT = resolveMuzzleAimDir(p.pos, p, basis, oSpd, lockTarget, control.aimWorldPoint);
+        const ordMuzT = [p.pos[0] + ordDirT[0] * 1.4, p.pos[1] + 2.4 + ordDirT[1] * 0.5, p.pos[2] + ordDirT[2] * 1.4];
+        pushEvent(state, { kind: 'projectile_fire', audio: true, type: 'torpedo', pos: ordMuzT, muzzlePos: ordMuzT, aimDir: ordDirT, ownerId: p.id });
       }
     }
 
@@ -3058,10 +3147,64 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   if (!state.v8Campaign?.active) {
     stepExpeditionCampaign(state, dt, resolvedControls);
   }
-  // 1b4. v8.0 Seamless Open-World Campaign & 12+ POI discovery + v12.0 Side Quests
+  // 1b4. v8.0 Seamless Open-World Campaign & 12+ POI discovery + v12.0 Side Quests + v13.0 Sovereign Odyssey
   if (state.v8Campaign?.active) {
     stepOpenWorldCampaign(state);
     stepV12SideQuests(state, state.recentEvents);
+    stepV13SovereignCampaign(state, state.recentEvents);
+    stepV14EventsAndRift(state, dt, state.recentEvents, { isHumanPlay: Boolean(state.players.some((x) => x && x.isHuman)) });
+  }
+  if (state.v13Combo) {
+    const humanP = state.players.find((x) => x && x.isHuman && x.alive);
+    stepComboDecay(state.v13Combo, dt);
+    if (humanP) {
+      const b13 = humanP._v12Mods?._v13Bonuses || {};
+      const evSnap = state.recentEvents.slice();
+      for (let i = 0; i < evSnap.length; i++) {
+        const ev = evSnap[i];
+        if (!ev) continue;
+        if (ev.kind === 'parry_success' && ev.playerId === humanP.id) {
+          const r = recordStyleAction(state.v13Combo, 'parry', 'PARRY COUNTER');
+          if (b13.parryHealBonus > 0) humanP.hp = clamp(humanP.hp + b13.parryHealBonus, 1, humanP.maxHp);
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+        } else if (ev.kind === 'breach_rip' && ev.attackerId === humanP.id) {
+          const r = recordStyleAction(state.v13Combo, 'breach_rip', 'BREACH RIP');
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+        } else if (ev.kind === 'hydro_graze' && ev.playerId === humanP.id) {
+          recordStyleAction(state.v13Combo, 'hydro_graze', 'HYDRO-GRAZE');
+        } else if (ev.kind === 'steam_vent_flush' && ev.playerId === humanP.id && b13.ventCapRefund > 0) {
+          humanP.capacitor = clamp((humanP.capacitor || 0) + b13.ventCapRefund, 0, humanP.maxCapacitor || 100);
+        } else if (ev.kind === 'enemy_killed') {
+          if (ev.archetype) recordBestiaryKill(state.v13Combo, ev.archetype);
+          const act = ev.archetype === 'kraken_core' || ev.archetype === 'charybdis_leviathan' ? 'boss_kill' : ev.isElite ? 'elite_kill' : 'enemy_kill';
+          const r = recordStyleAction(state.v13Combo, act, act === 'boss_kill' ? 'APEX SLAIN' : ev.isElite ? 'ELITE DOWN' : 'TAKEDOWN');
+          if (r?.callout) pushEvent(state, { kind: 'v13_killstreak', callout: r.callout, streak: r.killStreak, grade: r.tier.grade });
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+          if (state.v8Campaign?.active && Array.isArray(ev.pos)) {
+            const drop = spawnWorldLootDrop(state.v13Combo, state.v13Skills, {
+              pos: ev.pos, seed: (state.seed || 1337) + state.tick,
+              sourceKind: act === 'boss_kill' ? 'boss' : ev.isElite ? 'elite' : 'enemy',
+              depthM: Math.max(0, -ev.pos[1]), qualityBonus: b13.lootQualityBonus || 0,
+            });
+            if (drop) pushEvent(state, { kind: 'v13_loot_spawned', drop });
+          }
+        } else if (ev.kind === 'player_damaged' && ev.playerId === humanP.id && ev.damage >= 18) {
+          penalizeComboOnHullHit(state.v13Combo, ev.damage);
+        }
+      }
+      const picked = stepWorldLootPickups(state.v13Combo, humanP.pos, dt, { magnetRadiusM: 18.0 + (b13.lootMagnetM || 0) });
+      for (let i = 0; i < picked.length; i++) {
+        const d = picked[i];
+        const alloyAmt = Math.max(1, Math.round(d.alloy * (1 + (b13.alloyGainMult || 0))));
+        if (state.v13Skills) {
+          state.v13Skills.refinedAlloy = (state.v13Skills.refinedAlloy || 0) + alloyAmt;
+          state.v13Skills.totalLootCollected = (state.v13Skills.totalLootCollected || 0) + 1;
+          if (!state.v13Skills.ownedModIds.includes(d.modId)) state.v13Skills.ownedModIds.push(d.modId);
+        }
+        recordStyleAction(state.v13Combo, 'loot_pickup', d.rarityLabel);
+        pushEvent(state, { kind: 'v13_loot_picked', audio: true, drop: d, alloyGained: alloyAmt, pos: [...humanP.pos] });
+      }
+    }
   }
 
   // 1c. Step Acoustic Decoys & Salvage Drop lifetimes
@@ -3418,7 +3561,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     }
 
     // Seabed hit check (harpoons latch onto terrain; mortars/torpedoes detonate AoE splash!)
-    const groundY = sampleSeabedHeight(pr.pos[0], pr.pos[2], state.seed);
+    if (pr._groundY === undefined || pr.pos[1] < pr._groundY + 14.0 || (state.tick & 3) === 0) {
+      pr._groundY = sampleSeabedHeight(pr.pos[0], pr.pos[2], state.seed);
+    }
+    const groundY = pr._groundY;
     if (pr.pos[1] <= groundY) {
       if (pr.type === 'harpoon') {
         const owner = state.players.find((pl) => pl.id === pr.ownerId);

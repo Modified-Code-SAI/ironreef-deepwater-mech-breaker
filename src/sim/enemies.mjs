@@ -3,7 +3,7 @@
 
 import { ENEMY_ARCHETYPES, MECH_CEILING_Y, MECH_FRAMES } from './constants.mjs';
 import { clamp } from './prng.mjs';
-import { sampleOceanWorld } from './world_gen.mjs';
+import { sampleSeabedHeight } from './world_gen.mjs';
 import { stepStaggerTimers } from './combat.mjs';
 import {
   initV2EnemyFields,
@@ -257,7 +257,7 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     return;
   }
 
-  const world = sampleOceanWorld(enemy.pos[0], enemy.pos[2], worldSeed);
+  const world = { seabedY: sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed) };
 
   // Dispatch v2.0 enemy archetypes & AEGIS KRAKEN-CORE boss
   if (enemy.archetype === 'leech_swarmer') {
@@ -541,10 +541,10 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     const patrolRadius = enemy.archetype === 'charybdis_leviathan' ? 140 : 48;
     const tx = enemy.homePos[0] + Math.cos(enemy.patrolAngle) * patrolRadius;
     const tz = enemy.homePos[2] + Math.sin(enemy.patrolAngle) * patrolRadius;
-    const targetWorld = sampleOceanWorld(tx, tz, worldSeed);
+    const targetSeabedY = sampleSeabedHeight(tx, tz, worldSeed);
     const ty = enemy.archetype === 'dredge_walker'
-      ? targetWorld.seabedY + spec.radiusM
-      : Math.min(MECH_CEILING_Y - 10, targetWorld.seabedY + (enemy.archetype === 'charybdis_leviathan' ? 28 : 14));
+      ? targetSeabedY + spec.radiusM
+      : Math.min(MECH_CEILING_Y - 10, targetSeabedY + (enemy.archetype === 'charybdis_leviathan' ? 28 : 14));
     const dx = tx - enemy.pos[0];
     const dy = ty - enemy.pos[1];
     const dz = tz - enemy.pos[2];

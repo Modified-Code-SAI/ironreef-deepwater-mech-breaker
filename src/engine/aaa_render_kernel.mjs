@@ -1414,6 +1414,43 @@ export function auditSceneVisualFidelity(scene, {
  * into any character `MeshStandardMaterial` / `MeshPhysicalMaterial` (prevents harsh dead-gray
  * CG shadow terminators on faces, fur, velvet, and hair while making silhouettes pop off stages!).
  */
+function _aaaWarmRimCacheKey() {
+  const prevKey = this.userData?._aaaWarmPrevKey;
+  return `${typeof prevKey === 'function' ? prevKey.call(this) || '' : ''}_aaa_warm_rim_v2`;
+}
+
+function _aaaWarmRimOnBeforeCompile(shader, renderer) {
+  const opts = this.userData?._aaaWarmOpts;
+  if (!opts) return;
+  if (typeof opts.prevCompile === 'function') opts.prevCompile.call(this, shader, renderer);
+  shader.uniforms.uWrapAmt = { value: opts.wrapAmount };
+  shader.uniforms.uWarmTint = { value: opts.uWarm };
+  shader.uniforms.uRimCol = { value: opts.uRim };
+  shader.uniforms.uRimPow = { value: opts.rimPower };
+  shader.uniforms.uRimStr = { value: opts.safeRimStr };
+
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+       uniform float uWrapAmt;
+       uniform vec3 uWarmTint;
+       uniform vec3 uRimCol;
+       uniform float uRimPow;
+       uniform float uRimStr;`
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `// Warm terminator subsurface fill + NaN-safe capped grazing Fresnel rim light
+       vec3 viewDirWR = vViewPosition / max(length(vViewPosition), 0.0001);
+       float ndvWR = clamp(dot(normal, viewDirWR), 0.0, 1.0);
+       float fresnelRim = pow(max(1.0 - ndvWR, 0.0001), max(uRimPow, 0.5));
+       outgoingLight += diffuseColor.rgb * uWarmTint * (uWrapAmt * 0.32);
+       outgoingLight += uRimCol * fresnelRim * min(uRimStr, 0.48);
+       #include <opaque_fragment>`
+    );
+}
+
 export function applyCharacterWarmRimShader(rootOrMat, {
   wrapAmount = 0.26,
   warmTintHex = '#ff9e64',
@@ -1421,48 +1458,19 @@ export function applyCharacterWarmRimShader(rootOrMat, {
   rimPower = 3.1,
   rimStrength = 0.42,
 } = {}) {
+  const uWarm = new THREE.Color(warmTintHex);
+  const uRim = new THREE.Color(rimHex);
+  const safeRimStr = Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48);
+
   const patchMaterial = (mat) => {
     if (!mat || mat.userData?.hasWarmRimShader) return;
     if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) return;
     mat.userData = mat.userData || {};
     mat.userData.hasWarmRimShader = true;
-
-    const uWarm = new THREE.Color(warmTintHex);
-    const uRim = new THREE.Color(rimHex);
-    const safeRimStr = Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48);
-
-    const prevCompile = mat.onBeforeCompile;
-    const prevKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : () => '';
-    mat.customProgramCacheKey = () => `${prevKey()}_aaa_warm_rim_v2`;
-    mat.onBeforeCompile = (shader, renderer) => {
-      if (typeof prevCompile === 'function') prevCompile(shader, renderer);
-      shader.uniforms.uWrapAmt = { value: wrapAmount };
-      shader.uniforms.uWarmTint = { value: uWarm };
-      shader.uniforms.uRimCol = { value: uRim };
-      shader.uniforms.uRimPow = { value: rimPower };
-      shader.uniforms.uRimStr = { value: safeRimStr };
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           uniform float uWrapAmt;
-           uniform vec3 uWarmTint;
-           uniform vec3 uRimCol;
-           uniform float uRimPow;
-           uniform float uRimStr;`
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `// Warm terminator subsurface fill + NaN-safe capped grazing Fresnel rim light
-           vec3 viewDirWR = vViewPosition / max(length(vViewPosition), 0.0001);
-           float ndvWR = clamp(dot(normal, viewDirWR), 0.0, 1.0);
-           float fresnelRim = pow(max(1.0 - ndvWR, 0.0001), max(uRimPow, 0.5));
-           outgoingLight += diffuseColor.rgb * uWarmTint * (uWrapAmt * 0.32);
-           outgoingLight += uRimCol * fresnelRim * min(uRimStr, 0.48);
-           #include <opaque_fragment>`
-        );
-    };
+    mat.userData._aaaWarmPrevKey = mat.customProgramCacheKey;
+    mat.userData._aaaWarmOpts = { prevCompile: mat.onBeforeCompile, wrapAmount, uWarm, uRim, rimPower, safeRimStr };
+    mat.customProgramCacheKey = _aaaWarmRimCacheKey;
+    mat.onBeforeCompile = _aaaWarmRimOnBeforeCompile;
     mat.needsUpdate = true;
   };
 

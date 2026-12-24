@@ -170,11 +170,11 @@ scene.environmentIntensity = DEFAULT_ENV_INTENSITY;
 if (hemiLight) hemiLight.intensity = DEFAULT_HEMI_INTENSITY;
 if (bounceLight) bounceLight.intensity = 1.15;
 
-const heroFrontFill = new THREE.DirectionalLight('#b8ebff', 1.7);
+const heroFrontFill = new THREE.DirectionalLight('#ffdfb0', 1.85);
 heroFrontFill.position.set(18, 22, 34);
 scene.add(heroFrontFill);
 
-const heroWarmRim = new THREE.DirectionalLight('#ffd28a', 2.1);
+const heroWarmRim = new THREE.DirectionalLight('#8ce6ff', 1.75);
 heroWarmRim.position.set(-28, 18, -24);
 scene.add(heroWarmRim);
 
@@ -248,6 +248,7 @@ let lastStreamedOpId = '';
 let lastIcePollSec = 0;
 let dprFrameCounter = 0;
 let dprFastWindows = 0;
+let shadowFrameCounter = 0;
 let v8Bridge = null;
 
 // Zero-allocation scratch vectors for camera-crosshair aim-point convergence raycast & spotlight focus
@@ -591,6 +592,7 @@ function startNewMatch({
 
   visualSync.resetMatchTracking();
   visualSync.clearVisualRegistries();
+  cameraCtrl.clearAllObstructionFades?.();
   floatingOrigin.reset();
   sharedUniforms.setOriginOffset(0, 0, 0);
 
@@ -628,6 +630,7 @@ function startNewMatch({
   lastStreamedDepthBucket = -1;
   lastStreamedOpId = '';
   v3Integration.reset();
+  v8Bridge?.v12Ctrl?.resetForMatch?.();
   netcode.attachMatchState(matchState);
 
   for (const p of matchState.players) visualSync.ensurePlayerVisual(p);
@@ -636,9 +639,10 @@ function startNewMatch({
 
   const lp = getLocalPlayer();
   if (lp && !skipSyncChunks) {
+    const alreadyWarm = chunkManager.seed === (matchState.seed >>> 0) && (chunkManager._chunks?.size || 0) >= 9;
     if (needsFullLookDevPreload || lookdevStage?.getActivePreset?.()) {
       chunkManager.ensureImmediateChunks(lp.pos);
-    } else {
+    } else if (!alreadyWarm) {
       chunkManager.ensureImmediateChunksAsync?.(lp.pos).catch(() => {});
     }
     chunkManager.update(lp.pos, 0);
@@ -1175,6 +1179,7 @@ const ui = createIronreefUI({
           lp.pos[1] = gy + 1.25;
           lp.vel[1] = 0;
           lp.locomotionMode = 'seafloor_walk';
+          vfx.spawnSeabedSiltPuff?.(floatingOrigin.worldToSceneVec([lp.pos[0], gy + 0.12, lp.pos[2]], _spotFocusScene), 0.78);
         }
       }
       v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
@@ -1205,6 +1210,7 @@ const ui = createIronreefUI({
           lp.pos[1] = gy + 1.25;
           lp.vel[1] = 0;
           lp.locomotionMode = 'seafloor_walk';
+          vfx.spawnSeabedSiltPuff?.(floatingOrigin.worldToSceneVec([lp.pos[0], gy + 0.12, lp.pos[2]], _spotFocusScene), 0.78);
         }
       }
       v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
@@ -1333,6 +1339,8 @@ const qaBridge = installQABridge({
 // ---------------------------------------------------------------------------
 // 6. Main 60 Hz Fixed-Timestep & Render Loop
 // ---------------------------------------------------------------------------
+let _biomeEcoAccum = 0.16;
+const _camWorldBuf = [0, -18, 0];
 function animate(nowMs) {
   requestAnimationFrame(animate);
 
@@ -1477,20 +1485,20 @@ function animate(nowMs) {
       hangarInspect: Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar'),
     });
 
-    // Keep Title / Mech Bay hero key-fill illuminating the camera-facing armor & visor crisply
+    // Cinematographic 3400K-3800K raking warm key vs 11000K crisp aquatic cyan rim (Plates 01/04/06; zero chest hotspot!)
     if (inTitleMode) {
-      heroFrontFill.position.set(camera.position.x + 8, camera.position.y + 12, camera.position.z - 6);
-      heroFrontFill.intensity = 1.85;
-      heroWarmRim.position.set(camera.position.x - 16, camera.position.y + 8, camera.position.z + 18);
-      heroWarmRim.intensity = 1.95;
+      heroFrontFill.position.set(camera.position.x - 16, camera.position.y + 14, camera.position.z - 2);
+      heroFrontFill.intensity = 0.36;
+      heroWarmRim.position.set(camera.position.x + 15, camera.position.y + 9, camera.position.z + 16);
+      heroWarmRim.intensity = 0.96;
     } else {
-      heroFrontFill.position.set(18, 22, 34);
-      heroFrontFill.intensity = 1.85;
-      heroWarmRim.position.set(-28, 18, -24);
-      heroWarmRim.intensity = 1.65;
+      heroFrontFill.position.set(22, 26, 20);
+      heroFrontFill.intensity = 0.86;
+      heroWarmRim.position.set(-26, 16, -24);
+      heroWarmRim.intensity = 1.15;
     }
 
-    const camWorld = floatingOrigin.sceneToWorldVec(camera.position, [0, -18, 0]);
+    const camWorld = floatingOrigin.sceneToWorldVec(camera.position, _camWorldBuf);
     sharedUniforms.stepSonarPulse(rawDt);
     updateUnderwaterAtmosphere(
       scene,
@@ -1502,7 +1510,8 @@ function animate(nowMs) {
       highVisibilityMode,
       { sunLight, hemiLight, bounceLight }
     );
-    v12HdriGtao.updateForDepth(lp?.depthM ?? Math.max(0, -camWorld[1]));
+    const isHangarView = Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar');
+    v12HdriGtao.updateForDepth(isHangarView ? 20 : Math.max(0, -camWorld[1]));
     syncOceanDomeFromAtmosphere({
       fogColor: scene.fog ? scene.fog.color : sharedUniforms.uFogColor.value,
       waterColor: sharedUniforms.uWaterColor.value,
@@ -1529,23 +1538,27 @@ function animate(nowMs) {
         assetLoader.streamBiomeAssetsForDepth?.(lp.depthM || 0, currentOperationId);
       }
 
-      // v2 Acoustic Ecology & 5th Adaptive Music Stem
-      const oceanHere = sampleOceanWorld(lp.pos[0], lp.pos[2], matchState.seed);
-      const extractionActive = !!(matchState.extractions && matchState.extractions.some((ex) => ex.status === 'active'));
-      const activeBoss = matchState.enemies?.find(
-        (e) => e.alive && (e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan')
-      );
-      audioStudio.updateBiomeEcology?.({
-        biomeId: oceanHere?.biomeId || 'coral_shelf',
-        depthM: lp.depthM || 0,
-        crushStress: lp.crushStress || 0,
-        inBrinePool: !!lp.inBrinePool,
-        inThermocline: !!lp.inThermocline,
-        extractionActive,
-        relicTier: (lp.depthM || 0) >= 310 ? 5.0 : (lp.depthM || 0) >= 125 ? 2.5 : 1.0,
-        bossPhase: activeBoss?.phase || 0,
-        escalationStage: matchState.escalation?.stage || 1,
-      });
+      // v2 Acoustic Ecology & 5th Adaptive Music Stem (6 Hz cadence avoids per-frame FBM noise!)
+      _biomeEcoAccum += rawDt;
+      if (_biomeEcoAccum >= 0.16) {
+        _biomeEcoAccum = 0;
+        const oceanHere = sampleOceanWorld(lp.pos[0], lp.pos[2], matchState.seed);
+        const extractionActive = !!(matchState.extractions && matchState.extractions.some((ex) => ex.status === 'active'));
+        const activeBoss = matchState.enemies?.find(
+          (e) => e.alive && (e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan')
+        );
+        audioStudio.updateBiomeEcology?.({
+          biomeId: oceanHere?.biomeId || 'coral_shelf',
+          depthM: lp.depthM || 0,
+          crushStress: lp.crushStress || 0,
+          inBrinePool: !!lp.inBrinePool,
+          inThermocline: !!lp.inThermocline,
+          extractionActive,
+          relicTier: (lp.depthM || 0) >= 310 ? 5.0 : (lp.depthM || 0) >= 125 ? 2.5 : 1.0,
+          bossPhase: activeBoss?.phase || 0,
+          escalationStage: matchState.escalation?.stage || 1,
+        });
+      }
 
       biolumHazardsRig?.update?.(matchState, frameEvents, lp.pos, elapsedSec, rawDt);
       // In v8 Open World, suppress legacy v2 VO preemption so story lines never get cut mid-sentence.
@@ -1606,14 +1619,19 @@ function animate(nowMs) {
       vfx.clearTransientCombatVfx?.();
       visualSync.syncAllVisuals(rawDt, 1.0);
       cameraCtrl.updateGameplayCamera(rawDt, { matchState, lp: lpDeck, elapsedSec, inTitleMode, uiScreen: ui.getScreen(), userFov, userScreenShake, hangarInspect: true });
-      heroFrontFill.position.set(camera.position.x + 8, camera.position.y + 12, camera.position.z - 6);
-      heroFrontFill.intensity = 1.95;
-      heroWarmRim.position.set(camera.position.x - 16, camera.position.y + 8, camera.position.z + 18);
-      heroWarmRim.intensity = 2.05;
+      heroFrontFill.position.set(camera.position.x - 24, camera.position.y + 24, camera.position.z - 10);
+      heroFrontFill.intensity = 0.20;
+      heroWarmRim.position.set(camera.position.x + 15, camera.position.y + 9, camera.position.z + 16);
+      heroWarmRim.intensity = 1.04;
     }
     v8Bridge?.update?.(rawDt, elapsedSec, []);
   }
 
+  if (renderer.shadowMap) {
+    renderer.shadowMap.autoUpdate = false;
+    const forceShadow = inTitleMode || Boolean(activePreset) || Boolean(v8Bridge?.isCommandDeckOpen?.());
+    renderer.shadowMap.needsUpdate = forceShadow || ((++shadowFrameCounter & 1) === 0);
+  }
   pipeline.renderFrame(elapsedSec, rawDt);
 
   const frameWorkMs = performance.now() - workStartMs;

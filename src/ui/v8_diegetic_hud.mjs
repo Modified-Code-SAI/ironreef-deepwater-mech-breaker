@@ -40,8 +40,8 @@ const HUD_CSS = `
 .ir-v8-heat-track { position:relative; height:7px; background:rgba(13,10,18,0.92); border:1px solid rgba(242,239,233,0.18); overflow:hidden; }
 .ir-v8-heat-fill { height:100%; width:0%; background:linear-gradient(90deg,#22D3EE 0%,#F59E0B 66%,#F43F5E 100%); transition:width 60ms linear; }
 .ir-v8-heat-track::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 24%,rgba(13,10,18,0.65) 24% 25%); pointer-events:none; }
-.ir-v8-keys { position:absolute; bottom:10px; left:56%; transform:translateX(-50%); padding:4px 14px; border-radius:999px; background:rgba(5,13,24,0.90); border:1px solid rgba(34,211,238,0.48); font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.07em; color:#F2EFE9; white-space:nowrap; transition:opacity 420ms ease-out; }
-.ir-v8-keys[data-idle="true"] { opacity:0.76; }
+.ir-v8-keys { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); padding:3px 12px; border-radius:3px; background:rgba(4,12,24,0.74); border:1px solid rgba(34,211,238,0.22); font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.05em; color:rgba(226,241,248,0.82); white-space:nowrap; transition:opacity 420ms ease-out; }
+.ir-v8-keys[data-idle="true"] { opacity:0.55; }
 `;
 
 function injectStyle() {
@@ -144,9 +144,9 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       if (typeof document !== 'undefined' && document.body?.dataset) document.body.dataset.v8CommsActive = 'true';
       commsRemSec = durationSec;
     },
-    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null, salvageBank = 0 } = {}) {
+    update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null, salvageBank = 0, riftState = null } = {}) {
       if (keyLabels && refs.keysPill) {
-        const nextK = `[${keyLabels.map || 'M'}] MAP · [I] SUIT · [K] REWARDS · [Q] SONAR`;
+        const nextK = `[${keyLabels.map || 'M'}] MAP · [U] SKILLS · [I] SUIT · [K] REWARDS`;
         if (refs.keysPill.textContent !== nextK) refs.keysPill.textContent = nextK;
       }
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -155,25 +155,34 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       idleHintTimer += dt;
       if (refs.keysPill) refs.keysPill.dataset.idle = String(idleHintTimer > 4.5);
 
-      if (refs.obj) refs.obj.style.display = showObjective && guidance ? 'block' : 'none';
-      if (guidance) {
-        const dVert = Math.round(guidance.verticalDeltaM || 0);
+      const bossOpen = typeof document !== 'undefined' && document.body?.dataset?.v15BossOpen === 'true';
+      const bossName = typeof document !== 'undefined' ? (document.body?.dataset?.v15BossName || 'APEX LEVIATHAN') : 'APEX LEVIATHAN';
+      const activeObj = riftState?.riftActive
+        ? { badge: `ABYSSAL RIFT · FLOOR ${riftState.riftFloor || 1}`, title: 'COMBAT TRIAL', plainAction: `Eliminate Rift Hostiles (${riftState.riftKills || 0}/${riftState.riftGoalKills || 3})`, howToHint: 'Clear all guardians to descend deeper', distanceM: Math.ceil(riftState.riftTimerSec || 0), depthCue: 'RIFT ACTIVE', isCombat: true }
+        : bossOpen
+          ? { badge: 'APEX ENCOUNTER · ACTIVE', title: bossName, plainAction: 'Break Stagger Bar, then Rip [RMB]', howToHint: 'Parry [X] gold telegraphs · Vent [R] heat', distanceM: Math.round(player?.depthM || 0), depthCue: 'BOSS ARENA', isCombat: true }
+          : guidance;
+
+      if (refs.obj) refs.obj.style.display = showObjective && activeObj ? 'block' : 'none';
+      if (activeObj) {
+        const dVert = Math.round(activeObj.verticalDeltaM || 0);
         const dirTag = dVert < -8 ? `▼ ${Math.abs(dVert)}M` : dVert > 8 ? `▲ ${dVert}M` : 'LEVEL';
-        const distM = Math.round(guidance.distanceM || 0);
-        const stepTxt = guidance.plainAction || guidance.shortLabel || '';
-        const hintTxt = guidance.howToHint || '';
-        const warnTxt = guidance.suitWarning || '';
-        const objKey = `${guidance.chapterCode || guidance.badge}|${stepTxt}|${distM}|${dirTag}|${warnTxt}`;
+        const distM = Math.round(activeObj.distanceM || 0);
+        const stepTxt = activeObj.plainAction || activeObj.shortLabel || '';
+        const hintTxt = activeObj.howToHint || '';
+        const warnTxt = activeObj.suitWarning || '';
+        const distStr = activeObj.isCombat ? (riftState?.riftActive ? `${distM}S REMAINING · ${activeObj.depthCue}` : `DEPTH -${distM}M · ${activeObj.depthCue}`) : `${distM}M · ${activeObj.depthCue || dirTag}`;
+        const objKey = `${activeObj.chapterCode || activeObj.badge}|${activeObj.title || ''}|${stepTxt}|${distStr}|${warnTxt}`;
         if (objKey !== lastObjKey) {
           lastObjKey = objKey;
-          if (refs.actEl) refs.actEl.textContent = `${guidance.badge || guidance.chapterCode || 'MISSION'} · ${(guidance.title || guidance.chapterTitle || '').toUpperCase()}`;
+          if (refs.actEl) refs.actEl.textContent = `${activeObj.badge || activeObj.chapterCode || 'MISSION'} · ${(activeObj.title || activeObj.chapterTitle || '').toUpperCase()}`;
           if (refs.stepEl) refs.stepEl.textContent = stepTxt;
           if (refs.hintEl) refs.hintEl.textContent = hintTxt;
           if (refs.warnEl) {
             refs.warnEl.style.display = warnTxt ? 'block' : 'none';
             refs.warnEl.textContent = warnTxt;
           }
-          if (refs.distEl) refs.distEl.textContent = `${distM}M · ${guidance.depthCue || dirTag}`;
+          if (refs.distEl) refs.distEl.textContent = distStr;
         }
       }
       if (player) {
