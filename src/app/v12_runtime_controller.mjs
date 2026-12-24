@@ -67,7 +67,7 @@ export function createV12RuntimeController({
   let audioInit = false;
   const utcDay = () => new Date().toISOString().slice(0, 10);
   let lastWaypointId = null;
-  let activeDiveAccum = 0, distAccum = 0, hasLastPos = false, lastSonarX = 0, lastSonarZ = 0, hasLastSonar = false, prevWeaponHeat = 0, lastSaveSec = 0, coachStartedForSession = false, masteryDirty = false;
+  let activeDiveAccum = 0, distAccum = 0, hasLastPos = false, lastSonarX = 0, lastSonarZ = 0, hasLastSonar = false, prevWeaponHeat = 0, lastSaveSec = 0, coachStartedForSession = false, masteryDirty = false, rewardsDirty = false;
   const lastPlayerPos = [0, 0, 0];
   const masteryBox = { frameMasteryXp: normalizeFrameMasteryXp(getProfileSnapshot()?.frameMasteryXp) };
   const flushMastery = (force = false) => {
@@ -291,11 +291,12 @@ export function createV12RuntimeController({
       }
       prevWeaponHeat = Number(lp.weaponHeat) || 0;
 
-      if (elapsedSec - lastSaveSec >= 12) {
+      if (elapsedSec - lastSaveSec >= 30 && (isPaused || deckOpen || inTitleMode)) {
         lastSaveSec = elapsedSec;
-        saveV12Rewards(rewards);
+        if (rewardsDirty) { saveV12Rewards(rewards); rewardsDirty = false; }
         flushMastery();
       }
+      if (masteryDirty) rewardsDirty = true;
     }
 
     // Visual & Audio Immersion updates
@@ -339,7 +340,7 @@ export function createV12RuntimeController({
     triggerHelpCoach: () => wayfindingHud.startCoach(),
     openUpgrades: () => openDeckTab('hangar'),
     openRewards: () => openDeckTab('rewards'),
-    resetForMatch: () => { lastWaypointId = null; hasLastPos = false; hasLastSonar = false; v13Ctrl.v14Ctrl.resetForMatch(); },
+    resetForMatch: () => { lastWaypointId = null; hasLastPos = false; hasLastSonar = false; immersion3D.reset?.(); v13Ctrl.v14Ctrl.resetForMatch(); },
     destroy: () => { saveV12Rewards(rewards); flushMastery(); v13Ctrl.destroy(); wayfindingHud.destroy(); visorFx.destroy(); immersion3D.dispose(); hydroAudio?.dispose(); },
   };
 }

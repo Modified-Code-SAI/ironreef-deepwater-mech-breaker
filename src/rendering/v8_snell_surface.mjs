@@ -7,16 +7,18 @@ import * as THREE from 'three';
 
 const SNELL_VS = /* glsl */ `
   uniform float uTime;
+  uniform vec3 uOriginOffset;
   varying vec3 vWorldPos;
   varying vec2 vUv;
   void main() {
     vUv = uv;
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float w1 = sin(wp.x * 0.095 + uTime * 1.15) * 0.42;
-    float w2 = cos(wp.z * 0.075 - uTime * 0.92 + wp.x * 0.04) * 0.34;
-    float w3 = sin((wp.x + wp.z) * 0.16 + uTime * 1.65) * 0.16;
+    vec3 trueWp = wp.xyz + uOriginOffset;
+    float w1 = sin(trueWp.x * 0.095 + uTime * 1.15) * 0.42;
+    float w2 = cos(trueWp.z * 0.075 - uTime * 0.92 + trueWp.x * 0.04) * 0.34;
+    float w3 = sin((trueWp.x + trueWp.z) * 0.16 + uTime * 1.65) * 0.16;
     wp.y += w1 + w2 + w3;
-    vWorldPos = wp.xyz;
+    vWorldPos = wp.xyz + uOriginOffset;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -138,6 +140,7 @@ export function createSnellWindowSurface(scene, sharedUniforms) {
     fog: false,
     uniforms: {
       uTime: sharedUniforms?.uTime || { value: 0 },
+      uOriginOffset: sharedUniforms?.uOriginOffset || { value: new THREE.Vector3() },
       uCameraWorldPos: sharedUniforms?.uCameraWorldPos || { value: new THREE.Vector3(0, -24, 0) },
       uSunDir: sharedUniforms?.uSunDir || { value: new THREE.Vector3(0.32, 0.91, 0.26) },
       uSunColor: sharedUniforms?.uSunColor || { value: new THREE.Color('#fff6e0') },

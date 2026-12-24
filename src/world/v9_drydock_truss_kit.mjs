@@ -4,6 +4,7 @@
 // and rising dry-dock micro-bubbles around Ironreef_V7DryDockAlcove without leg clipping.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 
 const BUBBLE_COUNT = 38;
@@ -17,40 +18,37 @@ function makeBeam(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, cast = false) {
   return m;
 }
 
-function buildTrussSpan({ length, height, depth, chordSize, strutSize, bays, mat }) {
-  const g = new THREE.Group();
-  const chordGeo = new THREE.BoxGeometry(length, chordSize, chordSize);
-  const vertGeo = new THREE.BoxGeometry(strutSize, height, strutSize);
-  const diagLen = Math.hypot(length / bays, height);
-  const diagGeo = new THREE.BoxGeometry(diagLen, strutSize * 0.78, strutSize * 0.78);
-  const diagAng = Math.atan2(height, length / bays);
-  const halfH = height * 0.5;
-  const halfD = depth * 0.5;
+const _m4Tmp = new THREE.Matrix4();
+const _qTmp = new THREE.Quaternion();
+const _eTmp = new THREE.Euler();
+const _pTmp = new THREE.Vector3();
+const _sTmp = new THREE.Vector3(1, 1, 1);
 
-  for (const sy of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      g.add(makeBeam(chordGeo, mat, 0, sy * halfH, sz * halfD, 0, 0, 0, false));
-    }
-  }
-  const bayW = length / bays;
+function pushBoxPart(parts, w, h, d, x, y, z, rz = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  _eTmp.set(0, 0, rz); _qTmp.setFromEuler(_eTmp); _pTmp.set(x, y, z);
+  _m4Tmp.compose(_pTmp, _qTmp, _sTmp); g.applyMatrix4(_m4Tmp); parts.push(g);
+}
+function mergePartsToMesh(parts, mat) {
+  const merged = mergeGeometries(parts, false);
+  for (let i = 0; i < parts.length; i++) parts[i].dispose();
+  const m = new THREE.Mesh(merged, mat); m.castShadow = false; m.receiveShadow = true; return m;
+}
+function buildTrussSpan({ length, height, depth, chordSize, strutSize, bays, mat }) {
+  const parts = [], halfH = height * 0.5, halfD = depth * 0.5, bayW = length / bays;
+  const diagLen = Math.hypot(bayW, height), diagAng = Math.atan2(height, bayW);
+  for (const sy of [-1, 1]) for (const sz of [-1, 1]) pushBoxPart(parts, length, chordSize, chordSize, 0, sy * halfH, sz * halfD);
   for (let i = 0; i <= bays; i++) {
     const x = -length * 0.5 + i * bayW;
-    for (const sz of [-1, 1]) {
-      g.add(makeBeam(vertGeo, mat, x, 0, sz * halfD, 0, 0, 0, false));
-    }
+    for (const sz of [-1, 1]) pushBoxPart(parts, strutSize, height, strutSize, x, 0, sz * halfD);
     if (i < bays) {
-      const cx = x + bayW * 0.5;
-      const flip = i % 2 === 0 ? 1 : -1;
-      for (const sz of [-1, 1]) {
-        g.add(makeBeam(diagGeo, mat, cx, 0, sz * halfD, 0, 0, flip * diagAng, false));
-      }
-      // Cross tie on top & bottom
-      const tieGeo = new THREE.BoxGeometry(strutSize * 0.75, strutSize * 0.75, depth);
-      g.add(makeBeam(tieGeo, mat, cx, halfH, 0, 0, 0, 0, false));
-      g.add(makeBeam(tieGeo, mat, cx, -halfH, 0, 0, 0, 0, false));
+      const cx = x + bayW * 0.5, flip = i % 2 === 0 ? 1 : -1;
+      for (const sz of [-1, 1]) pushBoxPart(parts, diagLen, strutSize * 0.78, strutSize * 0.78, cx, 0, sz * halfD, flip * diagAng);
+      pushBoxPart(parts, strutSize * 0.75, strutSize * 0.75, depth, cx, halfH, 0);
+      pushBoxPart(parts, strutSize * 0.75, strutSize * 0.75, depth, cx, -halfH, 0);
     }
   }
-  return g;
+  return mergePartsToMesh(parts, mat);
 }
 
 function buildDrapedChain(start, end, sagM, mat) {
@@ -77,9 +75,9 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
   const group = new THREE.Group();
   group.name = 'Ironreef_V9DryDockTrussBay';
 
-  const steelAlbedo = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 2, 2) || null;
-  const steelNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 2, 2) || null;
-  const steelOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 2, 2) || null;
+  const steelAlbedo = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_albedo.png') || null;
+  const steelNorm = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_normal.png') || null;
+  const steelOrm = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_orm.png') || null;
 
   const trussMat = parentDeckMat
     ? parentDeckMat.clone()
@@ -118,18 +116,17 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
   });
   floodBulbMat.userData = { excludeFromGtao: true };
 
-  // 1. Rear vertical support columns (z = +7.4m..+8.6m — completely behind hero & wide of Hangar camera)
-  const colGeo = new THREE.BoxGeometry(0.68, 12.2, 0.68);
-  const footGeo = new THREE.BoxGeometry(1.55, 0.65, 1.55);
+  // 1. Rear vertical support columns (merged into 2 draw calls total)
   const colPositions = [[-6.8, 7.2], [6.8, 7.2], [-8.8, 2.2], [8.8, 2.2]];
+  const colSteelParts = [], colBandParts = [];
   for (let i = 0; i < colPositions.length; i++) {
     const [cx, cz] = colPositions[i];
-    const col = makeBeam(colGeo, trussMat, cx, 5.4, cz, 0, 0, 0, false);
-    const foot = makeBeam(footGeo, trussMat, cx, -0.35, cz, 0, 0, 0, false);
-    const band = makeBeam(new THREE.BoxGeometry(0.75, 0.16, 0.75), hazardMat, cx, 1.9, cz, 0, 0, 0, false);
-    const collar = makeBeam(new THREE.BoxGeometry(0.78, 0.28, 0.78), trussMat, cx, 1.68, cz, 0, 0, 0, false);
-    group.add(col, foot, band, collar);
+    pushBoxPart(colSteelParts, 0.68, 12.2, 0.68, cx, 5.4, cz);
+    pushBoxPart(colSteelParts, 1.55, 0.65, 1.55, cx, -0.35, cz);
+    pushBoxPart(colSteelParts, 0.78, 0.28, 0.78, cx, 1.68, cz);
+    pushBoxPart(colBandParts, 0.75, 0.16, 0.75, cx, 1.9, cz);
   }
+  group.add(mergePartsToMesh(colSteelParts, trussMat), mergePartsToMesh(colBandParts, hazardMat));
 
   // 2. Overhead cantilevered horizontal truss beams (y = 9.4m — frames Breaker/Goliath/Specter with zero crop)
   const rearSpan = buildTrussSpan({
@@ -243,20 +240,18 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
   for (const gy of [0.35, 4.15, 6.95]) hangarBay.add(makeBeam(girderGeo, trussMat, 0, gy, 8.65));
   // Upper steel maintenance catwalk + bolted handrail stanchions right in upper Hangar frame!
   hangarBay.add(makeBeam(catGeo, trussMat, 0, 4.15, 7.85), makeBeam(new THREE.BoxGeometry(22.0, 0.07, 0.07), hazardMat, 0, 5.10, 6.98));
-  for (let px = -9; px <= 9; px += 3) hangarBay.add(makeBeam(new THREE.BoxGeometry(0.08, 0.96, 0.08), trussMat, px, 4.62, 6.98));
+  const postGeo = new THREE.BoxGeometry(0.08, 0.96, 0.08), pendCableGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6);
+  for (let px = -9; px <= 9; px += 3) hangarBay.add(makeBeam(postGeo, trussMat, px, 4.62, 6.98));
   for (const [lx, lz] of [[-4.4, 4.4], [4.6, 4.4], [-4.2, -0.6], [4.8, -0.6]]) {
-    hangarBay.add(makeBeam(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), chainMat, lx, 6.2, lz));
-    hangarBay.add(makeBeam(pendShadeGeo, trussMat, lx, 5.42, lz));
+    hangarBay.add(makeBeam(pendCableGeo, chainMat, lx, 6.2, lz), makeBeam(pendShadeGeo, trussMat, lx, 5.42, lz));
     const pb = new THREE.Mesh(pendBulbGeo, pendMat); pb.position.set(lx, 5.26, lz); pb.userData.isVFX = true; pb.userData.excludeFromGtao = true;
     hangarBay.add(pb);
   }
-  // Grounded dark-steel overhead gantry stanchions + hydraulic arm (ZERO bare floating yellow wall bar!)
   const craneMastGeo = new THREE.BoxGeometry(0.56, 7.6, 0.56), craneBaseGeo = new THREE.BoxGeometry(1.35, 0.50, 1.35);
+  const craneArmGeo = new THREE.BoxGeometry(0.30, 0.34, 4.8), craneBandGeo = new THREE.BoxGeometry(0.64, 0.20, 0.64);
   for (const [cx, cz, dir] of [[-8.6, 7.0, 1], [8.6, 6.8, -1]]) {
     const craneGrp = new THREE.Group(); craneGrp.position.set(cx, 0, cz); craneGrp.rotation.y = dir * 0.42;
-    craneGrp.add(makeBeam(craneBaseGeo, trussMat, 0, -0.45, 0), makeBeam(craneMastGeo, trussMat, 0, 3.4, 0));
-    craneGrp.add(makeBeam(new THREE.BoxGeometry(0.30, 0.34, 4.8), trussMat, 0, 5.65, -2.2, 0.14, 0, 0));
-    craneGrp.add(makeBeam(new THREE.BoxGeometry(0.64, 0.20, 0.64), hazardMat, 0, 2.2, 0));
+    craneGrp.add(makeBeam(craneBaseGeo, trussMat, 0, -0.45, 0), makeBeam(craneMastGeo, trussMat, 0, 3.4, 0), makeBeam(craneArmGeo, trussMat, 0, 5.65, -2.2, 0.14, 0, 0), makeBeam(craneBandGeo, hazardMat, 0, 2.2, 0));
     hangarBay.add(craneGrp);
   }
   hangarBay.traverse((o) => { if (o !== hangarBay) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
@@ -268,7 +263,7 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    vertexShader: `varying vec3 vN; varying vec3 vV;\nvoid main() {\n#ifdef USE_INSTANCING\n vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 wn = mat3(instanceMatrix) * normal;\n#else\n vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 wn = normal;\n#endif\n vec3 n = normalMatrix * wn; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float fres = pow(max(1.0 - ndv, 0.0001), 2.5); gl_FragColor = vec4(vec3(0.56, 0.90, 1.0) * 1.15, fres * 0.42); }`,
   });
   bubMat.userData = { excludeFromGtao: true };
@@ -328,9 +323,8 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
   }
 
   function dispose() {
-    group.traverse((o) => {
-      if (o.isMesh && o.geometry) o.geometry.dispose();
-    });
+    const seenGeo = new Set();
+    group.traverse((o) => { if (o.isMesh && o.geometry && !seenGeo.has(o.geometry)) { seenGeo.add(o.geometry); o.geometry.dispose(); } });
     trussMat.dispose();
     bayWallMat.dispose();
     ceilingMat.dispose();

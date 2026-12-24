@@ -59,8 +59,12 @@ export function createV14RuntimeController({
       cameraCtrl.setCinematicFocus({ active: true, camWorldPos: [cx, targetPos[1] + orbitHeight, cz], lookAtWorldPos: targetPos, fov: 48, snap: true, blendRate: 4.5 });
     }
     stopStagedVo();
-    if (voPath && typeof Audio !== 'undefined') {
-      try { stagedVoAudio = new Audio(voPath); stagedVoAudio.volume = 0.9; stagedVoAudio.play().catch(() => {}); } catch (_) {}
+    if (voPath) {
+      if (typeof audioStudio?.playExternalVoUrl === 'function') {
+        audioStudio.playExternalVoUrl(voPath, 0.9);
+      } else if (typeof Audio !== 'undefined' && !audioStudio?.muted) {
+        try { stagedVoAudio = new Audio(voPath); stagedVoAudio.volume = 0.9 * (audioStudio?.masterVolume ?? 1.0); stagedVoAudio.play().catch(() => {}); } catch (_) {}
+      }
     }
   }
 
@@ -70,6 +74,7 @@ export function createV14RuntimeController({
       cameraCtrl?.clearCinematicFocus?.();
     }
     stopStagedVo();
+    audioStudio?.stopExternalVo?.();
   }
 
   const handlers = {
@@ -193,8 +198,8 @@ export function createV14RuntimeController({
           startStagedCinematic({
             eyebrow: bIntro.eyebrow, title: bIntro.title, subtitle: bIntro.sub, accentHex: bIntro.hex,
             durationSec: 4.4, objectiveKind: 'biome',
-            targetPos: [lp.pos[0] + fwdX * 18, lp.pos[1] + 2.5, lp.pos[2] + fwdZ * 18],
-            orbitRadius: 24, orbitHeight: 11, voPath: bIntro.voPath,
+            targetPos: [lp.pos[0], lp.pos[1] + 2.6, lp.pos[2]],
+            orbitRadius: 15, orbitHeight: 5.5, voPath: bIntro.voPath,
           });
           onSaveV8Campaign(st.v8Campaign);
         }

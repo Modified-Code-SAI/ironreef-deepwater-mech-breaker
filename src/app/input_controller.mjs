@@ -119,6 +119,7 @@ export function createInputController({
   audioStudio,
   isAgentMode = false,
   getFlags = () => ({}),
+  getPointerFlags = null,
   onCycleMood = () => {},
   onQuickPingToggle = () => {},
   onQuickPingSelect = () => {},
@@ -257,7 +258,12 @@ export function createInputController({
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return out;
     try {
       const pads = navigator.getGamepads();
-      const pad = Array.from(pads || []).find((p) => p && p.connected);
+      let pad = null;
+      if (pads) {
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
+        }
+      }
       if (!pad) return out;
       const dz = (v) => {
         const av = Math.abs(v);
@@ -332,7 +338,7 @@ export function createInputController({
     return out;
   }
 
-  window.addEventListener('keydown', (e) => {
+  const onKeyDown = (e) => {
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
     const code = e.code;
@@ -378,13 +384,13 @@ export function createInputController({
     if (code === keybinds.repairKit && !isRepeat) {
       oneShotRepairKit = true;
     }
-    if (code === keybinds.sonar) oneShotSonar = true;
-    if (code === keybinds.torpedo) oneShotTorpedo = true;
+    if (code === keybinds.sonar && !isRepeat) oneShotSonar = true;
+    if (code === keybinds.torpedo && !isRepeat) oneShotTorpedo = true;
     if (code === keybinds.interact) oneShotInteract = true;
     if (code === keybinds.releaseTether && !isRepeat) oneShotReleaseTether = true;
     if (code === keybinds.steamVent && !isRepeat) oneShotSteamVent = true;
     if (code === keybinds.ascend && !isRepeat) oneShotHydroLaunch = true;
-    if (code === keybinds.floodlight) oneShotFloodlight = true;
+    if (code === keybinds.floodlight && !isRepeat) oneShotFloodlight = true;
     if (code === keybinds.parry && !isRepeat) oneShotParry = true;
     if (code === keybinds.overdrive && !isRepeat) oneShotOverdrive = true;
     if ((code === keybinds.magLock || code === keybinds.anchorBrace) && !isRepeat) magLockToggled = !magLockToggled;
@@ -398,7 +404,6 @@ export function createInputController({
       callbacks.onToggleGuidance?.();
     }
     if (!isRepeat && (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4')) {
-      const flags = getFlags();
       if (!flags.inTitleMode && !flags.isPaused) {
         const idx = Number(code.slice(-1)) - 1;
         if (flags.pingWheelOpen) {
@@ -419,11 +424,14 @@ export function createInputController({
       const allowDebugMood = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1';
       if (allowDebugMood) onCycleMood();
     }
-  });
+  };
 
-  window.addEventListener('keyup', (e) => {
+  const onKeyUp = (e) => {
     keys.delete(e.code);
-  });
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
 
   const getNowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -518,15 +526,15 @@ export function createInputController({
     clearAllHeldInputs();
     callbacks.onPointerLockChange?.(false);
     if (wasPointerLocked && !isAgentMode) {
-      const flags = getFlags();
-      if (!flags.inTitleMode && !flags.isPaused) {
+      const flags = getPointerFlags ? getPointerFlags() : getFlags();
+      if (!flags.inTitleMode && !flags.isPaused && !flags.cinematicFrozen && !flags.deckOpen) {
         if (isBlurOrHidden(now)) {
           callbacks.onPointerLockReleased?.({ reason: 'blur' });
         } else {
           pendingUnlockTimer = setTimeout(() => {
             pendingUnlockTimer = null;
-            const f2 = getFlags();
-            if (isPointerLocked() || f2.inTitleMode || f2.isPaused) return;
+            const f2 = getPointerFlags ? getPointerFlags() : getFlags();
+            if (isPointerLocked() || f2.inTitleMode || f2.isPaused || f2.cinematicFrozen || f2.deckOpen) return;
             const blurred = isBlurOrHidden(getNowMs());
             callbacks.onPointerLockReleased?.({ reason: blurred ? 'blur' : 'escape' });
           }, 45);
@@ -573,14 +581,15 @@ export function createInputController({
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
-  renderer.domElement.addEventListener('pointerdown', (e) => {
+  const onCanvasPointerDown = (e) => {
     audioStudio.unlock();
-    const flags = getFlags();
-    if (flags.inTitleMode || flags.isPaused) return;
-    // Engage seamless desktop Pointer Lock on canvas click during active play — consume the re-lock click (never shoot/harpoon!)
+    const flags = getPointerFlags ? getPointerFlags() : getFlags();
+    if (flags.inTitleMode || flags.isPaused || flags.deckOpen || flags.cinematicFrozen) return;
+    // Engage seamless desktop Pointer Lock on canvas click during active play — unless bypassed or disabled
     if (
       !isAgentMode &&
       flags.userPointerLock !== false &&
+      !flags.lockShieldBypassed &&
       !isPointerLocked() &&
       e.pointerType === 'mouse'
     ) {
@@ -611,9 +620,9 @@ export function createInputController({
       e.preventDefault();
       oneShotParry = true;
     }
-  });
+  };
 
-  window.addEventListener('pointerup', (e) => {
+  const onWindowPointerUp = (e) => {
     if (e.button === 0) {
       mouseState.downLeft = false;
       mouseState.dragging = false;
@@ -625,11 +634,11 @@ export function createInputController({
     if (!mouseState.dragging && !mouseState.downMiddle && !mouseState.downRight) {
       mouseState.hasDragOrigin = false;
     }
-  });
+  };
 
-  window.addEventListener('pointermove', (e) => {
-    const flags = getFlags();
-    if (flags.inTitleMode || flags.isPaused || flags.deckOpen) return;
+  const onWindowPointerMove = (e) => {
+    const flags = getPointerFlags ? getPointerFlags() : getFlags();
+    if (flags.inTitleMode || flags.isPaused || flags.deckOpen || flags.cinematicFrozen) return;
     const fovScale = Number.isFinite(flags.userFov)
       ? Math.tan((Math.max(48, Math.min(92, flags.userFov)) * Math.PI) / 360) / Math.tan((62 * Math.PI) / 360)
       : 1.0;
@@ -644,7 +653,7 @@ export function createInputController({
         mouseState.pitchDirectAccum -= filtered.dy * MOUSE_POINTER_LOCK_PITCH_RAD_PER_PX * sens * pitchSign;
       }
     } else if (
-      (flags.userPointerLock === false || isAgentMode) &&
+      (flags.userPointerLock === false || flags.lockShieldBypassed || isAgentMode) &&
       (mouseState.dragging || mouseState.downMiddle || mouseState.downRight)
     ) {
       if (!mouseState.hasDragOrigin) {
@@ -660,9 +669,14 @@ export function createInputController({
       mouseState.yawDirectAccum -= dx * MOUSE_DRAG_YAW_RAD_PER_PX * sens;
       mouseState.pitchDirectAccum -= dy * MOUSE_DRAG_PITCH_RAD_PER_PX * sens * pitchSign;
     }
-  });
+  };
 
-  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+  const onCanvasContextMenu = (e) => e.preventDefault();
+
+  renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+  window.addEventListener('pointerup', onWindowPointerUp);
+  window.addEventListener('pointermove', onWindowPointerMove);
+  renderer.domElement.addEventListener('contextmenu', onCanvasContextMenu);
 
   function readLocalControlInput(_ui, elapsedSec = 0, demo = { timer: 0, type: null }) {
     const pad = pollGamepadInput();
@@ -920,8 +934,16 @@ export function createInputController({
         pendingUnlockTimer = null;
       }
       if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('pointerup', onWindowPointerUp);
+        window.removeEventListener('pointermove', onWindowPointerMove);
         window.removeEventListener('gamepaddisconnected', onGamepadDisconnected);
         window.removeEventListener('blur', onWindowBlur);
+      }
+      if (renderer?.domElement) {
+        renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
+        renderer.domElement.removeEventListener('contextmenu', onCanvasContextMenu);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('pointerlockchange', onDocumentPointerLockChange);

@@ -191,7 +191,7 @@ export function createV5PointerLockShield({
       <div class="ir-lockshield-sub" id="ir-ls-sub">SOLO DIVE PAUSED · PRESS ESC FOR OPTIONS</div>
       <div class="ir-lockshield-actions">
         <button class="ir-lockshield-btn" id="ir-ls-pause-btn" type="button">PAUSE / OPTIONS</button>
-        <button class="ir-lockshield-btn" id="ir-ls-bypass-btn" data-tone="amber" type="button" style="display:none;">PLAY WITHOUT LOCK</button>
+        <button class="ir-lockshield-btn" id="ir-ls-bypass-btn" data-tone="amber" type="button" style="display:inline-flex;">PLAY WITHOUT LOCK</button>
       </div>
     </div>
   `;
@@ -236,7 +236,7 @@ export function createV5PointerLockShield({
       const copy = SHIELD_COPY[resolved];
       if (titleEl) titleEl.textContent = copy.title;
       if (promptEl) promptEl.textContent = copy.prompt;
-      if (bypassBtn) bypassBtn.style.display = resolved === 'unsupported' ? 'inline-flex' : 'none';
+      if (bypassBtn) bypassBtn.style.display = 'inline-flex';
     }
     const isOnline = Boolean(onlineLive);
     if (isOnline !== lastOnlineLive) {

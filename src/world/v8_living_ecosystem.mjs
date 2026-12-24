@@ -7,6 +7,22 @@ import { V8_CABLE_TRAILS, V8_WORLD_POIS, getPoiWorldPos } from '../sim/v8_open_w
 import { V13_EXTRA_POIS, getV13PoiWorldPos } from '../sim/v13_sovereign_campaign.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { computeGroundedPlacement } from '../sim/v11_grounding_math.mjs';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
+
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _qSlope = new THREE.Quaternion();
+const _qYaw = new THREE.Quaternion();
+const _eSlope = new THREE.Euler(0, 0, 0, 'XYZ');
+const BASE_VISTA_SPECS = Object.freeze([
+  { key: 'prop_sunken_wreck', x: 27.6, z: -24.4, yOff: 5.2, rot: [-0.14, 2.62, -0.05], scale: [1.16, 1.16, 1.16] },
+  { key: 'prop_basalt_arch', x: -8.5, z: -25.0, yOff: -1.3, rot: [0.02, 0.48, 0.0], scale: [1.92, 2.02, 1.92] },
+  { key: 'prop_coral_outcrop', x: -1.5, z: -18.5, yOff: -0.75, rot: [0.03, 0.55, -0.02], scale: [1.52, 1.38, 1.44] },
+  { key: 'prop_coral_outcrop', x: 24.0, z: -13.5, yOff: -0.82, rot: [-0.03, 1.84, 0.04], scale: [1.48, 1.32, 1.42] },
+  { key: 'prop_scatter_coral_cluster', x: 4.8, z: -13.2, yOff: -0.28, rot: [0, 0.9, 0], scale: [1.38, 1.32, 1.38] },
+  { key: 'prop_scatter_coral_cluster', x: 21.8, z: -11.2, yOff: -0.28, rot: [0, -0.4, 0], scale: [1.36, 1.28, 1.36] },
+  { key: 'prop_scatter_reef_boulder', x: 7.5, z: -18.5, yOff: -0.40, rot: [0.05, 0.45, -0.04], scale: [1.28, 1.22, 1.28] },
+  { key: 'prop_scatter_reef_boulder', x: 19.2, z: -18.2, yOff: -0.42, rot: [-0.04, -1.2, 0.03], scale: [1.24, 1.14, 1.24] },
+]);
 
 export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, { seed = 1337, assetLoader = null } = {}) {
   const root = new THREE.Group();
@@ -35,6 +51,7 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
   cableGroup.userData.excludeFromGtao = true;
   const buoyBaseGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.56, 8);
   const buoyBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.58 });
+  ensureImmutablePbrPlaceholders(buoyBaseMat, { anisotropy: 2 });
   const buoyCapGeo = new THREE.SphereGeometry(0.14, 8, 8);
   const buoyMatAmber = new THREE.MeshBasicMaterial({ color: 0xffb648 });
   const buoyMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -56,6 +73,7 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       color: 0x1b2634, roughness: 0.68, metalness: 0.42,
       emissive: new THREE.Color(tr.colorHex), emissiveIntensity: 0.10,
     });
+    ensureImmutablePbrPlaceholders(tubeMat, { anisotropy: 2 });
     const mesh = new THREE.Mesh(tubeGeo, tubeMat);
     cableGroup.add(mesh);
     const isCyan = tr.colorHex === '#22D3EE';
@@ -137,6 +155,7 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
   let guideTimer = 0;
   let vistaHydrated = false;
   const hydratedVistaIdx = new Set();
+  const hydratedVistaRoots = [];
   const pendingVistaKeys = new Set();
   function requestVistaGlb(key) {
     if (!assetLoader || !key) return false;
@@ -148,23 +167,13 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     return false;
   }
 
+  const vistaSpecs = [...BASE_VISTA_SPECS, ...storyDomeSpots.map((d) => ({ key: 'prop_dive_bell', x: d.x, z: d.z, yOff: 1.4, rot: [0, d.rotY, 0], scale: [1.75, 1.75, 1.75] }))];
   function hydrateVistaLandmarks() {
     if (vistaHydrated || !assetLoader?.modelCache) return;
-    // Lush Plate 01/02 Coral Shelf amphitheater + Carrier IX armored bow rising cleanly on starboard drop-off (stern crane tucked deep downslope!)
-    const specs = [
-      { key: 'prop_sunken_wreck', x: 27.6, z: -24.4, yOff: 5.2, rot: [-0.14, 2.62, -0.05], scale: [1.16, 1.16, 1.16] },
-      { key: 'prop_basalt_arch', x: -8.5, z: -25.0, yOff: -1.3, rot: [0.02, 0.48, 0.0], scale: [1.92, 2.02, 1.92] },
-      { key: 'prop_coral_outcrop', x: -1.5, z: -18.5, yOff: -0.75, rot: [0.03, 0.55, -0.02], scale: [1.52, 1.38, 1.44] },
-      { key: 'prop_coral_outcrop', x: 24.0, z: -13.5, yOff: -0.82, rot: [-0.03, 1.84, 0.04], scale: [1.48, 1.32, 1.42] },
-      { key: 'prop_scatter_coral_cluster', x: 4.8, z: -13.2, yOff: -0.28, rot: [0, 0.9, 0], scale: [1.38, 1.32, 1.38] },
-      { key: 'prop_scatter_coral_cluster', x: 21.8, z: -11.2, yOff: -0.28, rot: [0, -0.4, 0], scale: [1.36, 1.28, 1.36] },
-      { key: 'prop_scatter_reef_boulder', x: 7.5, z: -18.5, yOff: -0.40, rot: [0.05, 0.45, -0.04], scale: [1.28, 1.22, 1.28] },
-      { key: 'prop_scatter_reef_boulder', x: 19.2, z: -18.2, yOff: -0.42, rot: [-0.04, -1.2, 0.03], scale: [1.24, 1.14, 1.24] },
-      ...storyDomeSpots.map((d) => ({ key: 'prop_dive_bell', x: d.x, z: d.z, yOff: 1.4, rot: [0, d.rotY, 0], scale: [1.75, 1.75, 1.75] })),
-    ];
-    for (let i = 0; i < specs.length; i++) {
+    let built = 0;
+    for (let i = 0; i < vistaSpecs.length && built < 1; i++) {
       if (hydratedVistaIdx.has(i)) continue;
-      const s = specs[i];
+      const s = vistaSpecs[i];
       if (!requestVistaGlb(s.key)) continue;
       const inst = assetLoader.instantiateModel(s.key, { isActor: false, applyUnderwater: true, sandSkirtHeight: 0.45 });
       if (!inst?.root) continue;
@@ -172,8 +181,9 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       const sinkM = s.yOff >= 0 ? 0.15 : Math.max(0.42, -s.yOff);
       const g = computeGroundedPlacement(s.x, s.z, fpRad, seed, { extraSinkM: sinkM, maxTiltRad: s.key === 'prop_sunken_wreck' ? 0.12 : 0.30 });
       inst.root.position.set(s.x, g.y + Math.max(0, s.yOff), s.z);
-      inst.root.rotation.order = 'YXZ';
-      inst.root.rotation.set(s.rot[0] + g.tiltPitch * 0.6, s.rot[1], s.rot[2] + g.tiltRoll * 0.6);
+      _eSlope.set(s.rot[0] + g.tiltPitch * 0.6, 0, s.rot[2] + g.tiltRoll * 0.6, 'XYZ');
+      _qSlope.setFromEuler(_eSlope); _qYaw.setFromAxisAngle(_yAxis, s.rot[1]);
+      inst.root.quaternion.copy(_qSlope).multiply(_qYaw);
       if (Array.isArray(s.scale)) inst.root.scale.set(s.scale[0], s.scale[1], s.scale[2]);
       else inst.root.scale.setScalar(s.scale);
       const isFarVista = s.key === 'prop_sunken_wreck' || s.key === 'prop_basalt_arch';
@@ -194,9 +204,11 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
       });
       inst.root.updateMatrix(); inst.root.matrixAutoUpdate = false;
       poiGroup.add(inst.root);
+      hydratedVistaRoots.push({ root: inst.root, wx: s.x, wz: s.z });
       hydratedVistaIdx.add(i);
+      built++;
     }
-    if (hydratedVistaIdx.size === specs.length) vistaHydrated = true;
+    if (hydratedVistaIdx.size === vistaSpecs.length) vistaHydrated = true;
   }
 
   function triggerAcousticGuide() {
@@ -214,6 +226,15 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
     gantryGroup.position.set(-ox, -oy, -oz);
     cableGroup.position.set(-ox, -oy, -oz);
     poiGroup.position.set(-ox, -oy, -oz);
+    const hasPos = playerPos != null;
+    const px = hasPos ? (Array.isArray(playerPos) ? playerPos[0] : playerPos.x) : 0;
+    const pz = hasPos ? (Array.isArray(playerPos) ? playerPos[2] : playerPos.z) : 0;
+    for (let i = 0; i < hydratedVistaRoots.length; i++) {
+      const vr = hydratedVistaRoots[i];
+      if (showcaseMode || !hasPos) { vr.root.visible = true; continue; }
+      const dx = vr.wx - px, dz = vr.wz - pz;
+      vr.root.visible = (dx * dx + dz * dz) <= 9025;
+    }
 
     // Legacy 1px THREE.Line retired in favor of v12 smooth volumetric seafloor-hugging Sonar Ribbon
     guideLine.visible = false;
@@ -221,5 +242,16 @@ export function createV8LivingEcosystem(scene, floatingOrigin, sharedUniforms, {
   }
 
   hydrateVistaLandmarks();
-  return { root, triggerAcousticGuide, update, isVistaHydrated: () => vistaHydrated, getHydratedVistaCount: () => hydratedVistaIdx.size };
+  function dispose() {
+    root.traverse?.((o) => {
+      if (o.isMesh && o.geometry && !o.userData?.isShared) o.geometry.dispose?.();
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+    });
+    shaftGeo.dispose(); shaftMat.dispose(); buoyBaseGeo.dispose(); buoyBaseMat.dispose();
+    buoyCapGeo.dispose(); buoyMatAmber.dispose(); buoyMatCyan.dispose(); beamGeo.dispose(); beaconMat.dispose();
+    guideGeo.dispose(); guideMat.dispose();
+    if (root.parent) root.parent.remove(root);
+  }
+  return { root, triggerAcousticGuide, update, dispose, isVistaHydrated: () => vistaHydrated, getHydratedVistaCount: () => hydratedVistaIdx.size };
 }

@@ -4,6 +4,7 @@
 import { hashStringSeed, mulberry32 } from './prng.mjs';
 import { sampleSeabedHeight } from './world_gen.mjs';
 import { applyCombatHit } from './combat.mjs';
+import { createEnemyEntity } from './enemies.mjs';
 import { computeSightlineSafeSpawnPos } from './v16_abyssal_fauna.mjs';
 
 export const DYNAMIC_EVENT_TYPES = Object.freeze([
@@ -132,8 +133,10 @@ export function triggerDynamicOceanEvent(state, eventType = null) {
   } else if (chosenType === 'cartel_convoy_ambush' && Array.isArray(state.enemies)) {
     for (let k = 0; k < 3; k++) {
       const a = ang + (k - 1) * 0.45, ex = Math.round(focusPos[0] + Math.cos(a) * 12), ez = Math.round(focusPos[2] + Math.sin(a) * 12);
-      const ey = Math.min(-14, Math.max(sampleSeabedHeight(ex, ez, ev.seed) + 5.0, focusPos[1])), hp = k === 1 ? 360 : 210;
-      state.enemies.push({ id: `convoy_${ev.eventsTriggeredCount}_${k}`, archetype: k === 1 ? 'siren_angler' : 'manta_drone', kind: 'enemy', team: 'wild', alive: true, isElite: k === 1, pos: [ex, ey, ez], homePos: [ex, ey, ez], vel: [0, 0, 0], yaw: 0, pitch: 0, hp, maxHp: hp, resonance: 0, maxResonance: 75, radiusM: 2.1, fireCooldown: 1.5, salvageMult: 1.6, patrolAngle: k * 2.1, animState: 'patrol' });
+      const ey = Math.min(-14, Math.max(sampleSeabedHeight(ex, ez, ev.seed) + 5.0, focusPos[1]));
+      const e = createEnemyEntity(`convoy_${ev.eventsTriggeredCount}_${k}`, k === 1 ? 'siren_angler' : 'manta_drone', [ex, ey, ez], state._rng, { isElite: k === 1 });
+      e.salvageMult = 1.6;
+      state.enemies.push(e);
     }
   } else if (chosenType === 'derelict_distress_signal' && Array.isArray(state.salvageVaults)) {
     state.salvageVaults.push({ id: `derelict_vault_${ev.eventsTriggeredCount}`, pos: [focusPos[0], Math.max(sampleSeabedHeight(focusPos[0], focusPos[2], ev.seed) + 1.8, focusPos[1]), focusPos[2]], biomeId: 'coral_shelf', salvageValue: 320, winchProgress: 0, winchOwnerTeam: null, claimed: false, ambush50Spawned: false });

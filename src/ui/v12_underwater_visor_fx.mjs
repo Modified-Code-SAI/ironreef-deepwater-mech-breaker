@@ -58,6 +58,8 @@ export function createV12UnderwaterVisorFx({ mountEl = null } = {}) {
   const subEl = root.querySelector('#ir-v12-biome-sub');
 
   let lastBiomeId = null;
+  let lastDeepStr = '';
+  let lastRimOpacity = '';
   let biomeCardRem = 0;
   let flashRem = 0;
 
@@ -80,8 +82,10 @@ export function createV12UnderwaterVisorFx({ mountEl = null } = {}) {
     },
     update({ biomeId = 'coral_shelf', depthM = 0, dt = 0.016, highVisibility = false } = {}) {
       if (rimEl) {
-        rimEl.dataset.deep = String(depthM > 320);
-        rimEl.style.opacity = highVisibility ? '0.28' : '1';
+        const deepStr = String(depthM > 320);
+        if (deepStr !== lastDeepStr) { lastDeepStr = deepStr; rimEl.dataset.deep = deepStr; }
+        const rimOp = highVisibility ? '0.28' : '1';
+        if (rimOp !== lastRimOpacity) { lastRimOpacity = rimOp; rimEl.style.opacity = rimOp; }
       }
       if (flashRem > 0) {
         flashRem = Math.max(0, flashRem - dt);

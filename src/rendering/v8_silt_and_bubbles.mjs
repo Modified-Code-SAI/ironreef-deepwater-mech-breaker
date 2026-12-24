@@ -16,12 +16,12 @@ export class V8SiltAndBubbleSystem {
     scene.add(this.group);
 
     // 1. Soft translucent sandy silt clouds kicked up off seabed (edge-faded Fresnel shader)
-    const siltGeo = new THREE.SphereGeometry(0.85, 10, 8);
+    const siltGeo = new THREE.SphereGeometry(0.85, 7, 5);
     const siltMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       uniforms: { uColor: { value: new THREE.Color(0xb0a184) } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalMatrix * mat3(instanceMatrix) * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 2.3); gl_FragColor = vec4(uColor, soft * 0.24); }`,
     });
     this.siltMesh = new THREE.InstancedMesh(siltGeo, siltMat, SILT_POOL);
@@ -42,14 +42,14 @@ export class V8SiltAndBubbleSystem {
     this.group.add(this.siltMesh);
 
     // 2. Glossy dielectric micro-bubbles (hollow Fresnel rim + bright specular sheen)
-    const bubGeo = new THREE.SphereGeometry(0.095, 10, 8);
+    const bubGeo = new THREE.SphereGeometry(0.095, 6, 5);
     const bubMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: { uColor: { value: new THREE.Color(0xcffafe) } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(0.0001, 1.0 - ndv), 2.1); float spec = pow(max(0.0001, clamp(dot(normalize(vN), normalize(vec3(0.35, 0.78, 0.52))), 0.0, 1.0)), 16.0); gl_FragColor = vec4(uColor, clamp(rim * 0.65 + spec * 0.85, 0.0, 0.72)); }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalMatrix * mat3(instanceMatrix) * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(0.0001, 1.0 - ndv), 2.1); float spec = pow(max(0.0001, clamp(dot(vN, normalize(vec3(0.35, 0.78, 0.52))), 0.0, 1.0)), 16.0); gl_FragColor = vec4(uColor, clamp(rim * 0.65 + spec * 0.85, 0.0, 0.72)); }`,
     });
     this.bubbleMesh = new THREE.InstancedMesh(bubGeo, bubMat, BUBBLE_POOL);
     this.bubbleMesh.frustumCulled = false;
@@ -168,5 +168,23 @@ export class V8SiltAndBubbleSystem {
     }
     if (dirtyBub) this.bubbleMesh.instanceMatrix.needsUpdate = true;
     this.bubbleMesh.visible = activeBubs > 0;
+  }
+
+  onOriginShift(dx, dy, dz) {
+    for (let i = 0; i < SILT_POOL; i++) if (this.silts[i].active) { this.silts[i].pos[0] -= dx; this.silts[i].pos[1] -= dy; this.silts[i].pos[2] -= dz; }
+    for (let i = 0; i < BUBBLE_POOL; i++) if (this.bubbles[i].active) { this.bubbles[i].pos[0] -= dx; this.bubbles[i].pos[1] -= dy; this.bubbles[i].pos[2] -= dz; }
+  }
+
+  reset() {
+    for (let i = 0; i < SILT_POOL; i++) this.silts[i].active = false;
+    for (let i = 0; i < BUBBLE_POOL; i++) this.bubbles[i].active = false;
+    this.siltMesh.visible = false;
+    this.bubbleMesh.visible = false;
+  }
+
+  dispose() {
+    this.siltMesh.geometry.dispose(); this.siltMesh.material.dispose();
+    this.bubbleMesh.geometry.dispose(); this.bubbleMesh.material.dispose();
+    this.group.parent?.remove(this.group);
   }
 }

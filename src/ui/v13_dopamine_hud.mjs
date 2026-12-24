@@ -81,6 +81,7 @@ export function createV13DopamineHud({ mountEl = null, onChooseDecision = () => 
 
   let streakRem = 0;
   let activeDecisionId = null;
+  let lastComboKey = '';
 
   function showDecision(decisionSpec) {
     if (!decisionSpec) { hideDecision(); return; }
@@ -123,9 +124,12 @@ export function createV13DopamineHud({ mountEl = null, onChooseDecision = () => 
     updateCombo(tier, comboState, dt = 0.016) {
       if (streakRem > 0) {
         streakRem = Math.max(0, streakRem - dt);
-        if (streakRem <= 0) refs.streak.dataset.open = 'false';
+        if (streakRem <= 0 && refs.streak.dataset.open !== 'false') refs.streak.dataset.open = 'false';
       }
       const active = Boolean(tier && comboState && (comboState.score || 0) > 5);
+      const cKey = active ? `${tier.grade}|${tier.mult}|${tier.title}|${comboState.comboCount || 0}|${Math.round((tier.progress01 || 0) * 100)}|${tier.colorHex || ''}|${comboState.lastActionLabel || ''}` : 'off';
+      if (cKey === lastComboKey) return;
+      lastComboKey = cKey;
       refs.combo.dataset.active = String(active);
       if (!active) return;
       refs.combo.style.borderRightColor = tier.colorHex || '#22D3EE';

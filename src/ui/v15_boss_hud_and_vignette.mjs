@@ -105,6 +105,7 @@ export function createV15BossHudAndVignette({ mountEl = null } = {}) {
     setVisible(vis) {
       visible = Boolean(vis);
       if (!visible) {
+        lastBossKey = '';
         bossEl.dataset.open = 'false';
         if (document.body?.dataset) { document.body.dataset.v15BossOpen = 'false'; document.body.dataset.v15BossName = ''; }
         vigEl.dataset.mode = 'none';

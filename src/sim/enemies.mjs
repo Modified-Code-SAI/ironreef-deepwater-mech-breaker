@@ -218,13 +218,14 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
             : 1.0 + ((p.curseAggroMult || 1.0) - 1.0) * 0.45;
       const stealthMult = (p.inKelpCanopy ? 0.55 : 1.0) * (inSilt ? 0.35 : 1.0);
       const effectiveAggro = baseAggro * stealthMult * curseAggro;
+      if (d >= effectiveAggro || d >= bestDist * curseAggro) continue;
       const hasLos =
         !extraCtx.tokenPool ||
         enemy.archetype === 'kraken_core' ||
         enemy.archetype === 'charybdis_leviathan' ||
         d < 22 ||
         checkLineOfSight3D(enemy.pos, p.pos, extraCtx.seed || worldSeed, extraCtx.colliders, 4);
-      if (d < effectiveAggro && d < bestDist * curseAggro && hasLos) {
+      if (hasLos) {
         bestDist = d;
         target = p;
       }
@@ -257,7 +258,8 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     enemy.pos[2] += enemy.vel[2] * dt;
     const stagSeabedY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed);
     resolveWorldCollisions3D(enemy.pos, enemy.vel, spec.radiusM, extraCtx.colliders, { seabedY: null, isNpc: true });
-    enemy.pos[1] = clamp(enemy.pos[1], stagSeabedY + spec.radiusM * 0.9, MECH_CEILING_Y - 4.0);
+    const stagMinY = stagSeabedY + spec.radiusM * 0.9;
+    enemy.pos[1] = clamp(enemy.pos[1], stagMinY, Math.max(stagMinY, MECH_CEILING_Y - 4.0));
     enemy.telegraphType = null;
     enemy.animState = 'stagger';
     return;
@@ -581,7 +583,8 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
   // Resolve real-world 3D collisions & re-sample seabed at NEW (x, z) AFTER position integration
   const postSeabedY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed);
   resolveWorldCollisions3D(enemy.pos, enemy.vel, spec.radiusM, extraCtx.colliders, { seabedY: null, isNpc: true });
-  enemy.pos[1] = clamp(enemy.pos[1], sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed) + spec.radiusM * 0.9, MECH_CEILING_Y - 4.0);
+  const enMinY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed) + spec.radiusM * 0.9;
+  enemy.pos[1] = clamp(enemy.pos[1], enMinY, Math.max(enMinY, MECH_CEILING_Y - 4.0));
   enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
 
   // Multi-segment sinusoidal spine solver for CHARYBDIS Trench Leviathan (every segment grounded above seabed)
@@ -606,7 +609,8 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       cur[2] = prev[2] + nz * segSpacing + nx * swayOffset;
       const segRadius = Math.max(2.0, (spec.radiusM || 5.2) * (1.0 - i * 0.06));
       const segSeabedY = sampleSeabedHeight(cur[0], cur[2], worldSeed);
-      cur[1] = clamp(cur[1], segSeabedY + segRadius, MECH_CEILING_Y - 4.0);
+      const segMinY = segSeabedY + segRadius;
+      cur[1] = clamp(cur[1], segMinY, Math.max(segMinY, MECH_CEILING_Y - 4.0));
     }
   }
 }

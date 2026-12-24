@@ -26,6 +26,7 @@ export function createV14DopamineAudio(audioStudio = null) {
     g.gain.exponentialRampToValueAtTime(0.0006, t0 + dur);
     osc.connect(g);
     g.connect(dest);
+    osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
     osc.start(t0);
     osc.stop(t0 + dur + 0.03);
   }

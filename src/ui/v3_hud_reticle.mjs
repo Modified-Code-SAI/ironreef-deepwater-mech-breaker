@@ -180,6 +180,10 @@ export function createV3HudReticleController({ hudEl } = {}) {
     };
     return _cache;
   };
+  let _lastCore = { cds: ['', '', '', '', '', ''], degs: ['', '', '', '', '', ''], pAct: '', pRdy: '', odAct: '', odRdy: '', odH: '', magDisp: '', magTone: '', ripDisp: '' };
+  let _lastShelf = { lbl: '', idx: '', rel: '', tone: '', bellShow: '', bellTxt: '' };
+  let _lastAim = { state: '', scale: '', dot: '', pipOp: '', pipX: '', pipY: '' };
+  let _lastRet = { mode: '', op: '', l: '', t: '', pct: '', stag: '', hpW: '', hpCol: '', dist: '', threatOp: '', threatDeg: '' };
   const updateCore6Dock = ({ player, spec, lockScreenPos } = {}) => {
     if (!hudEl || !player || !spec) return;
     const c = getCache(), pb = player.parryBuffer, odAct = (player.overdriveTimer || 0) > 0, odCharge = Math.max(0, Math.min(100, Number(player.overdriveCharge) || 0));
@@ -188,32 +192,63 @@ export function createV3HudReticleController({ hudEl } = {}) {
       const [rem, maxCd] = cds[i], el = c?.cds[i];
       if (!el) continue;
       if (rem > 0.08 && maxCd > 0.25) {
-        el.style.display = 'flex'; el.style.setProperty('--cd-deg', `${Math.round(Math.max(0, Math.min(1, rem / maxCd)) * 360)}deg`);
-        el.textContent = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
-      } else el.style.display = 'none';
+        const degStr = `${Math.round(Math.max(0, Math.min(1, rem / maxCd)) * 360)}deg`;
+        const txt = rem >= 1 ? String(Math.ceil(rem)) : rem.toFixed(1);
+        if (_lastCore.cds[i] === 'none' || _lastCore.cds[i] === '') { el.style.display = 'flex'; }
+        if (_lastCore.degs[i] !== degStr) { _lastCore.degs[i] = degStr; el.style.setProperty('--cd-deg', degStr); }
+        if (_lastCore.cds[i] !== txt) { _lastCore.cds[i] = txt; el.textContent = txt; }
+      } else if (_lastCore.cds[i] !== 'none') { _lastCore.cds[i] = 'none'; _lastCore.degs[i] = ''; el.style.display = 'none'; }
     }
-    if (c?.parrySlot) { c.parrySlot.dataset.active = String(Boolean(pb?.isActive || pb?.isWardGrace)); c.parrySlot.dataset.ready = String(Boolean(pb?.isActive)); }
-    if (c?.odSlot) { c.odSlot.dataset.active = String(odAct); c.odSlot.dataset.ready = String(odCharge >= 99 || odAct); }
-    if (c?.odBar) c.odBar.style.height = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
+    if (c?.parrySlot) {
+      const pAct = String(Boolean(pb?.isActive || pb?.isWardGrace)), pRdy = String(Boolean(pb?.isActive));
+      if (pAct !== _lastCore.pAct) { _lastCore.pAct = pAct; c.parrySlot.dataset.active = pAct; }
+      if (pRdy !== _lastCore.pRdy) { _lastCore.pRdy = pRdy; c.parrySlot.dataset.ready = pRdy; }
+    }
+    if (c?.odSlot) {
+      const oa = String(odAct), or = String(odCharge >= 99 || odAct);
+      if (oa !== _lastCore.odAct) { _lastCore.odAct = oa; c.odSlot.dataset.active = oa; }
+      if (or !== _lastCore.odRdy) { _lastCore.odRdy = or; c.odSlot.dataset.ready = or; }
+    }
+    if (c?.odBar) {
+      const odH = `${Math.round(odAct ? (player.overdriveTimer / 8.0) * 100 : odCharge)}%`;
+      if (odH !== _lastCore.odH) { _lastCore.odH = odH; c.odBar.style.height = odH; }
+    }
     if (c?.magBadge) {
-      c.magBadge.style.display = (player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5)) ? 'inline-block' : 'none';
-      c.magBadge.dataset.tone = player.magLocked ? 'amber' : '';
+      const magDisp = (player.magLocked || (player.seabedClearanceM !== undefined && player.seabedClearanceM <= 6.5)) ? 'inline-block' : 'none';
+      const magTone = player.magLocked ? 'amber' : '';
+      if (magDisp !== _lastCore.magDisp) { _lastCore.magDisp = magDisp; c.magBadge.style.display = magDisp; }
+      if (magTone !== _lastCore.magTone) { _lastCore.magTone = magTone; c.magBadge.dataset.tone = magTone; }
     }
-    if (c?.ripBadge) c.ripBadge.style.display = lockScreenPos?.staggered ? 'inline-block' : 'none';
+    if (c?.ripBadge) {
+      const ripDisp = lockScreenPos?.staggered ? 'inline-block' : 'none';
+      if (ripDisp !== _lastCore.ripDisp) { _lastCore.ripDisp = ripDisp; c.ripBadge.style.display = ripDisp; }
+    }
   };
 
   const updateShelfAndRelicPill = ({ player, state, inLookDevMode = false, screen = 'PLAYING' } = {}) => {
     if (!hudEl || !player) return;
     const c = getCache();
     const info = deriveShelfAndRelicHudState(player, state);
-    if (c?.shelfEl) { c.shelfEl.textContent = info.shelfLabel; c.shelfEl.dataset.shelf = String(info.shelfIndex); }
-    if (c?.relicEl) { c.relicEl.textContent = info.relicText; c.relicEl.dataset.cursed = info.cursedTone; }
+    if (c?.shelfEl) {
+      if (info.shelfLabel !== _lastShelf.lbl) { _lastShelf.lbl = info.shelfLabel; c.shelfEl.textContent = info.shelfLabel; }
+      const idxS = String(info.shelfIndex);
+      if (idxS !== _lastShelf.idx) { _lastShelf.idx = idxS; c.shelfEl.dataset.shelf = idxS; }
+    }
+    if (c?.relicEl) {
+      if (info.relicText !== _lastShelf.rel) { _lastShelf.rel = info.relicText; c.relicEl.textContent = info.relicText; }
+      if (info.cursedTone !== _lastShelf.tone) { _lastShelf.tone = info.cursedTone; c.relicEl.dataset.cursed = info.cursedTone; }
+    }
     const bellEl = c?.bellEl;
     const showBell = Boolean(bellEl && info.nearDiveBell && !inLookDevMode && screen === 'PLAYING');
-    hudEl.dataset.divebellVisible = String(showBell);
-    if (bellEl) {
-      bellEl.style.display = showBell ? 'block' : 'none';
-      if (showBell) bellEl.textContent = info.diveBellPrompt;
+    const bellS = String(showBell);
+    if (bellS !== _lastShelf.bellShow) {
+      _lastShelf.bellShow = bellS;
+      hudEl.dataset.divebellVisible = bellS;
+      if (bellEl) bellEl.style.display = showBell ? 'block' : 'none';
+    }
+    if (bellEl && showBell && info.diveBellPrompt !== _lastShelf.bellTxt) {
+      _lastShelf.bellTxt = info.diveBellPrompt;
+      bellEl.textContent = info.diveBellPrompt;
     }
   };
 
@@ -224,33 +259,41 @@ export function createV3HudReticleController({ hudEl } = {}) {
     const { diamond, core, staggerBg, arc, threatTick, lockHpFill, lockDist, aimRet, muzzlePip } = c;
     const hasLock = Boolean(lockScreenPos && lockScreenPos.visible !== false && lockScreenPos.onScreen !== false && Number.isFinite(lockScreenPos.x) && Number.isFinite(lockScreenPos.y));
     const hasThreat = incomingThreatAngleRad != null && Number.isFinite(incomingThreatAngleRad) && !inLookDevMode && screen === 'PLAYING';
-    if (threatTick) { threatTick.setAttribute('transform', `rotate(${hasThreat ? Math.round((incomingThreatAngleRad * 180) / Math.PI) : 0} 36 36)`); threatTick.setAttribute('opacity', hasThreat ? '0.95' : '0'); }
-
-    // ONE authoritative center firing reticle (#ir-aim-reticle): tint by target/weak-node state + dynamic heat spread
-    if (aimRet) {
-      const aimState = lockScreenPos?.aimHitWeakNode ? 'weak' : lockScreenPos?.aimHitKind === 'enemy' ? 'enemy' : 'idle';
-      aimRet.dataset.aimState = aimState;
-      const heatSpread = Math.min(0.28, (Number(player?.weaponHeat) || 0) * 0.0024);
-      const fireSpread = (player?.primaryFireAnimTimer || 0) > 0 ? 0.14 : 0;
-      const scale = (1.0 + heatSpread + fireSpread).toFixed(3);
-      aimRet.style.transform = `translate(-50%, -50%) scale(${scale})`;
-      const dot = aimRet.querySelector('circle');
-      if (dot) dot.setAttribute('fill', aimState === 'weak' ? '#F43F5E' : aimState === 'enemy' ? '#F59E0B' : '#22D3EE');
+    if (threatTick) {
+      const thDeg = hasThreat ? `${Math.round((incomingThreatAngleRad * 180) / Math.PI)}` : '0';
+      const thOp = hasThreat ? '0.95' : '0';
+      if (thDeg !== _lastRet.threatDeg) { _lastRet.threatDeg = thDeg; threatTick.setAttribute('transform', `rotate(${thDeg} 36 36)`); }
+      if (thOp !== _lastRet.threatOp) { _lastRet.threatOp = thOp; threatTick.setAttribute('opacity', thOp); }
     }
 
-    // Subtle muzzle-obstruction pip shown ONLY when an obstacle blocks the offset gun barrel (<28m)
+    if (aimRet) {
+      const aimState = lockScreenPos?.aimHitWeakNode ? 'weak' : lockScreenPos?.aimHitKind === 'enemy' ? 'enemy' : 'idle';
+      if (aimState !== _lastAim.state) {
+        _lastAim.state = aimState;
+        aimRet.dataset.aimState = aimState;
+        const dotCol = aimState === 'weak' ? '#F43F5E' : aimState === 'enemy' ? '#F59E0B' : '#22D3EE';
+        if (dotCol !== _lastAim.dot) {
+          _lastAim.dot = dotCol;
+          const dot = c.aimDot || (c.aimDot = aimRet.querySelector('circle'));
+          if (dot) dot.setAttribute('fill', dotCol);
+        }
+      }
+      const heatSpread = Math.min(0.28, (Number(player?.weaponHeat) || 0) * 0.0024);
+      const fireSpread = (player?.primaryFireAnimTimer || 0) > 0 ? 0.14 : 0;
+      const scale = (1.0 + heatSpread + fireSpread).toFixed(2);
+      if (scale !== _lastAim.scale) { _lastAim.scale = scale; aimRet.style.transform = `translate(-50%, -50%) scale(${scale})`; }
+    }
+
     if (muzzlePip) {
       const mp = lockScreenPos?.muzzlePip;
       if (mp && mp.visible && Number.isFinite(mp.x) && Number.isFinite(mp.y) && !inLookDevMode && screen === 'PLAYING') {
-        muzzlePip.style.opacity = '0.88';
-        muzzlePip.style.left = `${Math.round(mp.x)}px`;
-        muzzlePip.style.top = `${Math.round(mp.y)}px`;
-      } else {
-        muzzlePip.style.opacity = '0';
-      }
+        const px = `${Math.round(mp.x)}px`, py = `${Math.round(mp.y)}px`;
+        if (_lastAim.pipOp !== '0.88') { _lastAim.pipOp = '0.88'; muzzlePip.style.opacity = '0.88'; }
+        if (px !== _lastAim.pipX) { _lastAim.pipX = px; muzzlePip.style.left = px; }
+        if (py !== _lastAim.pipY) { _lastAim.pipY = py; muzzlePip.style.top = py; }
+      } else if (_lastAim.pipOp !== '0') { _lastAim.pipOp = '0'; muzzlePip.style.opacity = '0'; }
     }
 
-    // World-locked target acquisition bracket (STRICTLY at target's exact projected screen coords — ZERO sideways teleport!)
     if (hasLock && !inLookDevMode && screen === 'PLAYING') {
       const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
       const vh = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
@@ -260,33 +303,48 @@ export function createV3HudReticleController({ hudEl } = {}) {
         _cachedSzW = vw; _cachedSzH = vh; _cachedSzAt = nowMs;
       }
       const sz = _cachedSzRect;
-      const szL = sz.width > 80 ? sz.left : 0;
-      const szT = sz.height > 80 ? sz.top : 0;
-      const lx = Math.max(szL + 36, Math.min((sz.width > 80 ? sz.right : vw) - 36, Number(lockScreenPos.x)));
-      const ly = Math.max(szT + 48, Math.min((sz.height > 80 ? sz.bottom : vh) - 64, Number(lockScreenPos.y)));
-      ret.style.opacity = '1';
-      ret.style.left = `${Math.round(lx - szL)}px`;
-      ret.style.top = `${Math.round(ly - szT)}px`;
-      [diamond, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
-      if (core) core.setAttribute('opacity', '0');
-      const pct = Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0));
-      arc?.setAttribute('stroke-dasharray', `${Math.round(pct * 108)} 176`);
-      arc?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#22D3EE');
-      diamond?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#F59E0B');
+      const szL = sz.width > 80 ? sz.left : 0, szT = sz.height > 80 ? sz.top : 0;
+      const lx = `${Math.round(Math.max(szL + 36, Math.min((sz.width > 80 ? sz.right : vw) - 36, Number(lockScreenPos.x))) - szL)}px`;
+      const ly = `${Math.round(Math.max(szT + 48, Math.min((sz.height > 80 ? sz.bottom : vh) - 64, Number(lockScreenPos.y))) - szT)}px`;
+      if (_lastRet.op !== '1') { _lastRet.op = '1'; ret.style.opacity = '1'; }
+      if (lx !== _lastRet.l) { _lastRet.l = lx; ret.style.left = lx; }
+      if (ly !== _lastRet.t) { _lastRet.t = ly; ret.style.top = ly; }
+      if (_lastRet.mode !== 'lock') {
+        _lastRet.mode = 'lock';
+        [diamond, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '1'));
+        if (core) core.setAttribute('opacity', '0');
+      }
+      const pctStr = `${Math.round(Math.max(0, Math.min(1, lockScreenPos.resonancePct ?? lockScreenPos.resonanceRatio ?? 0)) * 108)} 176`;
+      if (pctStr !== _lastRet.pct) { _lastRet.pct = pctStr; arc?.setAttribute('stroke-dasharray', pctStr); }
+      const stagS = String(Boolean(lockScreenPos.staggered));
+      if (stagS !== _lastRet.stag) {
+        _lastRet.stag = stagS;
+        arc?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#22D3EE');
+        diamond?.setAttribute('stroke', lockScreenPos.staggered ? '#EF4444' : '#F59E0B');
+        if (lockHpFill) lockHpFill.style.background = lockScreenPos.staggered ? '#EF4444' : '#F59E0B';
+      }
       if (lockHpFill) {
-        lockHpFill.style.width = `${Math.round(Math.max(0, Math.min(1, lockScreenPos.hpRatio ?? 1)) * 100)}%`;
-        lockHpFill.style.background = lockScreenPos.staggered ? '#EF4444' : '#F59E0B';
+        const hpW = `${Math.round(Math.max(0, Math.min(1, lockScreenPos.hpRatio ?? 1)) * 100)}%`;
+        if (hpW !== _lastRet.hpW) { _lastRet.hpW = hpW; lockHpFill.style.width = hpW; }
       }
       if (lockDist) {
-        lockDist.textContent = Number.isFinite(lockScreenPos.distM) ? `${Math.round(lockScreenPos.distM)}M` : '';
+        const dTxt = Number.isFinite(lockScreenPos.distM) ? `${Math.round(lockScreenPos.distM)}M` : '';
+        if (dTxt !== _lastRet.dist) { _lastRet.dist = dTxt; lockDist.textContent = dTxt; }
       }
     } else if (hasThreat) {
-      ret.style.opacity = '1'; ret.style.left = '50%'; ret.style.top = '50%';
-      [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '0'));
-      if (lockDist) lockDist.textContent = '';
-    } else {
+      if (_lastRet.op !== '1') { _lastRet.op = '1'; ret.style.opacity = '1'; }
+      if (_lastRet.l !== '50%') { _lastRet.l = '50%'; ret.style.left = '50%'; }
+      if (_lastRet.t !== '50%') { _lastRet.t = '50%'; ret.style.top = '50%'; }
+      if (_lastRet.mode !== 'threat') {
+        _lastRet.mode = 'threat';
+        [diamond, core, staggerBg, arc].forEach((n) => n && n.setAttribute('opacity', '0'));
+      }
+      if (lockDist && _lastRet.dist !== '') { _lastRet.dist = ''; lockDist.textContent = ''; }
+    } else if (_lastRet.op !== '0') {
+      _lastRet.op = '0';
+      _lastRet.mode = 'none';
       ret.style.opacity = '0';
-      if (lockDist) lockDist.textContent = '';
+      if (lockDist && _lastRet.dist !== '') { _lastRet.dist = ''; lockDist.textContent = ''; }
     }
   };
 

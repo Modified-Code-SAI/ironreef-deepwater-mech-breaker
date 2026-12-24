@@ -50,7 +50,7 @@ const GUIDANCE_CSS = `
 .ir-v4-wp-vdepth[data-vdir="down"] { color:#FBBF24; border-color:rgba(245,158,11,.55); }
 .ir-v4-wp-vdepth[data-vdir="level"] { color:#5EEAD4; border-color:rgba(45,212,191,.45); }
 .ir-v4-wp-dist { font-family:'Chakra Petch',sans-serif; font-size:12px; font-weight:700; letter-spacing:.08em; color:#E2F1F8; text-shadow:0 1px 4px rgba(0,0,0,.96); white-space:nowrap; }
-.ir-v4-status-chip { display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%) skewX(-4deg); padding:3px 11px; background:rgba(6,14,26,.80); border:1px solid rgba(34,211,238,.36); border-left:3px solid #22D3EE; color:#E0F2FE; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:.10em; white-space:nowrap; pointer-events:none; z-index:43; opacity:0; transition:opacity 180ms ease; }
+.ir-v4-status-chip { display:none; position:fixed; bottom:42px; left:50%; transform:translateX(-50%) skewX(-4deg); padding:3px 11px; background:rgba(6,14,26,.80); border:1px solid rgba(34,211,238,.36); border-left:3px solid #22D3EE; color:#E0F2FE; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:.10em; white-space:nowrap; pointer-events:none; z-index:43; opacity:0; transition:opacity 180ms ease; }
 .ir-v4-status-chip[data-tone="amber"] { border-left-color:#F59E0B; border-color:rgba(245,158,11,.50); color:#FEF3C7; }
 `;
 
@@ -229,7 +229,11 @@ export function createV4MissionGuidanceHud({ hudEl = null, onToggle = () => {}, 
   const wpDist = wpLayer.querySelector('#ir-v4-wp-dist');
 
   const hideGuidanceVisuals = () => { objPill.style.display = 'none'; wpLayer.style.display = 'none'; wpEl.style.display = 'none'; };
+  let lastChipKey = '';
   const setStatusChip = (text, tone = 'cyan') => {
+    const key = text ? `${tone}|${text}` : '';
+    if (key === lastChipKey) return;
+    lastChipKey = key;
     if (!text) { statusChip.style.opacity = '0'; statusChip.style.display = 'none'; return; }
     statusChip.dataset.tone = tone; statusChip.textContent = text; statusChip.style.display = 'block'; statusChip.style.opacity = '1';
   };

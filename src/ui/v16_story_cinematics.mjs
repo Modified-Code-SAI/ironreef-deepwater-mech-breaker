@@ -113,7 +113,7 @@ export function createV16StoryCinematics({
   el.setAttribute('aria-label', 'Ironreef Prologue Storyboard');
 
   const imgsHtml = PROLOGUE_PLATES.map((p, idx) =>
-    `<img class="ir-v16-story-img" data-plate="${idx}" src="${p.imgPath}" alt="${p.title}" data-active="false"/>`).join('');
+    `<img class="ir-v16-story-img" data-plate="${idx}" data-src="${p.imgPath}" alt="${p.title}" data-active="false"/>`).join('');
   const motesHtml = Array.from({ length: 6 }, (_, i) =>
     `<span class="ir-v16-mote" style="left:${12 + i * 15}%;top:${55 + (i % 3) * 14}%;animation-delay:${i * -1.4}s;"></span>`).join('');
   const dotsHtml = PROLOGUE_PLATES.map((_, i) => `<span class="ir-v16-story-dot" data-dot="${i}" data-on="false"></span>`).join('');
@@ -164,6 +164,7 @@ export function createV16StoryCinematics({
 
     refs.imgs.forEach((im, i) => {
       const on = i === idx;
+      if ((on || i === idx + 1) && !im.getAttribute('src') && im.dataset.src) im.src = im.dataset.src;
       im.dataset.active = String(on);
       if (on && !isReduced) {
         im.style.transition = 'opacity 540ms ease';
@@ -214,9 +215,10 @@ export function createV16StoryCinematics({
     if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected !== false) {
       try { prevFocus.focus({ preventScroll: true }); } catch (_) {}
     }
-    const cb = activeFinishCb || onFinish;
+    const cb = activeFinishCb;
     activeFinishCb = null;
-    try { cb({ skipped }); } catch (_) {}
+    if (typeof onFinish === 'function') { try { onFinish({ skipped }); } catch (_) {} }
+    if (typeof cb === 'function' && cb !== onFinish) { try { cb({ skipped }); } catch (_) {} }
   }
 
   const onKeyDown = (ev) => {

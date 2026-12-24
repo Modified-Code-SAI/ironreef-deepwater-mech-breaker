@@ -1525,9 +1525,11 @@ export class OceanVFXSystem {
   /**
    * Update 64-segment cavitation ribbon wake behind homing torpedoes or harpoon darts (zero-GC pooled).
    */
-  updateProjectileWake(projId, scenePos, velDir, { hex = '#38bdf8', edgeHex = '#ffffff', halfWidth = 0.24 } = {}) {
+  updateProjectileWake(projId, scenePos, velDir, { hex = null, colorHex = null, edgeHex = '#ffffff', halfWidth = null, width = null } = {}) {
+    const resolvedHex = hex || colorHex || '#38bdf8';
+    const rawW = halfWidth != null ? halfWidth : (width != null ? width * 0.5 : 0.24);
     // Sleek supercavitating vapor thread (55% tighter than v8 to prevent fuzzy corner smears)
-    halfWidth = Math.min(Number(halfWidth) || 0.11, projId && String(projId).includes('torp') ? 0.14 : 0.11);
+    halfWidth = Math.min(Number(rawW) || 0.11, projId && String(projId).includes('torp') ? 0.14 : 0.11);
     let rec = this._projectileWakes.get(projId);
     if (!rec) {
       let trail = this._freeProjectileWakes.pop();
@@ -1548,13 +1550,13 @@ export class OceanVFXSystem {
           trail = new SlashRibbonTrail(this.root, {
             controlPoints: 10,
             renderSegments: 64,
-            hex,
+            hex: resolvedHex,
             edgeHex,
           });
         }
       }
       trail.pushSample(_vA, _vB, false);
-      if (trail.mesh?.material?.color) trail.mesh.material.color.set(hex);
+      if (trail.mesh?.material?.color) trail.mesh.material.color.set(resolvedHex);
       if (trail.edgeMesh?.material?.color) trail.edgeMesh.material.color.set(edgeHex).multiplyScalar(1.45);
       rec = {
         trail,
@@ -1763,7 +1765,19 @@ export class OceanVFXSystem {
 
   rebindEntityAttachments(oldId, newId) {
     if (!oldId || !newId || oldId === newId) return;
-    for (const map of [this._floodlights, this._thrusters, this._auras]) {
+    if (this._floodlights?.has(oldId)) {
+      const rec = this._floodlights.get(oldId);
+      if (rec.hasSpotLights && this._spotLightPool) {
+        if (rec.leftPoolId) this._spotLightPool.release(rec.leftPoolId);
+        if (rec.rightPoolId) this._spotLightPool.release(rec.rightPoolId);
+        rec.leftPoolId = `${newId}:L`;
+        rec.rightPoolId = `${newId}:R`;
+        rec.priority = newId === 'p1' ? 10 : 1;
+      }
+      this._floodlights.delete(oldId);
+      this._floodlights.set(newId, rec);
+    }
+    for (const map of [this._thrusters, this._auras]) {
       if (!map || !map.has(oldId)) continue;
       const rec = map.get(oldId);
       map.delete(oldId);
@@ -3287,6 +3301,7 @@ export class OceanVFXSystem {
     for (const pair of this._mechWakes.values()) {
       shiftTrail(pair.left);
       shiftTrail(pair.right);
+      if (Number.isFinite(pair.lastX)) { pair.lastX -= dx; pair.lastY -= dy; pair.lastZ -= dz; }
     }
     for (const rec of this._projectileWakes.values()) {
       shiftTrail(rec.trail);
@@ -3391,7 +3406,8 @@ export class OceanVFXSystem {
       showTemp(this.vfxPool.points);
       if (this.vfxPool.rings?.[0]?.mesh) { showTemp(this.vfxPool.rings[0].mesh); moveTemp(this.vfxPool.rings[0].mesh, 0.15); }
       if (this.vfxPool.telegraphs?.[0]?.group) { showTemp(this.vfxPool.telegraphs[0].group); moveTemp(this.vfxPool.telegraphs[0].group, 0.15); }
-      if (this.vfxPool.slashArcs?.[0]?.mesh) { showTemp(this.vfxPool.slashArcs[0].mesh); moveTemp(this.vfxPool.slashArcs[0].mesh, 0.15); }
+      if (this.vfxPool.crescents?.[0]?.mesh) { showTemp(this.vfxPool.crescents[0].mesh); moveTemp(this.vfxPool.crescents[0].mesh, 0.15); }
+      if (this.vfxPool.flares?.[0]?.mesh) { showTemp(this.vfxPool.flares[0].mesh); moveTemp(this.vfxPool.flares[0].mesh, 0.15); }
     }
     if (this._freeProjectileWakes?.[0]) {
       const wake = this._freeProjectileWakes[0];
@@ -3722,7 +3738,7 @@ export class OceanVFXSystem {
 
   resetMatchState() {
     for (const w of this._mechWakes.values()) {
-      try { w.left?.pushSample?.(null, null, false); w.right?.pushSample?.(null, null, false); w.lastPos = null; } catch (_) {}
+      try { w.left?.pushSample?.(null, null, false); w.right?.pushSample?.(null, null, false); w.lastX = NaN; w.lastY = NaN; w.lastZ = NaN; } catch (_) {}
     }
     for (const pw of this._projectileWakes.values()) {
       try {

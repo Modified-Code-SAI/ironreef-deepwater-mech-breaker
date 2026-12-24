@@ -52,7 +52,7 @@ export const SCATTER_VARIANT_KEYS = Object.freeze([
   'sponge_rubble',
 ]);
 
-export function computeDesiredChunkList(focusWorldX, focusWorldZ, { rootRadius = 3, lodSpecs = OCEAN_LOD_SPECS } = {}) {
+export function computeDesiredChunkList(focusWorldX, focusWorldZ, { rootRadius = 3, lodSpecs = OCEAN_LOD_SPECS, activeKeys = null, hysteresisRatio = 1.12 } = {}) {
   const rootSize = lodSpecs[lodSpecs.length - 1].size;
   const rootCx = Math.floor(focusWorldX / rootSize);
   const rootCz = Math.floor(focusWorldZ / rootSize);
@@ -63,7 +63,15 @@ export function computeDesiredChunkList(focusWorldX, focusWorldZ, { rootRadius =
     const centerX = (cx + 0.5) * spec.size;
     const centerZ = (cz + 0.5) * spec.size;
     const dist = Math.hypot(centerX - focusWorldX, centerZ - focusWorldZ);
-    if (lod > 0 && dist < spec.splitDist) {
+    const key = `${lod}:${cx}:${cz}`;
+    let threshold = spec.splitDist;
+    if (lod > 0 && activeKeys && typeof activeKeys.has === 'function') {
+      const childLod = lod - 1, bcx = cx * 2, bcz = cz * 2;
+      if (activeKeys.has(`${childLod}:${bcx}:${bcz}`) || activeKeys.has(`${childLod}:${bcx + 1}:${bcz}`)) {
+        threshold *= hysteresisRatio;
+      }
+    }
+    if (lod > 0 && dist < threshold) {
       const childLod = lod - 1, baseCx = cx * 2, baseCz = cz * 2;
       visit(childLod, baseCx, baseCz);
       visit(childLod, baseCx + 1, baseCz);
@@ -71,7 +79,7 @@ export function computeDesiredChunkList(focusWorldX, focusWorldZ, { rootRadius =
       visit(childLod, baseCx + 1, baseCz + 1);
       return;
     }
-    leaves.push({ key: `${lod}:${cx}:${cz}`, lod, cx, cz, size: spec.size, segments: spec.segments, worldCenterX: centerX, worldCenterZ: centerZ, dist });
+    leaves.push({ key, lod, cx, cz, size: spec.size, segments: spec.segments, worldCenterX: centerX, worldCenterZ: centerZ, dist });
   };
 
   for (let dz = -rootRadius; dz <= rootRadius; dz++) {

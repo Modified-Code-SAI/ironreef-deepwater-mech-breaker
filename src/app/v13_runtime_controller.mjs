@@ -41,6 +41,7 @@ export function createV13RuntimeController({
       g.gain.linearRampToValueAtTime(gain, now + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
       osc.connect(g); g.connect(dest);
+      osc.onended = () => { try { osc.disconnect(); g.disconnect(); } catch (_) {} };
       osc.start(now); osc.stop(now + 0.26);
     } catch (_) {}
   }

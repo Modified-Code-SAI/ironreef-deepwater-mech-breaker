@@ -205,90 +205,69 @@ export function buildAudioWaveformSvg(seedStr = 'log', accentHex = '#22D3EE', wi
  * Fast 520x310 directional hillshaded bathymetric sonar canvas baker (4x faster than 1040x620!).
  * Draws NW sunlight relief shading + major 30m / minor 10m contour isolines + subtle sonar grid.
  */
+function shadeBathymetryRows(data, depths, yStart, yEnd, w, h, stepX, stepZ) {
+  const lx = -0.62, ly = 0.52, lz = -0.59;
+  for (let y = yStart; y < yEnd; y++) {
+    const y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
+    for (let x = 0; x < w; x++) {
+      const x0 = x > 0 ? x - 1 : 0, x1 = x < w - 1 ? x + 1 : w - 1, d = depths[y * w + x];
+      const dhdx = -(depths[y * w + x1] - depths[y * w + x0]) / (2 * stepX), dhdz = -(depths[y1 * w + x] - depths[y0 * w + x]) / (2 * stepZ);
+      const nx = -dhdx * 2.2, nz = -dhdz * 2.2, nLen = Math.hypot(nx, 1.0, nz) || 1;
+      const shade = 0.62 + Math.max(0, Math.min(1, (nx * lx + ly + nz * lz) / nLen)) * 0.68, t = Math.min(1, d / 1800);
+      let r = (10 + (1 - t) * 30) * shade, g = (22 + (1 - t) * 114) * shade, b = (58 + (1 - t) * 110) * shade;
+      const dCont = Math.max(0, d + Math.sin(x * 0.14 + y * 0.09) * Math.cos(x * 0.07 - y * 0.13) * 2.4);
+      const dGrad = Math.max(0.55, Math.hypot(dhdx, dhdz) * Math.max(stepX, stepZ));
+      const wMaj = Math.max(0, 1 - Math.min(dCont % 120, 120 - (dCont % 120)) / (dGrad * 1.4));
+      const wMin = Math.max(0, 1 - Math.min(dCont % 40, 40 - (dCont % 40)) / (dGrad * 1.0));
+      if (wMaj > 0) { r += (d > 900 ? 28 : 30) * wMaj; g += (d > 900 ? 46 : 88) * wMaj; b += (d > 900 ? 88 : 106) * wMaj; }
+      else if (wMin > 0) { r += 10 * wMin; g += 24 * wMin; b += 36 * wMin; }
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(r))); data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b))); data[idx + 3] = 255;
+    }
+  }
+}
+
+function finalizeBathymetryCanvas(off, octx, img, w, h) {
+  octx.putImageData(img, 0, 0);
+  octx.strokeStyle = 'rgba(103,232,249,0.10)'; octx.lineWidth = 1;
+  for (let gx = Math.round(w / 8); gx < w; gx += Math.round(w / 8)) { octx.beginPath(); octx.moveTo(gx, 0); octx.lineTo(gx, h); octx.stroke(); }
+  for (let gy = Math.round(h / 6); gy < h; gy += Math.round(h / 6)) { octx.beginPath(); octx.moveTo(0, gy); octx.lineTo(w, gy); octx.stroke(); }
+  return off;
+}
+
 export function bakeHillshadedBathymetryCanvas(bounds, seed = 1337, w = 520, h = 310) {
   if (typeof document === 'undefined') return null;
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const octx = off.getContext('2d');
-  const depths = new Float32Array(w * h);
-
-  const spanX = bounds.maxX - bounds.minX;
-  const spanZ = bounds.maxZ - bounds.minZ;
+  const off = document.createElement('canvas'); off.width = w; off.height = h;
+  const octx = off.getContext('2d'), depths = new Float32Array(w * h);
+  const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ;
   for (let y = 0; y < h; y++) {
-    const wz = bounds.minZ + (y / h) * spanZ;
-    const row = y * w;
-    for (let x = 0; x < w; x++) {
-      const wx = bounds.minX + (x / w) * spanX;
-      depths[row + x] = Math.max(0, -sampleSeabedHeight(wx, wz, seed));
-    }
+    const wz = bounds.minZ + (y / h) * spanZ, row = y * w;
+    for (let x = 0; x < w; x++) depths[row + x] = Math.max(0, -sampleSeabedHeight(bounds.minX + (x / w) * spanX, wz, seed));
   }
-
   const img = octx.createImageData(w, h);
-  const data = img.data;
-  // NW sunlight vector normalized
-  const lx = -0.62;
-  const ly = 0.52;
-  const lz = -0.59;
-  const stepX = spanX / w;
-  const stepZ = spanZ / h;
+  shadeBathymetryRows(img.data, depths, 0, h, w, h, spanX / w, spanZ / h);
+  return finalizeBathymetryCanvas(off, octx, img, w, h);
+}
 
-  for (let y = 0; y < h; y++) {
-    const y0 = y > 0 ? y - 1 : 0;
-    const y1 = y < h - 1 ? y + 1 : h - 1;
-    for (let x = 0; x < w; x++) {
-      const x0 = x > 0 ? x - 1 : 0;
-      const x1 = x < w - 1 ? x + 1 : w - 1;
-      const d = depths[y * w + x];
-      const dhdx = -(depths[y * w + x1] - depths[y * w + x0]) / (2 * stepX);
-      const dhdz = -(depths[y1 * w + x] - depths[y0 * w + x]) / (2 * stepZ);
-      const nx = -dhdx * 2.2;
-      const ny = 1.0;
-      const nz = -dhdz * 2.2;
-      const nLen = Math.hypot(nx, ny, nz) || 1;
-      const ndotl = Math.max(0, Math.min(1, (nx * lx + ny * ly + nz * lz) / nLen));
-      const shade = 0.62 + ndotl * 0.68;
-
-      const t = Math.min(1, d / 1800);
-      let r = (10 + (1 - t) * 30) * shade;
-      let g = (22 + (1 - t) * 114) * shade;
-      let b = (58 + (1 - t) * 110) * shade;
-
-      // Slope-normalized anti-aliased 120m major & 40m minor contour isolines across 0..1850m abyss
-      const ridgePerturb = (Math.sin(x * 0.14 + y * 0.09) * Math.cos(x * 0.07 - y * 0.13)) * 2.4;
-      const dCont = Math.max(0, d + ridgePerturb);
-      const dGrad = Math.max(0.55, Math.hypot(dhdx, dhdz) * Math.max(stepX, stepZ));
-      const distMaj = Math.min(dCont % 120, 120 - (dCont % 120));
-      const distMin = Math.min(dCont % 40, 40 - (dCont % 40));
-      const wMaj = Math.max(0, 1 - distMaj / (dGrad * 1.4));
-      const wMin = Math.max(0, 1 - distMin / (dGrad * 1.0));
-      if (wMaj > 0) {
-        r += (d > 900 ? 28 : 30) * wMaj;
-        g += (d > 900 ? 46 : 88) * wMaj;
-        b += (d > 900 ? 88 : 106) * wMaj;
-      } else if (wMin > 0) {
-        r += 10 * wMin;
-        g += 24 * wMin;
-        b += 36 * wMin;
-      }
-
-      const idx = (y * w + x) * 4;
-      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
-      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
-      data[idx + 3] = 255;
+export async function bakeHillshadedBathymetryCanvasAsync(bounds, seed = 1337, w = 240, h = 144, { rowsPerSlice = 16 } = {}) {
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas'); off.width = w; off.height = h;
+  const octx = off.getContext('2d'), depths = new Float32Array(w * h);
+  const spanX = bounds.maxX - bounds.minX, spanZ = bounds.maxZ - bounds.minZ, slice = Math.max(4, rowsPerSlice | 0);
+  const yieldRaf = () => (typeof requestAnimationFrame === 'function' ? new Promise((r) => requestAnimationFrame(() => r())) : Promise.resolve());
+  for (let y0 = 0; y0 < h; y0 += slice) {
+    const yEnd = Math.min(h, y0 + slice);
+    for (let y = y0; y < yEnd; y++) {
+      const wz = bounds.minZ + (y / h) * spanZ, row = y * w;
+      for (let x = 0; x < w; x++) depths[row + x] = Math.max(0, -sampleSeabedHeight(bounds.minX + (x / w) * spanX, wz, seed));
     }
+    await yieldRaf();
   }
-  octx.putImageData(img, 0, 0);
-
-  // Subtle nautical sonar graticule
-  octx.strokeStyle = 'rgba(103,232,249,0.10)';
-  octx.lineWidth = 1;
-  for (let gx = Math.round(w / 8); gx < w; gx += Math.round(w / 8)) {
-    octx.beginPath(); octx.moveTo(gx, 0); octx.lineTo(gx, h); octx.stroke();
+  const img = octx.createImageData(w, h);
+  for (let y0 = 0; y0 < h; y0 += slice) {
+    shadeBathymetryRows(img.data, depths, y0, Math.min(h, y0 + slice), w, h, spanX / w, spanZ / h);
+    await yieldRaf();
   }
-  for (let gy = Math.round(h / 6); gy < h; gy += Math.round(h / 6)) {
-    octx.beginPath(); octx.moveTo(0, gy); octx.lineTo(w, gy); octx.stroke();
-  }
-  return off;
+  return finalizeBathymetryCanvas(off, octx, img, w, h);
 }

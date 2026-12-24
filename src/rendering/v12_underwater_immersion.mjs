@@ -9,7 +9,7 @@ import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 
 const STREAK_COUNT = 32;
 const PLANKTON_COUNT = 260;
-const RIBBON_SEGS = 56;
+const RIBBON_SEGS = 28;
 const GATE_COUNT = 14;
 const _dummy = new THREE.Object3D();
 const _quat = new THREE.Quaternion();
@@ -79,7 +79,7 @@ export function createV12UnderwaterImmersion(scene) {
       void main() {
         vec3 p = position;
         p.x += sin(uTime * 0.42 + aPhase) * 0.85;
-        p.y += mod(uTime * 0.35 + aPhase * 3.0, 36.0) - 18.0;
+        p.y = mod(p.y + uTime * 0.35 + aPhase * 3.0 + 18.0, 36.0) - 18.0;
         p.z += cos(uTime * 0.38 + aPhase * 1.3) * 0.85;
         vTwinkle = 0.45 + 0.55 * sin(uTime * 2.1 + aPhase * 5.0);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -120,7 +120,7 @@ export function createV12UnderwaterImmersion(scene) {
       uColor: { value: new THREE.Color('#f59e0b') },
       uTime: { value: 0 },
     },
-    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalMatrix * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float rim = pow(max(0.0001, clamp(abs(dot(vN, vV)), 0.0, 1.0)), 1.8); float vert = pow(max(0.0001, 1.0 - vUv.y), 2.1) * smoothstep(0.0, 0.12, vUv.y); float pulse = 0.72 + 0.28 * sin(uTime * 3.0 - vUv.y * 8.0); gl_FragColor = vec4(uColor, rim * vert * pulse * 0.13); }`,
   });
   const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
@@ -282,15 +282,14 @@ void main(){
       const dx = waypoint.worldPos[0] - player.pos[0], dy = waypoint.worldPos[1] - player.pos[1], dz = waypoint.worldPos[2] - player.pos[2];
       const totalD = Math.max(1, Math.hypot(dx, dy, dz)), span = Math.min(1, 96 / totalD);
       const yaw = Number(player.yaw) || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rgtX = Math.cos(yaw), rgtZ = -Math.sin(yaw);
-      const movedRib = Math.hypot(player.pos[0] - lastRibX, player.pos[1] - lastRibY, player.pos[2] - lastRibZ) > 0.45
+      const movedRib = Math.hypot(player.pos[0] - lastRibX, player.pos[1] - lastRibY, player.pos[2] - lastRibZ) > 1.4
         || Math.abs(waypoint.worldPos[0] - lastRibWpX) > 0.5 || Math.abs(waypoint.worldPos[2] - lastRibWpZ) > 0.5
         || ox !== lastRibOx || oz !== lastRibOz;
       if (movedRib) {
         lastRibX = player.pos[0]; lastRibY = player.pos[1]; lastRibZ = player.pos[2]; lastRibWpX = waypoint.worldPos[0]; lastRibWpZ = waypoint.worldPos[2]; lastRibOx = ox; lastRibOz = oz;
-        // Sweeping seafloor-hugging golden chevron pathfinder gliding cleanly along open center sunlit sand toward GOAL!
         const hLen = Math.max(0.01, Math.hypot(dx, dz)), dirX = dx / hLen, dirZ = dz / hLen;
-        const p0x = player.pos[0] + fx * 3.4 + rgtX * 1.45, p0z = player.pos[2] + fz * 3.4 + rgtZ * 1.45;
-        const p1x = player.pos[0] + fx * 11.5 + rgtX * 0.75, p1z = player.pos[2] + fz * 11.5 + rgtZ * 0.75;
+        const p0x = player.pos[0] + fx * 5.2, p0z = player.pos[2] + fz * 5.2;
+        const p1x = player.pos[0] + fx * 12.5 + rgtX * 0.4, p1z = player.pos[2] + fz * 12.5 + rgtZ * 0.4;
         const p3x = player.pos[0] + dx * span, p3z = player.pos[2] + dz * span;
         const p2x = player.pos[0] + fx * 22.0 + dirX * Math.min(34.0, totalD * 0.42), p2z = player.pos[2] + fz * 22.0 + dirZ * Math.min(34.0, totalD * 0.42);
         for (let i = 0; i <= RIBBON_SEGS; i++) {
@@ -318,8 +317,9 @@ void main(){
         const u = 0.02 + (((i / GATE_COUNT) + elapsedSec * 0.14) % 1) * 0.88;
         const fIdx = Math.min(RIBBON_SEGS - 1, Math.floor(u * RIBBON_SEGS));
         const a = pathPts[fIdx], b = pathPts[fIdx + 1];
-        const nearPlayer = Math.hypot(a[0] - px, a[2] - pz) < 2.6;
-        _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+        const nearPlayer = Math.hypot(a[0] - px, a[2] - pz) < 3.6;
+        _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        if (_dir.lengthSq() > 1e-6) _dir.normalize(); else _dir.set(0, 0, 1);
         _quat.setFromUnitVectors(_fwd, _dir);
         _dummy.position.set(a[0], a[1] + 0.22, a[2]); _dummy.quaternion.copy(_quat);
         _dummy.scale.setScalar(nearPlayer ? 0.0001 : 0.96 + 0.28 * Math.sin(u * Math.PI));
@@ -331,10 +331,11 @@ void main(){
     }
   }
 
+  const reset = () => { trailTimer = 0; lastRibX = lastRibY = lastRibZ = lastRibWpX = lastRibWpZ = lastRibOx = lastRibOz = 1e9; ribMesh.visible = false; gateMesh.visible = false; beaconGroup.visible = false; };
   function dispose() {
     scene.remove(root);
     streakGeo.dispose(); streakMat.dispose(); pGeo.dispose(); pMat.dispose(); beaconGeo.dispose(); beaconMat.dispose();
     ringGeo.dispose(); ringMat.dispose(); ringB.material.dispose(); ribGeo.dispose(); ribMat.dispose(); gateGeo.dispose(); gateMat.dispose();
   }
-  return { root, triggerBreadcrumbTrail, update, dispose, getTrailState: () => ({ active: trailTimer > 0, ribVisible: ribMesh.visible, gateVisible: gateMesh.visible, trailTimer, worldPts: pathPts.filter((_, i) => i % 5 === 0).map((p) => [p[0], p[1], p[2]]) }) };
+  return { root, triggerBreadcrumbTrail, update, reset, dispose, getTrailState: () => ({ active: trailTimer > 0, ribVisible: ribMesh.visible, gateVisible: gateMesh.visible, trailTimer, worldPts: pathPts.filter((_, i) => i % 3 === 0).map((p) => [p[0], p[1], p[2]]) }) };
 }

@@ -46,7 +46,10 @@ export function buildMergedScatterTemplate(root, THREE, {
 
   const parts = [];
   const materials = [];
+  const matDedup = new Map();
   let totalVerts = 0;
+  let anyColor = false;
+  let anyUv1 = false;
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
@@ -73,9 +76,15 @@ export function buildMergedScatterTemplate(root, THREE, {
     const pArr = nonIdx.getAttribute('position');
     const nArr = nonIdx.getAttribute('normal');
     const uvAttr = nonIdx.getAttribute('uv');
+    const uv1Attr = nonIdx.getAttribute('uv1') || nonIdx.getAttribute('uv2');
+    const colAttr = nonIdx.getAttribute('color');
+    if (colAttr) anyColor = true;
+    if (uv1Attr) anyUv1 = true;
     const posF32 = pArr.array instanceof Float32Array ? pArr.array : toFlatFloat32(pArr, 3);
     const nrmF32 = nArr.array instanceof Float32Array ? nArr.array : toFlatFloat32(nArr, 3);
     const uvF32 = uvAttr ? toFlatFloat32(uvAttr, 2) : new Float32Array(pArr.count * 2);
+    const uv1F32 = uv1Attr ? toFlatFloat32(uv1Attr, 2) : null;
+    const colF32 = colAttr ? toFlatFloat32(colAttr, 4) : null;
 
     for (let i = 0; i < pArr.count; i++) {
       const vx = posF32[i * 3], vy = posF32[i * 3 + 1], vz = posF32[i * 3 + 2];
@@ -85,30 +94,36 @@ export function buildMergedScatterTemplate(root, THREE, {
     }
 
     const rawMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const mat = rawMat.clone();
-    if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
-      if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.06);
-      if (typeof mat.roughness === 'number') {
-        mat.roughness = mat.roughnessMap ? 0.96 : 0.72;
+    const matKey = rawMat?.uuid || rawMat?.name || `__m${m}`;
+    let matIdx = matDedup.get(matKey);
+    if (matIdx === undefined) {
+      const mat = rawMat.clone();
+      if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
+        if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.06);
+        if (typeof mat.roughness === 'number') {
+          mat.roughness = mat.roughnessMap ? 0.96 : 0.72;
+        }
+        mat.envMapIntensity = 0.42;
       }
-      mat.envMapIntensity = 0.42;
-    }
-    if (typeof ensureImmutablePbrPlaceholders === 'function') {
-      ensureImmutablePbrPlaceholders(mat, { anisotropy: maxAnisotropy });
-    }
-    if (sharedUniforms && UwShader?.applyUnderwaterObjectShader) {
-      UwShader.applyUnderwaterObjectShader(mat, sharedUniforms, {
-        causticIntensity: 0.60,
-        sonarBoost: 1.12,
-        sandSkirtHeight: 0.72,
-      });
+      if (typeof ensureImmutablePbrPlaceholders === 'function') {
+        ensureImmutablePbrPlaceholders(mat, { anisotropy: maxAnisotropy });
+      }
+      if (sharedUniforms && UwShader?.applyUnderwaterObjectShader) {
+        UwShader.applyUnderwaterObjectShader(mat, sharedUniforms, {
+          causticIntensity: 0.60,
+          sonarBoost: 1.12,
+          sandSkirtHeight: 0.72,
+        });
+      }
+      matIdx = materials.length;
+      matDedup.set(matKey, matIdx);
+      materials.push(mat);
     }
 
     const start = totalVerts;
     const count = pArr.count;
     totalVerts += count;
-    parts.push({ posF32, nrmF32, uvF32, start, count, matIdx: materials.length });
-    materials.push(mat);
+    parts.push({ posF32, nrmF32, uvF32, uv1F32, colF32, start, count, matIdx });
     nonIdx.dispose();
   }
 
@@ -118,6 +133,9 @@ export function buildMergedScatterTemplate(root, THREE, {
   const outPos = new Float32Array(totalVerts * 3);
   const outNrm = new Float32Array(totalVerts * 3);
   const outUv = new Float32Array(totalVerts * 2);
+  const outUv1 = anyUv1 ? new Float32Array(totalVerts * 2) : null;
+  const outCol = anyColor ? new Float32Array(totalVerts * 4) : null;
+  if (outCol) outCol.fill(1.0);
   const merged = new THREE.BufferGeometry();
 
   for (let i = 0; i < parts.length; i++) {
@@ -125,6 +143,8 @@ export function buildMergedScatterTemplate(root, THREE, {
     outPos.set(p.posF32, p.start * 3);
     outNrm.set(p.nrmF32, p.start * 3);
     outUv.set(p.uvF32, p.start * 2);
+    if (outUv1) outUv1.set(p.uv1F32 || p.uvF32, p.start * 2);
+    if (outCol && p.colF32) outCol.set(p.colF32, p.start * 4);
     if (shiftY !== 0) {
       const end3 = (p.start + p.count) * 3;
       for (let v = p.start * 3 + 1; v < end3; v += 3) outPos[v] += shiftY;
@@ -135,6 +155,8 @@ export function buildMergedScatterTemplate(root, THREE, {
   merged.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(outNrm, 3));
   merged.setAttribute('uv', new THREE.BufferAttribute(outUv, 2));
+  if (outUv1) merged.setAttribute('uv1', new THREE.BufferAttribute(outUv1, 2));
+  if (outCol) merged.setAttribute('color', new THREE.BufferAttribute(outCol, 4));
   merged.computeBoundingBox();
   merged.computeBoundingSphere();
 

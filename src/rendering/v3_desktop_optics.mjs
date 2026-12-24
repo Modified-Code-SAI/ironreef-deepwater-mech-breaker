@@ -16,7 +16,7 @@ export const DESKTOP_OPTICS_PROFILES = Object.freeze({
     shadowFrustumHalf: 52,
     shadowBias: -0.00040,
     shadowNormalBias: 0.028,
-    maxDpr: 1.5,
+    maxDpr: 1.35,
     godRayBoost: 1.02,
     floodDustBoost: 0.96,
     bloomThreshold: 1.08,
@@ -194,8 +194,8 @@ export function applyV3DesktopOpticsTier({
   if (activeRenderer) {
     if (activeRenderer.shadowMap) {
       activeRenderer.shadowMap.enabled = true;
-      if (THREE?.PCFSoftShadowMap) {
-        activeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (THREE?.PCFShadowMap !== undefined) {
+        activeRenderer.shadowMap.type = THREE.PCFShadowMap;
       }
     }
     const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
@@ -266,12 +266,12 @@ export function applyV3DesktopOpticsTier({
     sharedUniforms.uEnableGodRays.value = 1.0;
   }
 
-  // 4. Scale world chunk LOD & organic flora clusters to selected desktop tier
+  // 4. Scale world chunk LOD & organic flora clusters to selected desktop tier (without double RT resize!)
   if (chunkManager?.setQualityTier) {
     chunkManager.setQualityTier(profile.chunkTier);
   }
   if (pipeline?.setQualityTier) {
-    pipeline.setQualityTier(profile.chunkTier);
+    pipeline.setQualityTier(profile.chunkTier, { skipResize: true });
   }
 
   return {

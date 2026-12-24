@@ -242,7 +242,7 @@ export function stepV14EventsAndRift(state, dt, events = [], { isHumanPlay = tru
       events.push({ kind: 'v14_event_expired', id: ae.id, title: ae.title });
       v14.activeEvent = null;
     }
-  } else if (isHumanPlay && !v14.riftActive && !state.v8Campaign?.active) {
+  } else if (isHumanPlay && !v14.riftActive) {
     v14.cooldownSec = Math.max(0, v14.cooldownSec - dt);
     if (v14.cooldownSec <= 0 && (state.timeSec || 0) > 65) {
       const res = triggerV14WorldEvent(state);

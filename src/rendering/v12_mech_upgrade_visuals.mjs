@@ -204,7 +204,7 @@ export function attachV12MechUpgradeRig(mechRoot, frameId = 'breaker') {
     lampLensMat = mkMat(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending,
       uniforms: { uPulse: { value: 1.0 } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalMatrix * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform float uPulse; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(dot(vN, vV), 0.0, 1.0); float core = pow(max(0.0001, ndv), 2.8); float rim = pow(max(0.0001, 1.0 - ndv), 2.8); vec3 col = mix(vec3(0.76, 0.42, 0.12), vec3(0.92, 0.78, 0.48), core) + vec3(0.22, 0.50, 0.66) * rim * 0.14; float a = clamp((0.14 + 0.24 * core + 0.06 * rim) * uPulse, 0.0, 0.40); gl_FragColor = vec4(col * (0.28 + 0.10 * uPulse), a); }`,
     }));
 

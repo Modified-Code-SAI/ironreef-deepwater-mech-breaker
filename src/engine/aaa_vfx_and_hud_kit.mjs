@@ -16,6 +16,8 @@
 
 import * as THREE from 'three';
 
+const _poolColorTmp = new THREE.Color();
+
 export function createFeatheredImpactFlareTexture(rays = 12, size = 256) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -86,6 +88,7 @@ export class AAAVFXPool {
     this.pLife = new Float32Array(maxParticles);
     this.pMaxLife = new Float32Array(maxParticles);
     this.pGrav = new Float32Array(maxParticles);
+    this._particlesDirty = true;
 
     for (let i = 0; i < maxParticles; i++) {
       this.pPos[i * 3 + 1] = -9999;
@@ -220,7 +223,8 @@ export class AAAVFXPool {
     lifeSec = 0.55,
     gravity = -12.0,
   } = {}) {
-    const c = new THREE.Color(hex);
+    const c = _poolColorTmp.set(hex);
+    this._particlesDirty = true;
     // Clamp finite HDR multiplier <= 10.0 so bloom stays crisp and NaN-free
     const boost = Math.min(Math.max(hdrBoost, 0.2), 10.0);
     const cr = c.r * boost;
@@ -320,14 +324,18 @@ export class AAAVFXPool {
   }
 
   update(dt) {
-    // Update particles
+    // Update particles (skip GPU buffer uploads when pool is idle!)
+    let anyActive = false;
+    let diedThisFrame = false;
     for (let i = 0; i < this.maxParticles; i++) {
       if (this.pLife[i] <= 0) continue;
       this.pLife[i] -= dt;
       if (this.pLife[i] <= 0) {
         this.pPos[i * 3 + 1] = -9999;
+        diedThisFrame = true;
         continue;
       }
+      anyActive = true;
       this.pVel[i * 3 + 1] += this.pGrav[i] * dt;
       this.pVel[i * 3 + 0] *= 1.0 - Math.min(0.9, dt * 2.2);
       this.pVel[i * 3 + 2] *= 1.0 - Math.min(0.9, dt * 2.2);
@@ -341,8 +349,11 @@ export class AAAVFXPool {
       this.pCol[i * 3 + 1] *= 0.96 + 0.04 * fade;
       this.pCol[i * 3 + 2] *= 0.96 + 0.04 * fade;
     }
-    this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.geometry.attributes.color.needsUpdate = true;
+    if (anyActive || diedThisFrame || this._particlesDirty) {
+      this._particlesDirty = false;
+      this.points.geometry.attributes.position.needsUpdate = true;
+      this.points.geometry.attributes.color.needsUpdate = true;
+    }
 
     // Update shockwave rings
     for (const r of this.rings) {
@@ -518,41 +529,50 @@ export class SlashRibbonTrail {
       this.edgeMesh.visible = false;
       return;
     }
-    this.baseHistory.unshift(new THREE.Vector3(baseWorldPos.x, baseWorldPos.y, baseWorldPos.z));
-    this.tipHistory.unshift(new THREE.Vector3(tipWorldPos.x, tipWorldPos.y, tipWorldPos.z));
-    if (this.baseHistory.length > this.controlPoints) this.baseHistory.pop();
-    if (this.tipHistory.length > this.controlPoints) this.tipHistory.pop();
+    if (!this._vecPool) {
+      this._vecPool = [];
+      for (let k = 0; k < this.controlPoints * 2; k++) this._vecPool.push(new THREE.Vector3());
+      this._poolCursor = 0;
+    }
+    const bv = this.baseHistory.length >= this.controlPoints ? this.baseHistory.pop() : this._vecPool[this._poolCursor++ % this._vecPool.length];
+    const tv = this.tipHistory.length >= this.controlPoints ? this.tipHistory.pop() : this._vecPool[this._poolCursor++ % this._vecPool.length];
+    bv.set(baseWorldPos.x, baseWorldPos.y, baseWorldPos.z);
+    tv.set(tipWorldPos.x, tipWorldPos.y, tipWorldPos.z);
+    this.baseHistory.unshift(bv);
+    this.tipHistory.unshift(tv);
 
-    if (this.baseHistory.length < 2) {
+    const n = this.baseHistory.length;
+    if (n < 2) {
       this.mesh.visible = false;
       this.edgeMesh.visible = false;
       return;
     }
 
-    // Subdivide along smooth Catmull-Rom curves so even a fast 3-frame swing forms a silky 64-segment crescent!
-    const baseCurve = new THREE.CatmullRomCurve3(this.baseHistory, false, 'catmullrom', 0.45);
-    const tipCurve = new THREE.CatmullRomCurve3(this.tipHistory, false, 'catmullrom', 0.45);
-    const bPts = baseCurve.getPoints(this.renderSegments - 1);
-    const tPts = tipCurve.getPoints(this.renderSegments - 1);
-
-    for (let i = 0; i < this.renderSegments; i++) {
-      const u = i / (this.renderSegments - 1);
-      // Taper blade width smoothly toward tail (u -> 1)
+    const segs = this.renderSegments;
+    const inv = (n - 1) / (segs - 1);
+    const cr = (p0, p1, p2, p3, t) => {
+      const t2 = t * t, t3 = t2 * t;
+      return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+    const bh = this.baseHistory, th = this.tipHistory;
+    for (let i = 0; i < segs; i++) {
+      const u = i / (segs - 1);
       const taper = 1.0 - 0.72 * u * u;
-      const bx = bPts[i].x;
-      const by = bPts[i].y;
-      const bz = bPts[i].z;
-      const tx = bx + (tPts[i].x - bx) * taper;
-      const ty = by + (tPts[i].y - by) * taper;
-      const tz = bz + (tPts[i].z - bz) * taper;
-
+      const f = i * inv;
+      const i1 = Math.min(n - 1, Math.floor(f));
+      const t = f - i1;
+      const i0 = Math.max(0, i1 - 1), i2 = Math.min(n - 1, i1 + 1), i3 = Math.min(n - 1, i1 + 2);
+      const b0 = bh[i0], b1 = bh[i1], b2 = bh[i2], b3 = bh[i3];
+      const t0 = th[i0], t1 = th[i1], t2 = th[i2], t3 = th[i3];
+      const bx = cr(b0.x, b1.x, b2.x, b3.x, t);
+      const by = cr(b0.y, b1.y, b2.y, b3.y, t);
+      const bz = cr(b0.z, b1.z, b2.z, b3.z, t);
+      const tx = bx + (cr(t0.x, t1.x, t2.x, t3.x, t) - bx) * taper;
+      const ty = by + (cr(t0.y, t1.y, t2.y, t3.y, t) - by) * taper;
+      const tz = bz + (cr(t0.z, t1.z, t2.z, t3.z, t) - bz) * taper;
       const o = i * 6;
-      this.positions[o + 0] = bx;
-      this.positions[o + 1] = by;
-      this.positions[o + 2] = bz;
-      this.positions[o + 3] = tx;
-      this.positions[o + 4] = ty;
-      this.positions[o + 5] = tz;
+      this.positions[o + 0] = bx; this.positions[o + 1] = by; this.positions[o + 2] = bz;
+      this.positions[o + 3] = tx; this.positions[o + 4] = ty; this.positions[o + 5] = tz;
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
     this.mesh.visible = true;
@@ -563,7 +583,10 @@ export class SlashRibbonTrail {
     if (this.mesh?.parent) this.mesh.parent.remove(this.mesh);
     if (this.edgeMesh?.parent) this.edgeMesh.parent.remove(this.edgeMesh);
     try { this.mesh?.geometry?.dispose?.(); } catch (_) {}
-    try { this.mesh?.material?.map?.dispose?.(); } catch (_) {}
+    try {
+      const m = this.mesh?.material?.map;
+      if (m && m !== _sharedCrescentTex) m.dispose?.();
+    } catch (_) {}
     try { this.mesh?.material?.dispose?.(); } catch (_) {}
     try { this.edgeMesh?.material?.dispose?.(); } catch (_) {}
   }

@@ -43,7 +43,7 @@ export class V8WeaponVFXSystem {
     const coneMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { uCoreColor: { value: new THREE.Color(0xfffbeb) }, uMidColor: { value: new THREE.Color(0xff7a12) }, uRimColor: { value: new THREE.Color(0xdbeafe) } },
-      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalMatrix * mat3(instanceMatrix) * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 uCoreColor; uniform vec3 uMidColor; uniform vec3 uRimColor; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(ndv, 0.0001), 0.95); float body = smoothstep(0.0, 0.04, vUv.y) * (1.0 - smoothstep(0.80, 1.0, vUv.y)); float muzzle = 1.0 - smoothstep(0.04, 0.44, vUv.y); vec3 flameCol = mix(uMidColor, uCoreColor, (1.0 - smoothstep(0.0, 0.28, vUv.y)) * ndv); vec3 col = mix(uRimColor * 1.25, flameCol * 2.35, muzzle); gl_FragColor = vec4(col, clamp(rim * body * (0.72 + 0.28 * muzzle), 0.0, 0.98)); }`,
     });
     this.coneMesh = new THREE.InstancedMesh(coneGeo, coneMat, CONE_POOL_SIZE);
@@ -60,7 +60,7 @@ export class V8WeaponVFXSystem {
     const steamGeo = new THREE.SphereGeometry(0.42, 8, 6);
     const steamMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uColor: { value: new THREE.Color(0xdceff6) } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vec3 n = normalMatrix * mat3(instanceMatrix) * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 uColor; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(max(clamp(abs(dot(vN, vV)), 0.0, 1.0), 0.0001), 3.1); gl_FragColor = vec4(uColor, soft * 0.22); }`,
     });
     this.steamMesh = new THREE.InstancedMesh(steamGeo, steamMat, STEAM_POOL_SIZE);
@@ -114,19 +114,11 @@ export class V8WeaponVFXSystem {
   }
 
   spawnShellCasing(pos, rightVec = [1, 0, 0], upVec = [0, 1, 0]) {
-    const s = this.shells[this.shellCursor];
-    this.shellCursor = (this.shellCursor + 1) % SHELL_POOL_SIZE;
-    s.active = true;
-    s.age = 0;
-    s.maxAge = 2.1;
-    s.pos[0] = pos[0]; s.pos[1] = pos[1]; s.pos[2] = pos[2];
+    const s = this.shells[this.shellCursor]; this.shellCursor = (this.shellCursor + 1) % SHELL_POOL_SIZE;
+    s.active = true; s.age = 0; s.maxAge = 2.1; s.pos[0] = pos[0]; s.pos[1] = pos[1]; s.pos[2] = pos[2];
     const spread = 1.6 + Math.random() * 1.4;
-    s.vel[0] = rightVec[0] * spread + (Math.random() - 0.5) * 0.8;
-    s.vel[1] = upVec[1] * 1.4 + Math.random() * 0.6;
-    s.vel[2] = rightVec[2] * spread + (Math.random() - 0.5) * 0.8;
-    s.spin[0] = (Math.random() - 0.5) * 9;
-    s.spin[1] = (Math.random() - 0.5) * 9;
-    s.spin[2] = (Math.random() - 0.5) * 9;
+    s.vel[0] = rightVec[0] * spread + (Math.random() - 0.5) * 0.8; s.vel[1] = upVec[1] * 1.4 + Math.random() * 0.6; s.vel[2] = rightVec[2] * spread + (Math.random() - 0.5) * 0.8;
+    s.spin[0] = (Math.random() - 0.5) * 9; s.spin[1] = (Math.random() - 0.5) * 9; s.spin[2] = (Math.random() - 0.5) * 9;
   }
 
   spawnCavitationCone(pos, dir) {
@@ -152,19 +144,11 @@ export class V8WeaponVFXSystem {
 
   spawnSteamPlume(pos, dir = [0, 1, 0], count = 10) {
     for (let i = 0; i < count; i++) {
-      const st = this.steams[this.steamCursor];
-      this.steamCursor = (this.steamCursor + 1) % STEAM_POOL_SIZE;
-      st.active = true;
-      st.age = 0;
-      st.maxAge = 0.7 + Math.random() * 0.65;
-      st.scale = 0.45 + Math.random() * 0.55;
-      st.pos[0] = pos[0] + (Math.random() - 0.5) * 1.4;
-      st.pos[1] = pos[1] + (Math.random() - 0.5) * 1.2;
-      st.pos[2] = pos[2] + (Math.random() - 0.5) * 1.4;
+      const st = this.steams[this.steamCursor]; this.steamCursor = (this.steamCursor + 1) % STEAM_POOL_SIZE;
+      st.active = true; st.age = 0; st.maxAge = 0.7 + Math.random() * 0.65; st.scale = 0.45 + Math.random() * 0.55;
+      st.pos[0] = pos[0] + (Math.random() - 0.5) * 1.4; st.pos[1] = pos[1] + (Math.random() - 0.5) * 1.2; st.pos[2] = pos[2] + (Math.random() - 0.5) * 1.4;
       const spd = 2.5 + Math.random() * 4.5;
-      st.vel[0] = dir[0] * spd + (Math.random() - 0.5) * 3.8;
-      st.vel[1] = dir[1] * spd * 0.6 + 1.8 + Math.random() * 2.2;
-      st.vel[2] = dir[2] * spd + (Math.random() - 0.5) * 3.8;
+      st.vel[0] = dir[0] * spd + (Math.random() - 0.5) * 3.8; st.vel[1] = dir[1] * spd * 0.6 + 1.8 + Math.random() * 2.2; st.vel[2] = dir[2] * spd + (Math.random() - 0.5) * 3.8;
     }
   }
 
@@ -269,7 +253,8 @@ export class V8WeaponVFXSystem {
       }
       activeCones++;
       const fade = 1.0 - c.age / c.maxAge;
-      _dir.set(c.dir[0], c.dir[1], c.dir[2]).normalize();
+      _dir.set(c.dir[0], c.dir[1], c.dir[2]);
+      if (_dir.lengthSq() > 1e-6) _dir.normalize(); else _dir.set(0, 0, -1);
       _quat.setFromUnitVectors(_up, _dir);
       _dummy.position.set(c.pos[0], c.pos[1], c.pos[2]);
       _dummy.quaternion.copy(_quat);
@@ -327,7 +312,8 @@ export class V8WeaponVFXSystem {
       activeRings++;
       const t = r.age / r.maxAge;
       const sc = (0.35 + Math.pow(t, 0.55) * r.maxRadius) * (1.0 - Math.max(0, t - 0.72) * 2.5);
-      _dir.set(r.dir[0], r.dir[1], r.dir[2]).normalize();
+      _dir.set(r.dir[0], r.dir[1], r.dir[2]);
+      if (_dir.lengthSq() > 1e-6) _dir.normalize(); else _dir.set(0, 1, 0);
       _quat.setFromUnitVectors(_up, _dir);
       _dummy.position.set(r.pos[0], r.pos[1], r.pos[2]);
       _dummy.quaternion.copy(_quat);
@@ -338,5 +324,21 @@ export class V8WeaponVFXSystem {
     }
     if (dirtyRings) this.ringMesh.instanceMatrix.needsUpdate = true;
     this.ringMesh.visible = warm || activeRings > 0;
+  }
+
+  onOriginShift(dx, dy, dz) {
+    for (const arr of [this.shells, this.cones, this.steams, this.rings]) for (let i = 0; i < arr.length; i++) if (arr[i].active) { arr[i].pos[0] -= dx; arr[i].pos[1] -= dy; arr[i].pos[2] -= dz; }
+    if (this.harpoonBurstStart) { this.harpoonBurstStart[0] -= dx; this.harpoonBurstStart[1] -= dy; this.harpoonBurstStart[2] -= dz; }
+    if (this.harpoonBurstEnd) { this.harpoonBurstEnd[0] -= dx; this.harpoonBurstEnd[1] -= dy; this.harpoonBurstEnd[2] -= dz; }
+    if (this.impactFlash.visible) { this.impactFlash.position.x -= dx; this.impactFlash.position.y -= dy; this.impactFlash.position.z -= dz; }
+  }
+  reset() {
+    for (const arr of [this.shells, this.cones, this.steams, this.rings]) for (let i = 0; i < arr.length; i++) arr[i].active = false;
+    this.harpoonBurstRem = 0; this.arcRem = 0;
+    this.shellMesh.visible = this.coneMesh.visible = this.steamMesh.visible = this.ringMesh.visible = this.cableLine.visible = this.cableBeam.visible = this.impactFlash.visible = this.arcLine.visible = false;
+  }
+  dispose() {
+    for (const m of [this.shellMesh, this.coneMesh, this.steamMesh, this.ringMesh, this.cableLine, this.cableBeam, this.impactFlash, this.arcLine]) { m.geometry.dispose(); m.material.dispose(); }
+    this.group.parent?.remove(this.group);
   }
 }

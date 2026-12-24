@@ -52,7 +52,7 @@ export function evaluateV8HydroLocomotion(body, control, worldSample, clearanceY
   const nY = worldSample?.normal?.[1] ?? 1.0;
   const slope = 1.0 - nY;
   const walkableSlope = slope <= WALK_MAX_SLOPE;
-  const nearGround = altM <= WALK_ENGAGE_ALTITUDE_M;
+  const nearGround = altM <= (body.locomotionMode === 'seafloor_walk' && Math.hypot(body.vel[0] || 0, body.vel[2] || 0) > 1.0 ? WALK_ENGAGE_ALTITUDE_M + 0.25 : WALK_ENGAGE_ALTITUDE_M);
   const heaveIn = clamp(control?.heave || 0, -1, 1);
   const wantsLaunch = alive && !staggered && (control?.hydroLaunch || heaveIn > 0.25);
 

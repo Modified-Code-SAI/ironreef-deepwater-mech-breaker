@@ -12,11 +12,17 @@ export class FloatingOriginManager {
     this.originY = 0.0;
     this.originZ = 0.0;
     this.recenterCount = 0;
+    this.recenterCount = 0;
     this._listeners = new Set();
+    this._originBuf = { x: 0.0, y: 0.0, z: 0.0 };
+    this._noShiftResult = { shifted: false, dx: 0, dy: 0, dz: 0, origin: this._originBuf };
   }
 
   getOrigin() {
-    return { x: this.originX, y: this.originY, z: this.originZ };
+    this._originBuf.x = this.originX;
+    this._originBuf.y = this.originY;
+    this._originBuf.z = this.originZ;
+    return this._originBuf;
   }
 
   /**
@@ -124,7 +130,10 @@ export class FloatingOriginManager {
     const horizDist = Math.hypot(relX, relZ);
 
     if (horizDist < this.threshold && Math.abs(relY) < this.threshold) {
-      return { shifted: false, dx: 0, dy: 0, dz: 0, origin: this.getOrigin() };
+      this._originBuf.x = this.originX;
+      this._originBuf.y = this.originY;
+      this._originBuf.z = this.originZ;
+      return this._noShiftResult;
     }
 
     // Snap recenter shift to 64m grid increments so chunk seams and tile UVs stay exact
@@ -134,7 +143,7 @@ export class FloatingOriginManager {
     const dz = Math.round(relZ / snap) * snap;
 
     if (dx === 0 && dy === 0 && dz === 0) {
-      return { shifted: false, dx: 0, dy: 0, dz: 0, origin: this.getOrigin() };
+      return this._noShiftResult;
     }
 
     this.originX += dx;
@@ -161,6 +170,7 @@ export class FloatingOriginManager {
     this.originX = 0.0;
     this.originY = 0.0;
     this.originZ = 0.0;
+    this.recenterCount = 0;
     if (dx !== 0 || dy !== 0 || dz !== 0) {
       const origin = this.getOrigin();
       for (const listener of this._listeners) {

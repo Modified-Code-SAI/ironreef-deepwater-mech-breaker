@@ -38,11 +38,11 @@ export const QUALITY_SCATTER_TIERS = Object.freeze({
   }),
   high: Object.freeze({
     floraMult: 0.62, rockMult: 0.16, fishCount: 150, jellyCount: 24, lod1Scatter: true,
-    rockCullDistM: 66, floraCullDistM: 136, landmarkCullDistM: 118, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+    rockCullDistM: 50, floraCullDistM: 104, landmarkCullDistM: 68, sectorRadius: 2, shadowLandmarks: false, terrainLodProfile: 'desktop',
   }),
   auto: Object.freeze({
     floraMult: 0.62, rockMult: 0.16, fishCount: 150, jellyCount: 24, lod1Scatter: true,
-    rockCullDistM: 66, floraCullDistM: 136, landmarkCullDistM: 118, sectorRadius: 2, shadowLandmarks: true, terrainLodProfile: 'desktop',
+    rockCullDistM: 50, floraCullDistM: 104, landmarkCullDistM: 68, sectorRadius: 2, shadowLandmarks: false, terrainLodProfile: 'desktop',
   }),
   balanced: Object.freeze({
     floraMult: 0.44, rockMult: 0.09, fishCount: 104, jellyCount: 16, lod1Scatter: false,

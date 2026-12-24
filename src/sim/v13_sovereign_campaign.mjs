@@ -12,24 +12,16 @@ import {
   V13_APEX_HUNTS, V13_EXPANSION_CHAPTERS, V13_EXTRA_POIS, V13_FACTIONS, V13_STORY_DECISIONS,
 } from './v13_campaign_catalog.mjs';
 
-const r1 = (n) => Math.round(n * 10) / 10;
-const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const FACTION_RANK_THRESHOLDS = Object.freeze([0, 200, 500, 950, 1500]);
-
-export function findV13PoiById(poiId) {
-  return V13_ALL_POIS.find((p) => p.id === poiId) || null;
-}
-
+const _r1 = (n) => Math.round(n * 10) / 10, dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const r1 = _r1, FACTION_RANK_THRESHOLDS = Object.freeze([0, 200, 500, 950, 1500]);
+export function findV13PoiById(poiId) { return V13_ALL_POIS.find((p) => p.id === poiId) || null; }
 export function getV13PoiWorldPos(poi, seed = 1337) {
   if (!poi) return [14, -24, 0];
-  const gy = sampleSeabedHeight(poi.pos[0], poi.pos[2], seed);
-  return [poi.pos[0], r1(Math.min(-14, gy + 2.8)), poi.pos[2]];
+  return [poi.pos[0], r1(Math.min(-14, sampleSeabedHeight(poi.pos[0], poi.pos[2], seed) + 2.8)), poi.pos[2]];
 }
-
 export function getApexHuntWorldPos(hunt, seed = 1337) {
   if (!hunt?.pos) return [92, -62, -62];
-  const gy = sampleSeabedHeight(hunt.pos[0], hunt.pos[1], seed);
-  return [hunt.pos[0], r1(Math.min(-18, gy + 5.0)), hunt.pos[1]];
+  return [hunt.pos[0], r1(Math.min(-18, sampleSeabedHeight(hunt.pos[0], hunt.pos[1], seed) + 5.0)), hunt.pos[1]];
 }
 
 export function computeFactionRank(rep = 0) {
@@ -211,8 +203,10 @@ export function stepV13SovereignCampaign(state, frameEvents = []) {
     const h = V13_APEX_HUNTS[i];
     if (v13.completedHuntIds.includes(h.id)) continue;
     const hPos = getApexHuntWorldPos(h, seed);
-    if (!v13.spawnedBossIds.includes(h.id) && dist3(hp.pos, hPos) <= 85) {
-      v13.spawnedBossIds.push(h.id); const cleanName = h.title.replace(/^APEX HUNT:\s*/i, '');
+    const existingHunt = Array.isArray(state.enemies) ? state.enemies.find((e) => e.id === h.id) : null;
+    if (!existingHunt && dist3(hp.pos, hPos) <= 85) {
+      if (!v13.spawnedBossIds.includes(h.id)) v13.spawnedBossIds.push(h.id);
+      const cleanName = h.title.replace(/^APEX HUNT:\s*/i, '');
       const sp = spawnNamedEncounter(state, h.id, h.archetype, h.mutator, hPos, h.hpMult); if (sp) sp.displayName = cleanName;
       if (!(state.enemies || []).some((e) => e?.alive && e.id !== h.id && (e.archetype === 'kraken_core' || e.archetype === 'charybdis_leviathan') && dist3(hp.pos, e.pos) <= 145)) emitV13Comms(state, 'vane', `APEX TARGET DETECTED: ${cleanName}! Watch its mutator telegraphs!`, 92);
     }
@@ -245,8 +239,8 @@ export function stepV13SovereignCampaign(state, frameEvents = []) {
     v13.emittedStepIds.push(step.id);
     emitV13Comms(state, step.speakerId || 'vane', step.dialogueText, 92, V13_CH_VO[ch.chapterNum] || null);
   }
-  if (step.kind === 'kill_named' && !v13.spawnedBossIds.includes(step.spawnId) && dist3(hp.pos, stepWp) <= 92) {
-    v13.spawnedBossIds.push(step.spawnId);
+  if (step.kind === 'kill_named' && !(state.enemies || []).some((e) => e.id === step.spawnId) && dist3(hp.pos, stepWp) <= 92) {
+    if (!v13.spawnedBossIds.includes(step.spawnId)) v13.spawnedBossIds.push(step.spawnId);
     spawnNamedEncounter(state, step.spawnId, step.archetype, step.mutator, stepWp, 1.85);
   }
 

@@ -168,6 +168,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
   anchorLight.name = 'Ironreef_DiveBellAnchorLight';
   anchorLight.castShadow = false;
   anchorLight.visible = true;
+  let lastAnchorHex = '#22d3ee';
   if (scene) scene.add(anchorLight);
   else group.add(anchorLight);
 
@@ -197,7 +198,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
     meshRoot.traverse((o) => {
       if (!o.isMesh) return;
       if (o.userData?.isCollider) { o.visible = false; return; }
-      o.castShadow = true;
+      o.castShadow = false;
       o.receiveShadow = true;
       if (o.material) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -304,7 +305,7 @@ export function createV3TrenchShelfVisuals({ scene = null, assetLoader = null, s
 
     if (nearestDistSq < 180 * 180) {
       anchorLight.position.set(nx, ny, nz);
-      anchorLight.color.set(nCol);
+      if (lastAnchorHex !== nCol) { lastAnchorHex = nCol; anchorLight.color.set(nCol); }
       anchorLight.intensity = nInt;
     } else {
       anchorLight.intensity = 0.0;

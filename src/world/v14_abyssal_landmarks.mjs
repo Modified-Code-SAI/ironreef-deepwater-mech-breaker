@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { computeGroundedPlacement } from '../sim/v11_grounding_math.mjs';
 
-const _dummy = new THREE.Object3D();
-const _col = new THREE.Color();
+const _dummy = new THREE.Object3D(), _col = new THREE.Color(), _yAxis = new THREE.Vector3(0, 1, 0);
+const _qSlope = new THREE.Quaternion(), _qYaw = new THREE.Quaternion(), _eSlope = new THREE.Euler(0, 0, 0, 'XYZ');
 
 function markVfx(obj) { obj.userData.isVFX = true; obj.userData.excludeFromGtao = true; obj.frustumCulled = false; return obj; }
 
@@ -126,7 +126,9 @@ export function createV14AbyssalLandmarks(scene, floatingOrigin, { seed = 1337, 
   const gateLightPos = new THREE.Vector3(GATE_POS[0], gateBaseY + 24.0, GATE_POS[1] + 22.0);
   const rovingLight = new THREE.PointLight(0xffbe6b, 0, 175, 1.15);
   const accentLight = new THREE.PointLight(0x38bdf8, 0, 145, 1.2);
-  worldGroup.add(rovingLight, accentLight);
+  rovingLight.visible = true; accentLight.visible = true;
+  if (scene) scene.add(rovingLight, accentLight);
+  else worldGroup.add(rovingLight, accentLight);
 
   // Lazy GLB hydration per monument (zero primitive clay cones / boxy huts / T-bar arches!)
   const pendingKeys = new Set();
@@ -150,8 +152,9 @@ export function createV14AbyssalLandmarks(scene, floatingOrigin, { seed = 1337, 
     const fpRad = key === 'prop_sunken_wreck' ? 10 : key === 'prop_basalt_arch' ? 7 : 3.2;
     const g = computeGroundedPlacement(wx, wz, fpRad, seed, { extraSinkM: Math.max(0.2, -Math.min(0, yOff)), maxTiltRad: 0.24 });
     inst.root.position.set(dx, g.y + Math.max(0, yOff), dz);
-    inst.root.rotation.order = 'YXZ';
-    inst.root.rotation.set(g.tiltPitch * 0.45, rotY, g.tiltRoll * 0.45);
+    _eSlope.set(g.tiltPitch * 0.45, 0, g.tiltRoll * 0.45, 'XYZ');
+    _qSlope.setFromEuler(_eSlope); _qYaw.setFromAxisAngle(_yAxis, rotY);
+    inst.root.quaternion.copy(_qSlope).multiply(_qYaw);
     inst.root.scale.setScalar(scale);
     inst.root.traverse((o) => {
       if (!o.isMesh) return;
@@ -173,40 +176,41 @@ export function createV14AbyssalLandmarks(scene, floatingOrigin, { seed = 1337, 
     return true;
   }
 
-  function hydrateChasm() { for (let i = 0; i < CHASM_SPECS.length; i++) if (!hydrated.chasm.has(i) && placeGlb(abyss4, CHASM_SPECS[i].key, CHASM_POS[0], CHASM_POS[1], CHASM_SPECS[i].dx, CHASM_SPECS[i].dz, CHASM_SPECS[i])) hydrated.chasm.add(i); }
-  function hydrateGate() { for (let i = 0; i < GATE_SPECS.length; i++) if (!hydrated.gate.has(i) && placeGlb(voidGate, GATE_SPECS[i].key, GATE_POS[0], GATE_POS[1], GATE_SPECS[i].dx, GATE_SPECS[i].dz, GATE_SPECS[i])) hydrated.gate.add(i); }
+  const hydrateBudget = { remaining: 1 };
+  function hydrateChasm() { for (let i = 0; i < CHASM_SPECS.length && hydrateBudget.remaining > 0; i++) if (!hydrated.chasm.has(i) && placeGlb(abyss4, CHASM_SPECS[i].key, CHASM_POS[0], CHASM_POS[1], CHASM_SPECS[i].dx, CHASM_SPECS[i].dz, CHASM_SPECS[i])) { hydrated.chasm.add(i); hydrateBudget.remaining--; } }
+  function hydrateGate() { for (let i = 0; i < GATE_SPECS.length && hydrateBudget.remaining > 0; i++) if (!hydrated.gate.has(i) && placeGlb(voidGate, GATE_SPECS[i].key, GATE_POS[0], GATE_POS[1], GATE_SPECS[i].dx, GATE_SPECS[i].dz, GATE_SPECS[i])) { hydrated.gate.add(i); hydrateBudget.remaining--; } }
 
   function hydrateTrench() {
-    for (let i = 0; i < TRENCH_VENTS.length; i++) {
+    for (let i = 0; i < TRENCH_VENTS.length && hydrateBudget.remaining > 0; i++) {
       if (!hydrated.trench.has(i)) {
         const [vx, vz, sc] = TRENCH_VENTS[i];
-        if (placeGlb(trenchGroup, 'prop_hydrothermal_vent', TRENCH_POS[0], TRENCH_POS[1], vx, vz, { yOff: -1.1, rotY: i * 1.15, scale: sc, tint: 0x3b3532, emissiveHex: 0x7c2d12, emissiveInt: 0.42 })) hydrated.trench.add(i);
+        if (placeGlb(trenchGroup, 'prop_hydrothermal_vent', TRENCH_POS[0], TRENCH_POS[1], vx, vz, { yOff: -1.1, rotY: i * 1.15, scale: sc, tint: 0x3b3532, emissiveHex: 0x7c2d12, emissiveInt: 0.42 })) { hydrated.trench.add(i); hydrateBudget.remaining--; break; }
       }
       const slabIdx = 100 + i;
       if (!hydrated.trench.has(slabIdx)) {
         const [vx, vz] = TRENCH_VENTS[i];
-        if (placeGlb(trenchGroup, 'prop_scatter_basalt_slab', TRENCH_POS[0], TRENCH_POS[1], vx, vz + 2.5, { yOff: -0.6, rotY: i * 0.8, scale: 2.8, tint: 0x2d323a })) hydrated.trench.add(slabIdx);
+        if (placeGlb(trenchGroup, 'prop_scatter_basalt_slab', TRENCH_POS[0], TRENCH_POS[1], vx, vz + 2.5, { yOff: -0.6, rotY: i * 0.8, scale: 2.8, tint: 0x2d323a })) { hydrated.trench.add(slabIdx); hydrateBudget.remaining--; break; }
       }
     }
-    if (!hydrated.trench.has(200)) {
-      if (placeGlb(trenchGroup, 'prop_sunken_wreck', TRENCH_POS[0], TRENCH_POS[1], 18, 22, { yOff: -2.4, rotY: -2.35, scale: 1.92, tint: 0x526270 })) hydrated.trench.add(200);
+    if (!hydrated.trench.has(200) && hydrateBudget.remaining > 0) {
+      if (placeGlb(trenchGroup, 'prop_sunken_wreck', TRENCH_POS[0], TRENCH_POS[1], 18, 22, { yOff: -2.4, rotY: -2.35, scale: 1.92, tint: 0x526270 })) { hydrated.trench.add(200); hydrateBudget.remaining--; }
     }
   }
 
   function hydrateCathedral() {
     const archLayout = [[-13, -10, 4.9, 0.32], [13, -10, 4.9, -0.32], [0, -23, 5.4, 0.0], [-21, -2, 4.1, 0.62], [21, -2, 4.1, -0.62]];
-    for (let i = 0; i < archLayout.length; i++) {
+    for (let i = 0; i < archLayout.length && hydrateBudget.remaining > 0; i++) {
       if (hydrated.cathedral.has(i)) continue;
       const [ax, az, sc, ry] = archLayout[i];
-      if (placeGlb(cathedral, 'prop_basalt_arch', HADAL_POS[0], HADAL_POS[1], ax, az, { yOff: -1.4, rotY: ry, scale: sc, tint: 0x5c7c9a })) hydrated.cathedral.add(i);
+      if (placeGlb(cathedral, 'prop_basalt_arch', HADAL_POS[0], HADAL_POS[1], ax, az, { yOff: -1.4, rotY: ry, scale: sc, tint: 0x5c7c9a })) { hydrated.cathedral.add(i); hydrateBudget.remaining--; break; }
     }
-    for (let i = 0; i < HADAL_SLABS.length; i++) {
+    for (let i = 0; i < HADAL_SLABS.length && hydrateBudget.remaining > 0; i++) {
       const k = 20 + i;
       if (hydrated.cathedral.has(k)) continue;
       const [sx, sz, sc, ry] = HADAL_SLABS[i];
-      if (placeGlb(cathedral, 'prop_scatter_basalt_slab', HADAL_POS[0], HADAL_POS[1], sx, sz, { yOff: -0.6, rotY: ry, scale: sc, tint: 0x354659 })) hydrated.cathedral.add(k);
+      if (placeGlb(cathedral, 'prop_scatter_basalt_slab', HADAL_POS[0], HADAL_POS[1], sx, sz, { yOff: -0.6, rotY: ry, scale: sc, tint: 0x354659 })) { hydrated.cathedral.add(k); hydrateBudget.remaining--; break; }
     }
-    if (!hydrated.cathedral.has(51) && placeGlb(cathedral, 'prop_unstable_reactor_core', HADAL_POS[0], HADAL_POS[1], 0, -14, { yOff: 1.4, rotY: 0.0, scale: 1.85, tint: 0x38bdf8, emissiveHex: 0x0ea5e9, emissiveInt: 0.72 })) hydrated.cathedral.add(51);
+    if (!hydrated.cathedral.has(51) && hydrateBudget.remaining > 0 && placeGlb(cathedral, 'prop_unstable_reactor_core', HADAL_POS[0], HADAL_POS[1], 0, -14, { yOff: 1.4, rotY: 0.0, scale: 1.85, tint: 0x38bdf8, emissiveHex: 0x0ea5e9, emissiveInt: 0.72 })) { hydrated.cathedral.add(51); hydrateBudget.remaining--; }
   }
 
   // Rising dark volcanic black-smoker plumes anchored tightly onto sculpted hydrothermal vent chimneys (zero detached bright orange blob!)
@@ -257,28 +261,31 @@ export function createV14AbyssalLandmarks(scene, floatingOrigin, { seed = 1337, 
     worldGroup.visible = !inTitleMode && !hangarInspect; worldGroup.position.set(-ox, -oy, -oz);
     plumeMat.uniforms.uTime.value = elapsedSec; sporeMat.uniforms.uTime.value = elapsedSec; riftPortalMat.uniforms.uTime.value = elapsedSec;
 
-    const inChasm = worldGroup.visible && depthM >= 220 && depthM < 820;
-    const inTrench = worldGroup.visible && depthM >= 680 && depthM < 1420;
+    hydrateBudget.remaining = 1;
+    const inChasm = worldGroup.visible && depthM >= 220 && depthM < 680;
+    const inTrench = worldGroup.visible && depthM >= 680 && depthM < 1180;
     const inHadal = worldGroup.visible && depthM >= 1180;
     if (inChasm) hydrateChasm();
     if (inTrench) hydrateTrench();
     if (inHadal) { hydrateCathedral(); hydrateGate(); }
-    abyss4.visible = inChasm; trenchGroup.visible = inTrench; plumeInst.visible = inTrench; cathedral.visible = inHadal; voidGate.visible = inHadal;
+    const showPlumes = inTrench && (!playerPos || Math.hypot(playerPos[0] - TRENCH_POS[0], playerPos[2] - TRENCH_POS[1]) < 260);
+    abyss4.visible = inChasm; trenchGroup.visible = inTrench; plumeInst.visible = showPlumes; cathedral.visible = inHadal; voidGate.visible = inHadal;
 
     if (inHadal) {
       const nearGate = playerPos && Math.hypot(playerPos[0] - GATE_POS[0], playerPos[2] - GATE_POS[1]) < Math.hypot(playerPos[0] - HADAL_POS[0], playerPos[2] - HADAL_POS[1]);
-      rovingLight.position.copy(nearGate ? gateLightPos : hadalLightPos); rovingLight.color.setHex(0x67e8f9); rovingLight.intensity = 230;
-      accentLight.position.set(nearGate ? GATE_POS[0] : HADAL_POS[0], (nearGate ? gateBaseY : hadalBaseY) + 12, (nearGate ? GATE_POS[1] : HADAL_POS[1]) - 8);
+      const baseL = nearGate ? gateLightPos : hadalLightPos;
+      rovingLight.position.set(baseL.x - ox, baseL.y - oy, baseL.z - oz); rovingLight.color.setHex(0x67e8f9); rovingLight.intensity = 230;
+      accentLight.position.set((nearGate ? GATE_POS[0] : HADAL_POS[0]) - ox, (nearGate ? gateBaseY : hadalBaseY) + 12 - oy, (nearGate ? GATE_POS[1] : HADAL_POS[1]) - 8 - oz);
       accentLight.color.setHex(0xf59e0b); accentLight.intensity = 120;
     } else if (inTrench) {
-      rovingLight.position.copy(trenchLightPos); rovingLight.color.setHex(0xd97706); rovingLight.intensity = 108;
-      accentLight.position.set(TRENCH_POS[0] + 12, trenchBaseY + 24, TRENCH_POS[1] + 10); accentLight.color.setHex(0x38bdf8); accentLight.intensity = 95;
+      rovingLight.position.set(trenchLightPos.x - ox, trenchLightPos.y - oy, trenchLightPos.z - oz); rovingLight.color.setHex(0xd97706); rovingLight.intensity = 108;
+      accentLight.position.set(TRENCH_POS[0] + 12 - ox, trenchBaseY + 24 - oy, TRENCH_POS[1] + 10 - oz); accentLight.color.setHex(0x38bdf8); accentLight.intensity = 95;
     } else if (inChasm) {
-      rovingLight.position.copy(chasmLightPos); rovingLight.color.setHex(0xffbe6b); rovingLight.intensity = 168;
-      accentLight.position.set(CHASM_POS[0] - 24, chasmFloor + 9, CHASM_POS[1] - 18); accentLight.color.setHex(0x67e8f9); accentLight.intensity = 148;
+      rovingLight.position.set(chasmLightPos.x - ox, chasmLightPos.y - oy, chasmLightPos.z - oz); rovingLight.color.setHex(0xffbe6b); rovingLight.intensity = 168;
+      accentLight.position.set(CHASM_POS[0] - 24 - ox, chasmFloor + 9 - oy, CHASM_POS[1] - 18 - oz); accentLight.color.setHex(0x67e8f9); accentLight.intensity = 148;
     } else { rovingLight.intensity = 0; accentLight.intensity = 0; }
 
-    if (inTrench) {
+    if (showPlumes) {
       let idx = 0;
       for (let v = 0; v < ventAnchors.length; v++) {
         const [ax, ay, az] = ventAnchors[v];
@@ -325,6 +332,12 @@ export function createV14AbyssalLandmarks(scene, floatingOrigin, { seed = 1337, 
   return {
     root, update,
     dispose: () => {
+      if (rovingLight.parent) rovingLight.parent.remove(rovingLight);
+      if (accentLight.parent) accentLight.parent.remove(accentLight);
+      worldGroup.traverse?.((o) => {
+        const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+      });
       root.parent?.remove(root);
       plumeGeo.dispose(); plumeMat.dispose(); sporeGeo.dispose(); sporeMat.dispose();
       riftPortal.geometry.dispose(); riftCore.geometry.dispose(); riftCore.material.dispose(); riftRing.geometry.dispose(); riftRing.material.dispose(); riftRingB.geometry.dispose(); riftRingB.material.dispose(); riftPortalMat.dispose(); shardGeo.dispose(); shardMat.dispose();

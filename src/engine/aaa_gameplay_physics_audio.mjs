@@ -67,8 +67,9 @@ export class FixedTimestepEngine {
   }
 
   step(rawDeltaSec, stepCallback) {
-    const clamped = Math.min(Math.max(rawDeltaSec, 0.0), this.maxFrameDelta);
-    this.frameHistoryMs.push(rawDeltaSec * 1000.0);
+    const safeRaw = Number.isFinite(rawDeltaSec) ? rawDeltaSec : 0.0;
+    const clamped = Math.min(Math.max(safeRaw, 0.0), this.maxFrameDelta);
+    this.frameHistoryMs.push(safeRaw * 1000.0);
     if (this.frameHistoryMs.length > 180) this.frameHistoryMs.shift();
 
     let effectiveDt = clamped;
@@ -84,6 +85,9 @@ export class FixedTimestepEngine {
       this.elapsedSimSec += this.fixedDt;
       this.accumulator -= this.fixedDt;
       substeps++;
+    }
+    if (substeps >= 8 && this.accumulator > this.fixedDt * 2.0) {
+      this.accumulator = this.fixedDt;
     }
     return this.accumulator / this.fixedDt; // alpha in [0, 1) for visual render interpolation
   }
@@ -442,13 +446,23 @@ export class AAAProceduralAudioStudio {
     this._stepIdx = 0;
   }
 
-  unlock() {
+  unlock({ skipLegacySetup = false } = {}) {
     if (this.unlocked && this.ctx) return true;
     const AudioCtx = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
     if (!AudioCtx) return false;
 
     this.ctx = new AudioCtx();
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    const rate = this.ctx.sampleRate;
+    this._noiseBuf = this.ctx.createBuffer(1, rate * 2, rate);
+    const nd = this._noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2.0 - 1.0;
+
+    if (skipLegacySetup) {
+      this.buses = {};
+      this.unlocked = true;
+      return true;
+    }
 
     // Master Limiter/Compressor -> Destination (gentle safety catch so submixes never double-compress)
     const masterComp = this.ctx.createDynamicsCompressor();
@@ -461,7 +475,6 @@ export class AAAProceduralAudioStudio {
 
     // Procedural stereo hall/outdoor convolution reverb impulse response (1.65s exponential decay)
     const reverb = this.ctx.createConvolver();
-    const rate = this.ctx.sampleRate;
     const len = Math.floor(rate * 1.65);
     const ir = this.ctx.createBuffer(2, len, rate);
     for (let ch = 0; ch < 2; ch++) {
@@ -493,13 +506,28 @@ export class AAAProceduralAudioStudio {
       ui: makeBus(0.55, false),
     };
 
-    this._noiseBuf = this.ctx.createBuffer(1, rate * 2, rate);
-    const nd = this._noiseBuf.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2.0 - 1.0;
-
     this.unlocked = true;
     this._startAdaptiveMusicLoop();
     return true;
+  }
+
+  dispose() {
+    if (this._musicTimer) {
+      clearInterval(this._musicTimer);
+      this._musicTimer = null;
+    }
+    if (this.buses) {
+      for (const b of Object.values(this.buses)) {
+        try { b?.disconnect?.(); } catch (_) {}
+      }
+      this.buses = {};
+    }
+    if (this.ctx) {
+      try { this.ctx.close(); } catch (_) {}
+      this.ctx = null;
+    }
+    this._noiseBuf = null;
+    this.unlocked = false;
   }
 
   updateListener(pos, forward = { x: 0, y: 0, z: -1 }, up = { x: 0, y: 1, z: 0 }) {

@@ -1,16 +1,11 @@
 // Ironreef v4.0: Zero-Freeze Shader & GPU Recompilation Guard.
-// Constant SpotLight pool (immutable NUM_SPOT_LIGHTS), per-material immutable 2x2 PBR placeholders,
-// safe WebGL2 texture swap, zero-recompile 4x4 Bayer camera-obstruction dither, and unfiltered hitch tracker.
-
+// Constant SpotLight pool, immutable 2x2 PBR placeholders, safe texture swap, Bayer dither, hitch tracker.
 import * as THREE from 'three';
 import { applyCharacterWarmRimShader } from '../engine/aaa_render_kernel.mjs';
-import {
-  applyUnderwaterFoliageShader,
-  applyUnderwaterObjectShader,
-  createUnderwaterUniforms,
-} from './underwater_shader.mjs';
+import { applyLiveryChromaRemapHook, applyUnderwaterFoliageShader, applyUnderwaterObjectShader, createUnderwaterUniforms } from './underwater_shader.mjs';
 
 const _tmpV = new THREE.Vector3();
+const _pinnedPrewarmMats = [];
 
 function readVec3(src, out, fx = 0, fy = 0, fz = 0) {
   if (!src) return out.set(fx, fy, fz);
@@ -36,24 +31,20 @@ export function createConstantSpotLightPool(scene, { count = 4 } = {}) {
   group.name = 'Ironreef_ConstantSpotLightPool';
   const slots = Array.from({ length: poolSize }, (_, i) => {
     const light = new THREE.SpotLight('#ffdfa3', 0.0, 95.0, Math.PI * 0.24, 0.65, 1.35);
-    light.name = `Ironreef_PooledSpotLight_${i}`;
-    light.castShadow = false;
-    light.visible = true;
-    light.position.set(0, -18, 0);
-    light.target.position.set(0, -19, -24);
+    light.name = `Ironreef_PooledSpotLight_${i}`; light.castShadow = false; light.visible = true;
+    light.position.set(0, -18, 0); light.target.position.set(0, -19, -24);
     group.add(light, light.target);
     return { light, assignedId: null };
   });
   scene?.add?.(group);
-  const registry = new Map(), ranked = [];
+  const registry = new Map(), ranked = [], rankedPool = [];
   let activeAssigned = 0;
 
   function assign(id, spec = {}) {
     if (id == null) return null;
     const key = String(id);
     const r = registry.get(key) || {
-      id: key, enabled: true, priority: 0, color: '#ffdfa3', intensity: 0,
-      distance: 95, angle: Math.PI * 0.24, penumbra: 0.65, decay: 1.35,
+      id: key, enabled: true, priority: 0, color: '#ffdfa3', intensity: 0, distance: 95, angle: Math.PI * 0.24, penumbra: 0.65, decay: 1.35,
       position: new THREE.Vector3(), target: new THREE.Vector3(0, 0, -24),
     };
     if (spec.enabled !== undefined) r.enabled = Boolean(spec.enabled);
@@ -82,8 +73,13 @@ export function createConstantSpotLightPool(scene, { count = 4 } = {}) {
     const hasFocus = focusPos != null;
     if (hasFocus) readVec3(focusPos, _tmpV);
     ranked.length = 0;
+    let rIdx = 0;
     for (const rec of registry.values()) {
-      if (rec.enabled && rec.intensity > 0.001) ranked.push({ rec, distSq: hasFocus ? rec.position.distanceToSquared(_tmpV) : 0 });
+      if (rec.enabled && rec.intensity > 0.001) {
+        const entry = rankedPool[rIdx] || (rankedPool[rIdx] = { rec: null, distSq: 0 });
+        entry.rec = rec; entry.distSq = hasFocus ? rec.position.distanceToSquared(_tmpV) : 0;
+        ranked[rIdx++] = entry;
+      }
     }
     if (ranked.length > 1) ranked.sort((a, b) => (b.rec.priority - a.rec.priority) || (a.distSq - b.distSq));
     activeAssigned = Math.min(poolSize, ranked.length);
@@ -109,26 +105,33 @@ export function createConstantSpotLightPool(scene, { count = 4 } = {}) {
   return { group, slots, assign, release, syncAll, getStats, dispose };
 }
 
-function makeOwnedPlaceholderTex(rgba, isSrgb, wrap = THREE.RepeatWrapping, anisotropy = 4) {
+let _sharedWhiteSrgb = null, _sharedWhiteLinear = null, _sharedFlatNormalLinear = null;
+function makeSingletonPlaceholderTex(rgba, isSrgb) {
   const data = new Uint8Array(16);
   for (let i = 0; i < 16; i += 4) { data[i] = rgba[0]; data[i + 1] = rgba[1]; data[i + 2] = rgba[2]; data[i + 3] = rgba[3]; }
   const tex = new THREE.DataTexture(data, 2, 2, THREE.RGBAFormat);
-  tex.wrapS = wrap; tex.wrapT = wrap; tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = anisotropy; tex.channel = 0; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
-  tex.userData = { _v4OwnedPlaceholder: true };
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 4; tex.channel = 0; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true;
+  tex.userData = { _v4OwnedPlaceholder: true, _v4SharedSingleton: true };
   return tex;
 }
+function getSharedPlaceholder(kind) {
+  if (kind === 'ws') return _sharedWhiteSrgb || (_sharedWhiteSrgb = makeSingletonPlaceholderTex([255, 255, 255, 255], true));
+  if (kind === 'wl') return _sharedWhiteLinear || (_sharedWhiteLinear = makeSingletonPlaceholderTex([255, 255, 255, 255], false));
+  return _sharedFlatNormalLinear || (_sharedFlatNormalLinear = makeSingletonPlaceholderTex([128, 128, 255, 255], false));
+}
 
-/** Binds per-material 2x2 neutral DataTextures to all 6 glTF PBR slots before first render (zero GLSL define swaps). */
-export function ensureImmutablePbrPlaceholders(materialOrRoot, { wrap = THREE.RepeatWrapping, anisotropy = 4 } = {}) {
+/** Binds shared singleton 2x2 neutral DataTextures to all 6 glTF PBR slots before first render (zero GLSL define swaps, zero leak). */
+export function ensureImmutablePbrPlaceholders(materialOrRoot, _opts = {}) {
   forEachMaterial(materialOrRoot, (mat) => {
     if (!mat || !(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
-    if (!mat.map) mat.map = makeOwnedPlaceholderTex([255, 255, 255, 255], true, wrap, anisotropy);
-    if (!mat.normalMap) { mat.normalMap = makeOwnedPlaceholderTex([128, 128, 255, 255], false, wrap, anisotropy); if (!mat.normalScale) mat.normalScale = new THREE.Vector2(1, 1); }
-    if (!mat.roughnessMap) mat.roughnessMap = makeOwnedPlaceholderTex([255, 255, 255, 255], false, wrap, anisotropy);
-    if (!mat.metalnessMap) mat.metalnessMap = makeOwnedPlaceholderTex([255, 255, 255, 255], false, wrap, anisotropy);
-    if (!mat.aoMap) { mat.aoMap = makeOwnedPlaceholderTex([255, 255, 255, 255], false, wrap, anisotropy); if (mat.aoMapIntensity === undefined) mat.aoMapIntensity = 1.0; }
-    if (!mat.emissiveMap) mat.emissiveMap = makeOwnedPlaceholderTex([255, 255, 255, 255], true, wrap, anisotropy);
+    if (!mat.map) mat.map = getSharedPlaceholder('ws');
+    if (!mat.normalMap) { mat.normalMap = getSharedPlaceholder('fn'); if (!mat.normalScale) mat.normalScale = new THREE.Vector2(1, 1); }
+    if (!mat.roughnessMap) mat.roughnessMap = getSharedPlaceholder('wl');
+    if (!mat.metalnessMap) mat.metalnessMap = getSharedPlaceholder('wl');
+    if (!mat.aoMap) { mat.aoMap = getSharedPlaceholder('wl'); if (mat.aoMapIntensity === undefined) mat.aoMapIntensity = 1.0; }
+    if (!mat.emissiveMap) mat.emissiveMap = getSharedPlaceholder('ws');
     mat.userData = mat.userData || {};
     mat.userData._v4ImmutablePbrReady = true;
   });
@@ -212,87 +215,79 @@ export function setObstructionDitherFade(materialOrRoot, fade01 = 1.0) {
 }
 
 /** Pre-compiles ALL canonical Ironreef GLSL & shadow-depth permutations at boot (zero mid-dive FXC freezes). */
-export async function prewarmShaderPermutations(renderer, scene, camera, { sharedUniforms = null, onProgress = null } = {}) {
+export async function prewarmShaderPermutations(renderer, scene, camera, { sharedUniforms = null, onProgress = null, pipeline = null } = {}) {
   if (!renderer || !scene || !camera) return { compiledPermutations: 0, durationMs: 0, usedCompileAsync: false };
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const u = sharedUniforms || createUnderwaterUniforms();
-  const warmGroup = new THREE.Group();
-  warmGroup.name = 'Ironreef_V4ShaderPrewarmGroup';
+  const warmGroup = new THREE.Group(); warmGroup.name = 'Ironreef_V4ShaderPrewarmGroup';
   warmGroup.position.copy(camera.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), 3.0);
   warmGroup.scale.setScalar(0.01);
 
   const geos = [], mats = [], skels = [];
-  const makeGeo = (withColorAlpha, withSkin) => {
+  const makeGeo = (withColorAlpha, withSkin, withTangent = false) => {
     const g = new THREE.BoxGeometry(0.2, 0.2, 0.2), n = g.attributes.position.count;
     if (withColorAlpha) { const col = new Float32Array(n * 4); col.fill(1.0); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); }
+    if (withTangent) { const tan = new Float32Array(n * 4); for (let i = 0; i < n; i++) { tan[i * 4] = 1; tan[i * 4 + 3] = 1; } g.setAttribute('tangent', new THREE.BufferAttribute(tan, 4)); }
     if (withSkin) {
       const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) sw[i * 4] = 1.0;
-      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
     }
     geos.push(g); return g;
   };
-  const makeMat = (opts = {}) => {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.2, ...opts });
-    ensureImmutablePbrPlaceholders(m, { anisotropy: 1 }); mats.push(m); return m;
+  const makeMat = (opts = {}, phys = false) => {
+    const m = phys ? new THREE.MeshPhysicalMaterial({ roughness: 0.14, metalness: 0.0, ...opts }) : new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.2, ...opts });
+    ensureImmutablePbrPlaceholders(m); mats.push(m); return m;
   };
   const addObj = (kind, geo, mat, castShadow = true) => {
     let o;
     if (kind === 'skinned') {
       const b0 = new THREE.Bone(), b1 = new THREE.Bone(); b0.add(b1); b1.position.y = 0.1;
-      o = new THREE.SkinnedMesh(geo, mat); o.add(b0);
-      const skel = new THREE.Skeleton([b0, b1]); o.bind(skel); skels.push(skel);
+      o = new THREE.SkinnedMesh(geo, mat); o.add(b0); const skel = new THREE.Skeleton([b0, b1]); o.bind(skel); skels.push(skel);
     } else if (kind === 'inst') { o = new THREE.InstancedMesh(geo, mat, 1); o.setMatrixAt(0, new THREE.Matrix4()); }
     else o = new THREE.Mesh(geo, mat);
     o.castShadow = castShadow; o.receiveShadow = true; o.frustumCulled = false; warmGroup.add(o);
   };
 
-  const gPlain = makeGeo(false, false), gColor = makeGeo(true, false), gSkin = makeGeo(false, true), gSkinColor = makeGeo(true, true);
-  const rimSpec = { wrapAmount: 0.28, warmTintHex: '#f59e0b', rimHex: '#67e8f9', rimPower: 2.8, rimStrength: 0.44 };
-  // 1-3: Non-skinned props (plain no-skirt, VEC4-color no-skirt, VEC4-color sand-skirt)
-  for (const [geo, vc, skirt] of [[gPlain, false, 0.0], [gColor, true, 0.0], [gColor, true, 0.72]]) {
-    const m = makeMat({ vertexColors: vc }); applyShaderObstructionDither(m); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: skirt });
-    addObj('mesh', geo, m, true);
+  const gPlain = makeGeo(false, false, false), gPlainTan = makeGeo(false, false, true);
+  const gColor = makeGeo(true, false, false), gSkinTan = makeGeo(false, true, true);
+  const rimSpec = { wrapAmount: 0.08, warmTintHex: '#f59e0b', rimHex: '#67e8f9', rimPower: 4.2, rimStrength: 0.10 };
+  const F = THREE.FrontSide, D = THREE.DoubleSide;
+  // Exact permutations audited across all 35 GLBs (only {skin:1,tan:1}, {skin:0,tan:0}, {skin:0,tan:1})
+  for (const [geo, skirt, phys] of [
+    [gPlain, 0, false], [gPlainTan, 0, false], [gPlain, 0.72, false], [gPlainTan, 0.72, false], [gPlain, 0, true],
+  ]) { const m = makeMat({ side: F }, phys); applyShaderObstructionDither(m); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: skirt }); addObj('mesh', geo, m, !phys); }
+  for (const [geo, vc] of [[gPlain, false], [gPlainTan, false], [gColor, true]]) { const m = makeMat({ vertexColors: vc }); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: 0.72 }); addObj('inst', geo, m, false); }
+  for (const [kind, geo, liv] of [['skinned', gSkinTan, true], ['skinned', gSkinTan, false], ['mesh', gPlain, false], ['mesh', gPlainTan, false]]) {
+    const m = makeMat({ side: F });
+    if (liv) applyLiveryChromaRemapHook(m, { value: 0 }, { value: new THREE.Color(1, 1, 1) });
+    applyCharacterWarmRimShader(m, rimSpec); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: 0 }); addObj(kind, geo, m, true);
   }
-  // 4: Instanced scatter rock (VEC4 color + sandSkirt + USE_INSTANCING)
-  const mScatter = makeMat({ vertexColors: true }); applyUnderwaterObjectShader(mScatter, u, { sandSkirtHeight: 0.72 }); addObj('inst', gColor, mScatter, false);
-  // 5-7: Skinned actors (plain & VEC4 color) + non-skinned warm-rim actor (Kraken thermal pylon)
-  for (const [kind, geo, vc] of [['skinned', gSkin, false], ['skinned', gSkinColor, true], ['mesh', gColor, true]]) {
-    const m = makeMat({ vertexColors: vc }); applyCharacterWarmRimShader(m, rimSpec); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: 0.0 });
-    addObj(kind, geo, m, true);
-  }
-  // 8: Instanced cutout foliage
-  const mFoliage = makeMat({ alphaTest: 0.22, side: THREE.DoubleSide }); applyUnderwaterFoliageShader(mFoliage, u); addObj('inst', gPlain, mFoliage, false);
+  for (const [geo, side] of [[gPlain, F], [gPlain, D], [gPlainTan, F]]) { const m = makeMat({ side }); applyUnderwaterObjectShader(m, u, { sandSkirtHeight: 0 }); addObj('mesh', geo, m, false); }
+  const mFoliage = makeMat({ alphaTest: 0.22, side: D }); applyUnderwaterFoliageShader(mFoliage, u); addObj('inst', gPlain, mFoliage, false);
 
-  scene.add(warmGroup);
-  onProgress?.(0.25, 'PRE-WARMING SHADERS');
+  scene.add(warmGroup); onProgress?.(0.25, 'PRE-WARMING SHADERS');
   let usedCompileAsync = false;
+  const prevRt = renderer.getRenderTarget(), prevTm = renderer.toneMapping, prevAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+  const ownRt = !pipeline?.composer?.renderTarget1 ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null;
+  const halfRt = pipeline?.composer?.renderTarget1 || ownRt;
   try {
+    // Match EffectComposer's exact HalfFloatType / srgb-linear / NoToneMapping pass!
+    renderer.setRenderTarget(halfRt); renderer.toneMapping = THREE.NoToneMapping;
     if (typeof renderer.compileAsync === 'function') { usedCompileAsync = true; await renderer.compileAsync(scene, camera); }
     else renderer.compile(scene, camera);
-  } catch (_) { try { renderer.compile(scene, camera); } catch (__) {} }
-  onProgress?.(0.75, 'PRE-WARMING SHADOW DEPTH');
-  // Force 1 offscreen 4x4 render so WebGLShadowMap compiles MeshDepthMaterial for SkinnedMesh + Mesh at boot!
-  let tinyRt = null;
-  try {
-    tinyRt = new THREE.WebGLRenderTarget(4, 4);
-    const prevRt = renderer.getRenderTarget(), prevAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+    onProgress?.(0.75, 'PRE-WARMING SHADOW DEPTH');
     if (renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
-    renderer.setRenderTarget(tinyRt); renderer.render(scene, camera); renderer.setRenderTarget(prevRt);
-    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevAuto;
-  } catch (_) {}
+    renderer.render(scene, camera);
+  } catch (_) { try { renderer.compile(scene, camera); } catch (__) {} }
+  finally { renderer.setRenderTarget(prevRt); renderer.toneMapping = prevTm; if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevAuto; }
+  // Run full composer once with warmGroup present so GTAOPass MeshNormalMaterial compiles for Mesh/Instanced/Skinned at boot!
+  try { pipeline?.composer?.render?.(); } catch (_) {}
 
-  scene.remove(warmGroup);
-  tinyRt?.dispose?.();
-  skels.forEach((s) => s.dispose?.());
-  geos.forEach((g) => g.dispose?.());
-  mats.forEach((m) => {
-    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
-      if (m[k]?.userData?._v4OwnedPlaceholder) m[k].dispose?.();
-    }
-    m.dispose?.();
-  });
+  scene.remove(warmGroup); ownRt?.dispose?.();
+  skels.forEach((s) => s.dispose?.()); geos.forEach((g) => g.dispose?.());
+  // Keep prewarm materials pinned (shared 2x2 singleton textures only) so Three.js never calls gl.deleteProgram()!
+  for (let i = 0; i < mats.length; i++) _pinnedPrewarmMats.push(mats[i]);
   const durationMs = +((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(2);
   onProgress?.(1.0, 'SHADERS READY');
   return { compiledPermutations: mats.length, durationMs, usedCompileAsync };

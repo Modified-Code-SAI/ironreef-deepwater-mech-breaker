@@ -9,10 +9,10 @@
   "bot100": {
     "seeds": 100,
     "nanErrors": 0,
-    "avgMasherDmg": 731.1,
-    "avgSkilledDmg": 1383.2,
-    "avgMasherHp": 801.8,
-    "avgSkilledHp": 942.9,
+    "avgMasherDmg": 731.5,
+    "avgSkilledDmg": 1365.3,
+    "avgMasherHp": 800.6,
+    "avgSkilledHp": 940.2,
     "pass": true
   },
   "checks": {
@@ -41,5 +41,5 @@
   },
   "errors": [],
   "runtimeErrors": [],
-  "capturesDir": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\astral_vortex_orbits_12h09\\.agents\\qa_captures\\v16_explorer"
+  "capturesDir": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\fix_game_performance_glitches\\.agents\\qa_captures\\v16_explorer"
 }

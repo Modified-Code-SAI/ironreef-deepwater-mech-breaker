@@ -98,6 +98,7 @@ export function createV3Integration({
   const telegraphSeen = new Map(); // enemyId -> { type, cooldown }
   const bellSeen = new Map(); // bellId -> status|action
   let lastInviteLink = '';
+  let lastStemKey = '';
 
   const flash = (txt, ms = 1400) => getUi()?.flashContextualPrompt?.(txt, ms);
 
@@ -226,13 +227,21 @@ export function createV3Integration({
   function update(dt = 0.016, { matchState = null, lp = null, inTitleMode = false, frameEvents = [] } = {}) {
     if (!audioStudio?.setShelfAndCurseIntensity) return null;
     if (inTitleMode || !matchState || !lp) {
-      return audioStudio.setShelfAndCurseIntensity({ shelfTier: 1, curseStacks: 0, diveBellActive: false, descentCount: 0, depthM: 20, dt });
+      const idleKey = 'idle';
+      if (lastStemKey !== idleKey) {
+        lastStemKey = idleKey;
+        return audioStudio.setShelfAndCurseIntensity({ shelfTier: 1, curseStacks: 0, diveBellActive: false, descentCount: 0, depthM: 20, dt });
+      }
+      return null;
     }
     const st = deriveV3AudioState(matchState, lp);
-    const out = audioStudio.setShelfAndCurseIntensity({
-      depthM: st.depthM, shelfTier: st.shelfTier, curseStacks: st.curseStacks,
-      diveBellActive: st.diveBellActive, descentCount: st.descentCount, dt,
-    });
+    const stemKey = `${Math.round(st.depthM)}|${st.shelfTier}|${st.curseStacks}|${st.diveBellActive ? 1 : 0}|${st.descentCount}`;
+    const out = stemKey !== lastStemKey
+      ? ((lastStemKey = stemKey), audioStudio.setShelfAndCurseIntensity({
+          depthM: st.depthM, shelfTier: st.shelfTier, curseStacks: st.curseStacks,
+          diveBellActive: st.diveBellActive, descentCount: st.descentCount, dt,
+        }))
+      : null;
     const handledKinds = new Set();
     for (const ev of frameEvents || []) if (ev?.kind) handledKinds.add(ev.kind);
     scanEliteTelegraphs(matchState, lp, dt, handledKinds);
@@ -243,6 +252,7 @@ export function createV3Integration({
   function reset() {
     telegraphSeen.clear();
     bellSeen.clear();
+    lastStemKey = '';
   }
 
   return {

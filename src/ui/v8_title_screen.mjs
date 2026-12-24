@@ -84,19 +84,28 @@ export function createV8TitleScreen({
   bind('#ir-v8-btn-mp', onOpenMultiplayer);
   bind('#ir-v8-btn-settings', onOpenSettings);
 
+  let lastVis = null;
+  let lastSummaryKey = '';
+  const lblEl = el.querySelector('#ir-v8-cta-label');
+  const subEl = el.querySelector('#ir-v8-cta-sub');
+  const footEl = el.querySelector('#ir-v8-foot');
+  const newBtnEl = el.querySelector('#ir-v8-btn-new');
+
   return {
     setVisible(vis) {
-      el.style.display = vis ? 'block' : 'none';
+      const next = Boolean(vis);
+      if (next === lastVis) return;
+      lastVis = next;
+      el.style.display = next ? 'block' : 'none';
     },
     updateSummary({ hasProgress = true, missionLine = 'ACT I · FIRST LIGHT ON THE SHELF · -24M', rankLine = 'PILOT RANK 1 · 450 CR' } = {}) {
-      const lbl = el.querySelector('#ir-v8-cta-label');
-      const sub = el.querySelector('#ir-v8-cta-sub');
-      const foot = el.querySelector('#ir-v8-foot');
-      const newBtn = el.querySelector('#ir-v8-btn-new');
-      if (lbl) lbl.textContent = t(hasProgress ? 'v8.continue' : 'v8.startCampaign');
-      if (newBtn) newBtn.style.display = hasProgress ? '' : 'none';
-      if (sub) sub.textContent = missionLine;
-      if (foot) foot.textContent = rankLine;
+      const key = `${hasProgress ? 1 : 0}|${missionLine}|${rankLine}`;
+      if (key === lastSummaryKey) return;
+      lastSummaryKey = key;
+      if (lblEl) lblEl.textContent = t(hasProgress ? 'v8.continue' : 'v8.startCampaign');
+      if (newBtnEl) newBtnEl.style.display = hasProgress ? '' : 'none';
+      if (subEl) subEl.textContent = missionLine;
+      if (footEl) footEl.textContent = rankLine;
     },
     destroy() {
       el.remove();

@@ -133,6 +133,8 @@ export function installQABridge({
     setLookDevCamera: handleSetLookDevCamera,
     loadBookmarkScene: (sceneId) => actions.loadBookmarkScene(sceneId),
     netcode,
+    renderer,
+    scene,
     getState: () => getContext().matchState,
   };
 

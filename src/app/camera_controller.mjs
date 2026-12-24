@@ -133,8 +133,8 @@ export function createCameraController({
       const hGround = sampleSeabedHeight(hw[0], hw[2], matchState.seed) - floatingOrigin.originY + 1.35;
       _tmpCamDesired.y = Math.max(hGround, Math.min(-1.2 - floatingOrigin.originY, _tmpCamDesired.y));
       _tmpCamLook.set(_tmpScenePos.x - rX * 2.15, _tmpScenePos.y + 2.85, _tmpScenePos.z - rZ * 2.15);
-      camera.fov = !wasHangarInspect ? 47 : camera.fov + (47 - zp * 1.8 - camera.fov) * Math.min(1, dt * 8.0);
-      camera.updateProjectionMatrix();
+      const nextHFov = !wasHangarInspect ? 47 : camera.fov + (47 - zp * 1.8 - camera.fov) * Math.min(1, dt * 8.0);
+      if (Math.abs(nextHFov - camera.fov) > 0.01) { camera.fov = nextHFov; camera.updateProjectionMatrix(); }
       if (!wasHangarInspect) { camera.position.copy(_tmpCamDesired); wasHangarInspect = true; }
       else camera.position.lerp(_tmpCamDesired, Math.min(1, dt * 9.0));
       camera.lookAt(_tmpCamLook);
@@ -149,8 +149,8 @@ export function createCameraController({
       const cinGround = sampleSeabedHeight(cinematicFocus.camWorldPos[0], cinematicFocus.camWorldPos[2], matchState.seed) - floatingOrigin.originY + 1.5;
       _tmpCamDesired.y = Math.max(cinGround, Math.min(-1.4 - floatingOrigin.originY, _tmpCamDesired.y));
       const cAlpha = cinematicFocus.snapped ? Math.min(1, dt * cinematicFocus.blendRate) : 1.0;
-      camera.fov += (cinematicFocus.fov - camera.fov) * cAlpha;
-      camera.updateProjectionMatrix();
+      const nextCFov = camera.fov + (cinematicFocus.fov - camera.fov) * cAlpha;
+      if (Math.abs(nextCFov - camera.fov) > 0.01) { camera.fov = nextCFov; camera.updateProjectionMatrix(); }
       if (!cinematicFocus.snapped) {
         camera.position.copy(_tmpCamDesired);
         smoothedCinematicLookAt.copy(_tmpCamLook);
@@ -170,8 +170,8 @@ export function createCameraController({
       const reefFloorY = sampleSeabedHeight(lp.pos[0], lp.pos[2], matchState.seed) - floatingOrigin.originY;
       _tmpHeroBase.set(_tmpScenePos.x, reefFloorY, _tmpScenePos.z);
       getMenuCameraPose(uiScreen || 'TITLE', elapsedSec, false, _tmpHeroBase, _tmpMenuPose);
-      camera.fov += (_tmpMenuPose.fov - camera.fov) * Math.min(1, dt * 5.0);
-      camera.updateProjectionMatrix();
+      const nextMFov = camera.fov + (_tmpMenuPose.fov - camera.fov) * Math.min(1, dt * 5.0);
+      if (Math.abs(nextMFov - camera.fov) > 0.01) { camera.fov = nextMFov; camera.updateProjectionMatrix(); }
 
       _tmpCamDesired.copy(_tmpMenuPose.position);
       const titleWorld = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
@@ -220,8 +220,8 @@ export function createCameraController({
     }
     const targetFovDelta = (magLocked ? -3.0 : Math.min(7.5, rawSurge * comfortFovMult)) + slowMoFov + fovPunchDeg + lockFovBias;
     smoothedFovDelta += (targetFovDelta - smoothedFovDelta) * expF(6.8);
-    camera.fov += (THREE.MathUtils.clamp(fovBase + smoothedFovDelta, 46, 100) - camera.fov) * expF(7.5);
-    camera.updateProjectionMatrix();
+    const nextGFov = camera.fov + (THREE.MathUtils.clamp(fovBase + smoothedFovDelta, 46, 100) - camera.fov) * expF(7.5);
+    if (Math.abs(nextGFov - camera.fov) > 0.01) { camera.fov = nextGFov; camera.updateProjectionMatrix(); }
 
     smoothedShoulderSign += (targetShoulderSign - smoothedShoulderSign) * expF(11.0);
     recoilPitchKick *= Math.exp(-18.0 * dt);
@@ -253,7 +253,10 @@ export function createCameraController({
       const ocX = pivWorld[0] - col.pos[0], ocY = pivWorld[1] - col.pos[1], ocZ = pivWorld[2] - col.pos[2];
       const b = ocX * -aimFx + ocY * -aimFy + ocZ * -aimFz;
       const cTerm = ocX * ocX + ocY * ocY + ocZ * ocZ - rad * rad;
-      if (cTerm <= 0) continue;
+      if (cTerm <= 0) {
+        resolvedDist = Math.min(resolvedDist, Math.max(2.1, Math.min(baseTrailDist, 3.2)));
+        continue;
+      }
       const disc = b * b - cTerm;
       if (disc >= 0) {
         const hitT = -b - Math.sqrt(disc);
@@ -261,9 +264,16 @@ export function createCameraController({
       }
     }
 
-    const testX = pivotX - aimFx * resolvedDist, testY = pivotY - aimFy * resolvedDist, testZ = pivotZ - aimFz * resolvedDist;
-    const seabedSceneY = sampleSeabedHeight(testX + floatingOrigin.originX, testZ + floatingOrigin.originZ, matchState.seed) - floatingOrigin.originY + 1.15;
-    if (testY < seabedSceneY && aimFy > 0.04) resolvedDist = Math.min(resolvedDist, Math.max(2.4, (pivotY - seabedSceneY) / aimFy));
+    for (const frac of [0.4, 0.7, 1.0]) {
+      const sampleD = resolvedDist * frac;
+      const sx = pivotX - aimFx * sampleD, sy = pivotY - aimFy * sampleD, sz = pivotZ - aimFz * sampleD;
+      const sFloor = sampleSeabedHeight(sx + floatingOrigin.originX, sz + floatingOrigin.originZ, matchState.seed) - floatingOrigin.originY + 1.15;
+      if (sy < sFloor) {
+        const safeD = aimFy > 0.04 ? Math.max(2.2, (pivotY - sFloor) / aimFy) : Math.max(2.2, sampleD - 0.6);
+        resolvedDist = Math.min(resolvedDist, safeD);
+      }
+    }
+    const testY = pivotY - aimFy * resolvedDist;
     const ceilSceneY = -1.2 - floatingOrigin.originY;
     if (testY > ceilSceneY && aimFy < -0.04) resolvedDist = Math.min(resolvedDist, Math.max(2.4, (ceilSceneY - pivotY) / (-aimFy)));
 

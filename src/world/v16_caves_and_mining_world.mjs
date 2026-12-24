@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 
 const ORE_MODELS = ['prop_ore_coral_quartz', 'prop_ore_abyssal_cobalt', 'prop_ore_hadal_voidcrystal'];
 const ORE_COLORS = {
@@ -67,6 +68,9 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
   const oreBaseGeo = new THREE.DodecahedronGeometry(0.85, 0); oreBaseGeo.scale(1.15, 0.52, 1.15);
   const oreSpireGeo = new THREE.ConeGeometry(0.34, 1.55, 6, 1); oreSpireGeo.translate(0, 0.775, 0);
   const oreBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.86, metalness: 0.14 });
+  ensureImmutablePbrPlaceholders(caveRockMat, { anisotropy: 2 });
+  ensureImmutablePbrPlaceholders(caveAccentMat, { anisotropy: 2 });
+  ensureImmutablePbrPlaceholders(oreBaseMat, { anisotropy: 2 });
   if (sharedUniforms) {
     applyUnderwaterObjectShader(caveRockMat, sharedUniforms, { causticIntensity: 0.05, sonarBoost: 1.55 });
     applyUnderwaterObjectShader(oreBaseMat, sharedUniforms, { causticIntensity: 0.15, sonarBoost: 1.35 });
@@ -87,7 +91,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
   const caveSlots = Array.from({ length: CAVE_POOL }, (_, idx) => {
     const slot = new THREE.Group(); slot.name = `Ironreef_CaveSeg_${idx}`; slot.visible = false;
     const fb = new THREE.Group();
-    const arch = new THREE.Mesh(caveFallbackGeo, caveRockMat); arch.castShadow = arch.receiveShadow = true; fb.add(arch);
+    const arch = new THREE.Mesh(caveFallbackGeo, caveRockMat); arch.castShadow = false; arch.receiveShadow = true; fb.add(arch);
     for (let k = -1; k <= 1; k += 2) {
       const gem = new THREE.Mesh(caveAccentGeo, caveAccentMat);
       gem.position.set(k * 5.2, 4.8, k * 2.4); gem.userData.excludeFromGtao = true; fb.add(gem);
@@ -100,6 +104,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
   const oreSlots = Array.from({ length: ORE_POOL }, (_, idx) => {
     const slot = new THREE.Group(); slot.name = `Ironreef_OreNode_${idx}`; slot.visible = false;
     const crysMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.72, roughness: 0.24, metalness: 0.18 });
+    ensureImmutablePbrPlaceholders(crysMat, { anisotropy: 2 });
     if (sharedUniforms) applyUnderwaterObjectShader(crysMat, sharedUniforms, { causticIntensity: 0.25, sonarBoost: 1.65 });
     const fb = new THREE.Group();
     const rock = new THREE.Mesh(oreBaseGeo, oreBaseMat); rock.position.y = 0.22; fb.add(rock);
@@ -142,7 +147,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
     inst.root.traverse((o) => {
       if (!o.isMesh) return;
       if (o.userData?.isCollider) { o.visible = false; return; }
-      o.castShadow = o.receiveShadow = true;
+      o.castShadow = false; o.receiveShadow = true;
     });
     slot.fallback.visible = false; slot.root.add(inst.root); slot.glbRoot = inst.root;
     return true;
@@ -158,6 +163,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
     inst.root.traverse((o) => {
       if (!o.isMesh) return;
       if (o.userData?.isCollider) { o.visible = false; return; }
+      o.castShadow = false; o.receiveShadow = true;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (let i = 0; i < ms.length; i++) if (ms[i]?.emissive) slot.glbEmissives.push(ms[i]);
     });
@@ -180,7 +186,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
     const lp = localPlayer || players[0] || null;
     const px = lp?.pos?.[0] ?? 0, py = lp?.pos?.[1] ?? -18, pz = lp?.pos?.[2] ?? 0;
 
-    let caveUsed = 0, maxCaveDark = Number(matchState.v16Caves?.playerCaveDarkness ?? lp?.caveDarkness) || 0;
+    let caveUsed = 0, hydrateRem = 1, maxCaveDark = Number(matchState.v16Caves?.playerCaveDarkness ?? lp?.caveDarkness) || 0;
     for (let c = 0; c < caves.length && caveUsed < CAVE_POOL; c++) {
       const cave = caves[c]; if (!cave) continue;
       const segs = Array.isArray(cave.segments) && cave.segments.length > 0 ? cave.segments : [cave];
@@ -193,7 +199,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
         const dx = pos[0] - px, dy = pos[1] - py, dz = pos[2] - pz, distSq = dx * dx + dy * dy + dz * dz;
         const rad = Math.max(6.0, Number(seg.outerHalfW || seg.innerHalfW || seg.radiusM || cave.radiusM || 10.0));
         if (distSq < rad * rad * 1.44) maxCaveDark = Math.max(maxCaveDark, Math.min(1.0, (1.0 - Math.min(1.0, Math.sqrt(distSq) / (rad * 1.2))) * 1.65));
-        if (distSq > 260 * 260) continue;
+        if (distSq > 96 * 96) continue;
         const slot = caveSlots[caveUsed++];
         slot.root.position.set(pos[0] - ox, pos[1] - oy, pos[2] - oz);
         slot.root.rotation.set(0, Number(seg.yaw ?? cave.yaw) || 0, 0);
@@ -202,14 +208,14 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
         } else if (Number.isFinite(seg.innerHalfW) && Number.isFinite(seg.lengthM)) {
           slot.root.scale.set(
             Math.max(0.6, seg.innerHalfW / 6.8),
-            Math.max(0.6, (seg.innerHeight || 9.0) / 8.5),
+            Math.min(2.6, Math.max(0.6, (seg.innerHeight || 9.0) / 8.5)),
             Math.max(0.6, seg.lengthM / 15.5)
           );
         } else {
           slot.root.scale.setScalar(1.0);
         }
         slot.root.visible = true;
-        ensureCaveGlb(slot);
+        if (hydrateRem > 0 && !slot.glbRoot && ensureCaveGlb(slot)) hydrateRem--;
       }
     }
     for (let i = caveUsed; i < CAVE_POOL; i++) caveSlots[i].root.visible = false;
@@ -221,7 +227,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
       const maxHp = Math.max(1, Number(n.maxHp ?? n.amountMax) || 100), hp = Number(n.hp ?? n.remaining ?? maxHp);
       if (hp <= 0) continue;
       const dx = n.pos[0] - px, dy = n.pos[1] - py, dz = n.pos[2] - pz;
-      if (dx * dx + dy * dy + dz * dz > 220 * 220) continue;
+      if (dx * dx + dy * dy + dz * dz > 88 * 88) continue;
       const slot = oreSlots[oreUsed++], modelKey = resolveOreModelKey(n);
       const colorHex = n.colorHex || ORE_COLORS[n.oreId] || ORE_COLORS[modelKey] || 0x38bdf8;
       const frac = THREE.MathUtils.clamp(hp / maxHp, 0.28, 1.0);
@@ -230,7 +236,7 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
       slot.root.rotation.set(0, Number(n.yaw) || (i * 1.37), 0);
       slot.root.scale.setScalar(Math.max(0.5, Number(n.scale) || 1.0) * (0.45 + 0.55 * frac));
       slot.root.visible = true;
-      ensureOreGlb(slot, modelKey);
+      if (hydrateRem > 0 && !(slot.glbRoot && slot.glbKey === modelKey) && ensureOreGlb(slot, modelKey)) hydrateRem--;
       slot.crysMat.color.set(colorHex); slot.crysMat.emissive.set(colorHex);
       slot.crysMat.emissiveIntensity = (0.55 + (1.0 - frac) * 0.65) * pulse;
       for (let e = 0; e < slot.glbEmissives.length; e++) {
@@ -275,6 +281,10 @@ export function createV16CavesAndMiningWorld({ scene = null, assetLoader = null,
   }
 
   function dispose() {
+    group.traverse?.((o) => {
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+    });
     caveFallbackGeo.dispose(); caveAccentGeo.dispose(); caveRockMat.dispose(); caveAccentMat.dispose();
     oreBaseGeo.dispose(); oreSpireGeo.dispose(); oreBaseMat.dispose();
     beamCoreGeo.dispose(); beamSheathGeo.dispose(); impactRingGeo.dispose();

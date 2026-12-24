@@ -8,6 +8,12 @@ import { createSoftFresnelFieldMesh } from '../rendering/v3_combat_vfx_polish.mj
 import { computeGroundedPlacement, localToWorldXZ } from '../sim/v11_grounding_math.mjs';
 
 const PART_FOOTPRINT_RADIUS = Object.freeze({ prop_basalt_arch: 9.0, prop_sunken_wreck: 14.0, prop_coral_outcrop: 5.0, prop_salvage_beacon: 2.5 });
+const _seenLm = new Set();
+const _seenSos = new Set();
+const _qSlope = new THREE.Quaternion();
+const _qYaw = new THREE.Quaternion();
+const _eSlope = new THREE.Euler(0, 0, 0, 'XYZ');
+const _yAxis = new THREE.Vector3(0, 1, 0);
 
 const LANDMARK_BLUEPRINTS = Object.freeze({
   kelp_cathedral_arch: {
@@ -140,8 +146,9 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
         maxTiltRad: isWreckHull ? 0.08 : 0.34,
       });
       inst.root.position.set(part.pos[0], grounded.y - lmPos[1], part.pos[2]);
-      inst.root.rotation.order = 'YXZ';
-      inst.root.rotation.set(grounded.tiltPitch, part.rotY, grounded.tiltRoll);
+      _eSlope.set(grounded.tiltPitch, 0, grounded.tiltRoll, 'XYZ');
+      _qSlope.setFromEuler(_eSlope); _qYaw.setFromAxisAngle(_yAxis, part.rotY);
+      inst.root.quaternion.copy(_qSlope).multiply(_qYaw);
       inst.root.scale.setScalar(part.scale * lmScale);
       inst.root.traverse((o) => {
         if (!o.isMesh) return;
@@ -202,7 +209,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
 
   function setQualityTier(tier = 'high') {
     qualityTier = String(tier || 'high').toLowerCase();
-    cullDistM = qualityTier === 'balanced' ? 110.0 : qualityTier === 'ultra' ? 240.0 : 145.0;
+    cullDistM = qualityTier === 'balanced' ? 74.0 : qualityTier === 'ultra' ? 200.0 : 80.0;
     enableShadows = qualityTier === 'ultra';
     for (const rec of landmarks.values()) {
       for (let i = 0; i < rec.occluders.length; i++) rec.occluders[i].castShadow = enableShadows;
@@ -220,12 +227,12 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
     const bioBoost = 1.0 + (sharedUniforms?.uBiolumPulse?.value || 0) * 0.85;
 
     const lmList = Array.isArray(simState.heroLandmarks) ? simState.heroLandmarks : [];
-    const seenLm = new Set();
+    _seenLm.clear();
     const hydrateBudget = { remaining: 1 };
     for (let i = 0; i < lmList.length; i++) {
       const lm = lmList[i];
       if (!lm || !lm.pos) continue;
-      seenLm.add(lm.id);
+      _seenLm.add(lm.id);
       const rec = ensureLandmark(lm);
       const distXZ = Math.hypot(lm.pos[0] - px, lm.pos[2] - pz);
       rec.root.visible = distXZ <= cullDistM + Math.min(35, lm.radiusM || 35);
@@ -236,15 +243,15 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       rec.cradleField.setOpacity(Math.min(0.85, (0.34 + 0.14 * Math.sin(t * 2.8 + i)) * bioBoost));
     }
     for (const [id, rec] of landmarks.entries()) {
-      if (!seenLm.has(id)) rec.root.visible = false;
+      if (!_seenLm.has(id)) rec.root.visible = false;
     }
 
     const sosList = Array.isArray(simState.sosBeacons) ? simState.sosBeacons : [];
-    const seenSos = new Set();
+    _seenSos.clear();
     for (let i = 0; i < sosList.length; i++) {
       const b = sosList[i];
       if (!b || !b.pos) continue;
-      seenSos.add(b.id);
+      _seenSos.add(b.id);
       const rec = ensureSosNode(b);
       const distXZ = Math.hypot(b.pos[0] - px, b.pos[2] - pz);
       rec.root.visible = distXZ <= cullDistM + 35;
@@ -270,7 +277,7 @@ export function createV2HeroLandmarkManager(scene, assetLoader, sharedUniforms, 
       rec.ringMesh.scale.setScalar(1.0 + (b.scanProgress || 0) * 0.45);
     }
     for (const [id, rec] of sosNodes.entries()) {
-      if (!seenSos.has(id)) rec.root.visible = false;
+      if (!_seenSos.has(id)) rec.root.visible = false;
     }
     void dt;
   }

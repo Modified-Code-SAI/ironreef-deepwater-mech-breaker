@@ -19,13 +19,13 @@ export const V16_CAVE_NETWORKS = Object.freeze([
     id: 'cave_coral_grotto', name: 'Coral Shelf Grotto', biomeId: 'coral_shelf',
     entrance: Object.freeze([-38, -72]), yaw: 0.45, discoveryBonusCr: 160,
     ores: Object.freeze(['coral_quartz', 'scrap_titanium', 'coral_quartz']),
-    segs: Object.freeze([{ len: 22, widthM: 14, heightM: 9.5, dYaw: 0.0 }, { len: 20, widthM: 13, heightM: 9.5, dYaw: 0.36 }, { len: 18, widthM: 16, heightM: 10.5, dYaw: 0.22 }]),
+    segs: Object.freeze([{ len: 22, widthM: 14, heightM: 9.5, dYaw: 0.0 }, { len: 20, widthM: 14.5, heightM: 9.5, dYaw: 0.36 }, { len: 18, widthM: 16, heightM: 10.5, dYaw: 0.22 }]),
   }),
   Object.freeze({
     id: 'cave_kelp_tunnel', name: 'Kelp Smuggler Tunnel', biomeId: 'kelp_forest',
     entrance: Object.freeze([-52, -135]), yaw: -0.35, discoveryBonusCr: 220,
     ores: Object.freeze(['coral_quartz', 'abyssal_cobalt', 'scrap_titanium']),
-    segs: Object.freeze([{ len: 24, widthM: 13, heightM: 9.5, dYaw: 0.0 }, { len: 22, widthM: 14, heightM: 10.0, dYaw: -0.32 }, { len: 18, widthM: 16, heightM: 10.8, dYaw: -0.18 }]),
+    segs: Object.freeze([{ len: 24, widthM: 13, heightM: 9.5, dYaw: 0.0 }, { len: 22, widthM: 15.5, heightM: 10.0, dYaw: -0.32 }, { len: 18, widthM: 16, heightM: 10.8, dYaw: -0.18 }]),
   }),
   Object.freeze({
     id: 'cave_dreadnought_seacave', name: 'Dreadnought Sea-Cave', biomeId: 'sunken_wreck',
@@ -80,10 +80,12 @@ function buildCaveGeometry(tpl, seed) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const cx = curX + fx * (s.len * 0.5), cz = curZ + fz * (s.len * 0.5);
     const floorY = sampleSeabedHeight(cx, cz, seed);
+    const prev = segments[i - 1];
+    const effInnerH = prev ? Math.max(s.heightM, Math.round((prev.y + 5.5 - floorY) * 100) / 100) : s.heightM;
     const innerHalfW = s.widthM * 0.5;
     segments.push({
       id: `${tpl.id}_seg_${i}`, x: Math.round(cx * 100) / 100, y: Math.round(floorY * 100) / 100, z: Math.round(cz * 100) / 100,
-      yaw, lengthM: s.len, innerHalfW, outerHalfW: innerHalfW + 3.8, innerHeight: s.heightM, outerHeight: s.heightM + 4.2, surface: 'rock',
+      yaw, lengthM: s.len, innerHalfW, outerHalfW: innerHalfW + 3.8, innerHeight: effInnerH, outerHeight: effInnerH + 4.2, surface: 'rock',
     });
     curX += fx * (s.len - 1.2);
     curZ += fz * (s.len - 1.2);
@@ -231,7 +233,7 @@ export function stepV16CavesAndMining(state, dt, controlsMap = null) {
         const n = nodes[i];
         if (!n.alive) continue;
         const d = Math.hypot(n.pos[0] - p.pos[0], n.pos[1] - p.pos[1], n.pos[2] - p.pos[2]);
-        if (d <= bestDist && checkLineOfSight3D(p.pos, n.pos, state.seed || 1337, null, 4)) {
+        if (d <= bestDist && checkLineOfSight3D(p.pos, n.pos, state.seed || 1337, state.colliders || null, 4)) {
           bestDist = d;
           bestNode = n;
         }

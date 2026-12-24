@@ -63,21 +63,28 @@ export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './as
   async function preloadAll() {
     if (loading || loaded || !audioCtx || typeof fetch !== 'function') return false;
     loading = true;
-    await Promise.all(V8_SFX_KEYS.map(async (name) => {
-      try {
-        const res = await fetch(`${baseUrl}${name}.ogg`);
-        if (!res.ok) return;
-        const buf = await res.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(buf);
-        buffers.set(name, decoded);
-      } catch (_) {}
-    }));
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < V8_SFX_KEYS.length) {
+        const name = V8_SFX_KEYS[cursor++];
+        try {
+          const res = await fetch(`${baseUrl}${name}.ogg`);
+          if (!res.ok) continue;
+          const buf = await res.arrayBuffer();
+          const decoded = await audioCtx.decodeAudioData(buf);
+          buffers.set(name, decoded);
+        } catch (_) {}
+      }
+    };
+    const workers = [];
+    for (let i = 0; i < Math.min(4, V8_SFX_KEYS.length); i++) workers.push(worker());
+    await Promise.all(workers);
     loaded = true;
     loading = false;
     return true;
   }
 
-  function playOne(name, { gain = 0.65, dry = false, delaySec = 0, detuneCents = null, worldPos = null, pitchJitterCents = 30, gainJitterDb = 1.2 } = {}) {
+  function playOne(name, { gain = 0.65, dry = false, ui = false, delaySec = 0, detuneCents = null, worldPos = null, pitchJitterCents = 30, gainJitterDb = 1.2 } = {}) {
     if (!audioCtx || audioCtx.state !== 'running' || activeVoices >= MAX_VOICES) return false;
     const buf = buffers.get(name);
     if (!buf) return false;
@@ -100,7 +107,8 @@ export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './as
       panner.positionZ.value = worldPos[2] || 0;
       src.connect(g); g.connect(panner); panner.connect(wetBus || audioCtx.destination);
     } else {
-      src.connect(g); g.connect((dry ? (uiBus || dryBus) : wetBus) || audioCtx.destination);
+      const targetBus = ui ? (uiBus || dryBus) : dry ? (dryBus || uiBus) : wetBus;
+      src.connect(g); g.connect(targetBus || audioCtx.destination);
     }
 
     activeVoices++;
@@ -191,11 +199,12 @@ export function createV8LayeredAudio(audioCtx, wetBus, dryBus, { baseUrl = './as
     playSteamVent: (pos) => playOne('steam_vent_flush', { gain: 0.66, dry: false, worldPos: pos }),
     playTorpedoIgnite: (pos) => playOne('torpedo_ignite', { gain: 0.68, worldPos: pos }),
     playWhaleCall: (pos) => playOne(pick(['whale_distant_call_0', 'whale_distant_call_1'], 'whale'), { gain: 0.38, worldPos: pos }),
-    playDeckOpen: () => playOne('ui_deck_open', { gain: 0.45, dry: true }),
-    playDeckClose: () => playOne('ui_deck_close', { gain: 0.40, dry: true }),
-    playMapPing: () => playOne('ui_map_ping', { gain: 0.44, dry: true }),
-    playFastTravel: () => playOne('ui_fast_travel', { gain: 0.56, dry: true }),
+    playDeckOpen: () => playOne('ui_deck_open', { gain: 0.45, dry: true, ui: true }),
+    playDeckClose: () => playOne('ui_deck_close', { gain: 0.40, dry: true, ui: true }),
+    playMapPing: () => playOne('ui_map_ping', { gain: 0.44, dry: true, ui: true }),
+    playFastTravel: () => playOne('ui_fast_travel', { gain: 0.56, dry: true, ui: true }),
     isLoaded: () => loaded,
     loadedCount: () => buffers.size,
+    dispose: () => { buffers.clear(); lastPlayed.clear(); },
   };
 }

@@ -79,6 +79,7 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
     dummy.updateMatrix(); kelpMesh.setMatrixAt(i, dummy.matrix);
   }
   kelpMesh.instanceMatrix.needsUpdate = true;
+  kelpMesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 6.0, 0), 32.0);
   group.add(kelpMesh);
 
   // Drifting Sunlit God-Ray Light Shafts (5 translucent Fresnel cones, softened so kelp stays rich golden-olive!)
@@ -106,9 +107,9 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
   group.add(dockHalo.mesh);
 
   // Submerged Abyssal Dry-Dock Alcove: flush circular brushed-steel deck (r=3.65m, zero boot-clipping bollards!)
-  const hullMap = assetLoader?.loadTex?.('./assets/textures/rusted_hull_albedo.png', true, 3, 3) || null;
-  const hullNorm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_normal.png', false, 3, 3) || null;
-  const hullOrm = assetLoader?.loadTex?.('./assets/textures/rusted_hull_orm.png', false, 3, 3) || null;
+  const hullMap = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_albedo.png') || null;
+  const hullNorm = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_normal.png') || null;
+  const hullOrm = assetLoader?.baseTextureCache?.get('./assets/textures/rusted_hull_orm.png') || null;
   const gantryDeckMat = new THREE.MeshStandardMaterial({ color: 0x3a4856, map: hullMap, normalMap: hullNorm, roughnessMap: hullOrm, metalnessMap: hullOrm, aoMap: hullOrm, roughness: 0.54, metalness: 0.66 });
   const gantryCollarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, map: hullMap, normalMap: hullNorm, roughnessMap: hullOrm, metalnessMap: hullOrm, aoMap: hullOrm, roughness: 0.46, metalness: 0.80 });
   const gantryLampMat = new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: new THREE.Color('#f59e0b'), emissiveIntensity: 1.65, roughness: 0.22, metalness: 0.15 });
@@ -320,6 +321,12 @@ export function createV3TitleStage({ scene = null, assetLoader = null, sharedUni
 
   function dispose() {
     if (unsubModel) unsubModel(); if (unsubTex) unsubTex();
+    for (let i = 0; i < titleMantas.length; i++) {
+      titleMantas[i].root.traverse?.((o) => {
+        const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+        for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+      });
+    }
     trussBay?.dispose?.();
     kelpGeo.dispose(); kelpMat.dispose(); rayGeo.dispose(); dockHalo.dispose(); deckPoolGeo.dispose(); deckPoolMat.dispose();
     deckGeo.dispose(); collarGeo.dispose(); stanchionGeo.dispose(); lampCapGeo.dispose();

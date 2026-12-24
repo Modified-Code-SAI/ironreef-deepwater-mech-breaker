@@ -13,6 +13,7 @@ import {
 import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 
 const _v16Obstacles = [];
+const _v16ObsPool = [];
 const _sectorObstacles = [];
 let _lastObsSectorKey = '';
 const _steerOut = { x: 0, z: 0 };
@@ -20,13 +21,19 @@ const _steerOut = { x: 0, z: 0 };
 export function setV7FaunaObstacles(colliders) {
   _v16Obstacles.length = 0;
   if (!Array.isArray(colliders)) return;
+  let wIdx = 0;
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
     if (!c) continue;
     const x = Array.isArray(c.pos) ? c.pos[0] : (c.x ?? 0);
-    const y = Array.isArray(c.pos) ? c.pos[1] : (c.y ?? -24);
     const z = Array.isArray(c.pos) ? c.pos[2] : (c.z ?? 0);
-    _v16Obstacles.push({ x, y, z, r: Math.max(1.5, Number(c.radiusM ?? c.radius) || 3.5) });
+    const y0 = Number.isFinite(c.y0) ? c.y0 : (Array.isArray(c.pos) ? c.pos[1] - 12 : (c.y ?? -24) - 12);
+    const y1 = Number.isFinite(c.y1) ? c.y1 : (Array.isArray(c.pos) ? c.pos[1] + 12 : (c.y ?? -24) + 12);
+    const y = Number.isFinite(c.y) ? c.y : (y0 + y1) * 0.5;
+    const r = Math.max(1.5, Number(c.outerHalfW ?? c.r ?? c.radiusM ?? c.radius ?? Math.max(c.hx || 0, c.hz || 0)) || 3.5);
+    const slot = _v16ObsPool[wIdx] || (_v16ObsPool[wIdx] = { x: 0, y: 0, z: 0, r: 3.5, y0: -60, y1: 0 });
+    slot.x = x; slot.y = y; slot.z = z; slot.r = r; slot.y0 = y0; slot.y1 = y1;
+    _v16Obstacles[wIdx++] = slot;
   }
 }
 
@@ -53,21 +60,23 @@ function steerAroundList(wx, wy, wz, list, pad) {
   for (let k = 0; k < list.length; k++) {
     const o = list[k];
     const ox = Array.isArray(o.pos) ? o.pos[0] : o.x;
-    const oy = Array.isArray(o.pos) ? o.pos[1] : (o.y ?? wy);
     const oz = Array.isArray(o.pos) ? o.pos[2] : o.z;
     const r = (o.outerHalfW ?? o.r ?? o.radiusM ?? o.radius ?? 3.5) + pad;
-    if (Math.abs(wy - oy) > r + 2.5) continue;
     const dx = wx - ox, dz = wz - oz;
     const dSq = dx * dx + dz * dz;
-    if (dSq < r * r) {
-      const d = Math.sqrt(dSq);
-      const inv = d > 0.01 ? 1 / d : 1;
-      const t = Math.max(0, Math.min(1, (r - d) / Math.max(pad, 1.0)));
-      const smooth = t * t * (3 - 2 * t);
-      const push = (r - d) * (0.45 + 0.55 * smooth);
-      wx += (d > 0.01 ? dx * inv : 1) * push;
-      wz += (d > 0.01 ? dz * inv : 0) * push;
+    if (dSq >= r * r) continue;
+    if (Number.isFinite(o.y0) && Number.isFinite(o.y1)) {
+      if (wy < o.y0 - pad || wy > o.y1 + pad) continue;
+    } else {
+      const oy = Array.isArray(o.pos) ? o.pos[1] : (o.y ?? wy);
+      if (Math.abs(wy - oy) > r + 2.5) continue;
     }
+    const d = Math.sqrt(dSq);
+    const inv = d > 0.01 ? 1 / d : 1;
+    const t = Math.max(0, Math.min(1, (r - d) / Math.max(pad, 1.0)));
+    const push = (r - d) * (0.45 + 0.55 * (t * t * (3 - 2 * t)));
+    wx += (d > 0.01 ? dx * inv : 1) * push;
+    wz += (d > 0.01 ? dz * inv : 0) * push;
   }
   _steerOut.x = wx; _steerOut.z = wz;
 }
@@ -139,7 +148,6 @@ export function initV7AbyssalJellyfish({ root, sharedUniforms, maxAnisotropy = 4
   const pos = new Float32Array(posA.length + posB.length); pos.set(posA); pos.set(posB, posA.length);
   const nrm = new Float32Array(nrmA.length + nrmB.length); nrm.set(nrmA); nrm.set(nrmB, nrmA.length);
   const uvs = new Float32Array(uvA.length + uvB.length); uvs.set(uvA); uvs.set(uvB, uvA.length);
-  for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1.0 - uvs[i];
   const idx = new Uint16Array(idxA.length + idxB.length); idx.set(idxA);
   for (let i = 0; i < idxB.length; i++) idx[idxA.length + i] = idxB[i] + vOff;
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -215,8 +223,13 @@ export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSe
   const ox = floatingOrigin ? floatingOrigin.originX : 0;
   const oy = floatingOrigin ? floatingOrigin.originY : 0;
   const oz = floatingOrigin ? floatingOrigin.originZ : 0;
-  const anchorX = Math.floor(focusWorldX / 64.0) * 64.0 + 32.0;
-  const anchorZ = Math.floor(focusWorldZ / 64.0) * 64.0 + 32.0;
+  if (fishState._ax === undefined || Math.hypot(focusWorldX - fishState._ax, focusWorldZ - fishState._az) > 120) {
+    fishState._ax = focusWorldX; fishState._az = focusWorldZ;
+  } else {
+    fishState._ax += (focusWorldX - fishState._ax) * 0.02;
+    fishState._az += (focusWorldZ - fishState._az) * 0.02;
+  }
+  const anchorX = fishState._ax, anchorZ = fishState._az;
   fishState._frameTick = ((fishState._frameTick || 0) + 1) | 0;
   const tick = fishState._frameTick;
 
@@ -264,8 +277,13 @@ export function updateV7AbyssalJellyfish(jellyState, floatingOrigin, worldSeed, 
   const ox = floatingOrigin ? floatingOrigin.originX : 0;
   const oy = floatingOrigin ? floatingOrigin.originY : 0;
   const oz = floatingOrigin ? floatingOrigin.originZ : 0;
-  const anchorX = Math.floor(focusWorldX / 96.0) * 96.0 + 48.0;
-  const anchorZ = Math.floor(focusWorldZ / 96.0) * 96.0 + 48.0;
+  if (jellyState._ax === undefined || Math.hypot(focusWorldX - jellyState._ax, focusWorldZ - jellyState._az) > 160) {
+    jellyState._ax = focusWorldX; jellyState._az = focusWorldZ;
+  } else {
+    jellyState._ax += (focusWorldX - jellyState._ax) * 0.015;
+    jellyState._az += (focusWorldZ - jellyState._az) * 0.015;
+  }
+  const anchorX = jellyState._ax, anchorZ = jellyState._az;
   jellyState._frameTick = ((jellyState._frameTick || 0) + 1) | 0;
   const jTick = jellyState._frameTick;
 

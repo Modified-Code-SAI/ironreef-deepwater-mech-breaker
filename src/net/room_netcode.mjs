@@ -10,7 +10,7 @@
 // 100 ms Cubic Hermite + Quaternion Slerp remote interpolation, and AI slot takeover/hand-off.
 
 import { MATCH_MODES, MECH_FRAMES } from '../sim/constants.mjs';
-import { applyWorldSnapshot, encodeWorldSnapshot } from '../sim/sim_step.mjs';
+import { applyWorldSnapshot, createPlayerMech, encodeWorldSnapshot } from '../sim/sim_step.mjs';
 import {
   DEFAULT_HARDENED_STUN_SERVERS,
   LagCompHistoryBuffer,
@@ -337,6 +337,7 @@ export class RoomNetcodeManager {
     this.connected = false;
     this._joinResolver = null;
     this._joinRetryTimer = null;
+    this._joinTimeoutTimer = null;
     this._heartbeatTimer = null;
     this._inputSeq = 0;
   }
@@ -975,6 +976,10 @@ export class RoomNetcodeManager {
           clearInterval(this._joinRetryTimer);
           this._joinRetryTimer = null;
         }
+        if (this._joinTimeoutTimer) {
+          clearTimeout(this._joinTimeoutTimer);
+          this._joinTimeoutTimer = null;
+        }
         resolve(result);
       };
 
@@ -991,7 +996,8 @@ export class RoomNetcodeManager {
         sendJoinReq();
       }, 220);
 
-      setTimeout(() => {
+      this._joinTimeoutTimer = setTimeout(() => {
+        this._joinTimeoutTimer = null;
         if (!settled) {
           this.leaveRoom();
           finish({ ok: false, reason: 'TIMEOUT' });
@@ -1033,6 +1039,10 @@ export class RoomNetcodeManager {
       clearInterval(this._joinRetryTimer);
       this._joinRetryTimer = null;
     }
+    if (this._joinTimeoutTimer) {
+      clearTimeout(this._joinTimeoutTimer);
+      this._joinTimeoutTimer = null;
+    }
     if (this._heartbeatTimer) {
       clearInterval(this._heartbeatTimer);
       this._heartbeatTimer = null;
@@ -1063,6 +1073,8 @@ export class RoomNetcodeManager {
     this.pendingInputs.length = 0;
     this.interpBuffers.clear();
     this.lagCompBuffer.clear();
+    this.creditBucket?.clear?.();
+    this.predictionRing?.clear?.();
     this._pendingCatchup = null;
     this._pendingV3Snap = null;
     this.role = 'offline';
@@ -1135,8 +1147,9 @@ export class RoomNetcodeManager {
       };
     }
 
-    // Fallback when matchState isn't attached yet (lobby phase before match start)
-    const usedSlots = new Set([0]);
+    // Fallback when matchState is attached on a solo host (no AI slot to take over): spawn a live human mech!
+    const usedSlots = new Set(players.map((p) => p.slotIndex));
+    if (usedSlots.size === 0) usedSlots.add(0);
     for (const p of this.peers.values()) usedSlots.add(p.slotIndex);
     let slotIndex = -1;
     for (let i = 1; i < modeSpec.maxPlayers; i++) {
@@ -1148,14 +1161,19 @@ export class RoomNetcodeManager {
     if (slotIndex < 0) return null; // Room full (4/4)
 
     const team = this.mode === 'pvpve_2v2' && slotIndex >= 2 ? 'bravo' : 'alpha';
-    return {
-      clientId,
-      playerId: `slot_${slotIndex + 1}`,
-      slotIndex,
-      team,
-      name: String(playerName || `DIVER-${slotIndex + 1}`).slice(0, 14),
-      frameId: validFrame,
-    };
+    const playerId = `slot_${slotIndex + 1}`;
+    const name = String(playerName || `DIVER-${slotIndex + 1}`).slice(0, 14);
+    if (this.matchState && Array.isArray(this.matchState.players)) {
+      const hostP = this.matchState.players[0];
+      const basePos = hostP?.pos || [14, -22, 0];
+      const spawnPos = [basePos[0] + (slotIndex % 2 === 0 ? -8 : 8), basePos[1] + 1.0, basePos[2] + 6];
+      const newMech = createPlayerMech({
+        id: playerId, name, frameId: validFrame, team, isHuman: true,
+        slotIndex, spawnPos, yaw: hostP?.yaw || 0,
+      });
+      this.matchState.players.push(newMech);
+    }
+    return { clientId, playerId, slotIndex, team, name, frameId: validFrame };
   }
 
   _handoffSlotToAI(playerId) {
@@ -1442,13 +1460,14 @@ export class RoomNetcodeManager {
           const peerInfo = this.peers.get(cid) || this._reattachActivePeer(cid, msg, viaTransport, rtcMeta, nowMs);
           if (!peerInfo) return;
           peerInfo.lastSeenMs = nowMs;
+          if (typeof msg.seq === 'number' && msg.seq <= peerInfo.lastSeq) return;
           if (this.creditBucket && !this.creditBucket.allow?.(cid, nowMs)) {
             return; // anti-speedhack input rate cap
           }
           if (viaTransport === 'webrtc' && rtcMeta?.conn && rtcMeta.isStateChannel) {
             peerInfo.unreliableConn = rtcMeta.conn;
           }
-          if (typeof msg.seq === 'number' && msg.seq > peerInfo.lastSeq) {
+          if (typeof msg.seq === 'number') {
             peerInfo.lastSeq = msg.seq;
             peerInfo.latestControl = msg.control || {};
             if (this.matchState) {
@@ -1774,7 +1793,9 @@ export class RoomNetcodeManager {
    */
   broadcastWorldSnapshot(state, nowMs = nowClockMs(), force = false) {
     if (this.role !== 'host' || !state) return false;
-    this.lagCompBuffer.record(state, nowMs);
+    if (this.peers.size > 0 || this.transportAdapter?.isConnected?.()) {
+      this.lagCompBuffer.record(state, nowMs);
+    }
     if (!force && nowMs - this.lastSnapshotSentMs < SNAPSHOT_INTERVAL_MS) return false;
     this.lastSnapshotSentMs = nowMs;
     const snapshot = encodeWorldSnapshot(state);
@@ -1819,7 +1840,7 @@ export class RoomNetcodeManager {
       }
     }
     if (!sentAnyUnreliable) {
-      this._broadcastToClients(snapMsg, true);
+      this._broadcastToClients(snapMsg, false);
     } else if (this._bc) {
       try { this._bc.postMessage(snapMsg); } catch (_) {}
     }

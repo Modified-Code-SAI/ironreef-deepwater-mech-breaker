@@ -111,8 +111,9 @@ export function stepV12SideQuests(state, frameEvents = []) {
       if (mineDelta > 0) qs.progress[q.id] = (qs.progress[q.id] || 0) + mineDelta;
       if ((qs.progress[q.id] || 0) >= q.goalCount) done = true;
     } else if (q.kind === 'kill_named') {
-      if (d <= q.radiusM && !qs.spawnedNamedIds.includes(q.spawnId) && Array.isArray(state.enemies)) {
-        qs.spawnedNamedIds.push(q.spawnId);
+      const existingNamed = Array.isArray(state.enemies) ? state.enemies.find((e) => e.id === q.spawnId) : null;
+      if (d <= q.radiusM && !existingNamed && Array.isArray(state.enemies)) {
+        if (!qs.spawnedNamedIds.includes(q.spawnId)) qs.spawnedNamedIds.push(q.spawnId);
         const boss = createEnemyEntity(q.spawnId, 'dredge_walker', [qp[0], qp[1] + 2.5, qp[2]], state._rng, { isElite: true });
         assignEliteMutator(boss, 'brine_carapace');
         boss.maxHp = Math.round(boss.maxHp * 1.45);

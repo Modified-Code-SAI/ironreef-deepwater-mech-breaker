@@ -99,7 +99,7 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
     <div class="ir-v8-keys">[M] MAP &middot; [U/I] SUIT &middot; [K] CRAFT &middot; [J] LOGBOOK</div>`;
   mountEl.appendChild(el);
 
-  let commsRemSec = 0, lastTickMs = 0, idleHintTimer = 0, lastObjKey = '', lastSideKey = '';
+  let commsRemSec = 0, lastTickMs = 0, idleHintTimer = 0, lastObjKey = '', lastSideKey = '', lastIdleState = '', lastHeatPct = -1;
   const refs = {
     obj: el.querySelector('#ir-v8-obj'), actEl: el.querySelector('#ir-v8-obj-act'),
     stepEl: el.querySelector('#ir-v8-obj-step'), hintEl: el.querySelector('#ir-v8-obj-hint'),
@@ -143,7 +143,8 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const dt = lastTickMs > 0 ? Math.min(0.25, (now - lastTickMs) / 1000) : 0.016;
       lastTickMs = now; idleHintTimer += dt;
-      if (refs.keysPill) refs.keysPill.dataset.idle = String(idleHintTimer > 4.5);
+      const idleStr = String(idleHintTimer > 4.5);
+      if (refs.keysPill && idleStr !== lastIdleState) { lastIdleState = idleStr; refs.keysPill.dataset.idle = idleStr; }
 
       const bossOpen = typeof document !== 'undefined' && document.body?.dataset?.v15BossOpen === 'true';
       const bossName = typeof document !== 'undefined' ? (document.body?.dataset?.v15BossName || 'APEX LEVIATHAN') : 'APEX LEVIATHAN';
@@ -226,8 +227,8 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
             if (refs.depthWarn.textContent !== msg) refs.depthWarn.textContent = msg;
           }
         }
-        const heat = Math.max(0, Math.min(100, Number(player.weaponHeat) || 0));
-        if (refs.heatFill) refs.heatFill.style.width = `${Math.round(heat)}%`;
+        const heat = Math.round(Math.max(0, Math.min(100, Number(player.weaponHeat) || 0)));
+        if (refs.heatFill && heat !== lastHeatPct) { lastHeatPct = heat; refs.heatFill.style.width = `${heat}%`; }
         if (refs.wName && refs.wName.textContent !== weaponLabel) refs.wName.textContent = weaponLabel;
         if (refs.ventCue) {
           const cueTxt = player.overheatedTimer > 0 ? 'OVERHEAT · [R]' : heat >= 60 ? '[R] VENT!' : '[R] VENT';

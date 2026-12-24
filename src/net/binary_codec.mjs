@@ -313,24 +313,21 @@ export function decodeBinarySnapshot(arrayBuffer) {
 
   if (metaLen > 0 && off + 4 <= arrayBuffer.byteLength) {
     const ml = dv.getUint32(off, true); off += 4;
-    const meta = JSON.parse(TEXT_DEC.decode(u8.subarray(off, off + ml)));
-    if (meta.op) snap.op = meta.op;
-    if (meta.ct) snap.ct = meta.ct;
-    if (Array.isArray(meta.pe)) {
-      for (const [idx, ex] of meta.pe) {
-        const p = snap.pl[idx]; if (!p) continue;
-        if (ex.n) p.nm = ex.n; if (ex.a) p.an = ex.a; if (ex.r) p.rb = ex.r;
-        if (ex.u) p.au = ex.u; if (ex.y) p.sy = ex.y; if (ex.d) p.ad = ex.d;
-        if (ex.b) p.pb = ex.b; if (ex.c) p.cr = ex.c;
-      }
+    if (off + ml > arrayBuffer.byteLength) return snap;
+    let meta = null;
+    try { meta = JSON.parse(TEXT_DEC.decode(u8.subarray(off, off + ml))); } catch (_) { return snap; }
+    if (!meta || typeof meta !== 'object') return snap;
+    if (meta.op) snap.op = meta.op; if (meta.ct) snap.ct = meta.ct;
+    if (Array.isArray(meta.pe)) for (const [idx, ex] of meta.pe) {
+      const p = snap.pl[idx]; if (!p) continue;
+      if (ex.n) p.nm = ex.n; if (ex.a) p.an = ex.a; if (ex.r) p.rb = ex.r; if (ex.u) p.au = ex.u;
+      if (ex.y) p.sy = ex.y; if (ex.d) p.ad = ex.d; if (ex.b) p.pb = ex.b; if (ex.c) p.cr = ex.c;
     }
-    if (Array.isArray(meta.ee)) {
-      for (const [idx, ex] of meta.ee) {
-        const e = snap.en[idx]; if (!e) continue;
-        if (ex.a) e.an = ex.a; if (ex.t) e.tg = ex.t; if (ex.m) e.em = ex.m;
-        if (ex.d) e.td = ex.d; if (ex.l) e.lt = ex.l; if (ex.v) e.vx = ex.v;
-        if (ex.la) e.la = ex.la; if (ex.lz) e.lz = ex.lz; if (ex.wn) e.wn = ex.wn; if (ex.py) e.py = ex.py; if (ex.ev) e.ev = ex.ev;
-      }
+    if (Array.isArray(meta.ee)) for (const [idx, ex] of meta.ee) {
+      const e = snap.en[idx]; if (!e) continue;
+      if (ex.a) e.an = ex.a; if (ex.t) e.tg = ex.t; if (ex.m) e.em = ex.m; if (ex.d) e.td = ex.d;
+      if (ex.l) e.lt = ex.l; if (ex.v) e.vx = ex.v; if (ex.la) e.la = ex.la; if (ex.lz) e.lz = ex.lz;
+      if (ex.wn) e.wn = ex.wn; if (ex.py) e.py = ex.py; if (ex.ev) e.ev = ex.ev;
     }
     if (meta.vl) snap.vl = meta.vl.map(([id, p, sv, wp, cl]) => ({ id, p, sv, wp, cl }));
     if (meta.ex) snap.ex = meta.ex.map(([id, p, st, tm, pr, du]) => ({ id, p, st, tm, pr, du }));
@@ -339,10 +336,7 @@ export function decodeBinarySnapshot(arrayBuffer) {
     if (meta.rl) snap.rl = meta.rl.map(([id, t, p, c]) => ({ id, t, p, c }));
     if (meta.sb) snap.sb = meta.sb.map(([id, cx, p, sp, sc]) => ({ id, cx, p, sp, sc }));
     if (meta.pg) snap.pg = meta.pg.map(([id, ty, tm, ow, p, ag]) => ({ id, ty, tm, ow, p, ag }));
-    if (meta.dl) snap.dl = meta.dl;
-    if (meta.v3t) snap.v3t = meta.v3t;
-    if (meta.v4c) snap.v4c = meta.v4c;
-    if (meta.v5e) snap.v5e = meta.v5e;
+    if (meta.dl) snap.dl = meta.dl; if (meta.v3t) snap.v3t = meta.v3t; if (meta.v4c) snap.v4c = meta.v4c; if (meta.v5e) snap.v5e = meta.v5e;
   }
   return snap;
 }

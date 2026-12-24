@@ -41,11 +41,12 @@ const SILT_CLOUD_FS = /* glsl */ `
 const _tmpForward = new THREE.Vector3();
 
 function loadTiledPbr(assetLoader, baseName) {
-  if (!assetLoader?.loadTex) return { map: null, normalMap: null, ormMap: null };
+  const c = assetLoader?.baseTextureCache;
+  if (!c) return { map: null, normalMap: null, ormMap: null };
   return {
-    map: assetLoader.loadTex(`./assets/textures/${baseName}_albedo.png`, true, 2, 2),
-    normalMap: assetLoader.loadTex(`./assets/textures/${baseName}_normal.png`, false, 2, 2),
-    ormMap: assetLoader.loadTex(`./assets/textures/${baseName}_orm.png`, false, 2, 2),
+    map: c.get(`./assets/textures/${baseName}_albedo.png`) || null,
+    normalMap: c.get(`./assets/textures/${baseName}_normal.png`) || null,
+    ormMap: c.get(`./assets/textures/${baseName}_orm.png`) || null,
   };
 }
 
@@ -94,7 +95,7 @@ export function createV5BiomeEventsVFX({
     root.name = `Ironreef_CoralPillar_${i}`;
     root.visible = false;
     const fallback = new THREE.Mesh(pillarGeo, pillarFallbackMat);
-    fallback.castShadow = true;
+    fallback.castShadow = false;
     fallback.receiveShadow = true;
     root.add(fallback);
     group.add(root);
@@ -146,7 +147,7 @@ export function createV5BiomeEventsVFX({
     root.name = `Ironreef_UnstableReactorCore_${i}`;
     root.visible = false;
     const fallback = new THREE.Mesh(coreGeo, coreFallbackMat);
-    fallback.castShadow = true;
+    fallback.castShadow = false;
     fallback.receiveShadow = true;
     root.add(fallback);
     const warnRing = createSoftFresnelFieldMesh(3.4, '#ff5a1f', sharedUniforms, {
@@ -178,7 +179,7 @@ export function createV5BiomeEventsVFX({
     inst.root.traverse((o) => {
       if (!o.isMesh) return;
       if (o.userData?.isCollider) { o.visible = false; return; }
-      o.castShadow = true;
+      o.castShadow = false;
       o.receiveShadow = true;
     });
     slot.root.add(inst.root);
@@ -305,5 +306,12 @@ export function createV5BiomeEventsVFX({
     if (group.parent) group.parent.remove(group);
   }
 
-  return { group, sync, setVisible, dispose };
+  function reset() {
+    for (const s of pillarSlots) s.root.visible = false;
+    for (const s of siltSlots) s.mesh.visible = false;
+    for (const c of coreSlots) c.root.visible = false;
+    leviathanGroup.visible = false;
+  }
+
+  return { group, sync, setVisible, reset, dispose };
 }

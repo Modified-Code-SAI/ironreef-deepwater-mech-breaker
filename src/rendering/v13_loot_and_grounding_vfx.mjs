@@ -52,7 +52,7 @@ export function createV13LootAndGroundingVfx(scene) {
   const haloGeo = new THREE.TorusGeometry(0.74, 0.038, 6, 20);
   haloGeo.rotateX(Math.PI * 0.5);
 
-  const beamVS = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+  const beamVS = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalMatrix * normal; vN = n / max(length(n), 0.0001); vV = (-mv.xyz) / max(length(mv.xyz), 0.0001); gl_Position = projectionMatrix * mv; }`;
   const beamFS = `uniform vec3 uColor; uniform float uTime; uniform float uIntensity; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float ndv = clamp(abs(dot(vN, vV)), 0.0, 1.0); float rim = pow(max(0.0001, ndv), 3.6); float vert = pow(max(0.0001, 1.0 - vUv.y), 2.6) * smoothstep(0.0, 0.16, vUv.y); float shimmer = 0.78 + 0.22 * sin(uTime * 3.8 - vUv.y * 8.0); float a = clamp(rim * vert * shimmer * 0.13, 0.0, 0.15); if (a < 0.006) discard; gl_FragColor = vec4(uColor * (0.82 * uIntensity), a); }`;
 
   const slots = [];
@@ -180,6 +180,13 @@ export function createV13LootAndGroundingVfx(scene) {
     }
   }
 
+  function onOriginShift(dx, dy, dz) {
+    if (burstMesh.visible) { burstMesh.position.x -= dx; burstMesh.position.y -= dy; burstMesh.position.z -= dz; }
+  }
+  function reset() {
+    burstAge = 1.0; burstMesh.visible = false; contactShadow.visible = false;
+    for (let i = 0; i < slots.length; i++) slots[i].grp.visible = false;
+  }
   function dispose() {
     scene.remove(root);
     shadowGeo.dispose(); shadowMat.dispose();
@@ -190,5 +197,5 @@ export function createV13LootAndGroundingVfx(scene) {
     }
   }
 
-  return { root, triggerPickupBurst, update, dispose };
+  return { root, triggerPickupBurst, update, onOriginShift, reset, dispose };
 }

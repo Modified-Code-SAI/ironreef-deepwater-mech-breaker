@@ -141,6 +141,7 @@ import {
   createAttackTokenPool,
   createEncounterDirectorState,
   isPointInSiltCloud,
+  releaseAttackToken,
   stepAttackTokenPool,
   stepEncounterDirector,
 } from './v10_ai_director.mjs';
@@ -869,6 +870,13 @@ export function createMatchState({
   state.v14Events = createDefaultV14EventAndRiftState(opts.savedV14Events || opts.savedV8Campaign?.v14Events || null);
   state.v15Crafting = createDefaultV15CraftingState(opts.savedV15Crafting || opts.savedV8Campaign?.v15Crafting || null);
   const v16MiningData = createV16CavesAndMiningState(numericSeed);
+  const savedCaves = opts.savedV8Campaign?.discoveredCaveIds;
+  if (Array.isArray(savedCaves) && savedCaves.length > 0) {
+    v16MiningData.discoveredCaveIds = Array.from(new Set(savedCaves.filter((x) => typeof x === 'string')));
+    for (let ci = 0; ci < v16MiningData.caves.length; ci++) {
+      if (v16MiningData.discoveredCaveIds.includes(v16MiningData.caves[ci].id)) v16MiningData.caves[ci].discovered = true;
+    }
+  }
   state.v16Caves = v16MiningData.caves;
   state.v16Mining = v16MiningData;
   state.v16Inventory = normalizeV16Inventory(opts.savedV16Inventory || opts.savedV8Campaign?.v16Inventory || null);
@@ -1204,6 +1212,12 @@ function handlePlayerDowned(state, player, attackerId, attackerTeam) {
 }
 
 function handleEnemyKilled(state, enemy, killerId, killerTeam) {
+  if (state.tokenPool && enemy?.id) releaseAttackToken(state.tokenPool, enemy.id);
+  pushEvent(state, {
+    kind: 'enemy_killed', audio: false, enemyId: enemy.id,
+    archetype: enemy.archetype, isElite: Boolean(enemy.isElite),
+    killerId, killerTeam, pos: [...enemy.pos],
+  });
   const spec = ENEMY_ARCHETYPES[enemy.archetype];
   const baseReward = spec?.salvageReward || 150;
   const killerRef = (killerTeam === 'alpha' || killerTeam === 'bravo') ? state.players.find((pl) => pl.id === killerId) : null;
@@ -1272,6 +1286,12 @@ function applyPostHitEffects(state, target, pr, res) {
   } else if (target.kind === 'player' && target.slotIndex === 0) {
     state.stats.damageTaken = (state.stats.damageTaken || 0) + (res.damage || 0);
   }
+  if (target.kind === 'player' && res.damage > 0) {
+    pushEvent(state, {
+      kind: 'player_damaged', audio: false, playerId: target.id,
+      damage: res.damage, attackerId: pr?.ownerId || null, pos: [...target.pos],
+    });
+  }
   if (res.staggeredNow && target.kind === 'enemy') {
     state.stats.staggerBreaksCount++;
     escalateEntityPoise(target);
@@ -1286,12 +1306,12 @@ function applyPostHitEffects(state, target, pr, res) {
         kind: 'v14_dmg_number',
         pos: [...target.pos],
         damage: Math.round(res.damage),
-        isCrit: Boolean(res.isWeakPoint || res.isFlankCrit || res.directCore),
+        isCrit: Boolean(res.isWeakPoint || res.flankCrit || res.directCore),
         staggeredNow: Boolean(res.staggeredNow),
       });
       // Keystone Mechanic: ARC CHAIN HARPOON (Vanguard) — crits arc resonance lightning to nearby foes!
       const arcHits = Math.floor(attacker._v13Bonuses?.arcChainHits || 0);
-      if (arcHits > 0 && (res.isWeakPoint || res.isFlankCrit || res.directCore) && Array.isArray(state.enemies)) {
+      if (arcHits > 0 && (res.isWeakPoint || res.flankCrit || res.directCore) && Array.isArray(state.enemies)) {
         let chained = 0;
         for (let i = 0; i < state.enemies.length && chained < arcHits; i++) {
           const other = state.enemies[i];
@@ -1552,8 +1572,16 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     else bufferPlayerControls(bp.inputBuffer, null, dt);
   }
 
-  // Hit-stop micro-freeze preserves visceral impact weight while keeping timers safe
+  // Hit-stop micro-freeze preserves visceral impact weight while keeping timers safe (sync prevPos to avoid visual jitter)
   if (state.hitStopTimer > 0) {
+    for (let i = 0; i < state.players.length; i++) {
+      const pl = state.players[i];
+      if (pl?.prevPos) { pl.prevPos[0] = pl.pos[0]; pl.prevPos[1] = pl.pos[1]; pl.prevPos[2] = pl.pos[2]; }
+    }
+    for (let i = 0; i < state.enemies.length; i++) {
+      const en = state.enemies[i];
+      if (en?.prevPos) { en.prevPos[0] = en.pos[0]; en.prevPos[1] = en.pos[1]; en.prevPos[2] = en.pos[2]; }
+    }
     state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
     return state;
   }
@@ -1671,10 +1699,19 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           p.staggerTimer = 0;
           p.capacitor = (MECH_FRAMES[p.frameId] || MECH_FRAMES.breaker).maxCapacitor;
           p.tether = null;
+          p.weaponHeat = 0;
+          p.overheatedTimer = 0;
+          p.burnTimer = 0;
+          p.jammedTimer = 0;
+          p.sonarTaggedTimer = 0;
+          p.shieldBrokenTimer = 0;
+          p.burstQueue = 0;
+          p.steamVentTimer = 0;
           const rx = p.team === 'bravo' ? -140 : 0;
           const rz = p.team === 'bravo' ? -150 : 0;
           const ry = Math.min(-14, sampleSeabedHeight(rx, rz, state.seed) + 14);
           p.pos = [rx, ry, rz];
+          p.prevPos = [rx, ry, rz];
           p.vel = [0, 0, 0];
         }
       }
@@ -1684,6 +1721,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     const control = resolvedControls.get(p.id) || {};
     if (control.toggleFloodlight) p.floodlightOn = !p.floodlightOn;
     if (p.hitStopTimer > 0) {
+      if (p.prevPos) { p.prevPos[0] = p.pos[0]; p.prevPos[1] = p.pos[1]; p.prevPos[2] = p.pos[2]; }
       p.hitStopTimer = Math.max(0, p.hitStopTimer - dt);
       continue;
     }
@@ -1936,6 +1974,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       v12Mods.overdriveDurationBonus += b13.overdriveDurationBonus;
       v12Mods.overdriveShieldBonus += Math.round(b13.overdriveShieldBonus);
       v12Mods._v13Bonuses = b13;
+      p._v13Bonuses = b13;
       if (b13.hullRegenPerSec > 0 && !(p.crushStress > 0.05) && p.hp > 0 && p.hp < p.maxHp) {
         p.hp = clamp(p.hp + b13.hullRegenPerSec * dt, 1, p.maxHp);
       }
@@ -2234,7 +2273,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         if (vd <= STEAM_VENT_RADIUS_M) {
           vt.jammedTimer = Math.max(vt.jammedTimer || 0, 1.8);
           vt.hp = Math.max(0, vt.hp - 28);
-          if (vt.hp <= 0 && vt.kind === 'enemy') handleEnemyKilled(state, vt, p.id, p.team);
+          if (vt.hp <= 0) {
+            if (vt.kind === 'enemy') { vt.alive = false; handleEnemyKilled(state, vt, p.id, p.team); }
+            else if (vt.kind === 'player') { handlePlayerDowned(state, vt, p.id, p.team); }
+          }
         }
       }
     }
@@ -2250,7 +2292,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       if (p.burstTimer <= 0) {
         p.burstQueue--;
         p.burstTimer = 0.055;
-        fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control);
+        const burstPrimCfg = p.equippedPrimaryId ? v8Weapons.primary : null;
+        fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control, burstPrimCfg);
       }
     }
 
@@ -2436,20 +2479,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           } else {
             p.tether = null;
           }
-        } else if (p.tether.targetType === 'reactor_core') {
-        const rc = (state.v5Events?.reactorCores || []).find((c) => c.id === p.tether.targetId && c.alive);
-        if (!rc || p.tether.age > 8.0) {
-          if (rc) rc.towedByPlayerId = null;
-          p.tether = null;
-        } else {
-          rc.towedByPlayerId = p.id;
-          const towTarget = [p.pos[0] + basis.forward[0] * 12, p.pos[1] + basis.forward[1] * 8, p.pos[2] + basis.forward[2] * 12];
-          rc.pos[0] += (towTarget[0] - rc.pos[0]) * clamp(dt * 5.0, 0, 1);
-          rc.pos[1] += (towTarget[1] - rc.pos[1]) * clamp(dt * 5.0, 0, 1);
-          rc.pos[2] += (towTarget[2] - rc.pos[2]) * clamp(dt * 5.0, 0, 1);
-          p.tether.anchorPos = [...rc.pos];
-        }
-      } else if (p.tether.targetType === 'mine') {
+        } else if (p.tether.targetType === 'mine') {
           // Tow-Harpoon / Mine-Whip flings towed sea mine toward aim direction (great vs Kraken-Core!)
           const mine = state.seaMines.find((m) => m.id === p.tether.targetId && m.alive);
           if (mine) {
@@ -3220,65 +3250,6 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   if (!state.v8Campaign?.active) {
     stepExpeditionCampaign(state, dt, resolvedControls);
   }
-  // 1b4. v8.0 Seamless Open-World Campaign & 12+ POI discovery + v12.0 Side Quests + v13.0 Sovereign Odyssey
-  if (state.v8Campaign?.active) {
-    stepOpenWorldCampaign(state);
-    stepV12SideQuests(state, state.recentEvents);
-    stepV13SovereignCampaign(state, state.recentEvents);
-    stepV14EventsAndRift(state, dt, state.recentEvents, { isHumanPlay: Boolean(state.players.some((x) => x && x.isHuman)) });
-  }
-  if (state.v13Combo) {
-    const humanP = state.players.find((x) => x && x.isHuman && x.alive);
-    stepComboDecay(state.v13Combo, dt);
-    if (humanP) {
-      const b13 = humanP._v12Mods?._v13Bonuses || {};
-      const evSnap = state.recentEvents.slice();
-      for (let i = 0; i < evSnap.length; i++) {
-        const ev = evSnap[i];
-        if (!ev) continue;
-        if (ev.kind === 'parry_success' && ev.playerId === humanP.id) {
-          const r = recordStyleAction(state.v13Combo, 'parry', 'PARRY COUNTER');
-          if (b13.parryHealBonus > 0) humanP.hp = clamp(humanP.hp + b13.parryHealBonus, 1, humanP.maxHp);
-          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
-        } else if (ev.kind === 'breach_rip' && ev.attackerId === humanP.id) {
-          const r = recordStyleAction(state.v13Combo, 'breach_rip', 'BREACH RIP');
-          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
-        } else if (ev.kind === 'hydro_graze' && ev.playerId === humanP.id) {
-          recordStyleAction(state.v13Combo, 'hydro_graze', 'HYDRO-GRAZE');
-        } else if (ev.kind === 'steam_vent_flush' && ev.playerId === humanP.id && b13.ventCapRefund > 0) {
-          humanP.capacitor = clamp((humanP.capacitor || 0) + b13.ventCapRefund, 0, humanP.maxCapacitor || 100);
-        } else if (ev.kind === 'enemy_killed') {
-          if (ev.archetype) recordBestiaryKill(state.v13Combo, ev.archetype);
-          const act = ev.archetype === 'kraken_core' || ev.archetype === 'charybdis_leviathan' ? 'boss_kill' : ev.isElite ? 'elite_kill' : 'enemy_kill';
-          const r = recordStyleAction(state.v13Combo, act, act === 'boss_kill' ? 'APEX SLAIN' : ev.isElite ? 'ELITE DOWN' : 'TAKEDOWN');
-          if (r?.callout) pushEvent(state, { kind: 'v13_killstreak', callout: r.callout, streak: r.killStreak, grade: r.tier.grade });
-          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
-          if (state.v8Campaign?.active && Array.isArray(ev.pos)) {
-            const drop = spawnWorldLootDrop(state.v13Combo, state.v13Skills, {
-              pos: ev.pos, seed: (state.seed || 1337) + state.tick,
-              sourceKind: act === 'boss_kill' ? 'boss' : ev.isElite ? 'elite' : 'enemy',
-              depthM: Math.max(0, -ev.pos[1]), qualityBonus: b13.lootQualityBonus || 0,
-            });
-            if (drop) pushEvent(state, { kind: 'v13_loot_spawned', drop });
-          }
-        } else if (ev.kind === 'player_damaged' && ev.playerId === humanP.id && ev.damage >= 18) {
-          penalizeComboOnHullHit(state.v13Combo, ev.damage);
-        }
-      }
-      const picked = stepWorldLootPickups(state.v13Combo, humanP.pos, dt, { magnetRadiusM: 18.0 + (b13.lootMagnetM || 0) });
-      for (let i = 0; i < picked.length; i++) {
-        const d = picked[i];
-        const alloyAmt = Math.max(1, Math.round(d.alloy * (1 + (b13.alloyGainMult || 0))));
-        if (state.v13Skills) {
-          state.v13Skills.refinedAlloy = (state.v13Skills.refinedAlloy || 0) + alloyAmt;
-          state.v13Skills.totalLootCollected = (state.v13Skills.totalLootCollected || 0) + 1;
-          if (!state.v13Skills.ownedModIds.includes(d.modId)) state.v13Skills.ownedModIds.push(d.modId);
-        }
-        recordStyleAction(state.v13Combo, 'loot_pickup', d.rarityLabel);
-        pushEvent(state, { kind: 'v13_loot_picked', audio: true, drop: d, alloyGained: alloyAmt, pos: [...humanP.pos] });
-      }
-    }
-  }
 
   // 1c. Step Acoustic Decoys & Salvage Drop lifetimes
   const liveDecoys = [];
@@ -3382,11 +3353,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   if (Array.isArray(state.v16Colliders)) {
     for (let ci = 0; ci < state.v16Colliders.length; ci++) enemyCols.push(state.v16Colliders[ci]);
   }
+  if (!state._perEnemyColScratch) state._perEnemyColScratch = [];
+  const perEnemyCols = state._perEnemyColScratch;
   const isOpenWorld = Boolean(state.v8Campaign?.active);
   const pendingBossEvents = [];
   for (let i = 0; i < state.enemies.length; i++) {
     const e = state.enemies[i];
-    if (e.alive && e.burnTimer > 0) {
+    if (!e.alive) {
+      e._deadAge = (e._deadAge || 0) + dt;
+      continue;
+    }
+    if (e.burnTimer > 0) {
       e.hp -= (e.burnDps || 22) * dt;
       if (e.hp <= 0) {
         e.hp = 0;
@@ -3409,6 +3386,17 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
       }
     }
 
+    perEnemyCols.length = 0;
+    const ex = e.pos[0], ez = e.pos[2];
+    for (let ci = 0; ci < enemyCols.length; ci++) {
+      const col = enemyCols[ci];
+      const cx = col.x ?? col.pos?.[0] ?? 0;
+      const cz = col.z ?? col.pos?.[2] ?? 0;
+      const span = 85 + (col.lengthM ? col.lengthM * 0.5 : 0) + (col.hz || col.outerHalfW || col.r || col.radiusM || 0);
+      const dx = cx - ex, dz = cz - ez;
+      if (dx * dx + dz * dz <= span * span) perEnemyCols.push(col);
+    }
+
     stepEnemyAI(
       e,
       state.players,
@@ -3424,7 +3412,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         windupTelegraphs: true,
         tokenPool: state.tokenPool,
         siltClouds: state.v5Events?.siltClouds,
-        colliders: enemyCols,
+        colliders: perEnemyCols,
         openWorldExplorer: isOpenWorld,
         seed: state.seed,
         rng: state._rng,
@@ -3446,6 +3434,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           }
           target.capacitor = Math.max(0, (target.capacitor || 0) - capDrain);
           target.hp -= hpDamage;
+          if (hpDamage > 0) pushEvent(state, { kind: 'player_damaged', audio: false, playerId: target.id, damage: hpDamage, attackerId: enemy.id, pos: [...target.pos] });
           if (target.hp <= 0) {
             handlePlayerDowned(state, target, enemy.id, 'wild');
           }
@@ -3467,8 +3456,11 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
             enemy.vel[0] *= -0.7;
             enemy.vel[2] *= -0.7;
             applyParrySuccessRewards(state, target, enemy, ramRes.parryResult, tMods, { instantReflect: true });
-          } else if (ramRes.killed && target.kind === 'player') {
-            handlePlayerDowned(state, target, enemy.id, 'wild');
+          } else {
+            if (ramRes.applied && ramRes.damage > 0) pushEvent(state, { kind: 'player_damaged', audio: false, playerId: target.id, damage: ramRes.damage, attackerId: enemy.id, pos: [...target.pos] });
+            if (ramRes.killed && target.kind === 'player') {
+              handlePlayerDowned(state, target, enemy.id, 'wild');
+            }
           }
         },
       }
@@ -3516,6 +3508,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
           if (bRes.parried && bRes.parryResult) {
             applyParrySuccessRewards(state, pl, e, bRes.parryResult, tMods, { instantReflect: true });
           } else {
+            if (bRes.applied && bRes.damage > 0) pushEvent(state, { kind: 'player_damaged', audio: false, playerId: pl.id, damage: bRes.damage, attackerId: e.id, pos: [...pl.pos] });
             pl.vel[0] += bite.hitDir[0] * bite.knockback;
             pl.vel[1] += bite.hitDir[1] * bite.knockback * 0.5;
             pl.vel[2] += bite.hitDir[2] * bite.knockback;
@@ -3538,6 +3531,7 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
             attackerId: e.id,
             telegraphType: 'unblockable',
           });
+          if (lRes.applied && lRes.damage > 0) pushEvent(state, { kind: 'player_damaged', audio: false, playerId: pl.id, damage: lRes.damage, attackerId: e.id, pos: [...pl.pos] });
           if (lRes.killed) {
             handlePlayerDowned(state, pl, e.id, 'wild');
           }
@@ -4069,6 +4063,77 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     survivingProjectiles.push(pr);
   }
   state.projectiles = survivingProjectiles;
+
+  // Prune decayed non-boss untagged corpses when enemy population exceeds 24
+  if (state.enemies.length > 24) {
+    let w = 0;
+    for (let i = 0; i < state.enemies.length; i++) {
+      const en = state.enemies[i];
+      const keep = en.alive || (en._deadAge || 0) <= 6.0 || en.campaignTag || en._v14Tag || en.archetype === 'charybdis_leviathan' || en.archetype === 'kraken_core';
+      if (keep) state.enemies[w++] = en;
+    }
+    state.enemies.length = w;
+  }
+
+  // 3b. v8.0 Open-World Campaign + v12.0 Side Quests + v13.0 Sovereign Odyssey + Combo/Loot (AFTER combat so kills/hits consume same tick!)
+  if (state.v8Campaign?.active) {
+    stepOpenWorldCampaign(state);
+    stepV12SideQuests(state, state.recentEvents);
+    stepV13SovereignCampaign(state, state.recentEvents);
+    stepV14EventsAndRift(state, dt, state.recentEvents, { isHumanPlay: Boolean(state.players.some((x) => x && x.isHuman)) });
+  }
+  if (state.v13Combo) {
+    const humanP = state.players.find((x) => x && x.isHuman && x.alive);
+    stepComboDecay(state.v13Combo, dt);
+    if (humanP) {
+      const b13 = humanP._v12Mods?._v13Bonuses || {};
+      const evSnap = state.recentEvents.slice();
+      for (let i = 0; i < evSnap.length; i++) {
+        const ev = evSnap[i];
+        if (!ev) continue;
+        if (ev.kind === 'parry_success' && ev.playerId === humanP.id) {
+          const r = recordStyleAction(state.v13Combo, 'parry', 'PARRY COUNTER');
+          if (b13.parryHealBonus > 0) humanP.hp = clamp(humanP.hp + b13.parryHealBonus, 1, humanP.maxHp);
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+        } else if (ev.kind === 'breach_rip' && ev.attackerId === humanP.id) {
+          const r = recordStyleAction(state.v13Combo, 'breach_rip', 'BREACH RIP');
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+        } else if (ev.kind === 'hydro_graze' && ev.playerId === humanP.id) {
+          recordStyleAction(state.v13Combo, 'hydro_graze', 'HYDRO-GRAZE');
+        } else if (ev.kind === 'steam_vent_flush' && ev.playerId === humanP.id && b13.ventCapRefund > 0) {
+          humanP.capacitor = clamp((humanP.capacitor || 0) + b13.ventCapRefund, 0, humanP.maxCapacitor || 100);
+        } else if (ev.kind === 'enemy_killed') {
+          if (ev.archetype) recordBestiaryKill(state.v13Combo, ev.archetype);
+          const act = ev.archetype === 'kraken_core' || ev.archetype === 'charybdis_leviathan' ? 'boss_kill' : ev.isElite ? 'elite_kill' : 'enemy_kill';
+          const r = recordStyleAction(state.v13Combo, act, act === 'boss_kill' ? 'APEX SLAIN' : ev.isElite ? 'ELITE DOWN' : 'TAKEDOWN');
+          if (r?.callout) pushEvent(state, { kind: 'v13_killstreak', callout: r.callout, streak: r.killStreak, grade: r.tier.grade });
+          if (r?.rankUp) pushEvent(state, { kind: 'v13_style_rank_up', grade: r.tier.grade, title: r.tier.title, mult: r.tier.mult, colorHex: r.tier.colorHex });
+          if (state.v8Campaign?.active && Array.isArray(ev.pos)) {
+            const drop = spawnWorldLootDrop(state.v13Combo, state.v13Skills, {
+              pos: ev.pos, seed: (state.seed || 1337) + state.tick,
+              sourceKind: act === 'boss_kill' ? 'boss' : ev.isElite ? 'elite' : 'enemy',
+              depthM: Math.max(0, -ev.pos[1]), qualityBonus: b13.lootQualityBonus || 0,
+            });
+            if (drop) pushEvent(state, { kind: 'v13_loot_spawned', drop });
+          }
+        } else if (ev.kind === 'player_damaged' && ev.playerId === humanP.id && ev.damage >= 18) {
+          penalizeComboOnHullHit(state.v13Combo, ev.damage);
+        }
+      }
+      const picked = stepWorldLootPickups(state.v13Combo, humanP.pos, dt, { magnetRadiusM: 18.0 + (b13.lootMagnetM || 0) });
+      for (let i = 0; i < picked.length; i++) {
+        const d = picked[i];
+        const alloyAmt = Math.max(1, Math.round(d.alloy * (1 + (b13.alloyGainMult || 0))));
+        if (state.v13Skills) {
+          state.v13Skills.refinedAlloy = (state.v13Skills.refinedAlloy || 0) + alloyAmt;
+          state.v13Skills.totalLootCollected = (state.v13Skills.totalLootCollected || 0) + 1;
+          if (!state.v13Skills.ownedModIds.includes(d.modId)) state.v13Skills.ownedModIds.push(d.modId);
+        }
+        recordStyleAction(state.v13Combo, 'loot_pickup', d.rarityLabel);
+        pushEvent(state, { kind: 'v13_loot_picked', audio: true, drop: d, alloyGained: alloyAmt, pos: [...humanP.pos] });
+      }
+    }
+  }
 
   // 4. Advance expanding 1,500 m/s acoustic waves
   const activeAcoustics = [];

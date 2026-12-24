@@ -45,8 +45,8 @@ export function createDefaultV15CraftingState(saved = null) {
       } : null))
     : [
         { name: 'ALPHA STRIKE', frameId: 'breaker', primaryId: 'twin_autocannon', ordnanceId: 'acoustic_torpedo', relicMods: { weapon: 'mod_cryo_barrel', chassis: null, optic: null } },
-        { name: 'DEEP BASTION', frameId: 'goliath', primaryId: 'plasma_lance', ordnanceId: 'depth_mortar', relicMods: { weapon: null, chassis: null, optic: null } },
-        { name: 'PHANTOM HUNTER', frameId: 'specter', primaryId: 'rail_carbine', ordnanceId: 'emp_mine', relicMods: { weapon: null, chassis: null, optic: null } },
+        { name: 'DEEP BASTION', frameId: 'goliath', primaryId: 'thermal_plasma_lance', ordnanceId: 'depth_charge_mortar', relicMods: { weapon: null, chassis: null, optic: null } },
+        { name: 'PHANTOM HUNTER', frameId: 'specter', primaryId: 'rail_flechette', ordnanceId: 'emp_shock_mine', relicMods: { weapon: null, chassis: null, optic: null } },
       ];
   return {
     modInfusions,

@@ -127,19 +127,28 @@ export function createSculptedReefFishGeometry(threeLib = _THREE) {
 
   const cTopTip = pushVert(0.0, 0.25, 0.66), cMidNotch = pushVert(0.0, 0.0, 0.54), cBotTip = pushVert(0.0, -0.23, 0.66);
   const cTopBase = pushVert(0.0, 0.07, 0.41), cBotBase = pushVert(0.0, -0.06, 0.41);
-  indices.push(cTopBase, cTopTip, cMidNotch, cTopBase, cMidNotch, cTopTip, cTopBase, cMidNotch, tailRoot, cTopBase, tailRoot, cMidNotch);
-  indices.push(cBotBase, cMidNotch, cBotTip, cBotBase, cBotTip, cMidNotch, cBotBase, tailRoot, cMidNotch, cBotBase, cMidNotch, tailRoot);
+  const cTopBaseL = pushVert(-0.014, 0.07, 0.41), cBotBaseL = pushVert(-0.014, -0.06, 0.41), cMidNotchL = pushVert(-0.010, 0.0, 0.54);
+  const cTopTipL = pushVert(-0.008, 0.25, 0.66), cBotTipL = pushVert(-0.008, -0.23, 0.66), tailRootL = pushVert(-0.014, 0.0, 0.46);
+  indices.push(cTopBase, cTopTip, cMidNotch, cTopBase, cMidNotch, tailRoot);
+  indices.push(cBotBase, cMidNotch, cBotTip, cBotBase, tailRoot, cMidNotch);
+  indices.push(cTopBaseL, cMidNotchL, cTopTipL, cTopBaseL, tailRootL, cMidNotchL);
+  indices.push(cBotBaseL, cBotTipL, cMidNotchL, cBotBaseL, cMidNotchL, tailRootL);
 
   const dFront = pushVert(0.0, 0.21, -0.14), dCrest = pushVert(0.0, 0.36, 0.08), dRearTip = pushVert(0.0, 0.28, 0.28), dRearBase = pushVert(0.0, 0.13, 0.24);
-  indices.push(dFront, dCrest, dRearBase, dFront, dRearBase, dCrest, dCrest, dRearTip, dRearBase, dCrest, dRearBase, dRearTip);
+  const dFrontL = pushVert(-0.014, 0.21, -0.14), dCrestL = pushVert(-0.008, 0.36, 0.08), dRearTipL = pushVert(-0.008, 0.28, 0.28), dRearBaseL = pushVert(-0.014, 0.13, 0.24);
+  indices.push(dFront, dCrest, dRearBase, dCrest, dRearTip, dRearBase);
+  indices.push(dFrontL, dRearBaseL, dCrestL, dCrestL, dRearBaseL, dRearTipL);
 
   const aFront = pushVert(0.0, -0.17, 0.06), aTip = pushVert(0.0, -0.29, 0.25), aRear = pushVert(0.0, -0.10, 0.27);
-  indices.push(aFront, aTip, aRear, aFront, aRear, aTip);
+  const aFrontL = pushVert(-0.012, -0.17, 0.06), aTipL = pushVert(-0.007, -0.29, 0.25), aRearL = pushVert(-0.012, -0.10, 0.27);
+  indices.push(aFront, aTip, aRear, aFrontL, aRearL, aTipL);
 
   const pRBaseF = pushVert(0.11, -0.04, -0.18), pRBaseR = pushVert(0.11, -0.05, -0.04), pRTip = pushVert(0.32, -0.13, 0.06);
-  indices.push(pRBaseF, pRTip, pRBaseR, pRBaseF, pRBaseR, pRTip);
+  const pRBaseFL = pushVert(0.11, -0.056, -0.18), pRBaseRL = pushVert(0.11, -0.066, -0.04), pRTipL = pushVert(0.32, -0.142, 0.06);
+  indices.push(pRBaseF, pRTip, pRBaseR, pRBaseFL, pRBaseRL, pRTipL);
   const pLBaseF = pushVert(-0.11, -0.04, -0.18), pLBaseR = pushVert(-0.11, -0.05, -0.04), pLTip = pushVert(-0.32, -0.13, 0.06);
-  indices.push(pLBaseF, pLBaseR, pLTip, pLBaseF, pLTip, pLBaseR);
+  const pLBaseFL = pushVert(-0.11, -0.056, -0.18), pLBaseRL = pushVert(-0.11, -0.066, -0.04), pLTipL = pushVert(-0.32, -0.142, 0.06);
+  indices.push(pLBaseF, pLBaseR, pLTip, pLBaseFL, pLTipL, pLBaseRL);
 
   return buildIndexedBufferGeometry({ positions, uvs, indices, computeNormals: true }, threeLib);
 }

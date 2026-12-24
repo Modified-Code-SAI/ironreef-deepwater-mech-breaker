@@ -3863,16 +3863,22 @@ export function createIronreefUI({
       const depthPct = Math.max(2, Math.min(100, (depthM / maxScale) * 100));
       const limitPct = Math.max(10, Math.min(95, (ratedDepth / maxScale) * 100));
       const { depthFill, depthVal, depthLimit, aimEl } = c;
-      depthLimit.style.top = `${limitPct.toFixed(1)}%`;
-      depthFill.style.height = `${depthPct.toFixed(1)}%`;
+      const limitStr = `${limitPct.toFixed(1)}%`;
+      if (hudEl._lastLimitStr !== limitStr) { hudEl._lastLimitStr = limitStr; depthLimit.style.top = limitStr; }
+      const fillStr = `${depthPct.toFixed(1)}%`;
+      if (hudEl._lastFillStr !== fillStr) { hudEl._lastFillStr = fillStr; depthFill.style.height = fillStr; }
 
       let depthState = 'safe';
       if (player.crushStress > 0.02 || depthM > ratedDepth) depthState = 'crush';
       else if (depthM >= ratedDepth * 0.82) depthState = 'warn';
-      depthVal.dataset.state = depthState;
-      depthFill.style.background =
-        depthState === 'crush' ? '#EF4444' : depthState === 'warn' ? '#F59E0B' : '#22D3EE';
-      depthVal.textContent = `-${String(depthM).padStart(3, '0')}M`;
+      if (hudEl._lastDepthState !== depthState) {
+        hudEl._lastDepthState = depthState;
+        depthVal.dataset.state = depthState;
+        depthFill.style.background =
+          depthState === 'crush' ? '#EF4444' : depthState === 'warn' ? '#F59E0B' : '#22D3EE';
+      }
+      const depthTxt = `-${String(depthM).padStart(3, '0')}M`;
+      if (hudEl._lastDepthTxt !== depthTxt) { hudEl._lastDepthTxt = depthTxt; depthVal.textContent = depthTxt; }
 
       const vigEl = hitVignetteEl;
       if (vigEl && hitVigFlashAlpha <= 0.01) {
@@ -3880,15 +3886,18 @@ export function createIronreefUI({
           !inLookDevMode && screen === 'PLAYING' && profile.screenShake > 0.01
             ? Math.min(0.75, Math.max(0, (player.crushStress || 0) * 0.82)) * profile.screenShake
             : 0;
-        if (crushAlpha > 0.02) {
-          vigEl.style.background = 'radial-gradient(ellipse at center, transparent 52%, rgba(239, 68, 68, 0.62) 100%)';
-          vigEl.style.opacity = crushAlpha.toFixed(2);
-        } else {
-          vigEl.style.opacity = '0';
+        const nextVigOp = crushAlpha > 0.02 ? crushAlpha.toFixed(2) : '0';
+        if (hudEl._lastVigOp !== nextVigOp) {
+          hudEl._lastVigOp = nextVigOp;
+          if (crushAlpha > 0.02) {
+            vigEl.style.background = 'radial-gradient(ellipse at center, transparent 52%, rgba(239, 68, 68, 0.62) 100%)';
+          }
+          vigEl.style.opacity = nextVigOp;
         }
       }
       if (aimEl) {
-        aimEl.style.display = !inLookDevMode && screen === 'PLAYING' ? 'block' : 'none';
+        const nextAimDisp = !inLookDevMode && screen === 'PLAYING' ? 'block' : 'none';
+        if (hudEl._lastAimDisp !== nextAimDisp) { hudEl._lastAimDisp = nextAimDisp; aimEl.style.display = nextAimDisp; }
       }
 
       // 4. Top-edge Scrolling Cardinal & Degree Bearing Compass Tape (dirty-checked!)
@@ -4202,6 +4211,7 @@ export function createIronreefUI({
       for (const s of dmgPool) if (s.timer) clearTimeout(s.timer);
       modalFocus.detach();
       titleDock?.destroy?.();
+      hitVignetteEl?.remove?.();
       hudEl.remove();
       root.remove();
     },

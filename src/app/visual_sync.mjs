@@ -39,6 +39,14 @@ const _tmpParentQ = new THREE.Quaternion();
 const _tmpDeltaQ = new THREE.Quaternion();
 const _tmpAxis = new THREE.Vector3();
 const _tmpCamAimDir = new THREE.Vector3(0, 0, -1);
+const _bearingBlipsBuf = [];
+const _worldMarkersBuf = [];
+const _enemyClipMap = Object.freeze({
+  stagger: 'hit_stagger', telegraph: 'harpoon_cast', lance_telegraph: 'harpoon_cast',
+  laser_grid: 'harpoon_cast', tether_shield: 'harpoon_cast', latch_drain: 'boost',
+  swarm_rush: 'boost', charge: 'boost', vortex: 'harpoon_cast', flank: 'bank_l',
+  march: 'move', prowl: 'move', stalk: 'move', escort: 'move', patrol: 'idle',
+});
 
 // Exact measured aim-pose glTF local-space muzzle coordinates from Blender 5.2 v6.0 rigs (+X right, +Y up, -Z forward)
 const FALLBACK_MUZZLE_LOCAL = Object.freeze({
@@ -329,6 +337,7 @@ export function createVisualSync({
     if (!requestModelLazily('prop_salvage_beacon', true)) return false;
     const inst = assetLoader.instantiateModel('prop_salvage_beacon', {
       isActor: true,
+      isEnemy: true,
       rimHex: '#fb923c',
       applyUnderwater: true,
     });
@@ -390,9 +399,12 @@ export function createVisualSync({
 
   // B. Depth-Tier Relics Pool (28 deep-anchored titanium salvage pedestals — clearly grounded even in dark chasms!)
   const relicCoreGeo = new THREE.CylinderGeometry(0.28, 0.30, 0.56, 8);
-  const relicCollarGeo = new THREE.CylinderGeometry(0.44, 0.52, 0.18, 8);
-  const relicPadGeo = new THREE.CylinderGeometry(0.88, 1.24, 0.36, 8);
-  const relicPlinthGeo = new THREE.CylinderGeometry(0.72, 1.18, 3.6, 8);
+  const relicPedestalGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(1.18, -4.15), new THREE.Vector2(0.72, -0.55), new THREE.Vector2(1.24, -0.70),
+    new THREE.Vector2(0.88, -0.34), new THREE.Vector2(0.52, -0.37), new THREE.Vector2(0.44, -0.19),
+    new THREE.Vector2(0.32, -0.19), new THREE.Vector2(0.32, 0.21), new THREE.Vector2(0.52, 0.21),
+    new THREE.Vector2(0.44, 0.39), new THREE.Vector2(0.0, 0.39),
+  ], 8);
   const relicCollarMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, emissive: 0x16293d, emissiveIntensity: 0.42, roughness: 0.54, metalness: 0.68 });
   const relicRingGeo = new THREE.TorusGeometry(0.86, 0.036, 6, 20);
   relicRingGeo.rotateX(Math.PI * 0.5);
@@ -407,14 +419,11 @@ export function createVisualSync({
     const spireMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
-    const plinth = markVfxObj(new THREE.Mesh(relicPlinthGeo, relicCollarMat)); plinth.position.y = -2.35;
-    const pad = markVfxObj(new THREE.Mesh(relicPadGeo, relicCollarMat)); pad.position.y = -0.52;
+    const pedestal = markVfxObj(new THREE.Mesh(relicPedestalGeo, relicCollarMat));
     const core = markVfxObj(new THREE.Mesh(relicCoreGeo, coreMat));
-    const capTop = markVfxObj(new THREE.Mesh(relicCollarGeo, relicCollarMat)); capTop.position.y = 0.30;
-    const collar = markVfxObj(new THREE.Mesh(relicCollarGeo, relicCollarMat)); collar.position.y = -0.28;
     const ring = markVfxObj(new THREE.Mesh(relicRingGeo, spireMat)); ring.position.y = -0.34;
     const spire = markVfxObj(new THREE.Mesh(relicSpireGeo, spireMat));
-    grp.add(plinth, pad, core, capTop, collar, ring, spire);
+    grp.add(pedestal, core, ring, spire);
     grp.visible = false;
     v2Group.add(grp);
     return { grp, core, ring, spire, coreMat, spireMat };
@@ -574,8 +583,14 @@ export function createVisualSync({
         for (let m = 0; m < mats.length; m++) {
           const mat = mats[m];
           if (!mat || disposedMats.has(mat)) continue;
-          if (mat.userData?.isClonedInstance || obj.userData?.ownsMaterial) {
+          if (!obj.userData?._sharedWithTemplate && (mat.userData?.isClonedInstance || obj.userData?.ownsMaterial)) {
             disposedMats.add(mat);
+            for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+              const t = mat[slot];
+              if (t && t.userData?._v4OwnedPlaceholder && !t.userData?._v4SharedSingleton) {
+                try { t.dispose?.(); } catch (_) {}
+              }
+            }
             try { mat.dispose(); } catch (_) {}
           }
         }
@@ -990,6 +1005,7 @@ export function createVisualSync({
       if (tpl) {
         // Shallow clone shares compiled geometry + underwater shader material (zero mid-combat shader compile!)
         root = tpl.clone(true);
+        root.traverse((o) => { if (o.isMesh) o.userData._sharedWithTemplate = true; });
         root.scale.setScalar(pr.type === 'harpoon' ? 0.95 : 1.15);
       }
     }
@@ -1064,9 +1080,7 @@ export function createVisualSync({
       : -26.8;
     const hangarInspect = Boolean(
       !activeLookDevPreset &&
-      typeof document !== 'undefined' &&
-      document.body?.dataset?.v8DeckOpen === 'true' &&
-      document.getElementById('ir-v8-command-deck')?.dataset?.tab === 'hangar'
+      (typeof ctx.isHangarInspect === 'function' ? ctx.isHangarInspect() : (typeof document !== 'undefined' && document.body?.dataset?.v8DeckOpen === 'true'))
     );
     v3TitleStage?.update?.({
       inTitleMode: Boolean(inTitleMode && !activeLookDevPreset),
@@ -1297,7 +1311,6 @@ export function createVisualSync({
           const bones = rec.aimBones;
           if (bones.spine && Math.abs(rec.smoothedAimPitch) > 0.002) {
             applyMechLocalPitchToBone(rec.root, bones.spine, rec.smoothedAimPitch * 0.22);
-            bones.spine.updateMatrixWorld(true);
           }
           if (bones.weaponRifle) {
             if (Math.abs(rec.smoothedAimPitch) > 0.002) {
@@ -1308,7 +1321,6 @@ export function createVisualSync({
             const forePitch = rec.smoothedAimPitch * 0.22 + rec.goliathReadyLift * 0.18;
             if (bones.upperArmR && Math.abs(upperPitch) > 0.002) {
               applyMechLocalPitchToBone(rec.root, bones.upperArmR, upperPitch);
-              bones.upperArmR.updateMatrixWorld(true);
             }
             if (bones.foreArmR && Math.abs(forePitch) > 0.002) {
               applyMechLocalPitchToBone(rec.root, bones.foreArmR, forePitch);
@@ -1334,7 +1346,6 @@ export function createVisualSync({
       const seabedSceneY = groundY - floatingOrigin.originY;
       const clearH = _tmpScenePos.y - seabedSceneY;
       const isHovering = !inShowcase && p.alive && (p.locomotionMode === 'hydro_glide' || clearH > 0.85);
-      rec.root.updateMatrixWorld(true);
       vfx.setFloodlightsEnabled(p.id, p.alive && p.floodlightOn);
       if (p.id === localPlayerId && camera && !inShowcase) {
         camera.getWorldDirection(_tmpCamAimDir);
@@ -1468,17 +1479,14 @@ export function createVisualSync({
         _tmpScenePos.y += Math.cos(elapsedSec * 330.0 + i * 1.7) * amp * 0.65;
         _tmpScenePos.z += Math.sin(elapsedSec * 260.0 - i * 1.3) * amp;
       }
-      if (rec._lastGy === undefined || Math.abs(e.pos[0] - rec._lastGx) > 0.4 || Math.abs(e.pos[2] - rec._lastGz) > 0.4) {
+      if (rec._lastGy === undefined || rec._lastSeed !== matchState.seed || Math.abs(e.pos[0] - rec._lastGx) > 0.4 || Math.abs(e.pos[2] - rec._lastGz) > 0.4) {
         rec._lastGy = sampleSeabedHeight(e.pos[0], e.pos[2], matchState.seed);
-        rec._lastGx = e.pos[0]; rec._lastGz = e.pos[2];
+        rec._lastGx = e.pos[0]; rec._lastGz = e.pos[2]; rec._lastSeed = matchState.seed;
       }
       if (e.archetype === 'dredge_walker') {
         const floorSceneY = rec._lastGy - floatingOrigin.originY;
-        if (_tmpScenePos.y < floorSceneY + 12.0) {
-          _tmpScenePos.y = Math.max(_tmpScenePos.y, floorSceneY + 0.02);
-          if (_tmpScenePos.y > floorSceneY + 0.15) {
-            _tmpScenePos.y = floorSceneY + 0.02;
-          }
+        if (_tmpScenePos.y < floorSceneY + 0.02) {
+          _tmpScenePos.y = floorSceneY + 0.02;
         }
       }
       rec.root.position.copy(_tmpScenePos);
@@ -1490,24 +1498,7 @@ export function createVisualSync({
       }
 
       if (rec.animCtrl && doFarStep) {
-        const clipMap = {
-          stagger: 'hit_stagger',
-          telegraph: 'harpoon_cast',
-          lance_telegraph: 'harpoon_cast',
-          laser_grid: 'harpoon_cast',
-          tether_shield: 'harpoon_cast',
-          latch_drain: 'boost',
-          swarm_rush: 'boost',
-          charge: 'boost',
-          vortex: 'harpoon_cast',
-          flank: 'bank_l',
-          march: 'move',
-          prowl: 'move',
-          stalk: 'move',
-          escort: 'move',
-          patrol: 'idle',
-        };
-        const clipName = clipMap[e.animState] || 'move';
+        const clipName = _enemyClipMap[e.animState] || 'move';
         rec.animCtrl.play(clipName, { fadeSec: 0.16, timeScale: e.staggerTimer > 0 ? 0.55 : 1.0 });
         rec.animCtrl.mixer.update(farStepDt);
         sessionClipsPlayed.add(clipName);
@@ -1586,7 +1577,14 @@ export function createVisualSync({
       const pr = matchState.projectiles[i];
       activeProjIds.add(pr.id);
       const rec = ensureProjectileVisual(pr);
-      floatingOrigin.worldToSceneVec(pr.pos, _tmpScenePos);
+      let prPos = pr.pos;
+      if (!inTitleMode && alpha < 0.999 && Array.isArray(pr.prevPos)) {
+        _tmpInterpPos[0] = pr.prevPos[0] + (pr.pos[0] - pr.prevPos[0]) * alpha;
+        _tmpInterpPos[1] = pr.prevPos[1] + (pr.pos[1] - pr.prevPos[1]) * alpha;
+        _tmpInterpPos[2] = pr.prevPos[2] + (pr.pos[2] - pr.prevPos[2]) * alpha;
+        prPos = _tmpInterpPos;
+      }
+      floatingOrigin.worldToSceneVec(prPos, _tmpScenePos);
       rec.root.position.copy(_tmpScenePos);
 
       const vLen = Math.hypot(pr.vel[0], pr.vel[1], pr.vel[2]) || 1;
@@ -1706,12 +1704,17 @@ export function createVisualSync({
         krakenCoreGlow.visible = false;
       }
 
-      // 2. Sync Depth-Tier Relics (1x Cyan / 2.5x Amber / 5x Hadal Crimson Beacon Crystals)
+      // 2. Sync Depth-Tier Relics (distance-culled >145m to cut draw calls)
       const relics = Array.isArray(matchState.depthRelics) ? matchState.depthRelics : [];
+      const refLp = matchState.players?.[0]?.pos || null;
       let relUsed = 0;
       for (let i = 0; i < relics.length && relUsed < relicSlots.length; i++) {
         const rl = relics[i];
         if (!rl || rl.collected || !rl.pos) continue;
+        if (refLp) {
+          const rdx = rl.pos[0] - refLp[0], rdy = rl.pos[1] - refLp[1], rdz = rl.pos[2] - refLp[2];
+          if (rdx * rdx + rdy * rdy + rdz * rdz > 21025) continue;
+        }
         const slot = relicSlots[relUsed++];
         floatingOrigin.worldToSceneVec(rl.pos, _tmpFxPos);
         const bob = Math.sin(elapsedSec * 2.4 + i * 1.1) * 0.06;
@@ -2122,7 +2125,8 @@ export function createVisualSync({
       };
     }
 
-    const bearingBlips = [];
+    _bearingBlipsBuf.length = 0;
+    const bearingBlips = _bearingBlipsBuf;
     const pushBlip = (worldPos, kind, strength = 1.0) => {
       const dx = worldPos[0] - lp.pos[0];
       const dz = worldPos[2] - lp.pos[2];
@@ -2257,7 +2261,8 @@ export function createVisualSync({
       }
     }
 
-    const worldMarkers = [];
+    _worldMarkersBuf.length = 0;
+    const worldMarkers = _worldMarkersBuf;
     if (!inTitleMode && !inLookDevMode) {
       const vwM = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280;
       const vhM = typeof window !== 'undefined' ? window.innerHeight || 720 : 720;
@@ -2404,7 +2409,7 @@ export function createVisualSync({
         if (bestRel) {
           const v3TierMult =
             bestRel.tierId === 'hadal_singularity' || bestRel.tierId === 'hadal_artifact'
-              ? 6
+              ? 5
               : bestRel.tierId === 'abyssal_heart'
                 ? 4
                 : bestRel.tierId === 'twilight_relic'

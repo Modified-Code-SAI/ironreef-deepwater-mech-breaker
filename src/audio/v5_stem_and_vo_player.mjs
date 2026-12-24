@@ -30,6 +30,7 @@ export class V5StemAndVOPlayer {
     this.activeVoKey = null;
     this.fetchCount = 0;
     this._loading = false;
+    this._voRequestSeq = 0;
     this.musicFsm = new MusicDirectorFSM();
     this._lastMixSec = 0;
   }
@@ -155,6 +156,7 @@ export class V5StemAndVOPlayer {
     if (!this.ctx || !this.voFilter || !clipId) return false;
     const url = this.voUrls.get(clipId);
     if (!url) return false;
+    const reqSeq = ++this._voRequestSeq;
 
     let buf = this.voBuffers.get(clipId) || null;
     if (!buf) {
@@ -164,12 +166,14 @@ export class V5StemAndVOPlayer {
         const res = await fetchFn(url);
         if (!res?.ok) return false;
         const arr = await res.arrayBuffer();
+        if (reqSeq !== this._voRequestSeq || !this.ctx) return false;
         buf = await this.ctx.decodeAudioData(arr);
         this.voBuffers.set(clipId, buf);
       } catch (_) {
         return false;
       }
     }
+    if (reqSeq !== this._voRequestSeq || !this.ctx || !this.voFilter) return false;
 
     const now = this.ctx.currentTime;
     // 35ms crossfade interrupt (zero hard pop/click!)
@@ -233,6 +237,7 @@ export class V5StemAndVOPlayer {
   }
 
   stopActiveVo() {
+    this._voRequestSeq += 1;
     if (!this.activeVoSource) return;
     const now = this.ctx?.currentTime || 0;
     try {

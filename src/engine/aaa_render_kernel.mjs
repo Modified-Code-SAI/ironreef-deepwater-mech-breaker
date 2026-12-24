@@ -187,22 +187,23 @@ export function createAAARenderPipeline({
   mood = 'golden_hour',
   shadowAreaRadius = 45,
   enableSAO = false,
+  autoResize = true,
 } = {}) {
   const preset = MOOD_PRESETS[mood] || MOOD_PRESETS.golden_hour;
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: false,
     powerPreference: 'high-performance',
     stencil: false,
   });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = preset.exposure;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -294,9 +295,10 @@ export function createAAARenderPipeline({
   scene.add(bounceLight);
 
   // 3. Post-Processing Stack (RenderPass -> Optional SAOPass -> Selective HDR Bloom -> Output -> Sharp/Vignette)
-  const rt = new THREE.WebGLRenderTarget(window.innerWidth * dpr, window.innerHeight * dpr, {
+  // Avoid 4x MSAA HalfFloat ping-pong bloat (~400MB VRAM + 6 MSAA blits/frame); crisp HiDPI DPR + finish sharpen handles edges
+  const rt = new THREE.WebGLRenderTarget(Math.max(16, Math.round(window.innerWidth * dpr)), Math.max(16, Math.round(window.innerHeight * dpr)), {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: 0,
   });
   const composer = new EffectComposer(renderer, rt);
   const lastSceneRenderStats = { calls: 0, triangles: 0, lines: 0, points: 0 };
@@ -378,20 +380,22 @@ export function createAAARenderPipeline({
     }
   }
 
-  window.addEventListener('resize', () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const curDpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setPixelRatio(curDpr);
-    renderer.setSize(w, h);
-    composer.setSize(w, h);
-    finishPass.uniforms.uResolution.value.set(w * curDpr, h * curDpr);
-  });
+  if (autoResize) {
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const curDpr = Math.min(window.devicePixelRatio || 1, 2.0);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(curDpr);
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      finishPass.uniforms.uResolution.value.set(w * curDpr, h * curDpr);
+    });
+  }
 
-  // 4. Automatic 60 FPS AdaptiveQualityGovernor (prevents 4K + SAO + Puddle lag spikes)
-  const maxNativeDpr = Math.min(window.devicePixelRatio || 1, 2.25);
+  // 4. Unified Quality Tier Registry (single resize owner — avoids double RT reallocations)
+  const maxNativeDpr = Math.min(window.devicePixelRatio || 1, 2.0);
   const TIER_SPECS = {
     ultra: { dpr: maxNativeDpr, sao: Boolean(saoPass), bloom: true },
     high: { dpr: Math.min(maxNativeDpr, 1.75), sao: false, bloom: true },
@@ -399,31 +403,33 @@ export function createAAARenderPipeline({
     performance: { dpr: 1.0, sao: false, bloom: true },
   };
   const TIER_ORDER = ['ultra', 'high', 'balanced', 'performance'];
-  let qualityMode = 'auto';
-  let activeTier = 'ultra';
+  let qualityMode = 'manual';
+  let activeTier = 'high';
   let emaFrameMs = 16.6;
   let slowAccumSec = 0.0;
 
-  function applyQualityTier(tierName) {
+  function applyQualityTier(tierName, { skipResize = false } = {}) {
     const spec = TIER_SPECS[tierName] || TIER_SPECS.high;
     activeTier = tierName;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    renderer.setPixelRatio(spec.dpr);
-    renderer.setSize(w, h);
-    composer.setSize(w, h);
-    finishPass.uniforms.uResolution.value.set(w * spec.dpr, h * spec.dpr);
+    if (!skipResize) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      renderer.setPixelRatio(spec.dpr);
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      finishPass.uniforms.uResolution.value.set(w * spec.dpr, h * spec.dpr);
+    }
     if (saoPass) saoPass.enabled = spec.sao;
     bloomPass.enabled = true;
   }
 
-  function setQualityTier(modeOrTier = 'auto') {
+  function setQualityTier(modeOrTier = 'auto', opts = {}) {
     if (modeOrTier === 'auto') {
       qualityMode = 'auto';
       return activeTier;
     }
     qualityMode = 'manual';
-    applyQualityTier(modeOrTier);
+    applyQualityTier(modeOrTier, opts);
     return activeTier;
   }
 
@@ -1509,6 +1515,7 @@ export function createGroundedContactShadow(radius = 0.72, { opacity = 0.48, yOf
   if (!_sharedContactShadowGeo) {
     _sharedContactShadowGeo = new THREE.CircleGeometry(1.0, 32);
     _sharedContactShadowGeo.rotateX(-Math.PI / 2);
+    _sharedContactShadowGeo.userData.isShared = true;
   }
   const mat = new THREE.MeshBasicMaterial({
     map: _sharedContactShadowTex,
@@ -1546,22 +1553,35 @@ export function triggerTintedHitFlash(characterRoot, {
   durationMs = 95,
 } = {}) {
   if (!characterRoot || typeof characterRoot.traverse !== 'function') return;
-  const saved = [];
+  const ud = (characterRoot.userData = characterRoot.userData || {});
+  if (ud._irHitFlashTimer) {
+    clearTimeout(ud._irHitFlashTimer);
+    ud._irHitFlashTimer = null;
+  }
+  const matsToRestore = [];
   characterRoot.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats) {
-      if (m.emissive) {
-        saved.push({ mat: m, col: m.emissive.getHex(), intensity: m.emissiveIntensity ?? 1.0 });
-        m.emissive.setHex(tintHex);
-        m.emissiveIntensity = Math.min(intensity, 0.38);
+      if (!m || !m.emissive) continue;
+      m.userData = m.userData || {};
+      if (m.userData._irTrueEmissiveHex === undefined) {
+        m.userData._irTrueEmissiveHex = m.emissive.getHex();
+        m.userData._irTrueEmissiveInt = m.emissiveIntensity ?? 1.0;
       }
+      m.emissive.setHex(tintHex);
+      m.emissiveIntensity = Math.min(intensity, 0.38);
+      matsToRestore.push(m);
     }
   });
-  setTimeout(() => {
-    for (const item of saved) {
-      item.mat.emissive.setHex(item.col);
-      item.mat.emissiveIntensity = item.intensity;
+  ud._irHitFlashTimer = setTimeout(() => {
+    ud._irHitFlashTimer = null;
+    for (const m of matsToRestore) {
+      if (!m.emissive || m.userData?._irTrueEmissiveHex === undefined) continue;
+      m.emissive.setHex(m.userData._irTrueEmissiveHex);
+      m.emissiveIntensity = m.userData._irTrueEmissiveInt;
+      delete m.userData._irTrueEmissiveHex;
+      delete m.userData._irTrueEmissiveInt;
     }
   }, durationMs);
 }

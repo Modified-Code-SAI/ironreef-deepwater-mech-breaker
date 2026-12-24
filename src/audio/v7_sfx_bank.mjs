@@ -95,15 +95,22 @@ export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/
     if (loading || loaded || !audioCtx || typeof fetch !== 'function') return false;
     loading = true;
     const names = Array.from(new Set(Object.values(V7_SFX_GROUPS).flat()));
-    await Promise.all(names.map(async (name) => {
-      try {
-        const res = await fetch(`${baseUrl}${name}.ogg`);
-        if (!res.ok) return;
-        const buf = await res.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(buf);
-        buffers.set(name, decoded);
-      } catch (_) {}
-    }));
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < names.length) {
+        const name = names[cursor++];
+        try {
+          const res = await fetch(`${baseUrl}${name}.ogg`);
+          if (!res.ok) continue;
+          const buf = await res.arrayBuffer();
+          const decoded = await audioCtx.decodeAudioData(buf);
+          buffers.set(name, decoded);
+        } catch (_) {}
+      }
+    };
+    const workers = [];
+    for (let i = 0; i < Math.min(4, names.length); i++) workers.push(worker());
+    await Promise.all(workers);
     loaded = true;
     loading = false;
     return true;
@@ -158,11 +165,11 @@ export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/
       startedAt: Date.now(),
       stop: () => { try { src.stop(); src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {} },
     });
-    src.start(startAt);
     src.onended = () => {
       voiceBudget?.release?.(vId);
       try { src.disconnect(); g.disconnect(); if (panner) panner.disconnect(); } catch (_) {}
     };
+    src.start(startAt);
     recordTransient(groupKey);
     return true;
   }
@@ -172,5 +179,11 @@ export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/
     play,
     isLoaded: () => loaded,
     loadedCount: () => buffers.size,
+    dispose: () => {
+      buffers.clear();
+      lastPlayed.clear();
+      lastGroupPlayMs.clear();
+      if (reverbSend) { try { reverbSend.disconnect(); } catch (_) {} reverbSend = null; }
+    },
   };
 }

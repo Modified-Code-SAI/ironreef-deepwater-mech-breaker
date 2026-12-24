@@ -101,6 +101,7 @@ const pipeline = createAAARenderPipeline({
   mood: 'photoreal_daylight',
   shadowAreaRadius: 68,
   enableSAO: false,
+  autoResize: false,
 });
 const { renderer, scene, camera, sunLight, hemiLight, bounceLight, bloomPass } = pipeline;
 if (renderer?.domElement?.parentNode === document.body) {
@@ -113,8 +114,10 @@ probeWebGPUCapability().then((info) => {
   window.__ironreefOptics.webgpu = info;
 }).catch(() => {});
 
+let activeQualityTier = 'high';
+const _drawBufSize = new THREE.Vector2();
 const maxDprForViewport = () =>
-  Math.min(window.devicePixelRatio || 1, activeQualityTier === 'ultra' ? 2.0 : activeQualityTier === 'balanced' ? 1.5 : 1.75);
+  Math.min(window.devicePixelRatio || 1, activeQualityTier === 'ultra' ? 2.0 : activeQualityTier === 'balanced' ? 1.35 : 1.75);
 
 let currentDpr = maxDprForViewport();
 const targetDpr = currentDpr;
@@ -130,7 +133,7 @@ function setAdaptiveDpr(nextDpr) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   pipeline.composer.setSize(window.innerWidth, window.innerHeight);
   if (pipeline.finishPass?.uniforms?.uResolution?.value && typeof renderer.getDrawingBufferSize === 'function') {
-    const sz = renderer.getDrawingBufferSize(_spotFocusScene);
+    const sz = renderer.getDrawingBufferSize(_drawBufSize);
     pipeline.finishPass.uniforms.uResolution.value.set(sz.x, sz.y);
   }
 }
@@ -233,7 +236,6 @@ let userHudScale = 1.0;
 let userMouseSensitivity = 1.0;
 let userInvertPitch = false;
 let userLiveryId = 'pelagic_standard';
-let activeQualityTier = 'high';
 let isPaused = false;
 let inTitleMode = true;
 let demoAction = { timer: 0, type: null };
@@ -247,12 +249,15 @@ let muzzleConvergenceActive = false;
 let lastStreamedDepthBucket = -1;
 let lastStreamedOpId = '';
 let lastIcePollSec = 0;
-let dprFrameCounter = 0;
-let dprFastWindows = 0;
+let dprEmaMs = 14.0;
+let dprLastChangeSec = -10.0;
+let dprSamplesCount = 0;
 let shadowFrameCounter = 0;
 let opaqueDeckFrameCounter = 0;
 let lastHudHiddenForCinema = false;
+let lastCinematicFrozen = false;
 let v8Bridge = null;
+const _allInputsBuf = {};
 
 // Zero-allocation scratch vectors for camera-crosshair aim-point convergence raycast & spotlight focus
 const _aimCamWorld = [0, -18, 0];
@@ -411,6 +416,16 @@ const inputCtrl = createInputController({
   renderer,
   audioStudio,
   isAgentMode,
+  getPointerFlags: () => ({
+    inTitleMode,
+    isPaused,
+    deckOpen: Boolean(v8Bridge?.isCommandDeckOpen?.()),
+    cinematicFrozen: Boolean(v8Bridge?.isCinematicFreezeActive?.()),
+    userPointerLock,
+    lockShieldBypassed,
+    userMouseSensitivity,
+    userInvertPitch,
+  }),
   getFlags: () => ({
     inTitleMode,
     isPaused,
@@ -418,6 +433,7 @@ const inputCtrl = createInputController({
     cinematicFrozen: Boolean(v8Bridge?.isCinematicFreezeActive?.()),
     userFov,
     userPointerLock,
+    lockShieldBypassed,
     userScreenShake,
     userMouseSensitivity,
     userInvertPitch,
@@ -518,7 +534,12 @@ const inputCtrl = createInputController({
   getMuzzleWorldHint: () => (!inTitleMode && !isPaused ? visualSync?.getLocalMuzzleWorldPositions?.() || null : null),
 });
 
-const cameraCtrl = createCameraController({ camera, cameraRig, floatingOrigin });
+const cameraCtrl = createCameraController({
+  camera,
+  cameraRig,
+  floatingOrigin,
+  getOccluderMeshes: () => (!inTitleMode ? chunkManager.getOccluderMeshes?.() : null),
+});
 
 const getRuntimeContext = () => ({
   matchState,
@@ -642,6 +663,8 @@ function startNewMatch({
   v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
 
   chunkManager.resetForMatch?.(matchState.seed);
+  biolumHazardsRig?.reset?.();
+  v8Bridge?.resetVisuals?.();
   radioDirector.reset();
   currentRadioCaption = null;
   lastGuidanceTarget = null;
@@ -1048,6 +1071,8 @@ const ui = createIronreefUI({
   },
   onReturnToTitle: () => {
     inTitleMode = true;
+    v8Bridge?.skipCinematic?.();
+    cameraCtrl.clearCinematicFocus?.();
     cameraCtrl.resetTitleSnap();
     isPaused = false;
     lockShieldBypassed = false;
@@ -1174,9 +1199,10 @@ const ui = createIronreefUI({
     cameraCtrl,
     getSelectedLivery: () => userLiveryId,
     getMissionGuidance: () => userMissionGuidance,
-    getProfileSnapshot: () => ui?.getProfile?.() || null,
+    getProfileSnapshot: () => ui?.getProfileRef?.() || ui?.getProfile?.() || null,
     onContinueExpedition: (savedState) => {
       audioStudio.unlock();
+      if (!isAgentMode && userPointerLock) inputCtrl.requestGameplayPointerLock?.();
       inTitleMode = false;
       isPaused = false;
       lockShieldBypassed = false;
@@ -1210,6 +1236,7 @@ const ui = createIronreefUI({
     },
     onNewCampaign: (freshState) => {
       audioStudio.unlock();
+      if (!isAgentMode && userPointerLock) inputCtrl.requestGameplayPointerLock?.();
       inTitleMode = false;
       isPaused = false;
       lockShieldBypassed = false;
@@ -1276,6 +1303,7 @@ const ui = createIronreefUI({
     onSaveV8Campaign: (v8State) => ui?.saveV8Campaign?.(v8State),
     onStartOperation: (opId) => {
       audioStudio.unlock();
+      if (!isAgentMode && userPointerLock) inputCtrl.requestGameplayPointerLock?.();
       inTitleMode = false;
       isPaused = false;
       lockShieldBypassed = false;
@@ -1293,6 +1321,7 @@ const ui = createIronreefUI({
     },
     onStartTraining: () => {
       audioStudio.unlock();
+      if (!isAgentMode && userPointerLock) inputCtrl.requestGameplayPointerLock?.();
       inTitleMode = false;
       isPaused = false;
       lockShieldBypassed = false;
@@ -1397,6 +1426,8 @@ function animate(nowMs) {
 
   const activePreset = lookdevStage.getActivePreset();
   const cinematicFrozen = Boolean(!inTitleMode && v8Bridge?.isCinematicFreezeActive?.());
+  if (cinematicFrozen && !lastCinematicFrozen) inputCtrl.exitGameplayPointerLock?.();
+  lastCinematicFrozen = cinematicFrozen;
   const lockSt = cinematicFrozen ? { active: false, freezeSim: false, onlineLive: false } : syncPointerLockShield();
   if (cinematicFrozen) pointerLockShield?.sync?.({ active: false, onlineLive: false, mode: 'default' });
   const hudRootEl = ui?.getHudElement?.();
@@ -1419,11 +1450,11 @@ function animate(nowMs) {
       const framePitchDirect = localCtrl.pitchDirectDelta || 0;
       const sendSnapshot = netcode.roomCode && !netcode.isHost ? { ...localCtrl } : null;
       const remoteInputs = netcode.isHost ? netcode.getRemoteInputs() : {};
-      if (!window.__ironreefAllInputs) window.__ironreefAllInputs = {};
-      const allInputs = window.__ironreefAllInputs;
-      for (const k of Object.keys(allInputs)) delete allInputs[k];
+      const allInputs = _allInputsBuf;
+      for (const k in allInputs) delete allInputs[k];
       Object.assign(allInputs, remoteInputs);
       allInputs[localPlayerId] = localCtrl;
+      if (typeof window !== 'undefined') window.__ironreefAllInputs = allInputs;
 
       const simScale = matchState.slowMoTimer > 0 ? Math.max(0.25, Math.min(1.0, matchState.slowMoScale || 0.35)) : 1.0;
       let simStepsThisFrame = 0;
@@ -1439,7 +1470,6 @@ function animate(nowMs) {
           lc.fireTorpedo = false;
           lc.fireSonar = false;
           lc.parry = false;
-          lc.interactBeacon = false;
           lc.toggleFloodlight = false;
           lc.overdrive = false;
           lc.steamVent = false;
@@ -1514,6 +1544,8 @@ function animate(nowMs) {
       if (shifted?.shifted) {
         sharedUniforms.setOriginOffset(floatingOrigin.originX, floatingOrigin.originY, floatingOrigin.originZ);
         vfx.onOriginShift(shifted.dx, shifted.dy, shifted.dz);
+        biolumHazardsRig?.onOriginShift?.(shifted.dx, shifted.dy, shifted.dz);
+        v8Bridge?.onOriginShift?.(shifted.dx, shifted.dy, shifted.dz);
       }
       sharedUniforms.setFocusMechState(lp.pos, lp.vel);
       vfx.setSpotLightFocus?.(floatingOrigin.worldToSceneVec(lp.pos, _spotFocusScene));
@@ -1522,8 +1554,9 @@ function animate(nowMs) {
       chunkManager.syncHeroLandmarks?.(matchState, rawDt);
     }
 
-    v8Bridge?.syncPreVisualKinematics?.(rawDt);
     visualSync.syncAllVisuals(rawDt, simAlpha);
+    if (v8Bridge?.syncPostVisualKinematics) v8Bridge.syncPostVisualKinematics(rawDt);
+    else v8Bridge?.syncPreVisualKinematics?.(rawDt);
     cameraCtrl.updateGameplayCamera(rawDt, {
       matchState,
       lp,
@@ -1534,7 +1567,6 @@ function animate(nowMs) {
       userScreenShake,
       alpha: simAlpha,
       pendingLookDelta: !inTitleMode && !lockSt.active && !cinematicFrozen ? inputCtrl.getPendingLookDelta?.() : null,
-      occluderMeshes: !inTitleMode ? chunkManager.getOccluderMeshes?.() : null,
       hangarInspect: Boolean(v8Bridge?.isHangarPreviewOpen?.()),
     });
 
@@ -1713,23 +1745,19 @@ function animate(nowMs) {
     if (frameTimesMs.length > 90) frameTimesMs.shift();
   }
 
-  // Adaptive desktop DPR controller (0.85..2.0 targeting <= 16.0ms frame time)
-  if (!activePreset && !isPaused && !inTitleMode && ++dprFrameCounter >= 45 && frameTimesMs.length >= 30) {
-    dprFrameCounter = 0;
-    const recent = frameTimesMs.slice(-30);
-    const avgMs = recent.reduce((a, b) => a + b, 0) / recent.length;
-    const minDpr = 0.85;
-    const maxDpr = maxDprForViewport();
-    if (avgMs > 16.5 && currentDpr > minDpr) {
-      dprFastWindows = 0;
-      setAdaptiveDpr(Math.max(minDpr, currentDpr - 0.1));
-    } else if (avgMs < 11.5 && currentDpr < maxDpr) {
-      if (++dprFastWindows >= 2) {
-        dprFastWindows = 0;
+  // Adaptive desktop DPR governor (4s cooldown EMA avoids ping-pong resize stalls)
+  if (!activePreset && !isPaused && !inTitleMode) {
+    dprEmaMs = dprEmaMs * 0.94 + Math.min(80, Math.max(0.5, rawDtMs)) * 0.06;
+    if (++dprSamplesCount >= 60 && elapsedSec - dprLastChangeSec >= 4.0) {
+      const minDpr = 0.85;
+      const maxDpr = maxDprForViewport();
+      if (dprEmaMs > 20.5 && currentDpr > minDpr) {
+        dprLastChangeSec = elapsedSec;
+        setAdaptiveDpr(Math.max(minDpr, currentDpr - 0.1));
+      } else if (dprEmaMs < 10.5 && currentDpr < maxDpr) {
+        dprLastChangeSec = elapsedSec;
         setAdaptiveDpr(Math.min(maxDpr, currentDpr + 0.05));
       }
-    } else {
-      dprFastWindows = 0;
     }
   }
 }
@@ -1757,8 +1785,6 @@ async function boot() {
     await assetLoader.preloadCriticalBootAssets(ui.getProfile().selectedFrameId || 'breaker', (p, label) => {
       bootOverlay?.setProgress(0.16 + p * 0.38, label || 'LOADING BATHYS-FRAME');
     });
-    // Non-blocking background Tier-1 warm-up hydrates prop_coral_outcrop & Carrier IX bow during Title screen
-    void assetLoader.streamBiomeAssetsForDepth?.(22, currentOperationId);
   }
   const preloadDoneMs = performance.now() - bootStartMs;
   bootOverlay?.setProgress(0.56, 'STREAMING CORAL BASIN');
@@ -1847,8 +1873,18 @@ async function boot() {
       'Ironreef_V2BiolumHazards',
       'Ironreef_V2VisualSyncOverlays',
       'Ironreef_V3TrenchShelves',
+      'Ironreef_V3TitleStage',
+      'Ironreef_V9DrydockTruss',
       'Ironreef_AbyssalJellyfish',
       'Ironreef_BasaltSlipstreams',
+      'Ironreef_V12UnderwaterImmersion',
+      'Ironreef_V13LootAndGrounding',
+      'Ironreef_V14AbyssalLandmarks',
+      'Ironreef_V16CavesAndMining',
+      'Ironreef_V16AbyssalFauna',
+      'Ironreef_V5BiomeEvents',
+      'Ironreef_V8SiltAndBubbles',
+      'Ironreef_V8WeaponVFX',
     ]);
     scene.traverse((obj) => {
       if (hiddenPoolNames.has(obj.name)) forceVisibleForWarm(obj);
@@ -1857,6 +1893,7 @@ async function boot() {
     try {
       await prewarmShaderPermutations(renderer, scene, camera, {
         sharedUniforms,
+        pipeline,
         onProgress: inTitleMode ? undefined : (p, label) => bootOverlay?.setProgress(0.92 + p * 0.06, label || 'CALIBRATING HYDRO-OPTICS'),
       });
     } catch (_) {}
@@ -1886,30 +1923,15 @@ async function boot() {
   };
 
   visualSync.syncAllVisuals(0.016);
-  const deferHeavyPrewarm = inTitleMode && !needsFullLookDevPreload && !urlRoom;
-  if (deferHeavyPrewarm) {
-    // Render 1 crisp Title frame immediately so cold interactive boot stays < 4.0s,
-    // then warm hidden gameplay shader pools asynchronously during Title idle.
-    try {
-      pipeline.renderFrame(0.0, 0.016);
-    } catch (_) {}
-    window.__ironreefBootTiming = {
-      preloadMs: +preloadDoneMs.toFixed(1),
-      prewarmMs: 0,
-      deferred: true,
-      totalMs: +(performance.now() - bootStartMs).toFixed(1),
-    };
-    setTimeout(() => {
-      if (inTitleMode) runGameplayShaderPrewarm().catch(() => {});
-    }, 120);
-  } else {
-    await runGameplayShaderPrewarm();
+  await runGameplayShaderPrewarm();
+  if (renderer?.debug) {
+    renderer.debug.checkShaderErrors = urlParams.get('debug_shaders') === '1';
   }
 
   assetLoader.setBootComplete(true);
-  // Warm Tier-1 vista props (Carrier IX + reef outcrops + sponge rubble) quietly post-boot without affecting criticalBootMb
+  // Warm Tier-1 vista props (Carrier IX + reef outcrops + sponge rubble) quietly post-boot at low priority
   if (typeof setTimeout === 'function') {
-    setTimeout(() => { void assetLoader.streamBiomeAssetsForDepth?.(40, currentOperationId); }, 600);
+    setTimeout(() => { void assetLoader.streamBiomeAssetsForDepth?.(40, currentOperationId); }, 1500);
   }
 
   // Deferred URL room host/join right before starting animate() so heartbeats & client_input start immediately!

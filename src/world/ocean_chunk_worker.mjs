@@ -88,8 +88,7 @@ export function buildChunkGeometryData({
 
         if (
           spawnDist > 12.5 && sample.depthM >= 20.0 && sample.depthM <= 150.0 &&
-          (sample.kelpDensity > 0.16 || (spawnFrameBoost > 1.0 && sample.depthM >= 21.0)) &&
-          kelpSamples.length < maxKelp * 5
+          (sample.kelpDensity > 0.16 || (spawnFrameBoost > 1.0 && sample.depthM >= 21.0))
         ) {
           const hk = hash2i(gix, giz, seed + 9901);
           const effKelpDens = Math.max(sample.kelpDensity, spawnFrameBoost > 1.0 ? 0.34 : 0.0);
@@ -104,7 +103,7 @@ export function buildChunkGeometryData({
           }
         }
 
-        if (sample.seagrassDensity > 0.16 && seagrassSamples.length < maxSeagrass * 5) {
+        if (sample.seagrassDensity > 0.16) {
           const hg = hash2i(gix, giz, seed + 11411);
           if (hg < sample.seagrassDensity * (lod === 0 ? 0.26 : 0.16)) {
             const jx = (hash2i(gix, giz, seed + 11437) - 0.5) * cellSize * 0.88;
@@ -116,7 +115,7 @@ export function buildChunkGeometryData({
           }
         }
 
-        if (seaFanSamples.length < maxSeaFan * 6) {
+        {
           const isDeep = sample.deepFloraDensity > sample.seaFanDensity;
           const fanDens = isDeep ? sample.deepFloraDensity : sample.seaFanDensity;
           const deepPocket = isDeep
@@ -136,7 +135,7 @@ export function buildChunkGeometryData({
           }
         }
 
-        if (sample.rockDensity > 0.16 && sample.normal[1] >= 0.48 && rockScatterSamples.length < maxRocks * 7 && spawnDist > 14.5) {
+        if (sample.rockDensity > 0.16 && sample.normal[1] >= 0.48 && spawnDist > 14.5) {
           const hr = hash2i(gix, giz, seed + 15217);
           if (hr < sample.rockDensity * (lod === 0 ? 0.056 : 0.036) * (spawnDist < 76.0 ? 1.24 : 1.0)) {
             const jx = (hash2i(gix, giz, seed + 15259) - 0.5) * cellSize * 0.86;
@@ -176,14 +175,26 @@ export function buildChunkGeometryData({
   }
   appendChunkSkirts(positions, normals, uvs, colors, indices, seg, stride, topVertCount, skirtDepth, uvScale, iPtr);
 
+  const capSamples = (arr, strideN, maxCount) => {
+    const count = Math.floor(arr.length / strideN);
+    if (count <= maxCount) return new Float32Array(arr);
+    const out = new Float32Array(maxCount * strideN);
+    for (let i = 0; i < maxCount; i++) {
+      const src = Math.floor((i * count) / maxCount) * strideN;
+      const dst = i * strideN;
+      for (let k = 0; k < strideN; k++) out[dst + k] = arr[src + k];
+    }
+    return out;
+  };
+
   return {
     key, cx, cz, lod, size, segments: seg, skirtDepth, worldCenterX, worldCenterZ,
     minY: minY - skirtDepth, maxY,
     positions, normals, uvs, colors, indices,
-    kelpTransforms: new Float32Array(kelpSamples),
-    seagrassTransforms: new Float32Array(seagrassSamples),
-    seaFanTransforms: new Float32Array(seaFanSamples),
-    rockScatterTransforms: new Float32Array(rockScatterSamples),
+    kelpTransforms: capSamples(kelpSamples, 5, maxKelp),
+    seagrassTransforms: capSamples(seagrassSamples, 5, maxSeagrass),
+    seaFanTransforms: capSamples(seaFanSamples, 6, maxSeaFan),
+    rockScatterTransforms: capSamples(rockScatterSamples, 7, maxRocks),
   };
 }
 

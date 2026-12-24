@@ -77,6 +77,7 @@ export function createDefaultV8SaveState() {
     v14Events: extractV14SaveData(null),
     v15Crafting: createDefaultV15CraftingState(null),
     v16Inventory: normalizeV16Inventory(null),
+    discoveredCaveIds: [],
     midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
       breaker: { primary: FRAME_DEFAULT_WEAPONS.breaker.primary, ordnance: FRAME_DEFAULT_WEAPONS.breaker.ordnance },
@@ -127,6 +128,7 @@ export function normalizeV8SaveState(raw) {
     v14Events: extractV14SaveData(raw.v14Events),
     v15Crafting: createDefaultV15CraftingState(raw.v15Crafting),
     v16Inventory: normalizeV16Inventory(raw.v16Inventory),
+    discoveredCaveIds: Array.isArray(raw.discoveredCaveIds) ? Array.from(new Set(raw.discoveredCaveIds.filter((x) => typeof x === 'string' && x.length <= 64))).slice(0, 16) : [],
     midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
   };
@@ -173,6 +175,7 @@ export function extractV8SaveFromMatchState(state, existingSave = null) {
     v14Events: state.v14Events ? extractV14SaveData(state.v14Events) : extractV14SaveData(existingSave?.v14Events),
     v15Crafting: state.v15Crafting ? createDefaultV15CraftingState(state.v15Crafting) : createDefaultV15CraftingState(existingSave?.v15Crafting),
     v16Inventory: state.v16Inventory ? normalizeV16Inventory(state.v16Inventory) : normalizeV16Inventory(existingSave?.v16Inventory),
+    discoveredCaveIds: Array.isArray(state.v16Mining?.discoveredCaveIds) ? [...state.v16Mining.discoveredCaveIds] : Array.isArray(existingSave?.discoveredCaveIds) ? [...existingSave.discoveredCaveIds] : [],
     midDiveCheckpoint,
     equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,
   });

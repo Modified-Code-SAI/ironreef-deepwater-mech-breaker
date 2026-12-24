@@ -13,40 +13,16 @@ export const V12_HDRI_MANIFEST = Object.freeze({
 
 export const V12_GTAO_TIER_SPECS = Object.freeze({
   balanced: Object.freeze({
-    aoScale: 0.45,
-    maxPixels: 640 * 360,
-    samples: 8,
-    pdSamples: 8,
-    pdRings: 2,
-    radius: 1.25,
-    distanceExponent: 1.8,
-    thickness: 1.0,
-    scale: 1.0,
-    blendIntensity: 0.62,
+    aoScale: 0.30, maxPixels: 384 * 216, samples: 4, pdSamples: 4, pdRings: 1,
+    radius: 1.25, distanceExponent: 1.8, thickness: 1.0, scale: 1.0, blendIntensity: 0.56,
   }),
   high: Object.freeze({
-    aoScale: 0.35,
-    maxPixels: 426 * 240,
-    samples: 6,
-    pdSamples: 4,
-    pdRings: 1,
-    radius: 1.32,
-    distanceExponent: 1.8,
-    thickness: 1.0,
-    scale: 1.0,
-    blendIntensity: 0.66,
+    aoScale: 0.36, maxPixels: 480 * 270, samples: 6, pdSamples: 4, pdRings: 1,
+    radius: 1.32, distanceExponent: 1.8, thickness: 1.0, scale: 1.0, blendIntensity: 0.64,
   }),
   ultra: Object.freeze({
-    aoScale: 0.60,
-    maxPixels: 960 * 540,
-    samples: 14,
-    pdSamples: 10,
-    pdRings: 2,
-    radius: 1.45,
-    distanceExponent: 1.75,
-    thickness: 1.0,
-    scale: 1.0,
-    blendIntensity: 0.70,
+    aoScale: 0.55, maxPixels: 800 * 450, samples: 10, pdSamples: 8, pdRings: 2,
+    radius: 1.45, distanceExponent: 1.75, thickness: 1.0, scale: 1.0, blendIntensity: 0.70,
   }),
 });
 
@@ -101,20 +77,33 @@ function computeCappedGtaoSize(rawW, rawH, spec) {
   return [gw, gh];
 }
 
+const _gtaoWp = new THREE.Vector3();
+const _GTAO_EXCLUDED_NAMES = new Set([
+  'Ironreef_V7AmbientFauna', 'Ironreef_V8LivingEcosystem', 'Ironreef_V12UnderwaterImmersion',
+  'Ironreef_V2BiolumHazards', 'Ironreef_V2VisualSyncOverlays', 'Ironreef_V16Ores',
+  'Ironreef_V16AbyssalFauna', 'Ironreef_V8SiltAndBubbles', 'Ironreef_V8WeaponVFX',
+  'Ironreef_OceanVFX', 'Ironreef_V13LootAndGrounding', 'IronreefProjectilesGroup',
+  'Ironreef_SchoolingReefFish',
+]);
+const _GTAO_CULL_PARENT_NAMES = new Set([
+  'Ironreef_V8PoiMarkers', 'Ironreef_V2HeroLandmarks', 'Ironreef_SectorLandmarks',
+  'Ironreef_V16Caves', 'Ironreef_V5BiomeEvents', 'Ironreef_V3TrenchShelves', 'IronreefActorsGroup',
+]);
+
 function hideExcludedSubtree(node, cache, camX, camZ) {
   if (!node || !node.visible) return;
   const ud = node.userData;
-  if (ud?.excludeFromGtao || ud?.isVFX || ud?.isVistaLayer || ud?.isCollider || ud?.isCutoutCardCluster || node.name === 'Ironreef_V7AmbientFauna' || node.name === 'Ironreef_V8LivingEcosystem' || node.name === 'Ironreef_V12UnderwaterImmersion' || node.name === 'Ironreef_V2BiolumHazards' || node.isPoints || node.isLine || node.isSprite || (node.isMesh && shouldExcludeObjectFromGtao(node))) {
+  if (ud?.excludeFromGtao || ud?.isVFX || ud?.isVistaLayer || ud?.isCollider || ud?.isCutoutCardCluster || _GTAO_EXCLUDED_NAMES.has(node.name) || node.isPoints || node.isLine || node.isSprite || (node.isMesh && shouldExcludeObjectFromGtao(node))) {
     node.visible = false; cache.push(node); return;
   }
-  if (node.isMesh) {
-    if (node.name && node.name.startsWith('SeabedChunk_')) {
-      const dx = node.position.x - camX, dz = node.position.z - camZ;
-      if (dx * dx + dz * dz > 4096) { node.visible = false; cache.push(node); return; }
-    } else if (node.parent && (node.parent.name === 'Ironreef_V8PoiMarkers' || node.parent.name === 'Ironreef_V2HeroLandmarks')) {
-      const dx = node.position.x - camX, dz = node.position.z - camZ;
-      if (dx * dx + dz * dz > 3025) { node.visible = false; cache.push(node); return; }
-    }
+  if (node.name && node.name.startsWith('SeabedChunk_')) {
+    _gtaoWp.setFromMatrixPosition(node.matrixWorld);
+    const dx = _gtaoWp.x - camX, dz = _gtaoWp.z - camZ;
+    if (dx * dx + dz * dz > 2116) { node.visible = false; cache.push(node); return; }
+  } else if (node.parent && _GTAO_CULL_PARENT_NAMES.has(node.parent.name)) {
+    _gtaoWp.setFromMatrixPosition(node.matrixWorld);
+    const dx = _gtaoWp.x - camX, dz = _gtaoWp.z - camZ;
+    if (dx * dx + dz * dz > 1444) { node.visible = false; cache.push(node); return; }
   }
   const kids = node.children;
   for (let i = 0; i < kids.length; i++) hideExcludedSubtree(kids[i], cache, camX, camZ);
@@ -161,19 +150,21 @@ export function installV12FilmicHdriGtaoOptics({
       hideExcludedSubtree(this.scene, this._visibilityCache, cp ? cp.x : 0, cp ? cp.z : 0);
     };
 
-    // Enforce aspect-preserving half-res maxPixels cap + 2-frame temporal AO reuse on non-ultra tiers
+    // Enforce aspect-preserving half-res maxPixels cap + rotation-aware temporal AO reuse
     let gtaoTick = 0, gtaoReady = false, prevCamX = 1e9, prevCamY = 1e9, prevCamZ = 1e9;
+    const prevQuat = new THREE.Quaternion();
     const origSetSize = GTAOPass.prototype.setSize, origRender = GTAOPass.prototype.render;
     gtaoPass.setSize = function setSizeCapped(w, h) {
       lastRawW = Math.max(16, Number(w) || lastRawW); lastRawH = Math.max(16, Number(h) || lastRawH); gtaoReady = false;
       const [gw, gh] = computeCappedGtaoSize(lastRawW, lastRawH, activeSpec); origSetSize.call(this, gw, gh);
     };
     gtaoPass.render = function renderTemporalGtao(r, writeBuf, readBuf, dt, mask) {
-      const cp = this.camera?.position;
+      const cp = this.camera?.position, cq = this.camera?.quaternion;
       const movedSq = cp ? (cp.x - prevCamX) ** 2 + (cp.y - prevCamY) ** 2 + (cp.z - prevCamZ) ** 2 : 99;
+      const rotMoved = cq ? prevQuat.angleTo(cq) > 0.004 : true;
       const tick = gtaoTick++;
-      const stride = movedSq < 0.04 ? 6 : 4;
-      if (gtaoReady && activeTierKey !== 'ultra' && this.output === GTAOPass.OUTPUT.Default && movedSq < 22.0 && (tick % stride) !== 0) {
+      const stride = !rotMoved && movedSq < 0.01 ? 6 : 2;
+      if (gtaoReady && activeTierKey !== 'ultra' && this.output === GTAOPass.OUTPUT.Default && !rotMoved && movedSq < 0.8 && (tick % stride) !== 0) {
         this.copyMaterial.uniforms.tDiffuse.value = readBuf.texture; this.copyMaterial.blending = THREE.NoBlending;
         this._renderPass(r, this.copyMaterial, this.renderToScreen ? null : writeBuf);
         this.blendMaterial.uniforms.intensity.value = this.blendIntensity; this.blendMaterial.uniforms.tDiffuse.value = this.pdRenderTarget.texture;
@@ -181,6 +172,7 @@ export function installV12FilmicHdriGtaoOptics({
         return;
       }
       if (cp) { prevCamX = cp.x; prevCamY = cp.y; prevCamZ = cp.z; }
+      if (cq) prevQuat.copy(cq);
       gtaoReady = true; origRender.call(this, r, writeBuf, readBuf, dt, mask);
     };
 
@@ -248,6 +240,9 @@ export function installV12FilmicHdriGtaoOptics({
         if (!rt || disposed) return false;
         pelagicEnvRT = rt;
         applyEnvTexture('pelagic_snell_reef', pelagicEnvRT);
+        if (typeof setTimeout === 'function' && !disposed) {
+          setTimeout(() => { if (!disposed) ensureAbyssalHdriLoading(); }, 1800);
+        }
         return true;
       })
       .catch((err) => {
@@ -271,6 +266,8 @@ export function installV12FilmicHdriGtaoOptics({
   async function loadEquirectPmrem(url) {
     const tex = await hdrLoader.loadAsync(url);
     tex.mapping = THREE.EquirectangularReflectionMapping;
+    if (disposed) { tex.dispose(); return null; }
+    if (typeof requestAnimationFrame === 'function') await new Promise((r) => requestAnimationFrame(r));
     if (disposed) { tex.dispose(); return null; }
     const envRT = pmrem.fromEquirectangular(tex);
     tex.dispose();

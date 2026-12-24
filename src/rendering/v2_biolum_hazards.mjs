@@ -221,6 +221,22 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
     for (let i = unbUsed; i < unblockableSlots.length; i++) unblockableSlots[i].mesh.visible = false;
   }
 
+  function onOriginShift(dx, dy, dz) {
+    for (let i = 0; i < parrySlots.length; i++) if (parrySlots[i].active) { parrySlots[i].mesh.position.x -= dx; parrySlots[i].mesh.position.y -= dy; parrySlots[i].mesh.position.z -= dz; }
+    for (let i = 0; i < overdriveSlots.length; i++) if (overdriveSlots[i].active) { overdriveSlots[i].grp.position.x -= dx; overdriveSlots[i].grp.position.y -= dy; overdriveSlots[i].grp.position.z -= dz; }
+    thermoInst.userData._lastKey = '';
+  }
+
+  function reset() {
+    biolumLevel = 0; lastParryFlashTime = -10; lastOverdriveTime = -10;
+    for (const s of parrySlots) { s.active = false; s.mesh.visible = false; }
+    for (const s of overdriveSlots) { s.active = false; s.grp.visible = false; }
+    for (const s of unblockableSlots) s.mesh.visible = false;
+    for (const s of brineSlots) { s.mesh.visible = false; s.lastKey = ''; }
+    thermoInst.visible = false; thermoInst.userData._lastKey = '';
+    floodShaftGroup.visible = false;
+  }
+
   function dispose() {
     thermoGeo.dispose(); thermoMat.dispose();
     shaftGeo.dispose(); shaftMat.dispose(); ringGeo.dispose(); surgeColGeo.dispose();
@@ -233,6 +249,6 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
 
   return {
     root, update, setFogRelief, setMotionBlurAmount, setDustShaftIntensity, getMotionBlurAmount: () => motionBlurAmount,
-    triggerParryFlash, triggerOverdriveBurst, dispose,
+    triggerParryFlash, triggerOverdriveBurst, onOriginShift, reset, dispose,
   };
 }

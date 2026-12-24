@@ -10,7 +10,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 import { MECH_LIVERIES } from '../sim/constants.mjs';
 import { AAAAnimationController } from '../engine/aaa_gameplay_physics_audio.mjs';
-import { applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
+import { applyLiveryChromaRemapHook, applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
 import { applyMechWarmRimShader } from '../rendering/ocean_vfx.mjs';
 import { calibrateMechPBRMicroWear } from '../rendering/v3_desktop_optics.mjs';
 import {
@@ -227,31 +227,9 @@ export function applyMechLivery(root, liveryId = 'pelagic_standard') {
         m.userData._liveryRemapColor.value.copy(_liveryTintTmp);
       }
       if (isChassis && !m.userData._hasLiveryRemapHook && !m.userData.hasIronreefUnderwaterShader) {
-        m.userData._hasLiveryRemapHook = true;
-        const uStr = { value: remapStrength };
-        const uCol = { value: _liveryTintTmp.clone() };
-        m.userData._liveryRemapStrength = uStr;
-        m.userData._liveryRemapColor = uCol;
-        const prevC = m.onBeforeCompile;
-        const prevK = m.customProgramCacheKey;
-        m.customProgramCacheKey = function () {
-          return `${typeof prevK === 'function' ? prevK.call(this) || '' : ''}_v7_livery_remap`;
-        };
-        m.onBeforeCompile = function (shader, renderer) {
-          if (typeof prevC === 'function') prevC.call(this, shader, renderer);
-          shader.uniforms.uLiveryStr = uStr;
-          shader.uniforms.uLiveryCol = uCol;
-          shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uLiveryStr;\nuniform vec3 uLiveryCol;')
-            .replace('#include <color_fragment>', `#include <color_fragment>
-              if (uLiveryStr > 0.01) {
-                float livLum = max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.03);
-                float paintMask = smoothstep(0.025, 0.12, livLum);
-                vec3 remapped = uLiveryCol * clamp(livLum * 3.1 + 0.10, 0.16, 1.55);
-                diffuseColor.rgb = mix(diffuseColor.rgb, remapped, uLiveryStr * paintMask);
-              }`);
-        };
-        m.needsUpdate = true;
+        const uLiveryStr = { value: remapStrength };
+        const uLiveryCol = { value: _liveryTintTmp.clone() };
+        applyLiveryChromaRemapHook(m, uLiveryStr, uLiveryCol);
       }
 
       if (m.color) {
@@ -314,6 +292,9 @@ export function createAssetLoader({
   const baseTextureCache = new Map();
   const inFlightTextures = new Map();
   const textureCache = new Map();
+  const pendingDerivedByUrl = new Map();
+  const failedUrls = new Map();
+  const FAILED_COOLDOWN_MS = 30000;
   const modelListeners = new Set();
   const textureListeners = new Set();
   const streamedTiers = new Set();
@@ -321,6 +302,7 @@ export function createAssetLoader({
   let compileScene = scene;
   let compileCamera = camera;
   let bootComplete = false;
+  let disposed = false;
 
   const isBrowserEnv = typeof window !== 'undefined' && typeof requestAnimationFrame === 'function';
   const yieldFrame = () =>
@@ -333,17 +315,19 @@ export function createAssetLoader({
   // Priority-aware single-lane post-boot GPU upload & compileAsync queue (prevents >50ms streaming spikes)
   const highGpuQueue = [];
   const lowGpuQueue = [];
+  const queuedByKey = new Map();
   let gpuQueueRunning = false;
   let biomeStreamChain = Promise.resolve();
   let biomeStreamsPending = 0;
 
   function pumpGpuQueue() {
-    if (gpuQueueRunning) return;
+    if (gpuQueueRunning || disposed) return;
     gpuQueueRunning = true;
     (async () => {
       try {
-        while (highGpuQueue.length > 0 || lowGpuQueue.length > 0) {
+        while (!disposed && (highGpuQueue.length > 0 || lowGpuQueue.length > 0)) {
           const item = highGpuQueue.length > 0 ? highGpuQueue.shift() : lowGpuQueue.shift();
+          if (item.dedupeKey) queuedByKey.delete(item.dedupeKey);
           try {
             const out = await item.fn();
             item.resolve(out);
@@ -353,15 +337,28 @@ export function createAssetLoader({
         }
       } finally {
         gpuQueueRunning = false;
-        if (highGpuQueue.length > 0 || lowGpuQueue.length > 0) pumpGpuQueue();
+        if (!disposed && (highGpuQueue.length > 0 || lowGpuQueue.length > 0)) pumpGpuQueue();
       }
     })();
   }
 
-  function enqueuePostBootGpuTask(fn, highPriority = true) {
+  function promoteQueuedTask(dedupeKey) {
+    const item = queuedByKey.get(dedupeKey);
+    if (!item || item.high) return;
+    const idx = lowGpuQueue.indexOf(item);
+    if (idx >= 0) {
+      lowGpuQueue.splice(idx, 1);
+      item.high = true;
+      highGpuQueue.push(item);
+    }
+  }
+
+  function enqueuePostBootGpuTask(fn, highPriority = true, dedupeKey = null) {
     if (!bootComplete || !isBrowserEnv) return Promise.resolve().then(fn);
     return new Promise((resolve, reject) => {
-      (highPriority ? highGpuQueue : lowGpuQueue).push({ fn, resolve, reject });
+      const item = { fn, resolve, reject, high: Boolean(highPriority), dedupeKey };
+      if (dedupeKey) queuedByKey.set(dedupeKey, item);
+      (highPriority ? highGpuQueue : lowGpuQueue).push(item);
       pumpGpuQueue();
     });
   }
@@ -389,10 +386,27 @@ export function createAssetLoader({
     return out;
   }
 
-  function disposePreviewMaterials(root) {
+  function disposePreviewMaterials(root, cachedRoot = null) {
     if (!root || typeof root.traverse !== 'function') return;
+    const sharedTex = new Set();
     const slots = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'];
+    if (cachedRoot && typeof cachedRoot.traverse === 'function') {
+      cachedRoot.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (let i = 0; i < mats.length; i++) {
+          const m = mats[i];
+          if (!m) continue;
+          for (let s = 0; s < slots.length; s++) if (m[slots[s]]) sharedTex.add(m[slots[s]]);
+        }
+      });
+    }
+    const disposedSkels = new Set();
     root.traverse((obj) => {
+      if (obj.isSkinnedMesh && obj.skeleton && !disposedSkels.has(obj.skeleton)) {
+        disposedSkels.add(obj.skeleton);
+        try { obj.skeleton.dispose?.(); } catch (_) {}
+      }
       if (!obj.isMesh || !obj.material) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (let i = 0; i < mats.length; i++) {
@@ -400,18 +414,23 @@ export function createAssetLoader({
         if (!m) continue;
         for (let s = 0; s < slots.length; s++) {
           const t = m[slots[s]];
-          if (t && t.userData?._v4OwnedPlaceholder) {
+          if (t && t.userData?._v4OwnedPlaceholder && !t.userData?._v4SharedSingleton && !sharedTex.has(t)) {
             try { t.dispose?.(); } catch (_) {}
           }
         }
         try { m.dispose?.(); } catch (_) {}
       }
     });
+    if (root.isInstancedMesh) {
+      try { root.dispose?.(); } catch (_) {}
+    }
   }
 
-  async function precompileModelForSceneAsync(key, entry) {
+  async function precompileModelForSceneAsync(_key, entry) {
     if (!isBrowserEnv || !renderer || !entry?.scene) return;
-    // 1. Upload each embedded GLB texture on its own yielded RAF frame (1 texture/frame)
+    // Upload each embedded GLB texture on its own yielded RAF frame (1 texture/frame).
+    // Shader compilation is handled upfront in prewarmShaderPermutations against HalfFloat/NoToneMapping RT
+    // so mid-dive ANGLE D3D11 gl.getProgramParameter stalls (420-450ms) never occur.
     if (typeof renderer.initTexture === 'function') {
       const glbTextures = collectUniqueGlbTextures(entry.scene);
       for (let i = 0; i < glbTextures.length; i++) {
@@ -419,76 +438,60 @@ export function createAssetLoader({
         try { renderer.initTexture(glbTextures[i]); } catch (_) {}
       }
     }
-    // 2. Compile canonical shader permutation(s) off-thread via KHR_parallel_shader_compile before live attach
-    if (typeof renderer.compileAsync !== 'function' || !compileScene || !compileCamera) return;
-    await yieldFrame();
-    const isProp = String(key || '').startsWith('prop_');
-    const isScatter = String(key || '').startsWith('prop_scatter_');
-    const isMech = key === 'breaker' || key === 'goliath' || key === 'specter';
-
-    if (isScatter) {
-      let sampleMesh = null;
-      entry.scene.traverse((o) => {
-        if (!sampleMesh && o.isMesh && o.geometry && o.material && !isColliderOrHiddenHierarchy(o)) {
-          sampleMesh = o;
-        }
-      });
-      if (sampleMesh) {
-        const rawMat = Array.isArray(sampleMesh.material) ? sampleMesh.material[0] : sampleMesh.material;
-        const previewMat = rawMat.clone();
-        ensureImmutablePbrPlaceholders(previewMat, { anisotropy: getMaxAniso() });
-        if (sharedUniforms) {
-          applyUnderwaterObjectShader(previewMat, sharedUniforms, {
-            causticIntensity: 0.60,
-            sonarBoost: 1.12,
-            sandSkirtHeight: 0.72,
-          });
-        }
-        const previewInst = new THREE.InstancedMesh(sampleMesh.geometry, previewMat, 1);
-        previewInst.frustumCulled = false;
-        previewInst.updateMatrixWorld(true);
-        try {
-          await renderer.compileAsync(previewInst, compileCamera, compileScene);
-        } catch (_) {}
-        disposePreviewMaterials(previewInst);
-      }
-      return;
-    }
-
-    const preview = SkeletonUtils.clone(entry.scene);
-    sanitizeLoadedModel(preview, {
-      isActor: !isProp,
-      isEnemy: !isProp && !isMech,
-      applyUnderwater: true,
-      sandSkirtHeight: isProp ? 0.72 : 0.0,
-    });
-    preview.traverse((o) => {
-      if (o.isMesh && !o.userData?.isCollider) {
-        o.visible = true;
-        o.frustumCulled = false;
-      }
-    });
-    preview.updateMatrixWorld(true);
-    try {
-      await renderer.compileAsync(preview, compileCamera, compileScene);
-    } catch (_) {}
-    disposePreviewMaterials(preview);
   }
 
   const getMaxAniso = () =>
     renderer?.capabilities?.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
 
+  function makeQueuedPlaceholderTex(isSrgb, wrap, repeatX, repeatY) {
+    const data = new Uint8Array([255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]);
+    const t = new THREE.DataTexture(data, 2, 2, THREE.RGBAFormat);
+    t.wrapS = wrap;
+    t.wrapT = wrap;
+    t.repeat.set(repeatX, repeatY);
+    t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = getMaxAniso();
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.needsUpdate = true;
+    t.userData = { _v4OwnedPlaceholder: true, _queuedAsyncSwap: true };
+    return t;
+  }
+
+  function hydrateDerivedTextures(url, loadedTex) {
+    const list = pendingDerivedByUrl.get(url);
+    if (!list || !loadedTex) return;
+    pendingDerivedByUrl.delete(url);
+    for (let i = 0; i < list.length; i++) {
+      const target = list[i];
+      if (!target) continue;
+      target.isDataTexture = Boolean(loadedTex.isDataTexture);
+      if (loadedTex.source) target.source = loadedTex.source;
+      else if (loadedTex.image) target.image = loadedTex.image;
+      if (loadedTex.flipY !== undefined) target.flipY = loadedTex.flipY;
+      if (loadedTex.premultiplyAlpha !== undefined) target.premultiplyAlpha = loadedTex.premultiplyAlpha;
+      target.needsUpdate = true;
+    }
+  }
+
   function loadTex(url, isSrgb = true, repeatX = 1, repeatY = repeatX) {
     const key = `${url}_${repeatX}_${repeatY}_${isSrgb ? 's' : 'l'}`;
     if (textureCache.has(key)) return textureCache.get(key);
     const base = baseTextureCache.get(url);
-    const t = base ? base.clone() : texLoader.load(url);
+    const t = base ? base.clone() : makeQueuedPlaceholderTex(isSrgb, THREE.RepeatWrapping, repeatX, repeatY);
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeatX, repeatY);
     t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = getMaxAniso();
-    if (base) t.needsUpdate = true;
+    if (base) {
+      t.needsUpdate = true;
+    } else {
+      let arr = pendingDerivedByUrl.get(url);
+      if (!arr) { arr = []; pendingDerivedByUrl.set(url, arr); }
+      arr.push(t);
+      void ensureTextureLoaded(url, { priority: false });
+    }
     textureCache.set(key, t);
     return t;
   }
@@ -497,12 +500,19 @@ export function createAssetLoader({
     const key = `sprite_${url}_${isSrgb ? 's' : 'l'}`;
     if (textureCache.has(key)) return textureCache.get(key);
     const base = baseTextureCache.get(url);
-    const t = base ? base.clone() : texLoader.load(url);
+    const t = base ? base.clone() : makeQueuedPlaceholderTex(isSrgb, THREE.ClampToEdgeWrapping, 1, 1);
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
     t.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.anisotropy = getMaxAniso();
-    if (base) t.needsUpdate = true;
+    if (base) {
+      t.needsUpdate = true;
+    } else {
+      let arr = pendingDerivedByUrl.get(url);
+      if (!arr) { arr = []; pendingDerivedByUrl.set(url, arr); }
+      arr.push(t);
+      void ensureTextureLoaded(url, { priority: false });
+    }
     textureCache.set(key, t);
     return t;
   }
@@ -557,6 +567,9 @@ export function createAssetLoader({
         const mats = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : [obj.material.clone()];
         for (const m of mats) {
           m.userData = { ...(m.userData || {}), isClonedInstance: true };
+          delete m.userData.hasIronreefUnderwaterShader; delete m.userData.hasWarmRimShader;
+          delete m.userData._v4OccludeDitherUniform; delete m.userData._hasLiveryRemapHook;
+          delete m.userData._irUwOpts; delete m.userData._aaaWarmOpts;
           const mName = String(m.name || '');
           if (!isActor && /dreadnought_Beacon|divebell_Amber/i.test(mName)) {
             if (m.emissive) m.emissive.setHex(0x000000);
@@ -625,7 +638,8 @@ export function createAssetLoader({
       }
     });
 
-    if (isActor && liveryId) applyMechLivery(root, liveryId);
+    if (isActor && !isEnemy) applyMechLivery(root, liveryId || 'pelagic_standard');
+    else if (isActor && liveryId) applyMechLivery(root, liveryId);
     // Bind neutral 2x2 PBR placeholder DataTextures for all 6 glTF PBR slots before first render!
     ensureImmutablePbrPlaceholders(root, { anisotropy: getMaxAniso() });
     // Unified hook order matching prewarmShaderPermutations: placeholders -> dither -> underwater
@@ -668,27 +682,35 @@ export function createAssetLoader({
   }
 
   function ensureTextureLoaded(url, { priority = true } = {}) {
-    if (!url) return Promise.resolve(null);
+    if (!url || disposed) return Promise.resolve(null);
     if (baseTextureCache.has(url)) return Promise.resolve(baseTextureCache.get(url));
-    if (inFlightTextures.has(url)) return inFlightTextures.get(url);
+    const failAt = failedUrls.get(url);
+    if (failAt && Date.now() - failAt < FAILED_COOLDOWN_MS) return Promise.resolve(null);
+    if (inFlightTextures.has(url)) {
+      if (priority) promoteQueuedTask(`tex:${url}`);
+      return inFlightTextures.get(url);
+    }
     const p = texLoader
       .loadAsync(url)
       .then((tex) =>
         enqueuePostBootGpuTask(async () => {
+          if (disposed) { tex.dispose?.(); return null; }
           if (bootComplete && isBrowserEnv && typeof renderer?.initTexture === 'function') {
             await yieldFrame();
             try { renderer.initTexture(tex); } catch (_) {}
             await yieldFrame();
           }
           baseTextureCache.set(url, tex);
+          hydrateDerivedTextures(url, tex);
           inFlightTextures.delete(url);
           for (const fn of textureListeners) {
             try { fn(url, tex); } catch (_) {}
           }
           return tex;
-        }, priority)
+        }, priority, `tex:${url}`)
       )
       .catch(() => {
+        failedUrls.set(url, Date.now());
         inFlightTextures.delete(url);
         return null;
       });
@@ -697,19 +719,26 @@ export function createAssetLoader({
   }
 
   function ensureModelLoaded(key, { priority = true } = {}) {
-    if (!key || !MODEL_PATHS[key]) return Promise.resolve(null);
+    if (!key || !MODEL_PATHS[key] || disposed) return Promise.resolve(null);
     if (modelCache.has(key)) return Promise.resolve(modelCache.get(key));
-    if (inFlightModels.has(key)) return inFlightModels.get(key);
+    const failAt = failedUrls.get(`model:${key}`);
+    if (failAt && Date.now() - failAt < FAILED_COOLDOWN_MS) return Promise.resolve(null);
+    if (inFlightModels.has(key)) {
+      if (priority) promoteQueuedTask(`model:${key}`);
+      return inFlightModels.get(key);
+    }
 
     const path = MODEL_PATHS[key];
     const p = new Promise((resolve) => {
       gltfLoader.load(
         path,
         (gltf) => {
+          if (disposed) { inFlightModels.delete(key); resolve(null); return; }
           // Ensure canonical immutable PBR placeholder textures exist on every raw GLB material once loaded
           ensureImmutablePbrPlaceholders(gltf.scene, { anisotropy: getMaxAniso() });
           const entry = { scene: gltf.scene, animations: gltf.animations || [] };
           enqueuePostBootGpuTask(async () => {
+            if (disposed) return null;
             if (bootComplete && isBrowserEnv) {
               await precompileModelForSceneAsync(key, entry);
               await yieldFrame();
@@ -721,15 +750,17 @@ export function createAssetLoader({
               try { fn(key, entry); } catch (_) {}
             }
             return entry;
-          }, priority)
+          }, priority, `model:${key}`)
             .then(resolve)
             .catch(() => {
+              failedUrls.set(`model:${key}`, Date.now());
               inFlightModels.delete(key);
               resolve(null);
             });
         },
         undefined,
         (err) => {
+          failedUrls.set(`model:${key}`, Date.now());
           console.warn(`[Ironreef] Failed to load ${path}:`, err);
           inFlightModels.delete(key);
           resolve(null);
@@ -919,6 +950,21 @@ export function createAssetLoader({
     streamRemainingAssetsInBackground,
     onModelLoaded,
     onTextureLoaded,
+    dispose: () => {
+      disposed = true;
+      highGpuQueue.length = 0;
+      lowGpuQueue.length = 0;
+      queuedByKey.clear();
+      modelListeners.clear();
+      textureListeners.clear();
+      for (const tex of textureCache.values()) { try { tex.dispose?.(); } catch (_) {} }
+      for (const tex of baseTextureCache.values()) { try { tex.dispose?.(); } catch (_) {} }
+      textureCache.clear();
+      baseTextureCache.clear();
+      pendingDerivedByUrl.clear();
+      try { dracoLoader.dispose?.(); } catch (_) {}
+      try { ktx2Loader?.dispose?.(); } catch (_) {}
+    },
   };
 
   _sharedAssetLoader = api;

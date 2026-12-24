@@ -222,6 +222,19 @@ export class OceanChunkManager {
     this._desiredKeys = new Set();
     this._uploadQueue = [];          // completed worker payloads awaiting <=2.4ms main-thread GPU upload
     this._lastUploadMs = 0;
+    this._generation = 0;
+    this._asyncCancelToken = 0;
+    this._lastDesiredX = NaN;
+    this._lastDesiredZ = NaN;
+    this._forceChunkRefresh = true;
+    this._occluderCacheFrame = -999;
+    this._occluderFrameCounter = 0;
+    this._occluderCacheX = NaN;
+    this._occluderCacheZ = NaN;
+    this._qSlopeTmp = new THREE.Quaternion();
+    this._qYawTmp = new THREE.Quaternion();
+    this._eSlopeTmp = new THREE.Euler(0, 0, 0, 'XYZ');
+    this._yAxisTmp = new THREE.Vector3(0, 1, 0);
 
     // Sector landmark tracking & pooled GLB templates
     this._loadedSectors = new Map(); // "sx:sz" -> { key, sx, sz, group, meshes, features }
@@ -804,16 +817,16 @@ export class OceanChunkManager {
   _updateBasaltSlipstreams(elapsedSec, focusWorldX, focusWorldY, focusWorldZ) {
     const st = this._slipstreamState;
     if (!st) return;
-    if (!this.root.visible || st.tierCap <= 0) {
+    if (!this.root.visible || st.tierCap <= 0 || -focusWorldY < 110) {
       st.mesh.visible = false;
       return;
     }
 
     st.slipTimeUniform.value = elapsedSec;
 
-    // Recompute instanced transforms ONLY when crossing a 48m cell or changing seed (0.00ms steady-state CPU!)
-    const cellX = Math.floor(focusWorldX / 48.0);
-    const cellZ = Math.floor(focusWorldZ / 48.0);
+    // Recompute instanced transforms ONLY when crossing a 96m cell or changing seed (0.00ms steady-state CPU!)
+    const cellX = Math.floor(focusWorldX / 96.0);
+    const cellZ = Math.floor(focusWorldZ / 96.0);
     if (cellX === st.lastCellX && cellZ === st.lastCellZ && this.seed === st.lastSeed) {
       st.mesh.visible = st.activeCount > 0;
       return;
@@ -823,8 +836,8 @@ export class OceanChunkManager {
     st.lastCellZ = cellZ;
     st.lastSeed = this.seed;
 
-    const anchorX = (cellX + 0.5) * 48.0;
-    const anchorZ = (cellZ + 0.5) * 48.0;
+    const anchorX = (cellX + 0.5) * 96.0;
+    const anchorZ = (cellZ + 0.5) * 96.0;
     const ox = this.floatingOrigin ? this.floatingOrigin.originX : 0;
     const oy = this.floatingOrigin ? this.floatingOrigin.originY : 0;
     const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
@@ -902,8 +915,15 @@ export class OceanChunkManager {
         obj.userData.isCollider = true;
         return;
       }
+      if (obj.material && !Array.isArray(obj.material) && /dreadnought_Encrust/i.test(String(obj.material.name || ''))) {
+        obj.visible = false;
+        return;
+      }
       obj.castShadow = Boolean(this._qualityConfig.shadowLandmarks);
       obj.receiveShadow = true;
+      if (obj.material) {
+        obj.material = Array.isArray(obj.material) ? obj.material.map((m) => m.clone()) : obj.material.clone();
+      }
     });
     // Match exact hook order of asset_loader.mjs & prewarmShaderPermutations (zero mid-dive FXC recompiles!)
     ensureImmutablePbrPlaceholders(template, { anisotropy: this._getMaxAnisotropy() });
@@ -1108,6 +1128,8 @@ export class OceanChunkManager {
 
     // Rebuild terrain chunks cleanly when terrain LOD subdivision profile changes (e.g., desktop <-> mobile)
     if (nextLodProfile !== prevLodProfile && this._chunks.size > 0) {
+      this._generation++;
+      this._forceChunkRefresh = true;
       for (const key of Array.from(this._chunks.keys())) {
         this._disposeChunk(key);
       }
@@ -1215,8 +1237,10 @@ export class OceanChunkManager {
     const oz = this.floatingOrigin ? this.floatingOrigin.originZ : 0;
 
     clone.position.set(feature.x - ox, feature.y - oy, feature.z - oz);
-    clone.rotation.order = 'YXZ';
-    clone.rotation.set(feature.tiltPitch || 0, feature.yaw || 0, feature.tiltRoll || 0);
+    this._eSlopeTmp.set(feature.tiltPitch || 0, 0, feature.tiltRoll || 0, 'XYZ');
+    this._qSlopeTmp.setFromEuler(this._eSlopeTmp);
+    this._qYawTmp.setFromAxisAngle(this._yAxisTmp, feature.yaw || 0);
+    clone.quaternion.copy(this._qSlopeTmp).multiply(this._qYawTmp);
     const sc = feature.scale || 1.0;
     clone.scale.setScalar(sc);
     clone.userData.worldX = feature.x;
@@ -1238,6 +1262,8 @@ export class OceanChunkManager {
           const msg = evt.data;
           if (!msg) return;
           if (msg.type === 'chunk_ready') {
+            if (msg.generation !== undefined && msg.generation !== this._generation) return;
+            if (msg.seed !== undefined && msg.seed !== this.seed) return;
             this._inFlightKeys.delete(msg.key);
             if (this._desiredKeys.has(msg.key) && !this._chunks.has(msg.key) && !this._queuedUploadKeys.has(msg.key)) {
               this._queuedUploadKeys.add(msg.key);
@@ -1248,7 +1274,10 @@ export class OceanChunkManager {
           }
         };
         w.onerror = () => {
-          // Graceful fallback handled by synchronous builder if worker fails in restricted origins
+          const idx = this._workers.indexOf(w);
+          if (idx >= 0) this._workers.splice(idx, 1);
+          try { w.terminate(); } catch (_) {}
+          if (this._workers.length === 0) this._inFlightKeys.clear();
         };
         this._workers.push(w);
       } catch (_) {
@@ -1270,6 +1299,7 @@ export class OceanChunkManager {
       segments: chunkSpec.segments,
       lod: chunkSpec.lod,
       seed: this.seed,
+      generation: this._generation,
       skirtDepth: 4.0,
     };
 
@@ -1317,10 +1347,18 @@ export class OceanChunkManager {
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.position.set(worldCenterX - ox, -oy, worldCenterZ - oz);
-    const halfSpan = lod === 0 ? 44.0 : 86.0;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const y = items[i].y;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const yPad = scaleMode === 'kelp' ? 28.0 : 3.0;
+    const midY = (minY + maxY) * 0.5 + (scaleMode === 'kelp' ? 12.0 : 0.5);
+    const halfSpan = lod === 0 ? 48.0 : 96.0;
     inst.boundingSphere = new THREE.Sphere(
-      new THREE.Vector3(0, sumY / Math.max(1, count) + (scaleMode === 'kelp' ? 10.0 : 1.0), 0),
-      halfSpan
+      new THREE.Vector3(0, midY, 0),
+      Math.hypot(halfSpan, Math.max(8.0, (maxY - minY) * 0.5 + yPad))
     );
     inst.userData.triPerInstance = countGeoTriangles(geo);
     this._applyFloraTierToMesh(inst, lod);
@@ -1552,13 +1590,13 @@ export class OceanChunkManager {
       }
     }
     this._chunks.delete(key);
-    if (this._pendingPropHydrations?.length && this._loadedSectors) {
+    if (this._pendingScatterHydrations?.length) {
       let w = 0;
-      for (let i = 0; i < this._pendingPropHydrations.length; i++) {
-        const it = this._pendingPropHydrations[i];
-        if (it && this._loadedSectors.has(it.sectorKey)) this._pendingPropHydrations[w++] = it;
+      for (let i = 0; i < this._pendingScatterHydrations.length; i++) {
+        const it = this._pendingScatterHydrations[i];
+        if (it && it.chunkKey !== key) this._pendingScatterHydrations[w++] = it;
       }
-      this._pendingPropHydrations.length = w;
+      this._pendingScatterHydrations.length = w;
     }
   }
 
@@ -1668,13 +1706,19 @@ export class OceanChunkManager {
     this._lastFocusWorldX = wx;
     this._lastFocusWorldZ = wz;
 
-    // 1. Evaluate 4-ring Quadtree desired chunks using active desktop quality-tier LOD profile
-    const desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs });
-    const nextDesiredKeys = new Set();
-    for (let i = 0; i < desired.length; i++) {
-      nextDesiredKeys.add(desired[i].key);
+    // 1. Evaluate 4-ring Quadtree desired chunks with hysteresis & 8m movement deadband
+    const movedDesired = this._forceChunkRefresh || !Number.isFinite(this._lastDesiredX) || Math.hypot(wx - this._lastDesiredX, wz - this._lastDesiredZ) > 8.0;
+    let desired = this._lastDesiredList || null;
+    if (movedDesired || !desired) {
+      this._forceChunkRefresh = false;
+      this._lastDesiredX = wx;
+      this._lastDesiredZ = wz;
+      desired = computeDesiredChunkList(wx, wz, { rootRadius: this.rootRadius, lodSpecs: this._lodSpecs, activeKeys: this._chunks });
+      this._lastDesiredList = desired;
+      const nextDesiredKeys = new Set();
+      for (let i = 0; i < desired.length; i++) nextDesiredKeys.add(desired[i].key);
+      this._desiredKeys = nextDesiredKeys;
     }
-    this._desiredKeys = nextDesiredKeys;
 
     // Request missing chunks from workers (throttle bursts to avoid flooding worker queue)
     let dispatched = 0;
@@ -1768,15 +1812,27 @@ export class OceanChunkManager {
    */
   getOccluderMeshes() {
     if (!this._occluderCache) this._occluderCache = [];
+    this._occluderFrameCounter++;
+    const fx = this._lastFocusWorldX;
+    const fz = this._lastFocusWorldZ;
+    const hasFocus = Number.isFinite(fx) && Number.isFinite(fz);
+    if (
+      this._occluderCache.length > 0 &&
+      (this._occluderFrameCounter - this._occluderCacheFrame) < 12 &&
+      hasFocus &&
+      Math.hypot(fx - this._occluderCacheX, fz - this._occluderCacheZ) < 2.0
+    ) {
+      return this._occluderCache;
+    }
+    this._occluderCacheFrame = this._occluderFrameCounter;
+    this._occluderCacheX = fx;
+    this._occluderCacheZ = fz;
     const out = this._occluderCache;
     out.length = 0;
     if (this.heroLandmarkManager) {
       const h = this.heroLandmarkManager.getOccluderMeshes();
       for (let i = 0; i < h.length; i++) out.push(h[i]);
     }
-    const fx = this._lastFocusWorldX;
-    const fz = this._lastFocusWorldZ;
-    const hasFocus = Number.isFinite(fx) && Number.isFinite(fz);
     const sectorSize = 256;
     for (const sectorRec of this._loadedSectors.values()) {
       if (hasFocus && typeof sectorRec.sx === 'number' && typeof sectorRec.sz === 'number') {
@@ -1788,6 +1844,11 @@ export class OceanChunkManager {
       for (let i = 0; i < sectorRec.meshes.length; i++) {
         const m = sectorRec.meshes[i];
         if (!m.visible) continue;
+        if (hasFocus) {
+          const mdx = (m.userData.worldX ?? 0) - fx;
+          const mdz = (m.userData.worldZ ?? 0) - fz;
+          if (mdx * mdx + mdz * mdz > 120 * 120) continue;
+        }
         m.traverse((o) => {
           if (o.isMesh && o.visible && !o.userData?.isCollider && !o.userData?.isVFX) {
             out.push(o);
@@ -1960,10 +2021,15 @@ export class OceanChunkManager {
 
     let lastProgressMs = startMs;
     let lastLoadedCount = initial.loaded;
+    const myCancelToken = ++this._asyncCancelToken;
     onProgress?.(initial.loaded / total, { loaded: initial.loaded, total, lod0Ready: initial.lod0Ready });
 
     return new Promise((resolve) => {
       const stepSlice = () => {
+        if (myCancelToken !== this._asyncCancelToken) {
+          resolve({ loaded: lastLoadedCount, total, cancelled: true, durationMs: 0 });
+          return;
+        }
         const sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
         // Time-sliced fallback if Web Workers unavailable or stalled > 3.5s
@@ -1989,9 +2055,9 @@ export class OceanChunkManager {
             if (!this._chunks.has(c.key)) {
               this._inFlightKeys.delete(c.key);
               fallbackQueue.push(c);
-              break;
             }
           }
+          lastProgressMs = sliceStart;
         }
 
         let uploaded = 0;
@@ -2050,8 +2116,12 @@ export class OceanChunkManager {
 
   resetForMatch(newSeed) {
     const s = newSeed >>> 0;
+    this.heroLandmarkManager?.clearMatchEntities?.();
+    this._asyncCancelToken++;
+    this._forceChunkRefresh = true;
+    this._occluderCacheFrame = -999;
     if (s !== this.seed) {
-      this.heroLandmarkManager?.clearMatchEntities?.();
+      this._generation++;
       this.seed = s;
       for (const key of Array.from(this._chunks.keys())) this._disposeChunk(key);
       for (const sectorRec of this._loadedSectors.values()) {
@@ -2077,10 +2147,13 @@ export class OceanChunkManager {
       this._uploadQueue.length = 0;
       if (Array.isArray(this._pendingPropHydrations)) this._pendingPropHydrations.length = 0;
       if (Array.isArray(this._pendingScatterHydrations)) this._pendingScatterHydrations.length = 0;
+      if (Array.isArray(this._pendingModelIngests)) this._pendingModelIngests.length = 0;
+      if (Array.isArray(this._pendingTextureSwaps)) this._pendingTextureSwaps.length = 0;
     }
   }
 
   dispose() {
+    this._asyncCancelToken++;
     if (this._unsubOrigin) this._unsubOrigin();
     if (this._unsubAssetLoader) this._unsubAssetLoader();
     if (this._unsubModelLoaded) this._unsubModelLoaded();
@@ -2088,6 +2161,14 @@ export class OceanChunkManager {
     if (this.heroLandmarkManager) this.heroLandmarkManager.dispose();
     if (this._procSeabedNormalTex && this._procSeabedNormalTex !== this._flatNormalTex) {
       this._procSeabedNormalTex.dispose();
+    }
+    this._flatNormalTex?.dispose?.();
+    this._neutralOrmTex?.dispose?.();
+    if (this._biomeTextures) {
+      for (const k in this._biomeTextures) {
+        const v = this._biomeTextures[k]?.value;
+        if (v && typeof v.dispose === 'function') v.dispose();
+      }
     }
     for (const w of this._workers) {
       try { w.terminate(); } catch (_) {}

@@ -5,7 +5,7 @@ import { V8_CABLE_TRAILS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mj
 import { V12_SIDE_QUESTS, getQuestWorldPos } from '../sim/v12_wayfinding_and_quests.mjs';
 import { V13_ALL_DIVE_BELLS, V13_APEX_HUNTS, V13_EXTRA_POIS, getApexHuntWorldPos } from '../sim/v13_sovereign_campaign.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
-import { bakeHillshadedBathymetryCanvas } from './v9_hud_and_map_polish.mjs';
+import { bakeHillshadedBathymetryCanvasAsync } from './v9_hud_and_map_polish.mjs';
 import { svgIcon } from './v16_svg_icons.mjs';
 
 const BOUNDS = Object.freeze({ minX: -200, maxX: 820, minZ: -1240, maxZ: 120 });
@@ -28,8 +28,9 @@ function placePill(cands, tw, th, boxes, minX, maxX, minY, maxY) {
 
 export function createV8BathymetricMap({ onSelectFastTravel = () => {}, onSetCustomWaypoint = () => {}, seed = 1337 } = {}) {
   let hostEl = null, canvas = null, ctx = null, terrainCache = null, cachedSeed = null, bakingSeed = null;
-  let logicalW = 1040, logicalH = 620, lastState = null, rafId = 0, zoomHudEl = null, hoverHudEl = null;
+  let logicalW = 1040, logicalH = 620, lastState = null, rafId = 0, lastRenderMs = 0, zoomHudEl = null, hoverHudEl = null;
   let zoom = 1.0, panX = 0.5, panZ = 0.5, dragMoved = false, dragging = false, dragSX = 0, dragSY = 0, startPX = 0.5, startPZ = 0.5;
+  let contourCacheKey = '', contourOffsets = null;
 
   const clampPan = () => {
     const h = 0.5 / zoom;
@@ -44,9 +45,13 @@ export function createV8BathymetricMap({ onSelectFastTravel = () => {}, onSetCus
   function ensureTerrainAsync(activeSeed) {
     if ((terrainCache && cachedSeed === activeSeed) || bakingSeed === activeSeed) return;
     bakingSeed = activeSeed;
-    const runBake = () => { terrainCache = bakeHillshadedBathymetryCanvas(BOUNDS, activeSeed, 520, 310); cachedSeed = activeSeed; bakingSeed = null; if (canvas && ctx) render(); };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(runBake, { timeout: 60 });
-    else Promise.resolve().then(runBake);
+    bakeHillshadedBathymetryCanvasAsync(BOUNDS, activeSeed, 240, 144, { rowsPerSlice: 16 })
+      .then((c) => {
+        if (bakingSeed !== activeSeed) return;
+        terrainCache = c; cachedSeed = activeSeed; bakingSeed = null;
+        if (canvas && ctx) render();
+      })
+      .catch(() => { if (bakingSeed === activeSeed) bakingSeed = null; });
   }
 
   function render(stateSnapshot = null, nowMs = Date.now()) {
@@ -69,11 +74,25 @@ export function createV8BathymetricMap({ onSelectFastTravel = () => {}, onSetCus
 
     if (zoom >= 2.8) {
       ctx.save(); ctx.strokeStyle = 'rgba(103,232,249,0.16)'; ctx.lineWidth = 1;
-      for (let py = 20; py < h - 20; py += 44) {
+      const cKey = `${activeSeed}:${zoom.toFixed(2)}:${panX.toFixed(3)}:${panZ.toFixed(3)}:${w}:${h}`;
+      if (cKey !== contourCacheKey || !contourOffsets) {
+        contourCacheKey = cKey;
+        const rows = [];
+        for (let py = 20; py < h - 20; py += 44) {
+          const row = [];
+          for (let px = 110; px < w - 10; px += 22) {
+            const [wx, wz] = pxToWorld(px, py);
+            row.push(((Math.max(0, -sampleSeabedHeight(wx, wz, activeSeed)) % 20) - 10) * 0.45);
+          }
+          rows.push(row);
+        }
+        contourOffsets = rows;
+      }
+      for (let ri = 0, py = 20; py < h - 20 && ri < contourOffsets.length; ri++, py += 44) {
+        const row = contourOffsets[ri];
         ctx.beginPath();
-        for (let px = 110; px < w - 10; px += 22) {
-          const [wx, wz] = pxToWorld(px, py), off = ((Math.max(0, -sampleSeabedHeight(wx, wz, activeSeed)) % 20) - 10) * 0.45;
-          if (px === 110) ctx.moveTo(px, py + off); else ctx.lineTo(px, py + off);
+        for (let ci = 0, px = 110; px < w - 10 && ci < row.length; ci++, px += 22) {
+          if (px === 110) ctx.moveTo(px, py + row[ci]); else ctx.lineTo(px, py + row[ci]);
         }
         ctx.stroke();
       }
@@ -222,7 +241,11 @@ export function createV8BathymetricMap({ onSelectFastTravel = () => {}, onSetCus
 
   function startLoop() {
     if (rafId || typeof requestAnimationFrame !== 'function') return;
-    const tick = (now) => { if (!canvas || !canvas.isConnected || !hostEl?.offsetParent) { rafId = 0; return; } render(null, now); rafId = requestAnimationFrame(tick); };
+    const tick = (now) => {
+      if (!canvas || !canvas.isConnected || !hostEl?.offsetParent) { rafId = 0; return; }
+      if (dragging || now - lastRenderMs >= 100) { lastRenderMs = now; render(null, now); }
+      rafId = requestAnimationFrame(tick);
+    };
     rafId = requestAnimationFrame(tick);
   }
   function stopLoop() { if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId); rafId = 0; }
@@ -289,7 +312,8 @@ export function createV8BathymetricMap({ onSelectFastTravel = () => {}, onSetCus
         if (Math.hypot(bp.x - px, bp.y - py) <= 18 && unlockedBells.has(bell.id)) { onSelectFastTravel(bell.id); return; }
       }
       const [wx, wz] = pxToWorld(px, py);
-      onSetCustomWaypoint([Math.round(wx), Math.round(sampleSeabedHeight(wx, wz, seed) + 4.0), Math.round(wz)]);
+      const activeSeed = Number(lastState?.v8Campaign?.seed ?? seed) || 1337;
+      onSetCustomWaypoint([Math.round(wx), Math.round(sampleSeabedHeight(wx, wz, activeSeed) + 4.0), Math.round(wz)]);
     });
     canvas.addEventListener('pointerleave', () => { dragging = false; if (canvas) canvas.style.cursor = 'grab'; });
     canvas.addEventListener('contextmenu', (ev) => { ev.preventDefault(); onSetCustomWaypoint(null); });

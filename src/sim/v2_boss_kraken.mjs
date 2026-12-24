@@ -226,12 +226,13 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
     boss.laserActiveTimer = 0;
     boss.patrolAngle += dt * 0.25;
     boss.pos[0] = boss.homePos[0] + Math.cos(boss.patrolAngle) * 28;
-    const homeY = Math.min(-95.0, boss.homePos[1]);
-    boss.pos[1] = Math.min(-95.0, boss.pos[1] + (homeY - boss.pos[1]) * clamp(dt * 1.5, 0, 1));
+    const homeY = Math.min(boss.homePos[1] > -85 ? Math.max(boss.homePos[1], -14.0) : -95.0, boss.homePos[1]);
+    boss.pos[1] = Math.min(homeY, boss.pos[1] + (homeY - boss.pos[1]) * clamp(dt * 1.5, 0, 1));
     boss.pos[2] = boss.homePos[2] + Math.sin(boss.patrolAngle) * 28;
     const postBossPatrolY = sampleSeabedHeight(boss.pos[0], boss.pos[2], extraCtx.seed || 1337);
     resolveWorldCollisions3D(boss.pos, boss.vel, boss.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postBossPatrolY + 3.0, isNpc: true });
-    boss.pos[1] = clamp(boss.pos[1], postBossPatrolY + 10.0, -95.0);
+    const patrolCeilY = boss.homePos[1] > -85 ? Math.max(postBossPatrolY + 10.0, -14.0) : Math.max(postBossPatrolY + 10.0, -95.0);
+    boss.pos[1] = clamp(boss.pos[1], postBossPatrolY + 10.0, patrolCeilY);
     boss.animState = 'patrol';
     return;
   }
@@ -254,7 +255,8 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
   boss.pos[2] += boss.vel[2] * dt;
   const postBossY = sampleSeabedHeight(boss.pos[0], boss.pos[2], extraCtx.seed || 1337);
   resolveWorldCollisions3D(boss.pos, boss.vel, boss.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postBossY + 3.0, isNpc: true });
-  boss.pos[1] = clamp(boss.pos[1], postBossY + 10.0, -95.0);
+  const ceilY = boss.homePos[1] > -85 ? Math.max(postBossY + 10.0, -14.0) : Math.max(postBossY + 10.0, -95.0);
+  boss.pos[1] = clamp(boss.pos[1], postBossY + 10.0, ceilY);
 
   // Phase 2+: Rotating Crimson Unblockable Containment Laser Grid + Radial Magnetic Sea-Mine Volley
   if (boss.phase >= 2 && !(boss.jammedTimer > 0)) {

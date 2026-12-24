@@ -18,9 +18,16 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+let _rootQuatValid = false;
+function beginRootQuatCache(root) {
+  if (!root) { _rootQuatValid = false; return; }
+  root.getWorldQuaternion(_tmpRootQ);
+  _rootQuatValid = true;
+}
+
 function applyLocalPitch(root, bone, angleRad) {
   if (!root || !bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
-  root.getWorldQuaternion(_tmpRootQ);
+  if (!_rootQuatValid) root.getWorldQuaternion(_tmpRootQ);
   bone.parent.getWorldQuaternion(_tmpParentQ);
   _tmpAxis.set(1, 0, 0).applyQuaternion(_tmpRootQ).applyQuaternion(_tmpParentQ.invert()).normalize();
   _tmpQ.setFromAxisAngle(_tmpAxis, angleRad);
@@ -29,7 +36,7 @@ function applyLocalPitch(root, bone, angleRad) {
 
 function applyLocalRoll(root, bone, angleRad) {
   if (!root || !bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
-  root.getWorldQuaternion(_tmpRootQ);
+  if (!_rootQuatValid) root.getWorldQuaternion(_tmpRootQ);
   bone.parent.getWorldQuaternion(_tmpParentQ);
   _tmpAxis.set(0, 0, 1).applyQuaternion(_tmpRootQ).applyQuaternion(_tmpParentQ.invert()).normalize();
   _tmpQ.setFromAxisAngle(_tmpAxis, angleRad);
@@ -38,7 +45,7 @@ function applyLocalRoll(root, bone, angleRad) {
 
 function applyLocalYaw(root, bone, angleRad) {
   if (!root || !bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
-  root.getWorldQuaternion(_tmpRootQ);
+  if (!_rootQuatValid) root.getWorldQuaternion(_tmpRootQ);
   bone.parent.getWorldQuaternion(_tmpParentQ);
   _tmpAxis.set(0, 1, 0).applyQuaternion(_tmpRootQ).applyQuaternion(_tmpParentQ.invert()).normalize();
   _tmpQ.setFromAxisAngle(_tmpAxis, angleRad);
@@ -148,6 +155,7 @@ export function triggerV8RecoilImpulse(rig, strength = 1.0) {
 export function applyV8MechKinematics(rig, mechRoot, player, dt = 1 / 60, { showcaseMode = false } = {}) {
   if (!rig || !mechRoot || !player) return;
   const safeDt = Math.max(0, Math.min(0.05, Number(dt) || 1 / 60));
+  beginRootQuatCache(mechRoot);
 
   if (showcaseMode) {
     // Authoritative combat-ready idle breathing stance for Title & Hangar (arms tucked inward, knees athletic)
@@ -290,9 +298,9 @@ export function applyV8MechKinematics(rig, mechRoot, player, dt = 1 / 60, { show
     commitBoneOut(rig, 'foreArmL');
   }
 
-  // 7. Superheated barrel thermal glow (subtle amber-white heat tint > 35% heat)
+  // 7. Superheated barrel thermal glow (subtle amber-white heat tint > 35% heat; cleanly resets to 0!)
   const heat01 = clamp((Number(player.weaponHeat) || 0) / 100, 0, 1);
-  if (rig.weaponMaterials.length > 0 && Math.abs(heat01 - rig.lastHeat) > 0.015) {
+  if (rig.weaponMaterials.length > 0 && (Math.abs(heat01 - rig.lastHeat) > 0.015 || (heat01 <= 0.32 && rig.lastHeat > 0.32))) {
     rig.lastHeat = heat01;
     const hot = clamp((heat01 - 0.32) / 0.68, 0, 1);
     for (let i = 0; i < rig.weaponMaterials.length; i++) {
@@ -300,7 +308,7 @@ export function applyV8MechKinematics(rig, mechRoot, player, dt = 1 / 60, { show
       if (!m?.emissive) continue;
       if (hot > 0.01) {
         m.emissive.setRGB(1.0 * hot, 0.42 * hot, 0.12 * hot);
-        m.emissiveIntensity = Math.max(m.emissiveIntensity || 0, hot * 1.4);
+        m.emissiveIntensity = hot * 1.4;
       } else {
         m.emissive.setRGB(0, 0, 0);
         m.emissiveIntensity = 0;

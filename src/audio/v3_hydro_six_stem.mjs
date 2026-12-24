@@ -103,14 +103,16 @@ export function createV3HydroSixStem(ctx, buses = {}) {
     osc.frequency.setValueAtTime(Math.max(18, f0), start);
     if (f1 !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(18, f1), start + dur);
     const env = makeEnv(start, dur, peak, atk);
+    let bq = null;
     if (flt) {
-      const bq = ctx.createBiquadFilter();
+      bq = ctx.createBiquadFilter();
       bq.type = flt.type || 'bandpass';
       bq.frequency.setValueAtTime(Math.max(20, flt.freq || 1000), start);
       if (flt.end) bq.frequency.exponentialRampToValueAtTime(Math.max(20, flt.end), start + dur);
       if (flt.Q) bq.Q.value = flt.Q;
       osc.connect(bq); bq.connect(env);
     } else osc.connect(env);
+    osc.onended = () => { try { osc.disconnect(); env.disconnect(); if (bq) bq.disconnect(); } catch (_) {} };
     env.connect(dest); osc.start(start); osc.stop(start + dur + 0.025);
   };
 
@@ -124,6 +126,7 @@ export function createV3HydroSixStem(ctx, buses = {}) {
     if (f1 !== null) bq.frequency.exponentialRampToValueAtTime(Math.max(30, f1), start + dur);
     const env = makeEnv(start, dur, peak, atk);
     src.connect(bq); bq.connect(env); env.connect(dest);
+    src.onended = () => { try { src.disconnect(); bq.disconnect(); env.disconnect(); } catch (_) {} };
     src.start(start); src.stop(start + dur + 0.025);
   };
 

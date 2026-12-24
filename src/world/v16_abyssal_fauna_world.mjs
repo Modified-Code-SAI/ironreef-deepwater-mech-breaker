@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { applyUnderwaterObjectShader } from '../rendering/underwater_shader.mjs';
+import { ensureImmutablePbrPlaceholders } from '../rendering/v4_shader_freeze_guard.mjs';
 
 const FAUNA_SPECIES = Object.freeze({
   fauna_twilight_whale: { neutralHex: 0x38bdf8, eyeHex: 0x67e8f9, aggroHex: 0xf43f5e, amp: 0.08, freq: 1.4 },
@@ -12,10 +13,8 @@ const FAUNA_SPECIES = Object.freeze({
   fauna_void_seraph: { neutralHex: 0xa855f7, eyeHex: 0x38bdf8, aggroHex: 0xf43f5e, amp: 0.12, freq: 1.8 },
 });
 
-const _colNeutral = new THREE.Color();
-const _colAggro = new THREE.Color();
-const _colEyeNeutral = new THREE.Color();
-const _colEyeAggro = new THREE.Color();
+const _colNeutral = new THREE.Color(), _colAggro = new THREE.Color();
+const _colEyeNeutral = new THREE.Color(), _colEyeAggro = new THREE.Color();
 
 function resolveSpeciesKey(c) {
   const raw = String(c?.modelId || c?.speciesId || c?.species || c?.archetype || '');
@@ -191,6 +190,9 @@ export function createV16AbyssalFaunaWorld({
     const eyeMat = new THREE.MeshStandardMaterial({
       color: 0x67e8f9, roughness: 0.2, metalness: 0.0, emissive: 0x67e8f9, emissiveIntensity: 1.25,
     });
+    ensureImmutablePbrPlaceholders(bodyMat, { anisotropy: 2 });
+    ensureImmutablePbrPlaceholders(biolumMat, { anisotropy: 2 });
+    ensureImmutablePbrPlaceholders(eyeMat, { anisotropy: 2 });
     if (sharedUniforms) {
       applyUnderwaterObjectShader(bodyMat, sharedUniforms, { causticIntensity: 0.18, sonarBoost: 1.55 });
     }
@@ -208,12 +210,20 @@ export function createV16AbyssalFaunaWorld({
       glbEmissives: [],
       animCtrl: null,
       aggroBlend: 0,
+      ownerId: null,
+      lastSeenFrame: -1,
     };
   });
+  const slotById = new Map();
+  let syncFrame = 0;
 
-  function ensureFaunaVisual(slot, speciesKey) {
-    if (slot.glbRoot && slot.glbKey === speciesKey) return;
-    if (requestModel(speciesKey)) {
+  function ensureFaunaVisual(slot, speciesKey, allowGlbHydrate = true) {
+    if (slot.glbRoot && slot.glbKey === speciesKey) {
+      if (slot.fallback) slot.fallback.visible = false;
+      slot.glbRoot.visible = true;
+      return false;
+    }
+    if (allowGlbHydrate && requestModel(speciesKey)) {
       const inst = assetLoader.instantiateModel(speciesKey, { isActor: true, isEnemy: true, applyUnderwater: true });
       if (inst?.root) {
         if (slot.glbRoot?.parent) slot.glbRoot.parent.remove(slot.glbRoot);
@@ -224,62 +234,50 @@ export function createV16AbyssalFaunaWorld({
           if (o.userData?.isCollider) { o.visible = false; return; }
           o.frustumCulled = false;
           const ms = Array.isArray(o.material) ? o.material : [o.material];
-          for (let i = 0; i < ms.length; i++) {
-            if (ms[i]?.emissive) slot.glbEmissives.push(ms[i]);
-          }
+          for (let i = 0; i < ms.length; i++) if (ms[i]?.emissive) slot.glbEmissives.push(ms[i]);
         });
-        slot.root.add(inst.root);
-        slot.glbRoot = inst.root;
-        slot.glbKey = speciesKey;
-        slot.animCtrl = inst.animCtrl || null;
-        return;
+        slot.root.add(inst.root); slot.glbRoot = inst.root; slot.glbKey = speciesKey; slot.animCtrl = inst.animCtrl || null;
+        return true;
       }
     }
+    if (slot.glbRoot && slot.glbKey !== speciesKey) slot.glbRoot.visible = false;
     if (!slot.fallback || slot.fallbackSpecies !== speciesKey) {
       if (slot.fallback?.parent) slot.fallback.parent.remove(slot.fallback);
       const built = buildFallbackRig(speciesKey, slot.bodyMat, slot.biolumMat, slot.eyeMat);
-      slot.fallback = built.rig;
-      slot.fallbackParts = built.parts;
-      slot.fallbackSpecies = speciesKey;
-      slot.root.add(built.rig);
+      slot.fallback = built.rig; slot.fallbackParts = built.parts; slot.fallbackSpecies = speciesKey; slot.root.add(built.rig);
     }
     if (slot.fallback) slot.fallback.visible = true;
+    return false;
   }
-
-  function setVisible(vis) {
-    group.visible = Boolean(vis);
-  }
-
+  const setVisible = (vis) => { group.visible = Boolean(vis); };
   function sync(matchState, dt = 0.016, { inTitleMode = false, elapsedSec = 0, localPlayer = null } = {}) {
-    if (!matchState || inTitleMode) {
-      if (group.visible) setVisible(false);
-      return;
-    }
-    const creatures = Array.isArray(matchState.v16Fauna)
-      ? matchState.v16Fauna
-      : (matchState.v16Fauna?.creatures || matchState.v16Fauna?.fauna || []);
-    if (!Array.isArray(creatures) || creatures.length === 0) {
-      if (group.visible) setVisible(false);
-      return;
-    }
+    if (!matchState || inTitleMode) { if (group.visible) setVisible(false); return; }
+    const creatures = Array.isArray(matchState.v16Fauna) ? matchState.v16Fauna : (matchState.v16Fauna?.creatures || matchState.v16Fauna?.fauna || []);
+    if (!Array.isArray(creatures) || creatures.length === 0) { if (group.visible) setVisible(false); return; }
     group.visible = true;
-
     const ox = floatingOrigin?.originX || 0, oy = floatingOrigin?.originY || 0, oz = floatingOrigin?.originZ || 0;
     const lp = localPlayer || matchState.players?.[0] || null;
     const px = lp?.pos?.[0] ?? 0, py = lp?.pos?.[1] ?? -18, pz = lp?.pos?.[2] ?? 0;
     const safeDt = Math.min(Math.max(dt || 0.016, 0), 0.1);
-
-    let used = 0;
-    for (let i = 0; i < creatures.length && used < FAUNA_POOL; i++) {
+    syncFrame++;
+    let hydrateRem = 1;
+    for (let i = 0; i < creatures.length; i++) {
       const c = creatures[i];
       if (!c || c.alive === false || (c.hp !== undefined && c.hp <= 0) || !Array.isArray(c.pos)) continue;
       const dx = c.pos[0] - px, dy = c.pos[1] - py, dz = c.pos[2] - pz;
       if (dx * dx + dy * dy + dz * dz > 260 * 260) continue;
-
-      const slot = slots[used++];
+      const cid = c.id ?? `idx_${i}`;
+      let slot = slotById.get(cid);
+      if (!slot) {
+        slot = slots.find((s) => s.lastSeenFrame !== syncFrame && s.ownerId === null) || slots.find((s) => s.lastSeenFrame < syncFrame - 1);
+        if (!slot) continue;
+        if (slot.ownerId !== null) slotById.delete(slot.ownerId);
+        slot.ownerId = cid; slot.aggroBlend = 0; slotById.set(cid, slot);
+      }
+      slot.lastSeenFrame = syncFrame;
       const speciesKey = resolveSpeciesKey(c);
       const spec = FAUNA_SPECIES[speciesKey] || FAUNA_SPECIES.fauna_twilight_whale;
-      ensureFaunaVisual(slot, speciesKey);
+      if (ensureFaunaVisual(slot, speciesKey, hydrateRem > 0)) hydrateRem--;
 
       const isAggro = Boolean(c.aggro || c.provoked || c.hostile || c.state === 'aggressive' || c.state === 'provoked');
       slot.aggroBlend += ((isAggro ? 1.0 : 0.0) - slot.aggroBlend) * Math.min(1, safeDt * 4.5);
@@ -329,10 +327,18 @@ export function createV16AbyssalFaunaWorld({
         slot.glbEmissives[e].emissiveIntensity = (0.75 + slot.aggroBlend * 0.9) * pulse;
       }
     }
-    for (let i = used; i < FAUNA_POOL; i++) slots[i].root.visible = false;
+    for (let i = 0; i < FAUNA_POOL; i++) {
+      const s = slots[i];
+      if (s.lastSeenFrame !== syncFrame) s.root.visible = false;
+    }
   }
 
   function dispose() {
+    slotById.clear();
+    group.traverse?.((o) => {
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) if (m?.userData?.isClonedInstance) try { m.dispose(); } catch (_) {}
+    });
     for (const g of Object.values(sharedGeos)) g.dispose();
     for (const s of slots) { s.bodyMat.dispose(); s.biolumMat.dispose(); s.eyeMat.dispose(); }
     if (group.parent) group.parent.remove(group);
