@@ -100,23 +100,23 @@ const OVERLAY_CSS = `
 .ir-v2-aug-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .ir-v2-aug-card { cursor: pointer; padding: 6px 7px; background: rgba(7,11,18,0.88); border: 1px solid rgba(34,211,238,0.32); border-top: 3px solid var(--card-col,#38BDF8); color: #E2F1F8; font-family: 'Orbitron',sans-serif; text-align: left; clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; flex-direction: column; gap: 2px; }
 .ir-v2-aug-card:hover, .ir-v2-aug-card[data-sel="true"] { border-color: var(--card-col,#22D3EE); background: rgba(15,28,44,0.94); }
-.ir-v2-aug-head { display: flex; align-items: center; justify-content: space-between; font-size: 9px; font-weight: 700; color: var(--card-col,#38BDF8); }
-.ir-v2-aug-title { font-size: 9.5px; font-weight: 700; color: #F8FAFC; line-height: 1.15; }
-.ir-v2-aug-chip { font-family: 'Chakra Petch',sans-serif; font-size: 9.5px; font-weight: 700; color: #94A3B8; }
+.ir-v2-aug-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--card-col,#38BDF8); }
+.ir-v2-aug-title { font-size: 12px; font-weight: 700; color: #F8FAFC; line-height: 1.15; }
+.ir-v2-aug-chip { font-family: 'Chakra Petch',sans-serif; font-size: 12px; font-weight: 700; color: #94A3B8; }
 .ir-v2-aug-timer { height: 2px; width: 100%; background: rgba(255,255,255,0.12); overflow: hidden; }
 .ir-v2-aug-timer-fill { height: 100%; width: 100%; background: var(--ir-accent,#F59E0B); transition: width 90ms linear; }
 .ir-v2-ping-wheel { display: none; position: fixed; left: 50%; top: 50%; width: 184px; height: 184px; transform: translate(-50%,-50%); pointer-events: auto; z-index: 48; }
-.ir-v2-ping-btn { position: absolute; cursor: pointer; width: 76px; height: 34px; background: rgba(7,11,18,0.90); border: 1px solid var(--ping-col,#22D3EE); color: #F8FAFC; font-family: 'Orbitron',sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.08em; display: flex; align-items: center; justify-content: center; gap: 4px; clip-path: polygon(0% 0%, calc(100% - 7px) 0%, 100% 7px, 100% 100%, 7px 100%, 0% calc(100% - 7px)); }
+.ir-v2-ping-btn { position: absolute; cursor: pointer; width: 76px; height: 34px; background: rgba(7,11,18,0.90); border: 1px solid var(--ping-col,#22D3EE); color: #F8FAFC; font-family: 'Orbitron',sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; display: flex; align-items: center; justify-content: center; gap: 4px; clip-path: polygon(0% 0%, calc(100% - 7px) 0%, 100% 7px, 100% 100%, 7px 100%, 0% calc(100% - 7px)); }
 .ir-v2-ping-btn:hover { background: rgba(34,211,238,0.28); color: #FFF; }
 .ir-v2-ping-btn[data-pos="n"] { top: 4px; left: 54px; } .ir-v2-ping-btn[data-pos="e"] { top: 75px; right: 2px; }
 .ir-v2-ping-btn[data-pos="s"] { bottom: 4px; left: 54px; } .ir-v2-ping-btn[data-pos="w"] { top: 75px; left: 2px; }
 .ir-v2-radio-strip { display: none; position: fixed; top: 50px; left: 16px; width: min(312px, 44vw); padding: 6px 10px 7px; background: rgba(7,11,18,0.84); border: 1px solid rgba(34,211,238,0.32); border-left: 3px solid var(--ir-primary,#22D3EE); clip-path: polygon(0% 0%, calc(100% - 10px) 0%, 100% 10px, 100% 100%, 0% 100%); pointer-events: none; z-index: 42; }
 .ir-v2-radio-strip[data-tone="hadal"] { border-left-color: var(--ir-accent,#F59E0B); }
 .ir-v2-radio-strip[data-tone="alert"] { border-left-color: var(--ir-danger,#EF4444); }
-.ir-v2-radio-head { display: flex; align-items: center; gap: 5px; font-family: 'Orbitron',sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--ir-primary,#22D3EE); margin-bottom: 2px; }
+.ir-v2-radio-head { display: flex; align-items: center; gap: 5px; font-family: 'Orbitron',sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--ir-primary,#22D3EE); margin-bottom: 2px; }
 .ir-v2-radio-strip[data-tone="hadal"] .ir-v2-radio-head { color: var(--ir-accent,#F59E0B); }
 .ir-v2-radio-strip[data-tone="alert"] .ir-v2-radio-head { color: var(--ir-danger,#EF4444); }
-.ir-v2-radio-text { font-size: 11px; line-height: 1.25; color: #E2F1F8; }
+.ir-v2-radio-text { font-size: 12px; line-height: 1.25; color: #E2F1F8; }
 .ir-v2-radio-bar { margin-top: 4px; height: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .ir-v2-radio-fill { height: 100%; width: 0%; background: var(--ir-primary,#22D3EE); }
 `;

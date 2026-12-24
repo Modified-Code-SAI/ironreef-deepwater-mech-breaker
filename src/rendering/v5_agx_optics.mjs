@@ -5,10 +5,10 @@
 import * as THREE from 'three';
 
 export const V5_AGX_BLOOM_DEFAULTS = Object.freeze({
-  threshold: 1.08,
-  strength: 0.28,
-  radius: 0.44,
-  exposure: 1.04,
+  threshold: 1.04,
+  strength: 0.30,
+  radius: 0.45,
+  exposure: 1.06,
 });
 
 const _attachedCanvases = new WeakSet();
@@ -30,12 +30,8 @@ export function applyV5AgXOptics(
 ) {
   const renderer = pipeline?.renderer || null;
   const bloomPass = pipeline?.bloomPass || null;
-  const targetToneMapping =
-    typeof THREE.AgXToneMapping === 'number'
-      ? THREE.AgXToneMapping
-      : THREE.ACESFilmicToneMapping;
-  const toneMappingName =
-    typeof THREE.AgXToneMapping === 'number' ? 'AgXToneMapping' : 'ACESFilmicToneMapping';
+  const targetToneMapping = THREE.ACESFilmicToneMapping;
+  const toneMappingName = 'ACESFilmicToneMapping';
 
   if (renderer) {
     renderer.toneMapping = targetToneMapping;

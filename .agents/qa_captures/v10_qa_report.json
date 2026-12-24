@@ -1,7 +1,7 @@
 {
-  "version": "11.0.0",
-  "generatedAt": "2026-12-23T11:19:49.474Z",
-  "generatedAtIso": "2026-12-23T11:19:49.474Z",
+  "version": "12.0.0",
+  "generatedAt": "2026-12-24T00:34:30.133Z",
+  "generatedAtIso": "2026-12-24T00:34:30.133Z",
   "pass": true,
   "v11Checks": {
     "audioUnityBypass": true,
@@ -45,67 +45,67 @@
     "changed": true
   },
   "perf": {
-    "avgWorkMs": 4.97,
-    "p95WorkMs": 5.9,
-    "maxWorkMs": 6.5,
-    "avgFrameMs": 16.65,
-    "p95FrameMs": 5.9,
-    "p95RafIntervalMs": 18.1,
+    "avgWorkMs": 6.13,
+    "p95WorkMs": 7.5,
+    "maxWorkMs": 9.2,
+    "avgFrameMs": 16.59,
+    "p95FrameMs": 7.5,
+    "p95RafIntervalMs": 18.7,
     "hitchesOver50ms": 0,
-    "drawCalls": 335,
-    "triangles": 748115,
+    "drawCalls": 142,
+    "triangles": 260579,
     "audioTransients": 64,
     "hasSubtitleRegion": true,
     "hasObjAriaLive": true
   },
-  "avgWorkMs": 4.97,
-  "p95WorkMs": 5.9,
-  "p95FrameMs": 5.9,
+  "avgWorkMs": 6.13,
+  "p95WorkMs": 7.5,
+  "p95FrameMs": 7.5,
   "p95FrameMsDefinition": "p95 active frame CPU+render work time (ms); vsync rAF interval separately reported as p95RafIntervalMs",
-  "p95RafIntervalMs": 18.1,
-  "heapSlopeMbPerRestart": 0.0865,
+  "p95RafIntervalMs": 18.7,
+  "heapSlopeMbPerRestart": 0.0504,
   "gpuGeometryDrift": 0,
   "gpuTextureDrift": 0,
   "memory": {
     "heapSamplesMb": [
-      257.431,
-      257.728,
-      257.76,
-      257.799,
-      257.901,
-      257.925
+      263.587,
+      263.714,
+      263.761,
+      263.801,
+      263.832,
+      263.861
     ],
     "drawCallSamples": [
-      291,
-      291,
-      291,
-      291,
-      291,
-      291
+      214,
+      215,
+      214,
+      215,
+      215,
+      214
     ],
     "gpuGeometrySamples": [
-      254,
-      254,
-      254,
-      254,
-      254,
-      254
+      256,
+      256,
+      256,
+      256,
+      256,
+      256
     ],
     "gpuTextureSamples": [
-      405,
-      405,
-      405,
-      405,
-      405,
-      405
+      410,
+      410,
+      410,
+      410,
+      410,
+      410
     ],
     "rotatingSeedResetOk": true,
-    "heapSlopeMbPerRestart": 0.0865,
+    "heapSlopeMbPerRestart": 0.0504,
     "gpuGeometryDrift": 0,
     "gpuTextureDrift": 0,
     "gpuMemory": {
-      "geometries": 254,
-      "textures": 405,
+      "geometries": 256,
+      "textures": 410,
       "gpuGeometryDrift": 0,
       "gpuTextureDrift": 0
     }
@@ -117,19 +117,19 @@
     "ctaLocalized": true
   },
   "multiplayer": {
-    "roomCode": "9WSC",
+    "roomCode": "RLWL",
     "failoverPassed": true,
     "mpContinuity": {
       "preFailover": {
-        "tick": 179,
-        "alphaScore": 42,
-        "enemiesAlive": 30
+        "tick": 199,
+        "alphaScore": 0,
+        "enemiesAlive": 29
       },
       "postFailover": {
-        "tick": 222,
-        "alphaScore": 42,
+        "tick": 248,
+        "alphaScore": 0,
         "players": 4,
-        "enemiesAlive": 29,
+        "enemiesAlive": 28,
         "playerAlive": true,
         "posFinite": true
       },
@@ -137,22 +137,22 @@
     }
   },
   "episodes": 100,
-  "skilledWinRate": 0.79,
+  "skilledWinRate": 0.8,
   "randomWinRate": 0,
   "stallRate": 0,
   "nanCount": 0,
-  "maxZoneDeathShare": 0.037,
+  "maxZoneDeathShare": 0.0741,
   "playerDeathBuckets": {
     "gridCellM": 4,
     "totalDeaths": 27,
-    "uniqueBuckets": 27,
-    "maxBucketCount": 1,
-    "maxZoneDeathShare": 0.037
+    "uniqueBuckets": 26,
+    "maxBucketCount": 2,
+    "maxZoneDeathShare": 0.0741
   },
   "restartsClean": 100,
   "gate2": {
     "pass": true,
-    "elapsedSec": 93.33,
+    "elapsedSec": 91.13,
     "checks": {
       "idleSoloZeroWinsStage0": true,
       "escortLeashZeroAutonomy": true,
@@ -170,18 +170,6 @@
       "maxStageIndex": 0,
       "nanCount": 0,
       "details": [
-        {
-          "ep": 4,
-          "playersCount": 1,
-          "status": "active",
-          "won": false,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "vaults": 0,
-          "sos": 0,
-          "relics": 0,
-          "nan": false
-        },
         {
           "ep": 9,
           "playersCount": 1,
@@ -207,7 +195,7 @@
           "nan": false
         },
         {
-          "ep": 1,
+          "ep": 4,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -231,19 +219,7 @@
           "nan": false
         },
         {
-          "ep": 8,
-          "playersCount": 1,
-          "status": "active",
-          "won": false,
-          "stageIndex": 0,
-          "extractionUnlocked": false,
-          "vaults": 0,
-          "sos": 0,
-          "relics": 0,
-          "nan": false
-        },
-        {
-          "ep": 2,
+          "ep": 1,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -268,6 +244,30 @@
         },
         {
           "ep": 0,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 8,
+          "playersCount": 1,
+          "status": "active",
+          "won": false,
+          "stageIndex": 0,
+          "extractionUnlocked": false,
+          "vaults": 0,
+          "sos": 0,
+          "relics": 0,
+          "nan": false
+        },
+        {
+          "ep": 2,
           "playersCount": 1,
           "status": "active",
           "won": false,
@@ -374,35 +374,35 @@
     "skilled": {
       "strategy": "skilled",
       "episodes": 100,
-      "wins": 79,
-      "winRatePct": 79,
+      "wins": 80,
+      "winRatePct": 80,
       "nanCount": 0,
       "stallCount": 0,
-      "avgScore": 10205,
+      "avgScore": 10325,
       "byOp": {
         "op_1_sunlit_shelf": {
           "episodes": 25,
           "wins": 19,
           "winRatePct": 76,
-          "avgStage": 2.76
+          "avgStage": 2.72
         },
         "op_2_dreadnought_purge": {
           "episodes": 25,
-          "wins": 24,
-          "winRatePct": 96,
-          "avgStage": 2.96
+          "wins": 23,
+          "winRatePct": 92,
+          "avgStage": 2.84
         },
         "op_3_charybdis_abyss": {
           "episodes": 25,
-          "wins": 14,
-          "winRatePct": 56,
+          "wins": 15,
+          "winRatePct": 60,
           "avgStage": 1.8
         },
         "op_4_apex_boss_raid": {
           "episodes": 25,
-          "wins": 22,
-          "winRatePct": 88,
-          "avgStage": 3
+          "wins": 23,
+          "winRatePct": 92,
+          "avgStage": 2.76
         }
       }
     },
@@ -413,13 +413,13 @@
       "winRatePct": 0,
       "nanCount": 0,
       "stallCount": 0,
-      "avgScore": 79,
+      "avgScore": 96,
       "byOp": {
         "op_1_sunlit_shelf": {
           "episodes": 25,
           "wins": 0,
           "winRatePct": 0,
-          "avgStage": 0.04
+          "avgStage": 0.08
         },
         "op_2_dreadnought_purge": {
           "episodes": 25,
@@ -443,17 +443,17 @@
     },
     "deathBuckets": {
       "gridCellM": 4,
-      "totalDeaths": 2584,
-      "uniqueBuckets": 1772,
-      "maxBucketCount": 14,
-      "maxZoneDeathShare": 0.0054
+      "totalDeaths": 2590,
+      "uniqueBuckets": 1776,
+      "maxBucketCount": 11,
+      "maxZoneDeathShare": 0.0042
     },
     "playerDeathBuckets": {
       "gridCellM": 4,
       "totalDeaths": 27,
-      "uniqueBuckets": 27,
-      "maxBucketCount": 1,
-      "maxZoneDeathShare": 0.037
+      "uniqueBuckets": 26,
+      "maxBucketCount": 2,
+      "maxZoneDeathShare": 0.0741
     },
     "restarts": {
       "clean": 100,

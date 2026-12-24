@@ -5,6 +5,7 @@ import { BLACK_BOX_CODEX } from '../sim/constants.mjs';
 import { V8_CHARACTERS, V8_STORY_MISSIONS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mjs';
 import { IRONREEF_ACHIEVEMENTS, generateDailyBountyDirectives } from '../sim/v5_synergies_and_progression.mjs';
 import { buildAudioWaveformSvg } from './v9_hud_and_map_polish.mjs';
+import { buildV12SideQuestsHtml } from './v12_map_enhancements.mjs';
 
 const STEP_LOG_TITLES = Object.freeze({
   m1_s1_sonar: 'Shelf Sonar Sweep', m1_s2_solis: 'Solis Relay Intercept',
@@ -42,9 +43,11 @@ export function escapeHtml(raw) {
 export function buildV8AudioLogsListHtml({ v8Campaign = {}, searchQuery = '', activeLogKey = null } = {}) {
   const logSet = new Set(v8Campaign.unlockedAudioLogIds || ['v8_poi_dock']);
   const q = String(searchQuery || '').trim().toLowerCase();
+  const catalogKeys = new Set();
   const logEntries = [];
   for (const m of V8_STORY_MISSIONS) {
     m.steps.forEach((st, idx) => {
+      if (st.voKey) catalogKeys.add(st.voKey);
       if (!logSet.has(st.voKey)) return;
       const ch = V8_CHARACTERS[st.speakerId] || V8_CHARACTERS.vane;
       const dur = estimateAudioDuration(st.voKey, st.dialogueText);
@@ -52,6 +55,7 @@ export function buildV8AudioLogsListHtml({ v8Campaign = {}, searchQuery = '', ac
     });
   }
   for (const p of V8_WORLD_POIS) {
+    if (p.voKey) catalogKeys.add(p.voKey);
     if (!logSet.has(p.voKey)) continue;
     const ch = V8_CHARACTERS[p.speakerId] || V8_CHARACTERS.vane;
     const dur = estimateAudioDuration(p.voKey, p.logText);
@@ -76,11 +80,11 @@ export function buildV8AudioLogsListHtml({ v8Campaign = {}, searchQuery = '', ac
       <p style="font-size:12px;line-height:1.35;color:#CBD5E1;margin:4px 0 6px;padding:0 6px;">${escapeHtml(l.text)}</p>
     </div>`;
   }).join('') || '<div class="ir-v8-j-empty">No matching transmissions logged.</div>';
-  return { html, matchedCount: filteredLogs.length, totalCount: logEntries.length };
+  return { html, matchedCount: filteredLogs.length, totalCount: catalogKeys.size, unlockedCount: logEntries.length };
 }
 
 export function buildV8JournalHtml({
-  v8Campaign = {}, completedMissionIds = [], discoveredPoiIds = [], searchQuery = '', activeLogKey = null,
+  v8Campaign = {}, v12Quests = {}, completedMissionIds = [], discoveredPoiIds = [], searchQuery = '', activeLogKey = null, compactForMap = false,
 } = {}) {
   const mIdx = Math.max(0, Math.min(V8_STORY_MISSIONS.length - 1, Number(v8Campaign.activeMissionIndex) || 0));
   const sIdx = Math.max(0, Number(v8Campaign.activeStepIndex) || 0);
@@ -122,6 +126,19 @@ export function buildV8JournalHtml({
   const career = v8Campaign.careerStats || {};
   const achDone = IRONREEF_ACHIEVEMENTS.filter((a) => { try { return a.check(career, null); } catch (_) { return false; } }).length;
 
+  if (compactForMap) {
+    return `
+      <div class="ir-v8-journal-wrap">
+        <div class="ir-v8-j-card ir-v8-j-active">
+          <div class="ir-v8-j-eyebrow">${active.act} · ${active.code}</div>
+          <div class="ir-v8-j-title">${active.title}</div>
+          <p class="ir-v8-j-sum">${active.summary}</p>
+          <div class="ir-v8-steps">${stepsHtml}</div>
+        </div>
+        ${buildV12SideQuestsHtml(v12Quests, v8Campaign.suitPressureTier || 1)}
+      </div>`;
+  }
+
   return `
     <div class="ir-v8-journal-wrap">
       <div class="ir-v8-j-card ir-v8-j-active">
@@ -132,7 +149,7 @@ export function buildV8JournalHtml({
       </div>
       <div class="ir-v8-j-card"><div class="ir-v8-j-sub">CHARACTER DOSSIER</div><div class="ir-v8-dossier-row">${charsHtml}</div></div>
       <div class="ir-v8-j-card">
-        <div class="ir-v8-j-sub">RECOVERED AUDIO LOGS · <span data-journal-log-count>${logsBundle.matchedCount}/${logsBundle.totalCount}</span> · ${discSet.size}/${V8_WORLD_POIS.length} POIS</div>
+        <div class="ir-v8-j-sub">RECOVERED AUDIO LOGS · <span data-journal-log-count>${logsBundle.unlockedCount}/${logsBundle.totalCount}</span> · ${discSet.size}/${V8_WORLD_POIS.length} POIS</div>
         <input type="search" data-journal-search="true" value="${escapeHtml(searchQuery)}" placeholder="Filter transcripts..." aria-label="Filter audio log transcripts" style="width:100%;margin-bottom:8px;padding:6px 8px;background:rgba(4,10,20,0.92);border:1px solid rgba(34,211,238,0.34);color:#F8FAFC;font-size:12px;" />
         <div class="ir-v8-logs-list">${logsBundle.html}</div>
       </div>

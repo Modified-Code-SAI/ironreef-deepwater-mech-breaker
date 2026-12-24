@@ -197,6 +197,9 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive) continue;
+      if (extraCtx.dryDockSafeZone && Math.hypot(p.pos[0] - extraCtx.dryDockSafeZone.x, p.pos[2] - extraCtx.dryDockSafeZone.z) < extraCtx.dryDockSafeZone.radiusM) {
+        continue;
+      }
       if (enemy.archetype === 'kraken_core') {
         if (extraCtx.operationId === 'op_1_sunlit_shelf' && p.pos[1] > -120.0) continue;
         if (!isKrakenBossStage && p.pos[1] > -95.0) continue;
@@ -230,6 +233,9 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       enemy.alertState = 'COMBAT';
       enemy.alertMeter = 1.0;
       enemy.searchTimer = 10.0;
+    } else if (!target && extraCtx.dryDockSafeZone && Math.hypot(enemy.pos[0] - extraCtx.dryDockSafeZone.x, enemy.pos[2] - extraCtx.dryDockSafeZone.z) < extraCtx.dryDockSafeZone.radiusM) {
+      enemy.alertState = 'IDLE';
+      enemy.alertMeter = 0;
     } else {
       stepPerceptionState(enemy, Boolean(target), bestDist, baseAggro, dt);
       if (enemy.alertState === 'SUSPICIOUS') target = null;

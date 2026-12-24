@@ -351,7 +351,7 @@ export function createCameraController({
 
   function updateGameplayCamera(
     dt,
-    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null, alpha = 1.0, pendingLookDelta = null } = {}
+    { matchState, lp, elapsedSec, inTitleMode, uiScreen, userFov, userScreenShake, occluderMeshes = null, alpha = 1.0, pendingLookDelta = null, hangarInspect = false } = {}
   ) {
     if (!lp || !matchState) return;
 
@@ -371,6 +371,26 @@ export function createCameraController({
       camLpPos = _tmpInterpLpPos;
     }
     floatingOrigin.worldToSceneVec(camLpPos, _tmpScenePos);
+
+    if (hangarInspect) {
+      if (fadedMaterials.size > 0) clearAllObstructionFades();
+      const zp = Math.max(0, Number(globalThis.__ironreefHangarZoomPulse) || 0);
+      globalThis.__ironreefHangarZoomPulse = zp > 0.001 ? zp * Math.exp(-4.8 * dt) : 0;
+      const hYaw = (Number(lp.yaw) || 0) - 0.36 + (Number(globalThis.__ironreefHangarYawOffset) || 0);
+      const dX = -Math.sin(hYaw), dZ = -Math.cos(hYaw);
+      const rX = -Math.cos(hYaw), rZ = Math.sin(hYaw);
+      const hDist = 10.6 - zp * 1.15;
+      _tmpCamDesired.set(_tmpScenePos.x + dX * hDist, _tmpScenePos.y + 2.45, _tmpScenePos.z + dZ * hDist);
+      const hw = floatingOrigin.sceneToWorldVec(_tmpCamDesired, _tmpCamWorld);
+      const hGround = sampleSeabedHeight(hw[0], hw[2], matchState.seed) - floatingOrigin.originY + 1.35;
+      _tmpCamDesired.y = Math.max(hGround, Math.min(-1.2 - floatingOrigin.originY, _tmpCamDesired.y));
+      _tmpCamLook.set(_tmpScenePos.x - rX * 2.45, _tmpScenePos.y + 1.85, _tmpScenePos.z - rZ * 2.45);
+      camera.fov += (44 - zp * 1.8 - camera.fov) * Math.min(1, dt * 8.0);
+      camera.updateProjectionMatrix();
+      camera.position.lerp(_tmpCamDesired, Math.min(1, dt * 9.0));
+      camera.lookAt(_tmpCamLook);
+      return;
+    }
 
     if (inTitleMode) {
       gameplayLookSnapped = false;

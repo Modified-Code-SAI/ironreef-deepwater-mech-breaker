@@ -94,9 +94,9 @@ export function createDryDockTrussBay({ assetLoader = null, parentDeckMat = null
       metalness: 0.78,
     });
   trussMat.color.setHex(0x526678);
-  trussMat.roughness = 0.64;
-  trussMat.metalness = 0.0;
-  trussMat.envMapIntensity = 0.45;
+  trussMat.roughness = trussMat.roughnessMap ? 0.92 : 0.54;
+  trussMat.metalness = trussMat.metalnessMap ? 0.78 : 0.38;
+  trussMat.envMapIntensity = 0.74;
   ensureImmutablePbrPlaceholders(trussMat, { anisotropy: 4 });
 
   const chainMat = new THREE.MeshStandardMaterial({

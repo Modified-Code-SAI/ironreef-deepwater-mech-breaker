@@ -62,7 +62,7 @@ const SHIELD_CSS = `
 }
 .ir-lockshield-kicker {
   font-family: 'Orbitron', sans-serif;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.24em;
   color: #22D3EE;
@@ -105,7 +105,7 @@ const SHIELD_CSS = `
   border: 1px solid rgba(148, 163, 184, 0.45);
   color: #E2F1F8;
   font-family: 'Orbitron', sans-serif;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.10em;
   clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px));

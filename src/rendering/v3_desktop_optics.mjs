@@ -19,10 +19,10 @@ export const DESKTOP_OPTICS_PROFILES = Object.freeze({
     maxDpr: 1.5,
     godRayBoost: 1.02,
     floodDustBoost: 0.96,
-    bloomThreshold: 1.14,
-    bloomStrength: 0.24,
-    bloomRadius: 0.40,
-    exposure: 1.04,
+    bloomThreshold: 1.08,
+    bloomStrength: 0.26,
+    bloomRadius: 0.42,
+    exposure: 1.06,
     chunkTier: 'balanced',
     vfxTier: 'balanced',
     maxTriBudget: 420000,
@@ -36,10 +36,10 @@ export const DESKTOP_OPTICS_PROFILES = Object.freeze({
     maxDpr: 1.75,
     godRayBoost: 1.24,
     floodDustBoost: 1.22,
-    bloomThreshold: 1.08,
-    bloomStrength: 0.28,
-    bloomRadius: 0.44,
-    exposure: 1.04,
+    bloomThreshold: 1.04,
+    bloomStrength: 0.30,
+    bloomRadius: 0.45,
+    exposure: 1.06,
     chunkTier: 'high',
     vfxTier: 'high',
     maxTriBudget: 520000,
@@ -53,10 +53,10 @@ export const DESKTOP_OPTICS_PROFILES = Object.freeze({
     maxDpr: 2.0,
     godRayBoost: 1.38,
     floodDustBoost: 1.34,
-    bloomThreshold: 1.05,
-    bloomStrength: 0.30,
-    bloomRadius: 0.46,
-    exposure: 1.05,
+    bloomThreshold: 1.02,
+    bloomStrength: 0.34,
+    bloomRadius: 0.48,
+    exposure: 1.08,
     chunkTier: 'ultra',
     vfxTier: 'ultra',
     maxTriBudget: 700000,
@@ -107,7 +107,7 @@ export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 
         if (typeof m.metalness === 'number') {
           m.metalness = m.metalnessMap ? 1.0 : clampNum(m.metalness, 0.0, 1.0);
         }
-        m.envMapIntensity = isOpticGlass ? 1.15 : 0.78;
+        m.envMapIntensity = isOpticGlass ? 1.38 : 0.94;
         if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.95) m.emissiveIntensity = 0.85;
         if (m.normalMap && m.normalScale) {
           const nx = clampNum(Math.abs(m.normalScale.x ?? 0.95), 0.35, 0.98);
@@ -120,7 +120,7 @@ export function calibrateMechPBRMicroWear(root, { isEnemy = false, maxAniso = 8 
         }
       } else {
         if (typeof m.roughness === 'number') {
-          m.roughness = clampNum(m.roughness, minRough, maxRough);
+          m.roughness = m.roughnessMap ? 1.0 : clampNum(m.roughness, minRough, maxRough);
         }
         if (typeof m.metalness === 'number') {
           m.metalness = clampNum(m.metalness, minMetal, maxMetal);
@@ -209,6 +209,9 @@ export function applyV3DesktopOpticsTier({
     if (typeof activeRenderer.toneMappingExposure === 'number') {
       activeRenderer.toneMappingExposure = profile.exposure;
     }
+    if (THREE?.ACESFilmicToneMapping !== undefined) {
+      activeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    }
   }
 
   if (sunLight?.shadow) {
@@ -240,10 +243,12 @@ export function applyV3DesktopOpticsTier({
   // 2. Refined AgX Bloom threshold (keeps clean titanium highlights crisp without sparkle washout)
   const bloomPass = pipeline?.bloomPass || null;
   if (bloomPass) {
+    bloomPass.enabled = true;
     bloomPass.threshold = profile.bloomThreshold;
     bloomPass.strength = profile.bloomStrength;
     bloomPass.radius = profile.bloomRadius;
   }
+  pipeline?.v12HdriGtao?.applyTier?.(tierKey);
 
   // 3. Enrich Beer-Lambert volumetric god-rays & 3200K tungsten shoulder floodlight dust shafts
   if (vfx) {

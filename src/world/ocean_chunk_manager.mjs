@@ -1081,8 +1081,8 @@ export class OceanChunkManager {
       return;
     }
     const lodMult = lod >= 1 ? 0.10 : 1.0;
-    // Scale scatter instance ratio for merged multi-primitive v7 7.3K-tri rocks (keeps High near ~460-490K tris)
-    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * 0.22);
+    // Scale scatter instance ratio for merged multi-primitive v7 7.3K-tri rocks (keeps High near ~460-520K tris)
+    const ratio = Math.min(1.0, (this._qualityConfig.rockMult / MAX_ROCK_MULT) * lodMult * 0.15);
     const active = Math.min(fullCount, Math.max(0, Math.round(fullCount * ratio)));
     instMesh.count = active;
     instMesh.visible = active > 0;

@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "9.0.0",
-  "updated_at_utc": "2026-12-23T02:14:32.831Z",
+  "version": "12.0.0",
+  "updated_at_utc": "2026-12-24T00:35:00.000Z",
   "license_mode": "commercial_public",
   "zero_hunyuan3d": true,
   "zero_blend_files": true,
@@ -480,6 +480,26 @@
         "Reef_OrganicCrevice_PBR",
         "Reef_WeatheredStone_PBR"
       ]
+    }
+  ],
+  "hdri_environments_v12": [
+    {
+      "id": "pelagic_snell_reef_1k",
+      "path": "assets/hdri/pelagic_snell_reef_1k.hdr",
+      "generator": "tools/generate_ironreef_hdris.py (clean-room procedural 32-bit Radiance RLE RGBE, Ironreef original)",
+      "resolution": "1024x512",
+      "mean_luminance": 1.154,
+      "peak_luminance": 26.236,
+      "commercial_safe": true
+    },
+    {
+      "id": "abyssal_trench_biolum_1k",
+      "path": "assets/hdri/abyssal_trench_biolum_1k.hdr",
+      "generator": "tools/generate_ironreef_hdris.py (clean-room procedural 32-bit Radiance RLE RGBE, Ironreef original)",
+      "resolution": "1024x512",
+      "mean_luminance": 0.327,
+      "peak_luminance": 10.503,
+      "commercial_safe": true
     }
   ]
 }

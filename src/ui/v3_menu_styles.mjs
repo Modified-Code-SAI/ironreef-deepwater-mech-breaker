@@ -57,7 +57,7 @@ export const V3_MENU_CSS = `
 .ir-bay-scroll { max-height: 492px; }
 .ir-codex-panel { max-height: 486px; gap: 4px; padding: 6px 8px; }
 .ir-codex-entry { padding: 5px 7px; }
-.ir-codex-text { font-size: 10.5px; line-height: 1.24; }
+.ir-codex-text { font-size: 12px; line-height: 1.24; }
 .ir-opt-scroll { max-height: 368px; }
 
 /* Header, Logotype, Pilot Rank & Salvage Bank Badge */
@@ -67,12 +67,12 @@ export const V3_MENU_CSS = `
   line-height: 0.94; letter-spacing: 0.08em; color: #F8FAFC;
   text-shadow: 0 0 24px rgba(34, 211, 238, 0.36), 0 3px 12px rgba(2, 8, 18, 0.88);
 }
-.ir-dock-subhead { font-family: 'Orbitron', sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 0.22em; color: #38BDF8; text-transform: uppercase; }
+.ir-dock-subhead { font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.22em; color: #38BDF8; text-transform: uppercase; }
 .ir-dock-pilot-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 3px; padding: 4px 10px;
   background: rgba(4, 11, 22, 0.90); border: 1px solid rgba(34, 211, 238, 0.28);
   border-left: 2px solid #22D3EE; border-right: 2px solid #F59E0B;
-  font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
 }
 .ir-dock-rank-lbl { color: #A5F3FC; }
 .ir-dock-bank-lbl { color: #FBBF24; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; }
@@ -118,12 +118,12 @@ export const V3_MENU_CSS = `
 }
 .ir-op-brief-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .ir-op-brief-title {
-  font-family: 'Orbitron', sans-serif; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+  font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
   color: #F8FAFC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .ir-op-grade-chip {
   flex-shrink: 0; min-width: 20px; padding: 1px 5px; text-align: center;
-  font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 900;
+  font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 900;
   border: 1px solid rgba(148, 163, 184, 0.35); color: #94A3B8; background: rgba(4, 10, 20, 0.85);
 }
 .ir-op-grade-chip[data-grade="S"] { color: #FEF08A; border-color: #FBBF24; }
@@ -132,10 +132,10 @@ export const V3_MENU_CSS = `
 .ir-op-grade-chip[data-grade="C"] { color: #FCA5A5; border-color: #EF4444; }
 .ir-op-brief-meta {
   display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0;
-  font-family: 'Chakra Petch', sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: #94A3B8;
+  font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #94A3B8;
 }
 .ir-op-shelf-badge {
-  flex-shrink: 0; padding: 1px 6px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.09em;
+  flex-shrink: 0; padding: 1px 6px; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.09em;
   background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.40); color: #67E8F9;
 }
 .ir-op-shelf-badge[data-tier="2"] { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.50); color: #FBBF24; }
@@ -153,7 +153,7 @@ export const V3_MENU_CSS = `
 .ir-v4-pill {
   pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   padding: 5px 5px; background: rgba(6, 16, 30, 0.91); border: 1px solid rgba(148, 163, 184, 0.34);
-  color: #CBD5E1; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em;
+  color: #CBD5E1; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
   clip-path: polygon(0% 0%, calc(100% - 5px) 0%, 100% 5px, 100% 100%, 5px 100%, 0% calc(100% - 5px));
   transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease; white-space: nowrap;
 }
@@ -174,10 +174,10 @@ export const V3_MENU_CSS = `
   padding: 10px 15px; font-size: 13px; background: rgba(6, 16, 30, 0.91);
   border-color: rgba(148, 163, 184, 0.34); border-left: 3px solid rgba(34, 211, 238, 0.62);
 }
-.ir-dock-nav-sec .ir-btn { padding: 8px 10px; font-size: 10.5px; letter-spacing: 0.08em; gap: 8px; }
+.ir-dock-nav-sec .ir-btn { padding: 8px 10px; font-size: 12px; letter-spacing: 0.08em; gap: 8px; }
 .ir-dock-nav .ir-btn:hover, .ir-dock-nav .ir-btn:focus-visible { border-color: #22D3EE; box-shadow: 0 0 14px rgba(34, 211, 238, 0.25); }
 [dir="rtl"] .ir-dock-cta { font-size: 14px; letter-spacing: 0.08em; padding: 12px 14px; gap: 10px; }
-[dir="rtl"] .ir-dock-nav-sec .ir-btn { font-size: 9px; letter-spacing: 0.03em; padding: 8px 8px; gap: 8px; }
+[dir="rtl"] .ir-dock-nav-sec .ir-btn { font-size: 12px; letter-spacing: 0.03em; padding: 8px 8px; gap: 8px; }
 
 /* Integrated Bottom Quick-Room Strip (06_ui_hud_and_menu_design.png) */
 .ir-quick-room {
@@ -196,7 +196,7 @@ export const V3_MENU_CSS = `
 .ir-qr-pill {
   pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   padding: 6px 5px; background: rgba(7, 18, 32, 0.91); border: 1px solid rgba(148, 163, 184, 0.36);
-  color: #CBD5E1; font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.08em;
+  color: #CBD5E1; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
 }
 .ir-qr-dot { width: 5px; height: 5px; border-radius: 50%; background: #64748B; }
 .ir-qr-pill[data-active="true"] { border-color: #22D3EE; background: rgba(10, 44, 64, 0.93); color: #F8FAFC; }
@@ -204,7 +204,7 @@ export const V3_MENU_CSS = `
 .ir-qr-action {
   pointer-events: auto; cursor: pointer; padding: 6px 9px;
   background: rgba(48, 34, 10, 0.92); border: 1px solid rgba(245, 158, 11, 0.78); color: #FDE68A;
-  font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 900; letter-spacing: 0.08em;
+  font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 900; letter-spacing: 0.08em;
   clip-path: polygon(0% 0%, calc(100% - 6px) 0%, 100% 6px, 100% 100%, 6px 100%, 0% calc(100% - 6px));
 }
 .ir-qr-action:hover, .ir-qr-action:focus-visible { background: rgba(245, 158, 11, 0.34); border-color: #FBBF24; color: #FFFFFF; }

@@ -89,9 +89,9 @@ export function buildMergedScatterTemplate(root, THREE, {
     if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
       if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.06);
       if (typeof mat.roughness === 'number') {
-        mat.roughness = mat.roughnessMap ? Math.max(mat.roughness, 0.90) : Math.max(mat.roughness, 0.80);
+        mat.roughness = mat.roughnessMap ? 0.96 : 0.72;
       }
-      mat.envMapIntensity = 0.24;
+      mat.envMapIntensity = 0.42;
     }
     if (typeof ensureImmutablePbrPlaceholders === 'function') {
       ensureImmutablePbrPlaceholders(mat, { anisotropy: maxAnisotropy });

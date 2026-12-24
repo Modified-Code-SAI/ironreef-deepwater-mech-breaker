@@ -245,12 +245,12 @@ export class V2OnboardingTour {
           font-family: 'Orbitron', sans-serif; color: #F8FAFC; pointer-events: auto; z-index: 45;
           align-items: center; gap: 8px;
         }
-        .ir-v2-tour-step { font-size: 9px; font-weight: 700; color: #F59E0B; letter-spacing: 0.08em; }
-        .ir-v2-tour-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #E2F1F8; }
+        .ir-v2-tour-step { font-size: 12px; font-weight: 700; color: #F59E0B; letter-spacing: 0.08em; }
+        .ir-v2-tour-lbl { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #E2F1F8; }
         .ir-v2-tour-skip {
           cursor: pointer; padding: 2px 6px; background: rgba(255,255,255,0.08);
           border: 1px solid rgba(148,163,184,0.35); color: #94A3B8;
-          font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700;
+          font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700;
         }
         .ir-v2-tour-skip:hover, .ir-v2-tour-skip:focus-visible { border-color: #22D3EE; color: #FFFFFF; outline: 1px solid #F59E0B; }
       `;

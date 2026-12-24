@@ -84,7 +84,9 @@ test('1. loadIronreefProfile returns all default overhaul fields & stays backwar
   assert.deepEqual(profile.upgrades, {
     pressure_hull: 0,
     cavitation_jets: 0,
+    weapon_core: 0,
     resonance_winch: 0,
+    sonar_optics: 0,
   });
   assert.deepEqual(profile.unlockedMods, {});
   assert.deepEqual(profile.unlockedCodex, ['log_armada']);
@@ -119,7 +121,7 @@ test('2. saveIronreefProfile & loadIronreefProfile round-trip new settings and s
     assert.equal(loaded.selectedFrameId, 'goliath');
     assert.equal(loaded.selectedContractId, 'leviathan_bounty');
     assert.equal(loaded.upgrades.pressure_hull, 2);
-    assert.equal(loaded.upgrades.resonance_winch, 4); // clamped to max tier 4
+    assert.equal(loaded.upgrades.resonance_winch, 5); // clamped to v12 max tier 5
     assert.deepEqual(loaded.unlockedMods, { breaker_twin_overclock: true });
     assert.ok(loaded.unlockedCodex.includes('log_armada'));
     assert.ok(loaded.unlockedCodex.includes('log_charybdis'));

@@ -24,7 +24,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.glb': 'model/gltf-binary',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml',
-  '.wasm': 'application/wasm', '.ogg': 'audio/ogg', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.wasm': 'application/wasm', '.ogg': 'audio/ogg', '.woff2': 'font/woff2', '.woff': 'font/woff', '.hdr': 'application/octet-stream',
 };
 
 async function loadPlaywright() {
@@ -441,7 +441,7 @@ async function main() {
     const v11AllPass = Object.values(v11Checks).every(Boolean);
 
     const report = {
-      version: '11.0.0',
+      version: '12.0.0',
       generatedAt: new Date().toISOString(),
       generatedAtIso: new Date().toISOString(),
       pass: errors.length === 0 && externalRequests.length === 0 && gate2.pass && settingsState.screen === 'PAUSED' && settingsState.pauseVisible && mapTabOpen && hasSearchBox && journalSearchFocusRetained && reducedMotionCssPresent && all4ViewportsPass && hasOpsTab && gBefore !== gAfter && rtlCheck.dir === 'rtl' && rtlCheck.ctaLocalized && mpOk && v11AllPass && rotatingSeedResetOk && heapSlopeMbPerRestart <= 0.10 && gpuGeometryDrift === 0 && gpuTextureDrift === 0 && perfSample.avgWorkMs <= 6.5 && perfSample.p95WorkMs <= 16.67,

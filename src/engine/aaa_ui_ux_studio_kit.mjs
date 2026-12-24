@@ -162,7 +162,7 @@ export function createAAAStudioUISystem({
     .aaa-char-tile img { width:100%; height:100%; object-fit:cover; object-position:center 16%; }
     .aaa-char-tile[data-active="true"] { border-color:${cfg.primaryAccent}; transform:scale(1.06); box-shadow:0 0 18px rgba(245,158,11,0.45); }
     .aaa-stat-bars { display:flex; flex-direction:column; gap:5px; padding:10px 14px; background:${cfg.surfaceBg}; clip-path:${cfg.clipPlate}; }
-    .aaa-stat-row { display:grid; grid-template-columns:54px 1fr; align-items:center; gap:8px; font-size:11px; font-weight:700; letter-spacing:0.08em; color:#cbd5e1; }
+    .aaa-stat-row { display:grid; grid-template-columns:54px 1fr; align-items:center; gap:8px; font-size:12px; font-weight:700; letter-spacing:0.08em; color:#cbd5e1; }
     .aaa-stat-track { height:6px; background:rgba(255,255,255,0.12); overflow:hidden; }
     .aaa-stat-fill { height:100%; background:${cfg.primaryAccent}; transition:width 0.2s ease; }
     /* Strict 85%-Open-Viewport In-Game HUD (Outer Safe-Zone Perimeter Only!) */
@@ -179,7 +179,7 @@ export function createAAAStudioUISystem({
     .aaa-bar-ki { position:absolute; inset:0; width:50%; background:${cfg.energyGradient}; transition:width 0.08s linear; }
     .aaa-skill-cluster { position:fixed; bottom:18px; right:22px; display:flex; gap:8px; }
     .aaa-skill-icon { position:relative; width:46px; height:46px; background:${cfg.surfaceBg}; border:1px solid rgba(255,255,255,0.22); clip-path:${cfg.clipPlate}; display:flex; align-items:center; justify-content:center; color:#f8fafc; }
-    .aaa-keycap { position:absolute; bottom:2px; right:4px; font-size:9px; font-weight:800; color:${cfg.primaryAccent}; letter-spacing:0.04em; }
+    .aaa-keycap { position:absolute; bottom:2px; right:4px; font-size:12px; font-weight:800; color:${cfg.primaryAccent}; letter-spacing:0.04em; }
     .aaa-cd-mask { position:absolute; inset:0; background:rgba(5,8,16,0.82); display:none; align-items:center; justify-content:center; font-size:13px; font-weight:800; color:#fbbf24; }
     .aaa-ctx-prompt { position:fixed; bottom:82px; left:50%; transform:translateX(-50%) skewX(${cfg.skewDeg}); padding:7px 18px; background:rgba(8,12,22,0.86); border:1px solid ${cfg.primaryAccent}; clip-path:${cfg.clipPlate}; font-family:${cfg.displayFont}; font-size:15px; letter-spacing:0.09em; opacity:0; transition:opacity 0.18s ease; pointer-events:none; }
     .aaa-reticle { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); color:${cfg.secondaryAccent}; opacity:0; transition:opacity 0.12s ease; pointer-events:none; filter:drop-shadow(0 0 6px rgba(56,189,248,0.65)); }
@@ -207,7 +207,7 @@ export function createAAAStudioUISystem({
     <div class="aaa-hud-fighter">
       <div class="aaa-hud-avatar"><img id="aaa-p1-img" src="${hero0.portraitUrl}" alt="" /></div>
       <div class="aaa-hud-gauges">
-        <div class="aaa-hud-name"><span id="aaa-p1-name">${stripEmojis(hero0.name).slice(0, 12)}</span><span id="aaa-net-pill" style="font-size:10px;color:#38bdf8;"></span></div>
+        <div class="aaa-hud-name"><span id="aaa-p1-name">${stripEmojis(hero0.name).slice(0, 12)}</span><span id="aaa-net-pill" style="font-size:12px;color:#38bdf8;"></span></div>
         <div class="aaa-bar-shell"><div class="aaa-bar-trail" id="aaa-p1-trail"></div><div class="aaa-bar-hp" id="aaa-p1-hp"></div></div>
         <div class="aaa-ki-shell"><div class="aaa-bar-ki" id="aaa-p1-ki"></div></div>
       </div>
@@ -231,7 +231,7 @@ export function createAAAStudioUISystem({
         </div>
       `).join('')}
     </div>
-    <div id="aaa-opt-telemetry" style="display:none;position:fixed;bottom:14px;left:20px;font-size:11px;color:#94a3b8;font-weight:700;">60 FPS</div>
+    <div id="aaa-opt-telemetry" style="display:none;position:fixed;bottom:14px;left:20px;font-size:12px;color:#94a3b8;font-weight:700;">60 FPS</div>
   `;
   root.appendChild(hud);
 

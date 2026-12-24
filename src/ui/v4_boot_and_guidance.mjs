@@ -27,30 +27,30 @@ const BOOT_CSS = `
 .ir-v4-boot-card { position:relative; width:min(440px,88vw); padding:26px 28px 22px; background:linear-gradient(164deg,rgba(8,22,38,.92) 0%,rgba(4,11,22,.94) 100%); border:1px solid rgba(34,211,238,.48); border-left:3px solid #22D3EE; border-right:3px solid #F59E0B; clip-path:polygon(16px 0%,calc(100% - 16px) 0%,100% 16px,100% calc(100% - 16px),calc(100% - 16px) 100%,16px 100%,0% calc(100% - 16px),0% 16px); box-shadow:0 20px 54px rgba(0,4,12,.84),inset 0 0 22px rgba(34,211,238,.12); display:flex; flex-direction:column; gap:12px; }
 .ir-v4-boot-amber { position:absolute; top:0; left:22%; width:56%; height:2px; background:linear-gradient(90deg,transparent,#F59E0B,#FDE68A,#F59E0B,transparent); }
 .ir-v4-boot-logo { font-size:clamp(28px,4.4vw,38px); font-weight:900; letter-spacing:.12em; text-align:center; text-shadow:0 0 22px rgba(34,211,238,.42); line-height:1; }
-.ir-v4-boot-sub { font-size:10px; font-weight:700; letter-spacing:.26em; color:#38BDF8; text-align:center; }
+.ir-v4-boot-sub { font-size:12px; font-weight:700; letter-spacing:.26em; color:#38BDF8; text-align:center; }
 .ir-v4-boot-track { position:relative; height:9px; background:rgba(2,8,18,.92); border:1px solid rgba(34,211,238,.36); clip-path:polygon(0% 0%,calc(100% - 6px) 0%,100% 6px,100% 100%,6px 100%,0% calc(100% - 6px)); overflow:hidden; }
 .ir-v4-boot-fill { height:100%; width:4%; background:linear-gradient(90deg,#0891B2 0%,#22D3EE 72%,#F59E0B 100%); box-shadow:0 0 12px rgba(34,211,238,.55); transition:width 140ms ease-out; }
-.ir-v4-boot-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; font-family:'Chakra Petch',system-ui,sans-serif; font-size:11px; font-weight:700; letter-spacing:.12em; }
+.ir-v4-boot-meta { display:flex; align-items:center; justify-content:space-between; gap:10px; font-family:'Chakra Petch',system-ui,sans-serif; font-size:12px; font-weight:700; letter-spacing:.12em; }
 .ir-v4-boot-stage { color:#A5F3FC; } .ir-v4-boot-pct { color:#FBBF24; font-variant-numeric:tabular-nums; }
 `;
 
 const GUIDANCE_CSS = `
-.ir-v4-obj-pill { display:none; position:fixed; top:10px; left:16px; max-width:min(336px,34vw); align-items:center; gap:7px; padding:5px 10px; background:rgba(6,14,26,.82); border:1px solid rgba(34,211,238,.38); border-left:3px solid #F59E0B; clip-path:polygon(0% 0%,calc(100% - 9px) 0%,100% 9px,100% 100%,9px 100%,0% calc(100% - 9px)); font-family:'Orbitron',sans-serif; font-size:10px; font-weight:700; letter-spacing:.08em; color:#F8FAFC; pointer-events:none; z-index:43; white-space:nowrap; }
+.ir-v4-obj-pill { display:none; position:fixed; top:10px; left:16px; max-width:min(336px,34vw); align-items:center; gap:7px; padding:5px 10px; background:rgba(6,14,26,.82); border:1px solid rgba(34,211,238,.38); border-left:3px solid #F59E0B; clip-path:polygon(0% 0%,calc(100% - 9px) 0%,100% 9px,100% 100%,9px 100%,0% calc(100% - 9px)); font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:.08em; color:#F8FAFC; pointer-events:none; z-index:43; white-space:nowrap; }
 .ir-v4-obj-pill[data-kind="extraction"] { border-left-color:#22D3EE; border-color:rgba(34,211,238,.62); }
 .ir-v4-obj-pill[data-kind="boss"] { border-left-color:#EF4444; border-color:rgba(239,68,68,.55); }
 .ir-v4-obj-stage { color:#FBBF24; padding-right:6px; border-right:1px solid rgba(34,211,238,.28); }
 .ir-v4-obj-target { color:#E2F1F8; overflow:hidden; text-overflow:ellipsis; }
-.ir-v4-obj-dist { color:#67E8F9; padding-left:6px; border-left:1px solid rgba(34,211,238,.28); font-family:'Chakra Petch',sans-serif; font-size:11px; }
+.ir-v4-obj-dist { color:#67E8F9; padding-left:6px; border-left:1px solid rgba(34,211,238,.28); font-family:'Chakra Petch',sans-serif; font-size:12px; }
 .ir-v4-wp-layer { display:none; position:fixed; inset:0; pointer-events:none; z-index:41; background:transparent; }
 .ir-v4-wp { display:none; position:fixed; left:0; top:0; transform:translate(-50%,-50%); flex-direction:column; align-items:center; gap:1px; pointer-events:none; background:transparent; }
 .ir-v4-wp-icon { position:relative; width:30px; height:30px; display:flex; align-items:center; justify-content:center; }
 .ir-v4-wp-arrow { position:absolute; inset:0; display:none; align-items:center; justify-content:center; }
 .ir-v4-wp[data-offscreen="true"] .ir-v4-wp-arrow { display:flex; }
-.ir-v4-wp-vdepth { padding:1px 5px; background:rgba(5,13,24,.78); border:1px solid rgba(34,211,238,.42); font-family:'Orbitron',sans-serif; font-size:8.5px; font-weight:900; letter-spacing:.08em; color:#67E8F9; white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.95); }
+.ir-v4-wp-vdepth { padding:1px 5px; background:rgba(5,13,24,.78); border:1px solid rgba(34,211,238,.42); font-family:'Orbitron',sans-serif; font-size:12px; font-weight:900; letter-spacing:.08em; color:#67E8F9; white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.95); }
 .ir-v4-wp-vdepth[data-vdir="down"] { color:#FBBF24; border-color:rgba(245,158,11,.55); }
 .ir-v4-wp-vdepth[data-vdir="level"] { color:#5EEAD4; border-color:rgba(45,212,191,.45); }
-.ir-v4-wp-dist { font-family:'Chakra Petch',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.08em; color:#E2F1F8; text-shadow:0 1px 4px rgba(0,0,0,.96); white-space:nowrap; }
-.ir-v4-status-chip { display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%) skewX(-4deg); padding:3px 11px; background:rgba(6,14,26,.80); border:1px solid rgba(34,211,238,.36); border-left:3px solid #22D3EE; color:#E0F2FE; font-family:'Orbitron',sans-serif; font-size:9.5px; font-weight:700; letter-spacing:.10em; white-space:nowrap; pointer-events:none; z-index:43; opacity:0; transition:opacity 180ms ease; }
+.ir-v4-wp-dist { font-family:'Chakra Petch',sans-serif; font-size:12px; font-weight:700; letter-spacing:.08em; color:#E2F1F8; text-shadow:0 1px 4px rgba(0,0,0,.96); white-space:nowrap; }
+.ir-v4-status-chip { display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%) skewX(-4deg); padding:3px 11px; background:rgba(6,14,26,.80); border:1px solid rgba(34,211,238,.36); border-left:3px solid #22D3EE; color:#E0F2FE; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:.10em; white-space:nowrap; pointer-events:none; z-index:43; opacity:0; transition:opacity 180ms ease; }
 .ir-v4-status-chip[data-tone="amber"] { border-left-color:#F59E0B; border-color:rgba(245,158,11,.50); color:#FEF3C7; }
 `;
 

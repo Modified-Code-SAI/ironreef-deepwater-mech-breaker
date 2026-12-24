@@ -16,6 +16,9 @@ import { createV3TrenchShelfVisuals } from '../world/v3_trench_shelves.mjs';
 import { applyV5BiomechanicalHoverPose } from '../rendering/v5_agx_optics.mjs';
 import { createV5BiomeEventsVFX } from '../rendering/v5_biome_events_vfx.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
+import { resolveUnifiedWaypoint } from '../sim/v12_wayfinding_and_quests.mjs';
+import { computeDefeatTelemetryBonus } from '../sim/v12_rewards_and_progression.mjs';
+import { attachV12MechUpgradeRig, disposeV12MechUpgradeRig, updateV12MechUpgradeRig } from '../rendering/v12_mech_upgrade_visuals.mjs';
 
 const _tmpScenePos = new THREE.Vector3();
 const _tmpInterpPos = [0, 0, 0];
@@ -554,6 +557,7 @@ export function createVisualSync({
       vfx.detachMechFloodlights(id);
       vfx.detachMechThrusters?.(id);
       vfx.detachOverdriveAura(id);
+      disposeV12MechUpgradeRig(v.v12UpgradeRig);
       disposeVisualRoot(v.root, v.animCtrl, v.shadow);
     }
     playerVisuals.clear();
@@ -612,6 +616,7 @@ export function createVisualSync({
       vfx.detachMechFloodlights(p.id);
       vfx.detachMechThrusters?.(p.id);
       vfx.detachOverdriveAura(p.id);
+      disposeV12MechUpgradeRig(rec.v12UpgradeRig);
       disposeVisualRoot(rec.root, rec.animCtrl, rec.shadow);
     }
     const liveryId = isLocal ? ctx.userLiveryId || 'pelagic_standard' : null;
@@ -653,6 +658,7 @@ export function createVisualSync({
       root: inst.root,
       animCtrl: inst.animCtrl,
       shadow,
+      v12UpgradeRig: attachV12MechUpgradeRig(inst.root, p.frameId),
       frameId: p.frameId,
       team: p.team,
       lastAnim: 'idle',
@@ -1030,8 +1036,9 @@ export function createVisualSync({
         const td = cameraCtrl?.getEffectiveTrailDist?.() ?? 9.2;
         rec.root.visible = Boolean(p.alive) && td >= 2.25;
       }
+      const inShowcase = Boolean(inTitleMode || (typeof window !== 'undefined' && window.__ironreefV8?.isCommandDeckOpen?.()));
       applyV5BiomechanicalHoverPose(rec, p, elapsedSec, dt, {
-        inTitleMode: Boolean(inTitleMode),
+        inTitleMode: inShowcase,
         yaw,
         pitch,
         roll,
@@ -1049,9 +1056,9 @@ export function createVisualSync({
         }
       }
 
-      const isPrimaryFiring = !inTitleMode && ((p.primaryFireAnimTimer || 0) > 0 || p.animState === 'attack_primary');
-      const isHarpoonCasting = !inTitleMode && ((p.harpoonAnimTimer || 0) > 0 || p.animState === 'harpoon_cast');
-      const isStaggered = !inTitleMode && ((p.staggerTimer || 0) > 0 || p.animState === 'hit_stagger');
+      const isPrimaryFiring = !inShowcase && ((p.primaryFireAnimTimer || 0) > 0 || p.animState === 'attack_primary');
+      const isHarpoonCasting = !inShowcase && ((p.harpoonAnimTimer || 0) > 0 || p.animState === 'harpoon_cast');
+      const isStaggered = !inShowcase && ((p.staggerTimer || 0) > 0 || p.animState === 'hit_stagger');
       const isKo = !p.alive || p.animState === 'ko';
       rec.recoilKick = Math.max(0, (rec.recoilKick || 0) - dt * 6.8);
       if (isPrimaryFiring || isHarpoonCasting) {
@@ -1065,13 +1072,17 @@ export function createVisualSync({
       restoreAimBaseQuats(rec);
 
       if (rec.animCtrl) {
-        let targetClip = p.animState || 'idle';
+        let targetClip = inShowcase && !isKo ? 'idle' : (p.animState || 'idle');
         if (isKo) targetClip = 'ko';
         else if (isStaggered) targetClip = 'hit_stagger';
         else if (isHarpoonCasting) targetClip = 'harpoon_cast';
         else if (isPrimaryFiring) targetClip = 'attack_primary';
 
-        if (targetClip === 'idle' || targetClip === 'move' || targetClip === 'boost') {
+        if (inShowcase && !isKo) {
+          rec.animCtrl.play('idle', { fadeSec: 0.08 });
+          rec.animCtrl.mixer.update(Math.max(dt, 0.016));
+          rec.lastAnim = 'idle';
+        } else if (targetClip === 'idle' || targetClip === 'move' || targetClip === 'boost') {
           rec.animCtrl.updateLocomotionWithFootsteps(dt, {
             speedMps,
             grounded: true,
@@ -1102,7 +1113,7 @@ export function createVisualSync({
       snapshotAimBaseQuats(rec);
 
       // Clamped roll-independent procedural arm / weapon_rifle aim-pitch tracking + Goliath combat-ready guard
-      if (!inTitleMode && p.alive && !isStaggered && rec.aimBones) {
+      if (!inShowcase && p.alive && !isStaggered && rec.aimBones) {
         const aimActive = isPrimaryFiring || isHarpoonCasting || (rec.combatReadyTimer || 0) > 0 || Boolean(p.lockTargetId);
         const leanComp = -rec.swimLean * (aimActive ? 0.86 : 0.32);
         const pitchLead = THREE.MathUtils.clamp(pitch * (aimActive ? 0.36 : 0.18), -0.46, 0.46);
@@ -1154,15 +1165,18 @@ export function createVisualSync({
         triggerMechHitFlash(rec.root);
       }
 
-      const teamCol = p.team === 'bravo' ? '#f59e0b' : '#22d3ee';
+      const tierPal = ['#38bdf8', '#22d3ee', '#2dd4bf', '#fbbf24', '#f59e0b'];
+      const v12Tier = Math.max(1, Math.min(5, Math.round(Number(p._v12Mods?.thrusterVisualTier) || 1)));
+      const teamCol = p.team === 'bravo' ? '#f59e0b' : (p.isHuman && v12Tier > 1 ? tierPal[v12Tier - 1] : '#22d3ee');
       const seabedSceneY = groundY - floatingOrigin.originY;
       const clearH = _tmpScenePos.y - seabedSceneY;
-      const isHovering = !inTitleMode && p.alive && (p.locomotionMode === 'hydro_glide' || clearH > 0.85);
+      const isHovering = !inShowcase && p.alive && (p.locomotionMode === 'hydro_glide' || clearH > 0.85);
       vfx.setFloodlightsEnabled(p.id, p.alive && p.floodlightOn);
+      if (rec.v12UpgradeRig) updateV12MechUpgradeRig(rec.v12UpgradeRig, p.upgrades, p.suitPressureTier || 1, elapsedSec);
       vfx.updateMechThrusters?.(
         p.id,
-        inTitleMode ? 0 : speedMps,
-        !inTitleMode && p.boostActiveTimer > 0,
+        inShowcase ? 0 : speedMps,
+        !inShowcase && p.boostActiveTimer > 0,
         teamCol,
         dt,
         !inTitleMode ? _tmpScenePos : null,
@@ -1969,6 +1983,19 @@ export function createVisualSync({
     for (const rl of matchState.depthRelics || []) {
       if (!rl.collected && rl.pos) pushBlip(rl.pos, 'salvage', rl.tierId === 'hadal_artifact' ? 1.2 : 0.9);
     }
+    if (matchState.v8Campaign?.active || matchState.v12Quests?.trackedQuestId) {
+      const wp = resolveUnifiedWaypoint(matchState, lp);
+      if (wp?.worldPos) {
+        const dx = wp.worldPos[0] - lp.pos[0];
+        const dz = wp.worldPos[2] - lp.pos[2];
+        if (Math.hypot(dx, dz) > 4) {
+          let rel = Math.atan2(-dx, -dz) - lp.yaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          bearingBlips.push({ relAngleRad: Math.max(-1.52, Math.min(1.52, rel)), distM: Math.hypot(dx, dz), kind: wp.kind === 'side_quest' ? 'side_quest' : 'objective', strength: 1.5 });
+        }
+      }
+    }
     for (const pg of matchState.activePings || []) {
       if (pg.pos) pushBlip(pg.pos, pg.type === 'attack' ? 'bravo' : 'salvage', 1.15);
     }
@@ -2261,11 +2288,12 @@ export function createVisualSync({
       else audioStudio.playDefeatHorn?.();
 
       const earned = matchState.teamScores[lp.team] || 0;
+      const defBonus = !won ? computeDefeatTelemetryBonus(lp.carriedSalvage || 0, matchState.timeSec || 0) : { totalCr: 0 };
       const contractBonus = won && matchState.contract?.completed ? matchState.contract.bonusSalvage || 0 : 0;
       ui.showMatchResult({
         victory: won,
         operationId: matchState.operationId || 'op_1_sunlit_shelf',
-        salvageEarned: earned,
+        salvageEarned: earned + defBonus.totalCr,
         contractBonus,
         contractCompleted: Boolean(matchState.contract?.completed),
         maxDepthM: Math.round(matchState.stats.maxDepthReachedM),

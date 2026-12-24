@@ -69,12 +69,14 @@ const SNELL_FS = /* glsl */ `
   float snellCausticWeb(vec2 p, float t) {
     mat2 rotA = mat2(0.836, -0.548, 0.548, 0.836);
     mat2 rotB = mat2(0.675, 0.738, -0.738, 0.675);
-    vec2 warp = vec2(sin(dot(p, vec2(0.07, 0.05)) + t * 0.55), cos(dot(p, vec2(-0.06, 0.08)) - t * 0.48)) * 0.55;
-    float c1 = snellVoronoiCell(rotA * (p * 0.058 + warp) + vec2(t * 0.09, -t * 0.06), t);
-    vec2 pb = rotB * p;
-    float waveMod = 0.5 + 0.5 * sin(dot(pb, vec2(0.18, 0.11)) + t * 0.9) * cos(dot(pb, vec2(-0.13, 0.21)) - t * 0.7);
-    float blended = clamp(c1 * (0.64 + 0.36 * waveMod), 0.0, 1.0);
-    return blended * blended;
+    vec2 warp = vec2(sin(dot(p, vec2(0.07, 0.05)) + t * 0.55), cos(dot(p, vec2(-0.06, 0.08)) - t * 0.48)) * 0.85;
+    float c1 = snellVoronoiCell(rotA * (p * 0.052 + warp) + vec2(t * 0.08, -t * 0.06), t);
+    vec2 pb = rotB * (p * 0.041 - warp * 0.65);
+    float s1 = 0.5 + 0.5 * sin(pb.x * 3.1 + sin(pb.y * 2.4 - t * 0.7) * 1.4 + t * 0.55);
+    float s2 = 0.5 + 0.5 * cos(pb.y * 2.7 - cos(pb.x * 2.2 + t * 0.6) * 1.3 - t * 0.42);
+    float organic = pow(max(0.0001, s1 * s2), 0.85);
+    float blended = clamp(c1 * 0.34 + organic * 0.66, 0.0, 1.0);
+    return blended * blended * 0.78;
   }
 
   void main() {
@@ -114,7 +116,7 @@ const SNELL_FS = /* glsl */ `
 
     // Seamless edge, horizon & Beer-Lambert depth fade (zero sharp horizon seam!)
     float horizR = length(vWorldPos.xz - uCameraWorldPos.xz);
-    float edgeFade = 1.0 - smoothstep(135.0, 275.0, horizR);
+    float edgeFade = 1.0 - smoothstep(240.0, 460.0, horizR);
     float depthM = max(-uCameraWorldPos.y, 0.0);
     float depthVis = (1.0 - smoothstep(52.0, 136.0, depthM)) * clamp(0.55 + uCausticStrength * 0.65, 0.0, 1.15);
     float alpha = clamp(horizFade * edgeFade * depthVis * (0.54 + 0.40 * windowMask), 0.0, 0.94);
@@ -124,7 +126,7 @@ const SNELL_FS = /* glsl */ `
 `;
 
 export function createSnellWindowSurface(scene, sharedUniforms) {
-  const geo = new THREE.PlaneGeometry(580, 580, 32, 32);
+  const geo = new THREE.PlaneGeometry(980, 980, 32, 32);
   geo.rotateX(Math.PI * 0.5);
   const mat = new THREE.ShaderMaterial({
     transparent: true,

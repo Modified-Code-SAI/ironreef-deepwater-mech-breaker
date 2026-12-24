@@ -199,6 +199,7 @@ export function createInputController({
   let oneShotOverdrive = false;
   let oneShotSteamVent = false;
   let oneShotHydroLaunch = false;
+  let oneShotRepairKit = false;
   let magLockToggled = false;
   let queuedAugmentPick = null;
   let queuedQuickPing = null;
@@ -352,6 +353,12 @@ export function createInputController({
     if (code === keybinds.openJournal && !isRepeat) {
       if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('journal'); }
     }
+    if (code === 'KeyI' && !isRepeat) {
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('hangar'); }
+    }
+    if (code === 'KeyK' && !isRepeat) {
+      if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('rewards'); }
+    }
     if (code === keybinds.commandDeck && !isRepeat) {
       if (!flags.inTitleMode) { e.preventDefault(); callbacks.onToggleCommandDeck?.('map'); }
     }
@@ -399,6 +406,8 @@ export function createInputController({
         } else if (idx <= 2) {
           const handled = onAugmentQuickPick(idx);
           if (handled) queuedAugmentPick = idx;
+        } else if (idx === 3) {
+          oneShotRepairKit = true;
         }
       }
     }
@@ -781,6 +790,7 @@ export function createInputController({
       overdrive: oneShotOverdrive || pad.overdrive,
       steamVent: oneShotSteamVent,
       hydroLaunch: oneShotHydroLaunch,
+      useRepairKit: oneShotRepairKit,
       chooseAugment: queuedAugmentPick,
       ping: queuedQuickPing,
       diveBellAction: diveBellAction || null,
@@ -797,6 +807,7 @@ export function createInputController({
     oneShotOverdrive = false;
     oneShotSteamVent = false;
     oneShotHydroLaunch = false;
+    oneShotRepairKit = false;
     queuedAugmentPick = null;
     queuedQuickPing = null;
     queuedDiveBellAction = null;

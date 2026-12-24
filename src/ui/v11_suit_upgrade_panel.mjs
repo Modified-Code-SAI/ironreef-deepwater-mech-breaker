@@ -26,11 +26,14 @@ export function buildSuitUpgradeCardHtml({
 
   const btnHtml = next
     ? `<button class="ir-v8-bell-btn" id="ir-v11-upgrade-suit-btn" data-suit-upgrade="true" ${canAfford ? '' : 'disabled'} type="button" style="width:100%;margin-top:8px;">UPGRADE TO MK ${next.tier} (${next.ratedDepthM}M) · ${next.cost} CR</button>
-       <div style="font-size:11.5px;color:${canAfford ? '#67E8F9' : '#94A3B8'};margin-top:4px;">Unlocks: ${next.zoneUnlock} · Bank: ${Math.round(salvageBank)} CR</div>`
+       <div style="font-size:12px;color:${canAfford ? '#67E8F9' : '#94A3B8'};margin-top:4px;">Unlocks: ${next.zoneUnlock} · Bank: ${Math.round(salvageBank)} CR</div>`
     : `<div style="font-size:12px;color:#5EEAD4;margin-top:8px;font-weight:700;">MAX PRESSURE RATING ACHIEVED · ABYSSAL FLOOR UNLOCKED</div>`;
 
+  const depthHdr = frameBonusM > 0
+    ? `SUIT DEPTH RATING · ${effDepth}M MAX (${cur.ratedDepthM}M MK ${cur.tier} + ${frameBonusM}M BONUS)`
+    : `SUIT DEPTH RATING · ${effDepth}M MAX (${cur.label})`;
   return `<div class="ir-v8-j-card">
-    <div class="ir-v8-j-sub">SUIT PRESSURE HULL · ${effDepth}M MAX (${cur.label})</div>
+    <div class="ir-v8-j-sub">${depthHdr}</div>
     <div class="ir-v8-depth-tiers" style="grid-template-columns:repeat(5,1fr);gap:5px;">${chips}</div>
     ${btnHtml}
   </div>`;

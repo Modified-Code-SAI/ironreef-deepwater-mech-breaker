@@ -32,6 +32,24 @@ function normalizeCheckpoint(raw) {
   };
 }
 
+function normalizeV12QuestsSave(raw) {
+  if (!raw || typeof raw !== 'object') return { trackedQuestId: null, completedQuestIds: [], progress: {}, spawnedNamedIds: [] };
+  const completedQuestIds = Array.isArray(raw.completedQuestIds)
+    ? Array.from(new Set(raw.completedQuestIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 48))).slice(0, 16)
+    : [];
+  const spawnedNamedIds = Array.isArray(raw.spawnedNamedIds)
+    ? Array.from(new Set(raw.spawnedNamedIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 48))).slice(0, 8)
+    : [];
+  const progress = {};
+  if (raw.progress && typeof raw.progress === 'object') {
+    for (const [k, v] of Object.entries(raw.progress).slice(0, 16)) {
+      if (k.length > 0 && k.length <= 48 && Number.isFinite(Number(v))) progress[k] = Math.max(0, Math.min(999, Math.floor(Number(v))));
+    }
+  }
+  const trackedQuestId = typeof raw.trackedQuestId === 'string' && raw.trackedQuestId.length > 0 && raw.trackedQuestId.length <= 48 ? raw.trackedQuestId : null;
+  return { trackedQuestId, completedQuestIds, progress, spawnedNamedIds };
+}
+
 export function createDefaultV8SaveState() {
   return {
     activeMissionIndex: 0,
@@ -47,6 +65,8 @@ export function createDefaultV8SaveState() {
     ratedDepthBonusM: 0,
     suitPressureTier: 1,
     worldTier: 1,
+    difficulty: 'standard',
+    v12Quests: normalizeV12QuestsSave(null),
     midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
       breaker: { primary: FRAME_DEFAULT_WEAPONS.breaker.primary, ordnance: FRAME_DEFAULT_WEAPONS.breaker.ordnance },
@@ -90,6 +110,8 @@ export function normalizeV8SaveState(raw) {
     ratedDepthBonusM: Number.isFinite(bonusRaw) ? Math.max(0, Math.min(500, bonusRaw)) : 0,
     suitPressureTier: Math.max(1, Math.min(5, Math.floor(Number(raw.suitPressureTier) || 1))),
     worldTier: Math.max(1, Math.min(4, Math.floor(Number(raw.worldTier) || 1))),
+    difficulty: ['explorer', 'standard', 'veteran'].includes(raw.difficulty) ? raw.difficulty : 'standard',
+    v12Quests: normalizeV12QuestsSave(raw.v12Quests),
     midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
   };
@@ -129,6 +151,8 @@ export function extractV8SaveFromMatchState(state, existingSave = null) {
     ratedDepthBonusM: c.ratedDepthBonusM,
     suitPressureTier: Math.max(1, Math.min(5, Math.floor(Number(c.suitPressureTier ?? existingSave?.suitPressureTier) || 1))),
     worldTier: state.worldTier || c.worldTier || existingSave?.worldTier || 1,
+    difficulty: state.v12Difficulty || existingSave?.difficulty || 'standard',
+    v12Quests: state.v12Quests ? normalizeV12QuestsSave(state.v12Quests) : normalizeV12QuestsSave(existingSave?.v12Quests),
     midDiveCheckpoint,
     equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,
   });

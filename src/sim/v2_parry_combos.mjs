@@ -225,14 +225,15 @@ export function addOverdriveCharge(player, rawAmount, augMods = null) {
   return player.overdriveCharge - prev;
 }
 
-export function tryActivateOverdrive(player, augMods = null) {
+export function tryActivateOverdrive(player, augMods = null, v12Mods = null) {
   if (!player || !player.alive || (player.overdriveCharge || 0) < OVERDRIVE_MAX_CHARGE || (player.overdriveTimer || 0) > 0) return null;
   const spec = OVERDRIVE_SURGES[player.frameId] || OVERDRIVE_SURGES.breaker;
-  const durationSec = spec.durationSec + (augMods?.overdriveDurationBonus || 0);
+  const durationSec = spec.durationSec + (augMods?.overdriveDurationBonus || 0) + (v12Mods?.overdriveDurationBonus || 0);
   player.overdriveCharge = 0;
   player.overdriveTimer = durationSec;
   player.overdriveId = spec.id;
-  if (spec.shieldHp) player.overdriveShieldHp = spec.shieldHp;
+  const shieldHp = (spec.shieldHp || 0) + (v12Mods?.overdriveShieldBonus || 0);
+  if (shieldHp > 0) player.overdriveShieldHp = shieldHp;
   return { id: spec.id, name: spec.name, frameId: spec.frameId, durationSec };
 }
 

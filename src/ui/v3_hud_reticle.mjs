@@ -17,34 +17,35 @@ export const V3_HUD_ICONS = Object.freeze({
 
 export const V3_HUD_CSS = `
 .ir-skills { position: fixed; bottom: 16px; right: 18px; display: flex; gap: 5px; }
-.ir-skill-slot { position: relative; width: 42px; height: 42px; background: rgba(6, 14, 26, 0.82); border: 1px solid rgba(34, 211, 238, 0.36); clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; align-items: center; justify-content: center; color: #E2F1F8; overflow: hidden; }
+.ir-skill-slot { position: relative; width: 58px; height: 56px; padding-top: 2px; box-sizing: border-box; background: rgba(6, 14, 26, 0.86); border: 1px solid rgba(34, 211, 238, 0.42); clip-path: polygon(0% 0%, calc(100% - 8px) 0%, 100% 8px, 100% 100%, 8px 100%, 0% calc(100% - 8px)); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; color: #E2F1F8; overflow: hidden; }
+.ir-skill-lbl { font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0; color: #BAE6FD; line-height: 1.05; }
 .ir-skill-slot[data-ready="true"] { border-color: #F59E0B; box-shadow: 0 0 12px rgba(245, 158, 11, 0.38); color: #FDE68A; }
 .ir-skill-slot[data-active="true"] { border-color: #67E8F9; background: rgba(34, 211, 238, 0.24); color: #FFFFFF; }
 .ir-skill-charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: rgba(245, 158, 11, 0.24); pointer-events: none; transition: height 90ms linear; }
-.ir-skill-key { position: absolute; bottom: 2px; right: 3px; font-family: 'Orbitron', sans-serif; font-size: 9.5px; font-weight: 700; color: #F59E0B; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95); }
+.ir-skill-key { position: absolute; bottom: 1px; right: 3px; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; color: #F59E0B; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95); }
 .ir-skill-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: conic-gradient(rgba(13, 10, 18, 0.78) var(--cd-deg, 0deg), transparent 0deg); font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 900; color: #F8FAFC; text-shadow: 0 1px 4px #000; pointer-events: none; z-index: 3; }
 .ir-skill-cd:empty { display: none; }
 .ir-skill-slot[data-ready-flash="true"] { animation: irCdReadyPulse 160ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes irCdReadyPulse { 0% { box-shadow: 0 0 0 2px #FFFBEB, 0 0 18px rgba(251, 191, 36, 0.85); transform: scale(1.07); } 100% { transform: scale(1); } }
 .ir-core6-ctx-row { position: absolute; bottom: calc(100% + 4px); right: 0; display: flex; gap: 4px; pointer-events: none; }
-.ir-ctx-badge { display: none; padding: 1px 5px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; color: #67E8F9; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em; }
+.ir-ctx-badge { display: none; padding: 2px 6px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; color: #67E8F9; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 .ir-ctx-badge[data-tone="amber"] { border-color: #F59E0B; color: #FDE68A; }
 .ir-ctx-badge[data-tone="crimson"] { border-color: #F43F5E; color: #FDA4AF; }
-.ir-depth-rail { right: 14px; width: 58px; gap: 4px; }
+.ir-depth-rail { right: 14px; width: 78px; gap: 4px; }
 .ir-depth-track { height: 112px; background: repeating-linear-gradient(180deg, rgba(34,211,238,0.34) 0px, rgba(34,211,238,0.34) 1px, transparent 1px, transparent 8px), rgba(6, 14, 26, 0.82); }
-.ir-shelf-pill, .ir-relic-pill { width: 100%; box-sizing: border-box; text-align: center; padding: 2px 3px; font-family: 'Orbitron', sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em; background: rgba(6, 14, 26, 0.84); border: 1px solid rgba(34, 211, 238, 0.34); color: #67E8F9; white-space: nowrap; }
+.ir-shelf-pill, .ir-relic-pill { width: 100%; box-sizing: border-box; text-align: center; padding: 2px 3px; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; background: rgba(6, 14, 26, 0.84); border: 1px solid rgba(34, 211, 238, 0.34); color: #67E8F9; white-space: nowrap; }
 .ir-shelf-pill[data-shelf="2"] { border-color: rgba(245, 158, 11, 0.56); color: #FBBF24; }
 .ir-shelf-pill[data-shelf="3"] { border-color: rgba(244, 63, 94, 0.62); color: #FDA4AF; }
-.ir-relic-pill { border-color: rgba(148, 163, 184, 0.34); color: #CBD5E1; font-family: 'Chakra Petch', sans-serif; font-size: 9.5px; font-weight: 700; }
+.ir-relic-pill { border-color: rgba(148, 163, 184, 0.34); color: #CBD5E1; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; }
 .ir-relic-pill[data-cursed="true"] { border-color: #F59E0B; color: #FDE68A; background: rgba(48, 22, 8, 0.86); box-shadow: 0 0 10px rgba(245, 158, 11, 0.34); }
 .ir-relic-pill[data-cursed="abyss"] { border-color: #F43F5E; color: #FDA4AF; background: rgba(52, 8, 22, 0.86); box-shadow: 0 0 12px rgba(244, 63, 94, 0.42); }
-.ir-divebell-prompt { display: none; position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%) skewX(-4deg); padding: 4px 12px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; border-left: 3px solid #F59E0B; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 900; letter-spacing: 0.1em; pointer-events: none; white-space: nowrap; }
+.ir-divebell-prompt { display: none; position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%) skewX(-4deg); padding: 4px 12px; background: rgba(6, 14, 26, 0.88); border: 1px solid #22D3EE; border-left: 3px solid #F59E0B; color: #F8FAFC; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 900; letter-spacing: 0.1em; pointer-events: none; white-space: nowrap; }
 .ir-hud[data-divebell-visible="true"] .ir-ctx-prompt { opacity: 0 !important; }
 .ir-aim-reticle { width: 56px; height: 56px; transition: transform 0.06s ease, filter 0.08s ease; }
 .ir-aim-reticle[data-aim-state="enemy"] { filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.72)); }
 .ir-aim-reticle[data-aim-state="weak"] { filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.85)); }
 .ir-lock-reticle { width: 72px; height: 72px; pointer-events: none; transition: opacity 0.08s ease; }
-.ir-lock-meta { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 700; color: #E2F1F8; text-shadow: 0 1px 3px #000; }
+.ir-lock-meta { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; font-family: 'Chakra Petch', sans-serif; font-size: 12px; font-weight: 700; color: #E2F1F8; text-shadow: 0 1px 3px #000; }
 .ir-lock-hp { width: 48px; height: 3px; background: rgba(15,23,42,0.88); border: 1px solid rgba(34,211,238,0.45); overflow: hidden; }
 .ir-lock-hp-fill { height: 100%; width: 100%; background: #F59E0B; }
 .ir-muzzle-pip { position: fixed; width: 14px; height: 14px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; border: 1.5px dashed #F59E0B; border-radius: 50%; box-shadow: 0 0 6px rgba(245,158,11,0.5); z-index: 44; }
@@ -63,11 +64,11 @@ export function injectV3HudStyles(doc = typeof document !== 'undefined' ? docume
 }
 
 export function buildCore6AbilityDockHtml() {
-  const slots = [['autocannon', 'LMB', 0], ['harpoon', 'RMB', 1], ['sonar', 'Q', 2], ['torpedo', 'E', 3], ['parry', 'X', 4], ['overdrive', 'V', 5]];
+  const slots = [['autocannon', 'LMB', 'FIRE', 0], ['harpoon', 'RMB', 'RIP', 1], ['sonar', 'Q', 'SONAR', 2], ['torpedo', 'E', 'TORP', 3], ['parry', 'X', 'PARRY', 4], ['overdrive', 'V', 'SURGE', 5]];
   return (
     '<div class="ir-core6-ctx-row" aria-hidden="true"><span class="ir-ctx-badge" id="ir-badge-mag">MAG</span><span class="ir-ctx-badge" id="ir-badge-rip" data-tone="crimson">RIP</span></div>' +
-    slots.map(([ico, key, i]) =>
-      `<div class="ir-skill-slot" id="ir-slot-${i}" data-slot="${ico}">${i === 5 ? '<div class="ir-skill-charge" id="ir-od-charge-bar"></div>' : ''}${V3_HUD_ICONS[ico]}<span class="ir-skill-key">${key}</span><div class="ir-skill-cd" id="ir-cd-${i}"></div></div>`
+    slots.map(([ico, key, lbl, i]) =>
+      `<div class="ir-skill-slot" id="ir-slot-${i}" data-slot="${ico}">${i === 5 ? '<div class="ir-skill-charge" id="ir-od-charge-bar"></div>' : ''}<span class="ir-skill-lbl">${lbl}</span>${V3_HUD_ICONS[ico]}<span class="ir-skill-key">${key}</span><div class="ir-skill-cd" id="ir-cd-${i}"></div></div>`
     ).join('')
   );
 }

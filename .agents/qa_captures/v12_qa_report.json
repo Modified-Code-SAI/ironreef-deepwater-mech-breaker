@@ -1,0 +1,97 @@
+{
+  "pass": true,
+  "errors": [],
+  "externalRequests": [],
+  "opticsAudit": {
+    "toneMapping": "ACESFilmicToneMapping",
+    "hdriLoaded": true,
+    "activeHdriId": "pelagic_snell_reef",
+    "hdriUrls": {
+      "pelagic_snell_reef": "./assets/hdri/pelagic_snell_reef_1k.hdr",
+      "abyssal_trench_biolum": "./assets/hdri/abyssal_trench_biolum_1k.hdr"
+    },
+    "hdriLoadError": null,
+    "gtaoEnabled": true,
+    "gtaoSamples": 10,
+    "gtaoPdSamples": 8,
+    "gtaoBlendIntensity": 0.66,
+    "gtaoBufferSize": [
+      1086,
+      305
+    ],
+    "bloomEnabled": true,
+    "bloomThreshold": 1.04,
+    "bloomStrength": 0.3,
+    "pbrMicroVariation": true,
+    "hasSharedUniforms": true
+  },
+  "opticsOk": true,
+  "gameplayAudit": {
+    "coachVisible": true,
+    "waypointVisible": true,
+    "waypointText": "GOAL · 94M ▼ DOWN 71M",
+    "radarVisible": true,
+    "safezoneWidth": 1280,
+    "objHasPlainAction": true,
+    "hasEmojiInHud": false,
+    "hudCoverageRatio": 0.1025,
+    "p95WorkMs": 7.4,
+    "avgWorkMs": 6.35,
+    "p95FrameMs": 16.7,
+    "drawCalls": 139,
+    "triangles": 261902,
+    "hitchesOver50ms": 0,
+    "vitalsText": "BANK 450 CR"
+  },
+  "coreUpgradeWorked": true,
+  "hangarToastVisibleOk": true,
+  "hangarToastPosOk": true,
+  "motionMeanL1": 13.264,
+  "dailyClaimWorked": true,
+  "reloadPersistenceOk": true,
+  "reloadDetail": {
+    "savedOptics": 1,
+    "savedMastery": 109,
+    "savedQuest": "sq_reef_signal",
+    "savedDiff": "veteran",
+    "ok": true
+  },
+  "sonarTrailVisibleOk": true,
+  "sonarAmberDelta": {
+    "preAmber": 847,
+    "postAmber": 1436,
+    "preRib": false,
+    "postRib": true
+  },
+  "spawnSafeHpOk": true,
+  "spawnHp": 1000,
+  "deckViewportOk": true,
+  "fontAudit": {
+    "minFontPx": 12,
+    "offender": {
+      "id": "",
+      "cls": "text",
+      "txt": "W",
+      "fs": 12
+    }
+  },
+  "deckFontAudit": {
+    "minFontPx": 12,
+    "offender": {
+      "id": "",
+      "cls": "ir-v8-tab",
+      "txt": "MAP",
+      "fs": 12
+    }
+  },
+  "uwAudit": {
+    "width": 2560,
+    "left": 1280,
+    "clampedOk": true
+  },
+  "uwSeam": {
+    "maxJump": 0.05,
+    "maxJumpX": 4593
+  },
+  "capturedAtUtc": "2026-12-24T00:41:32.964Z"
+}

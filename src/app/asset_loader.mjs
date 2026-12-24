@@ -543,13 +543,13 @@ export function createAssetLoader({
             if (isHeroActor) {
               if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? 1.0 : Math.min(m.metalness, 0.92);
               if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.08);
-              m.envMapIntensity = isOpticGlass ? 1.15 : 0.78;
+              m.envMapIntensity = isOpticGlass ? 1.38 : 0.94;
               if (!isOpticGlass && typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 0.95) m.emissiveIntensity = 0.85;
             } else if (!isActor) {
               // Natural matte organic clamping for coral/limestone/boulder/sponge reef props (zero aluminum foil!)
               if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.08);
-              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? Math.max(m.roughness, 0.88) : Math.max(m.roughness, 0.78);
-              m.envMapIntensity = 0.24;
+              if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 0.96 : Math.min(Math.max(m.roughness, 0.56), 0.84);
+              m.envMapIntensity = 0.42;
             } else {
               if (typeof m.metalness === 'number') m.metalness = m.metalnessMap ? Math.min(m.metalness, 0.65) : Math.min(m.metalness, 0.22);
               if (typeof m.roughness === 'number') m.roughness = m.roughnessMap ? 1.0 : Math.max(m.roughness, 0.74);

@@ -130,7 +130,7 @@ export function buildCardinalCompassSvg(headingDeg = 0, bearingBlips = []) {
     const edgeFade = Math.max(0.2, Math.min(1, 1 - Math.abs(x - center) / 168));
     if (card) {
       const isMain = d360 % 90 === 0;
-      ticksSvg += `<text x="${x.toFixed(1)}" y="14" text-anchor="middle" fill="${isMain ? '#F8FAFC' : '#94A3B8'}" font-family="Orbitron, sans-serif" font-size="${isMain ? '11' : '9.5'}" font-weight="${isMain ? '800' : '700'}" opacity="${edgeFade.toFixed(2)}">${card}</text>`;
+      ticksSvg += `<text x="${x.toFixed(1)}" y="14" text-anchor="middle" fill="${isMain ? '#F8FAFC' : '#CBD5E1'}" font-family="Orbitron, sans-serif" font-size="12" font-weight="${isMain ? '800' : '700'}" opacity="${edgeFade.toFixed(2)}">${card}</text>`;
       ticksSvg += `<line x1="${x.toFixed(1)}" y1="18" x2="${x.toFixed(1)}" y2="23" stroke="${isMain ? '#22D3EE' : '#64748B'}" stroke-width="1.3" opacity="${edgeFade.toFixed(2)}"/>`;
     } else {
       ticksSvg += `<line x1="${x.toFixed(1)}" y1="19" x2="${x.toFixed(1)}" y2="22.5" stroke="#475569" stroke-width="1" opacity="${(edgeFade * 0.72).toFixed(2)}"/>`;
@@ -139,7 +139,7 @@ export function buildCardinalCompassSvg(headingDeg = 0, bearingBlips = []) {
 
   let blipsSvg = '';
   const halfPi = Math.PI * 0.5;
-  const prio = { boss: 0, leviathan: 0, salvage: 1, bravo: 2, alpha: 3 };
+  const prio = { objective: -2, side_quest: -1, boss: 0, leviathan: 0, salvage: 1, bravo: 2, alpha: 3 };
   const sortedBlips = [...bearingBlips].filter((b) => b && Math.abs(b.relAngleRad) <= halfPi)
     .sort((a, b) => (prio[a.kind] ?? 4) - (prio[b.kind] ?? 4));
   const placedX = [];
@@ -149,7 +149,11 @@ export function buildCardinalCompassSvg(headingDeg = 0, bearingBlips = []) {
     if (placedX.some((px) => Math.abs(px - bx) < 11.5)) continue;
     placedX.push(bx);
     const op = Math.max(0.35, Math.min(1, b.alpha ?? b.strength ?? 1)).toFixed(2);
-    if (b.kind === 'alpha') {
+    if (b.kind === 'objective') {
+      blipsSvg += `<polygon points="${bx.toFixed(1)},16 ${(bx + 5.5).toFixed(1)},23 ${bx.toFixed(1)},30 ${(bx - 5.5).toFixed(1)},23" fill="#F59E0B" stroke="#FFFBEB" stroke-width="1.2" opacity="${op}" />`;
+    } else if (b.kind === 'side_quest') {
+      blipsSvg += `<polygon points="${bx.toFixed(1)},17 ${(bx + 5).toFixed(1)},23 ${bx.toFixed(1)},29 ${(bx - 5).toFixed(1)},23" fill="#2DD4BF" stroke="#ECFEFF" stroke-width="1.0" opacity="${op}" />`;
+    } else if (b.kind === 'alpha') {
       blipsSvg += `<polyline points="${(bx - 4).toFixed(1)},26 ${bx.toFixed(1)},21 ${(bx + 4).toFixed(1)},26" fill="none" stroke="#22D3EE" stroke-width="1.8" opacity="${op}" />`;
     } else if (b.kind === 'bravo') {
       blipsSvg += `<polygon points="${bx.toFixed(1)},19 ${(bx + 4.5).toFixed(1)},23.5 ${bx.toFixed(1)},28 ${(bx - 4.5).toFixed(1)},23.5" fill="#F59E0B" opacity="${op}" />`;

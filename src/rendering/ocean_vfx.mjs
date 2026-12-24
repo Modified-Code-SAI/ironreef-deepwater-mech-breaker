@@ -167,6 +167,14 @@ export function createRefractionShockwavePool(parent, { maxWaves = 18 } = {}) {
         s.mesh.position.set(s.mesh.position.x - dx, s.mesh.position.y - dy, s.mesh.position.z - dz);
       }
     },
+    clear() {
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        s.active = false;
+        s.age = 0;
+        s.mesh.visible = false;
+      }
+    },
     dispose() {
       for (let i = 0; i < count; i++) {
         if (slots[i].mesh.parent) slots[i].mesh.parent.remove(slots[i].mesh);
@@ -392,6 +400,18 @@ export function createVelocitySparkBurstPool(parent, { maxSparks = 280 } = {}) {
         pPos[i * 3 + 2] -= dz;
       }
     },
+    clear() {
+      pLife.fill(0);
+      activeCount = 0;
+      _vA.set(0, -9999, 0);
+      _quat.identity();
+      _scaleTmp.set(0, 0, 0);
+      _mat4.compose(_vA, _quat, _scaleTmp);
+      for (let i = 0; i < count; i++) {
+        instMesh.setMatrixAt(i, _mat4);
+      }
+      instMesh.instanceMatrix.needsUpdate = true;
+    },
     dispose() {
       if (instMesh.parent) instMesh.parent.remove(instMesh);
       geo.dispose();
@@ -595,6 +615,16 @@ function createMuzzleFlashPool(parent, { maxFlashes = 16 } = {}) {
         const s = slots[i];
         if (!s.active) continue;
         s.mesh.position.set(s.mesh.position.x - dx, s.mesh.position.y - dy, s.mesh.position.z - dz);
+      }
+    },
+    clear() {
+      for (let i = 0; i < count; i++) {
+        const s = slots[i];
+        s.active = false;
+        s.age = 0;
+        s.mesh.visible = false;
+        s.mat.uniforms.uAlpha.value = 0;
+        s.haloMat.uniforms.uAlpha.value = 0;
       }
     },
     dispose() {
@@ -852,7 +882,7 @@ export class OceanVFXSystem {
   }
 
   _initOceanSurfaceCanopy() {
-    const geo = new THREE.PlaneGeometry(640, 640, 56, 56);
+    const geo = new THREE.PlaneGeometry(980, 980, 48, 48);
     geo.rotateX(Math.PI / 2); // Faces downward (-Y) toward underwater camera
 
     this.surfaceMat = new THREE.ShaderMaterial({
@@ -917,8 +947,8 @@ export class OceanVFXSystem {
           // Fractured solar refraction shimmer broken up by surface wave facets (below bloom washout threshold)
           vec3 sunD = uSunDir / max(length(uSunDir), 0.0001);
           float sunAlign = clamp(dot(viewDir, sunD), 0.0001, 1.0);
-          float sunHalo = pow(sunAlign, 10.0) * snellWindow * (0.45 + 0.55 * rippleWeb);
-          float sunSparkle = pow(sunAlign, 36.0) * snellWindow * pow(clamp(rippleWeb, 0.0001, 1.0), 1.8);
+          float sunHalo = pow(max(sunAlign, 0.0001), 10.0) * snellWindow * (0.45 + 0.55 * rippleWeb);
+          float sunSparkle = pow(max(sunAlign, 0.0001), 36.0) * snellWindow * pow(clamp(rippleWeb, 0.0001, 1.0), 1.8);
 
           vec3 skyRefract = mix(uWaterColor * 1.12, vec3(0.36, 0.82, 0.90), 0.46)
             + uSunColor * (0.11 + 0.34 * sunHalo + 0.42 * sunSparkle);
@@ -927,7 +957,7 @@ export class OceanVFXSystem {
 
           // Smooth outer horizon fade merging seamlessly into uFogColor with zero hard disc edge
           float horizDist = length(vWorldPos.xz - uCameraWorldPos.xz);
-          float horizonFade = 1.0 - smoothstep(65.0, 265.0, horizDist);
+          float horizonFade = 1.0 - smoothstep(140.0, 440.0, horizDist);
           float colorMerge = smoothstep(0.0, 0.78, horizonFade);
           col = mix(uFogColor, col, colorMerge);
 
@@ -1055,7 +1085,7 @@ export class OceanVFXSystem {
           vec2 uv = gl_PointCoord - 0.5;
           float r = length(uv);
           if (r > 0.5) discard;
-          float bokeh = pow(clamp(1.0 - r * 2.0, 0.0, 1.0), 2.4);
+          float bokeh = pow(clamp(1.0 - r * 2.0, 0.0001, 1.0), 2.4);
 
           // Soft depth-tinted bokeh motes (#7dd3fc shallow -> abyssal cyan / warm hydrothermal ash)
           vec3 shallowCol = mix(vec3(0.49, 0.83, 0.99), uWaterColor * 1.25 + vec3(0.18), 0.42);
@@ -1253,7 +1283,7 @@ export class OceanVFXSystem {
     // Cone geometry oriented along -Z (mech forward!)
     const coneGeo = new THREE.CylinderGeometry(0.16, beamRadius, beamLength, 20, 1, true);
     coneGeo.translate(0, -beamLength * 0.5, 0);
-    coneGeo.rotateX(-Math.PI * 0.5); // apex at 0, widens toward -Z
+    coneGeo.rotateX(Math.PI * 0.5); // apex at 0, widens toward -Z (mech forward)
 
     // High Fresnel power + gentle axial fade keep cones whisper-soft in sunlit shallows (never opaque tubes)
     const leftMat = createVolumetricBeamMaterial({
@@ -1793,6 +1823,12 @@ export class OceanVFXSystem {
       lifeSec: 0.36,
       gravity: 1.9,
     });
+  }
+
+  clearTransientCombatVfx() {
+    this.muzzleFlashes?.clear?.();
+    this.velocitySparks?.clear?.();
+    this.refractionShockwaves?.clear?.();
   }
 
   spawnShockPulseDome(scenePos, camera = null, { colorHex = '#22d3ee', radius = 16.0 } = {}) {

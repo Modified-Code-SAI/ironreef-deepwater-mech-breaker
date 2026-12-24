@@ -141,6 +141,7 @@ export function createV10AccessibilityOverlays({ mountEl = null } = {}) {
         }
         :focus-visible { outline: 2px solid #FDE68A !important; outline-offset: 2px !important; }
         .ir-v10-sub { position:fixed; bottom:62px; left:50%; transform:translateX(-50%); max-width:min(640px,82vw); padding:7px 14px; border-radius:3px; color:#F8FAFC; text-align:center; font-family:'Chakra Petch',sans-serif; font-size:calc(15px * var(--ir-sub-scale,1)); line-height:1.3; background:rgba(4,10,20,var(--ir-sub-bg,0.84)); border:1px solid rgba(34,211,238,0.28); pointer-events:none; z-index:92; display:none; }
+        body[data-v8-comms-active="true"] #ir-v10-subtitles { display:none !important; }
         .ir-v10-radar { position:fixed; top:50%; left:50%; width:220px; height:220px; transform:translate(-50%,-50%); pointer-events:none; z-index:44; display:none; }
       `;
       document.head.appendChild(st);

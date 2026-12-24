@@ -14,7 +14,9 @@ const HUD_CSS = `
 .ir-v8-hud[data-visible="true"] { display:block; }
 .ir-v8-obj { position:absolute; top:14px; left:18px; max-width:min(360px,28%); padding:10px 14px; background:rgba(8,17,30,0.90); border:1px solid rgba(34,211,238,0.40); border-left:3px solid #F59E0B; clip-path:polygon(0% 0%,calc(100% - 10px) 0%,100% 10px,100% 100%,10px 100%,0% calc(100% - 10px)); }
 .ir-v8-obj-act { font-family:'Orbitron',sans-serif; font-size:12px; font-weight:800; letter-spacing:0.08em; color:#FDE68A; }
-.ir-v8-obj-step { font-size:13px; font-weight:600; color:#F8FAFC; margin-top:3px; line-height:1.25; }
+.ir-v8-obj-step { font-size:13px; font-weight:700; color:#F8FAFC; margin-top:3px; line-height:1.25; }
+.ir-v8-obj-hint { font-size:12px; color:#CBD5E1; margin-top:2px; line-height:1.22; }
+.ir-v8-obj-warn { font-size:12px; font-weight:700; color:#FDE68A; margin-top:4px; }
 .ir-v8-obj-dist { font-size:12px; color:#67E8F9; font-variant-numeric:tabular-nums; margin-top:3px; }
 .ir-v8-comms { position:absolute; top:56px; right:18px; width:min(360px,26.5%); display:none; align-items:flex-start; gap:10px; padding:9px 12px; background:rgba(8,17,30,0.92); border:1px solid rgba(34,211,238,0.46); border-right:3px solid #22D3EE; clip-path:polygon(10px 0%,100% 0%,100% calc(100% - 10px),calc(100% - 10px) 100%,0% 100%,0% 10px); }
 .ir-v8-comms[data-active="true"] { display:flex; }
@@ -38,8 +40,8 @@ const HUD_CSS = `
 .ir-v8-heat-track { position:relative; height:7px; background:rgba(13,10,18,0.92); border:1px solid rgba(242,239,233,0.18); overflow:hidden; }
 .ir-v8-heat-fill { height:100%; width:0%; background:linear-gradient(90deg,#22D3EE 0%,#F59E0B 66%,#F43F5E 100%); transition:width 60ms linear; }
 .ir-v8-heat-track::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 24%,rgba(13,10,18,0.65) 24% 25%); pointer-events:none; }
-.ir-v8-keys { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); padding:3px 12px; border-radius:999px; background:rgba(4,12,24,0.82); border:1px solid rgba(34,211,238,0.32); font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.08em; color:#E2F1F8; white-space:nowrap; transition:opacity 420ms ease-out; }
-.ir-v8-keys[data-idle="true"] { opacity:0.22; }
+.ir-v8-keys { position:absolute; bottom:10px; left:56%; transform:translateX(-50%); padding:4px 14px; border-radius:999px; background:rgba(5,13,24,0.90); border:1px solid rgba(34,211,238,0.48); font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.07em; color:#F2EFE9; white-space:nowrap; transition:opacity 420ms ease-out; }
+.ir-v8-keys[data-idle="true"] { opacity:0.76; }
 `;
 
 function injectStyle() {
@@ -66,7 +68,9 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
   el.innerHTML = `
     <div class="ir-v8-obj" id="ir-v8-obj" aria-live="polite">
       <div class="ir-v8-obj-act" id="ir-v8-obj-act">ACT I · M1 · FIRST LIGHT</div>
-      <div class="ir-v8-obj-step" id="ir-v8-obj-step">Ping Active Sonar [Q] to scan the reef basin</div>
+      <div class="ir-v8-obj-step" id="ir-v8-obj-step">Press [Q] to Ping Sonar</div>
+      <div class="ir-v8-obj-hint" id="ir-v8-obj-hint">Follow the Gold Star &amp; Sonar Trail</div>
+      <div class="ir-v8-obj-warn" id="ir-v8-obj-warn" style="display:none;"></div>
       <div class="ir-v8-obj-dist" id="ir-v8-obj-dist">OUTPOST SOLIS · 88M</div>
     </div>
     <div class="ir-v8-comms" id="ir-v8-comms" data-active="false" role="status" aria-live="polite">
@@ -87,7 +91,7 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       </div>
       <div class="ir-v8-heat-track"><div class="ir-v8-heat-fill" id="ir-v8-heat-fill"></div></div>
     </div>
-    <div class="ir-v8-keys">[M] MAP &middot; [J] JOURNAL &middot; [R] VENT &middot; [C] ANCHOR</div>
+    <div class="ir-v8-keys">[M] MAP &middot; [I] SUIT &middot; [K] REWARDS &middot; [Q] SONAR</div>
   `;
   mountEl.appendChild(el);
 
@@ -99,6 +103,8 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
     obj: el.querySelector('#ir-v8-obj'),
     actEl: el.querySelector('#ir-v8-obj-act'),
     stepEl: el.querySelector('#ir-v8-obj-step'),
+    hintEl: el.querySelector('#ir-v8-obj-hint'),
+    warnEl: el.querySelector('#ir-v8-obj-warn'),
     distEl: el.querySelector('#ir-v8-obj-dist'),
     commsBox: el.querySelector('#ir-v8-comms'),
     commsImg: el.querySelector('#ir-v8-comms-img'),
@@ -135,11 +141,12 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
       if (refs.commsTxt) refs.commsTxt.textContent = text;
       refs.commsBox.style.borderRightColor = accentHex || '#22D3EE';
       refs.commsBox.dataset.active = 'true';
+      if (typeof document !== 'undefined' && document.body?.dataset) document.body.dataset.v8CommsActive = 'true';
       commsRemSec = durationSec;
     },
     update({ guidance = null, player = null, weaponLabel = 'TWIN AUTOCANNON', showObjective = true, keyLabels = null, salvageBank = 0 } = {}) {
       if (keyLabels && refs.keysPill) {
-        const nextK = `[${keyLabels.map || 'M'}] MAP · [${keyLabels.journal || 'J'}] JOURNAL · [${keyLabels.vent || 'R'}] VENT · [${keyLabels.anchor || 'C'}] ANCHOR`;
+        const nextK = `[${keyLabels.map || 'M'}] MAP · [I] SUIT · [K] REWARDS · [Q] SONAR`;
         if (refs.keysPill.textContent !== nextK) refs.keysPill.textContent = nextK;
       }
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -153,12 +160,20 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
         const dVert = Math.round(guidance.verticalDeltaM || 0);
         const dirTag = dVert < -8 ? `▼ ${Math.abs(dVert)}M` : dVert > 8 ? `▲ ${dVert}M` : 'LEVEL';
         const distM = Math.round(guidance.distanceM || 0);
-        const objKey = `${guidance.chapterCode}|${guidance.shortLabel}|${distM}|${dirTag}`;
+        const stepTxt = guidance.plainAction || guidance.shortLabel || '';
+        const hintTxt = guidance.howToHint || '';
+        const warnTxt = guidance.suitWarning || '';
+        const objKey = `${guidance.chapterCode || guidance.badge}|${stepTxt}|${distM}|${dirTag}|${warnTxt}`;
         if (objKey !== lastObjKey) {
           lastObjKey = objKey;
-          if (refs.actEl) refs.actEl.textContent = `${guidance.chapterCode || 'MISSION'} · ${(guidance.chapterTitle || '').toUpperCase()}`;
-          if (refs.stepEl) refs.stepEl.textContent = guidance.shortLabel || '';
-          if (refs.distEl) refs.distEl.textContent = `${distM}M · ${dirTag}`;
+          if (refs.actEl) refs.actEl.textContent = `${guidance.badge || guidance.chapterCode || 'MISSION'} · ${(guidance.title || guidance.chapterTitle || '').toUpperCase()}`;
+          if (refs.stepEl) refs.stepEl.textContent = stepTxt;
+          if (refs.hintEl) refs.hintEl.textContent = hintTxt;
+          if (refs.warnEl) {
+            refs.warnEl.style.display = warnTxt ? 'block' : 'none';
+            refs.warnEl.textContent = warnTxt;
+          }
+          if (refs.distEl) refs.distEl.textContent = `${distM}M · ${guidance.depthCue || dirTag}`;
         }
       }
       if (player) {
@@ -206,6 +221,7 @@ export function createV8DiegeticHud({ mountEl = null } = {}) {
         commsRemSec = Math.max(0, commsRemSec - dt);
         if (commsRemSec <= 0 && refs.commsBox) {
           refs.commsBox.dataset.active = 'false';
+          if (typeof document !== 'undefined' && document.body?.dataset) document.body.dataset.v8CommsActive = 'false';
         }
       }
     },

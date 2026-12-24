@@ -178,6 +178,11 @@ export function applyCombatHit(
     }
   }
 
+  // v12.0 Pressure Hull hyperbolic armor mitigation: armor / (armor + 200) -> linear EHP, never immortal
+  if (target.kind === 'player' && target.armorMitigation > 0) {
+    mult *= 1.0 - clamp(target.armorMitigation, 0, 0.58);
+  }
+
   // Goliath Aegis Reactor Overdrive Surge shield DR + temp shield absorption
   if (target.kind === 'player' && target.overdriveTimer > 0) {
     const od = getOverdriveEffects(target);
@@ -372,10 +377,10 @@ export function findBestLockTarget(shooterPos, aimDir, candidates, maxRangeM = 1
 /**
  * Execute a Harpoon Breach Rip on a staggered tethered target: huge Direct-Core impact + immediate salvage core rip.
  */
-export function executeHarpoonBreachRip(attacker, target, upgrades = null, augMods = null) {
+export function executeHarpoonBreachRip(attacker, target, upgrades = null, augMods = null, v12Mods = null) {
   const spec = MECH_FRAMES[attacker.frameId] || MECH_FRAMES.breaker;
   const winchTier = upgrades?.resonance_winch || 0;
-  const dmgMult = 1.0 + winchTier * 0.09;
+  const dmgMult = v12Mods?.breachDamageMult ?? (1.0 + winchTier * 0.09);
   const rawDamage = spec.harpoon.breachRipBonus * dmgMult;
   const res = applyCombatHit(target, {
     rawDamage,

@@ -9,7 +9,9 @@ import { V8_ORDNANCE_WEAPONS, V8_PRIMARY_WEAPONS } from '../sim/v8_weapon_ballis
 import { HARD_SINKS, WORLD_TIERS, advanceWorldTier, getHardSinkCost } from '../sim/v10_economy_and_endgame.mjs';
 import { createV8BathymetricMap } from './v8_bathymetric_map.mjs';
 import { bindV8JournalAudioButtons, buildV8AudioLogsListHtml, buildV8JournalHtml } from './v8_story_journal.mjs';
-import { bindSuitUpgradeButton, buildSuitUpgradeCardHtml } from './v11_suit_upgrade_panel.mjs';
+import { bindV12HangarEvents, buildV12HangarHtml } from './v12_hangar_advancement_ui.mjs';
+import { bindV12RewardsEvents, buildV12RewardsHubHtml } from './v12_rewards_hub_ui.mjs';
+import { buildV12SideQuestsHtml } from './v12_map_enhancements.mjs';
 import { ModalFocusStack } from './v10_focus_and_gamepad_nav.mjs';
 
 export const V8_DECK_STYLE_ID = 'ironreef-v8-deck-styles';
@@ -27,8 +29,8 @@ const DECK_CSS = `
 .ir-v8-deck-body { flex:1; display:flex; min-height:0; padding:18px 28px; gap:20px; overflow:hidden; }
 .ir-v8-map-left { flex:1.7; display:flex; flex-direction:column; gap:10px; min-width:0; }
 .ir-v8-map-canvas-wrap { flex:1; min-height:320px; position:relative; }
-.ir-v8-bell-bar { display:flex; gap:8px; flex-wrap:wrap; }
-.ir-v8-bell-btn { padding:7px 12px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.05em; cursor:pointer; }
+.ir-v8-bell-bar { display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto; }
+.ir-v8-bell-btn { padding:6px 10px; background:rgba(8,20,36,0.92); border:1px solid rgba(245,158,11,0.55); color:#FDE68A; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; letter-spacing:0.05em; cursor:pointer; white-space:nowrap; }
 .ir-v8-bell-btn:disabled { border-color:rgba(148,163,184,0.45); color:#CBD5E1; cursor:not-allowed; }
 .ir-v8-map-right { flex:1; overflow-y:auto; max-width:420px; display:flex; flex-direction:column; gap:10px; }
 .ir-v8-journal-wrap { display:flex; flex-direction:column; gap:12px; width:100%; overflow-y:auto; }
@@ -63,14 +65,14 @@ const DECK_CSS = `
 .ir-v8-weap-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .ir-v8-weap-card { position:relative; background:rgba(8,18,32,0.92); border:1px solid rgba(148,163,184,0.34); padding:14px 9px 9px; cursor:pointer; text-align:left; color:#E2E8F0; display:flex; flex-direction:column; gap:5px; }
 .ir-v8-weap-card[data-equipped="true"] { border-color:#F59E0B; background:rgba(245,158,11,0.16); box-shadow:0 0 12px rgba(245,158,11,0.18); }
-.ir-v8-eq-badge { display:none; position:absolute; top:0; left:0; padding:1px 6px; background:#F59E0B; color:#09111E; font-family:'Orbitron',sans-serif; font-size:11px; font-weight:900; letter-spacing:0.06em; }
+.ir-v8-eq-badge { display:none; position:absolute; top:0; left:0; padding:1px 6px; background:#F59E0B; color:#09111E; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:900; letter-spacing:0.06em; }
 .ir-v8-weap-card[data-equipped="true"] .ir-v8-eq-badge { display:inline-block; }
 .ir-v8-weap-ico { color:#67E8F9; height:22px; display:flex; align-items:center; }
 .ir-v8-weap-card[data-equipped="true"] .ir-v8-weap-ico { color:#FDE68A; }
 .ir-v8-weap-card strong { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.03em; color:#F8FAFC; }
 .ir-v8-weap-card small { font-size:12px; line-height:1.25; color:#CBD5E1; }
 .ir-v8-livery-row { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-.ir-v8-livery-btn { display:flex; align-items:center; gap:7px; padding:6px 8px; background:rgba(6,14,26,0.9); border:1px solid rgba(148,163,184,0.34); color:#E2E8F0; font-family:'Orbitron',sans-serif; font-size:11.5px; font-weight:700; cursor:pointer; }
+.ir-v8-livery-btn { display:flex; align-items:center; gap:7px; padding:6px 8px; background:rgba(6,14,26,0.9); border:1px solid rgba(148,163,184,0.34); color:#E2E8F0; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:700; cursor:pointer; }
 .ir-v8-livery-btn[data-active="true"] { border-color:#F59E0B; color:#FDE68A; background:rgba(245,158,11,0.16); }
 .ir-v8-liv-dot { width:16px; height:16px; border-radius:2px; border:1px solid rgba(255,255,255,0.45); flex-shrink:0; }
 .ir-v8-stat-row { display:flex; align-items:center; gap:10px; font-size:12px; font-variant-numeric:tabular-nums; margin-bottom:4px; }
@@ -84,6 +86,7 @@ const DECK_CSS = `
 .ir-v8-role-meta { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; font-size:12px; color:#CBD5E1; font-variant-numeric:tabular-nums; }
 .ir-v8-orbit-hint { position:fixed; bottom:18px; right:32px; padding:4px 12px; background:rgba(4,12,24,0.72); border:1px solid rgba(34,211,238,0.32); color:#CBD5E1; font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:0.10em; pointer-events:none; display:none; }
 .ir-v8-deck[data-open="true"][data-tab="hangar"] .ir-v8-orbit-hint { display:block; }
+body[data-v8-deck-open="true"] .ir-hud,body[data-v8-deck-open="true"] #ir-hud,body[data-v8-deck-open="true"] .ir-skills,body[data-v8-deck-open="true"] .ir-depth-rail,body[data-v8-deck-open="true"] #ir-lock-reticle,body[data-v8-deck-open="true"] #ir-aim-reticle,body[data-v8-deck-open="true"] #ir-v12-radar,body[data-v8-deck-open="true"] #ir-v12-wp,body[data-v8-deck-open="true"] #ir-v12-coach,body[data-v8-deck-open="true"] #ir-v12-badges,body[data-v8-deck-open="true"] #ir-v8-obj,body[data-v8-deck-open="true"] #ir-v8-comms,body[data-v8-deck-open="true"] #ir-v8-heat-box,body[data-v8-deck-open="true"] .ir-compass { opacity:0 !important; pointer-events:none !important; visibility:hidden !important; }
 `;
 
 function injectStyle() {
@@ -110,6 +113,7 @@ export function createV8CommandDeck({
   onStartOperation = () => {},
   onStartTraining = () => {},
   onPurchaseSink = () => {}, onUpgradeSuit = () => {}, onSetWorldTier = () => {}, onClose = () => {}, onTabAudio = () => {},
+  v12Handlers = {},
 } = {}) {
   if (typeof document === 'undefined' || !mountEl) {
     return { open: () => {}, close: () => {}, toggle: () => {}, isOpen: () => false, getTab: () => 'map', destroy: () => {} };
@@ -137,11 +141,12 @@ export function createV8CommandDeck({
         <button class="ir-v8-tab" role="tab" data-v8tab="map" type="button">MAP</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="journal" type="button">JOURNAL</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="hangar" type="button">HANGAR</button>
+        <button class="ir-v8-tab" role="tab" data-v8tab="rewards" type="button">REWARDS</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="ops" type="button">OPS</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="mp" type="button">CO-OP &amp; 2V2</button>
         <button class="ir-v8-tab" role="tab" data-v8tab="settings" type="button">SETTINGS</button>
       </div>
-      <button class="ir-v8-close" id="ir-v8-deck-close" type="button">CLOSE &nbsp;<span style="border:1px solid rgba(103,232,249,0.55);padding:1px 6px;border-radius:2px;font-size:11px;">ESC</span></button>
+      <button class="ir-v8-close" id="ir-v8-deck-close" type="button">CLOSE &nbsp;<span style="border:1px solid rgba(103,232,249,0.55);padding:1px 6px;border-radius:2px;font-size:12px;">ESC</span></button>
     </div>
     <div class="ir-v8-deck-body" id="ir-v8-deck-body"></div>
     <div class="ir-v8-orbit-hint" aria-hidden="true">DRAG TO ORBIT MECH</div>
@@ -188,17 +193,21 @@ export function createV8CommandDeck({
     if (activeTab === 'map') {
       const bellsHtml = Object.values(V8_DIVE_BELLS).map((bl) => {
         const ok = unlockedBells.has(bl.id);
-        return `<button class="ir-v8-bell-btn" data-bell-id="${bl.id}" ${ok ? '' : 'disabled'} type="button">${ok ? 'TRAVEL: ' : 'LOCKED: '}${bl.label}</button>`;
+        const shortLbl = bl.label.replace(/^SUBMERGED |^DIVE-BELL /i, '');
+        return `<button class="ir-v8-bell-btn" data-bell-id="${bl.id}" ${ok ? '' : 'disabled'} type="button">${ok ? 'TRAVEL: ' : 'LOCKED: '}${shortLbl}</button>`;
       }).join('');
+      const clearPinHtml = Array.isArray(v8.customWaypoint) ? `<button class="ir-v8-bell-btn" id="ir-v8-clear-pin" type="button" style="border-color:#38BDF8;color:#BAE6FD;">CLEAR PIN</button>` : '';
       bodyEl.innerHTML = `
         <div class="ir-v8-map-left">
           <div class="ir-v8-map-canvas-wrap" id="ir-v8-map-slot"></div>
-          <div class="ir-v8-bell-bar">${bellsHtml}</div>
+          <div class="ir-v8-bell-bar">${bellsHtml}${clearPinHtml}</div>
         </div>
-        <div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>
+        <div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, v12Quests: snap.v12Quests, compactForMap: true })}</div>
       `;
       mapCtrl.mount(bodyEl.querySelector('#ir-v8-map-slot'));
       mapCtrl.render(snap);
+      bodyEl.querySelector('#ir-v8-clear-pin')?.addEventListener('click', () => { onSetWaypoint(null); renderBody(); });
+      for (const qb of bodyEl.querySelectorAll('[data-track-quest]')) qb.addEventListener('click', () => { v12Handlers.onTrackQuest?.(qb.dataset.trackQuest); renderBody(); });
       for (const b of bodyEl.querySelectorAll('[data-bell-id]')) {
         b.addEventListener('click', () => { onFastTravel(b.dataset.bellId); close(); });
       }
@@ -213,8 +222,12 @@ export function createV8CommandDeck({
           <p class="ir-v8-j-sum">${m.summary}</p>
         </div>`;
       }).join('');
-      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>`;
+      bodyEl.innerHTML = `<div class="ir-v8-map-left" style="overflow-y:auto;">${buildV12SideQuestsHtml(snap.v12Quests, v8.suitPressureTier || 1)}${listHtml}</div><div class="ir-v8-map-right">${buildV8JournalHtml({ v8Campaign: v8, searchQuery: journalSearch, activeLogKey })}</div>`;
+      for (const qb of bodyEl.querySelectorAll('[data-track-quest]')) qb.addEventListener('click', () => { v12Handlers.onTrackQuest?.(qb.dataset.trackQuest); renderBody(); });
       bindV8JournalAudioButtons(bodyEl, (k, meta) => { activeLogKey = activeLogKey === k ? null : k; onPlayAudioLog(k, meta); refreshJournalLogsInPlace(journalSearch); }, refreshJournalLogsInPlace);
+    } else if (activeTab === 'rewards') {
+      bodyEl.innerHTML = buildV12RewardsHubHtml(snap);
+      bindV12RewardsEvents(bodyEl, { ...v12Handlers, onReturnDryDock: () => { onFastTravel('dry_dock_hub'); close(); }, rerender: renderBody });
     } else if (activeTab === 'ops') {
       const ops = [
         ['op_1_sunlit_shelf', 'OP 01 · REEF RECLAMATION', 'Guided Sunlit Shelf raid & Cartel Interceptor'],
@@ -251,68 +264,21 @@ export function createV8CommandDeck({
       bodyEl.querySelector('[data-wt-ascend]')?.addEventListener('click', () => { onSetWorldTier(advanceWorldTier(curTier, Boolean(v8.campaignCompleted))); renderBody(); });
       for (const b of bodyEl.querySelectorAll('[data-sink-id]')) b.addEventListener('click', () => { onPurchaseSink(b.dataset.sinkId); renderBody(); });
     } else if (activeTab === 'hangar') {
-      const frameId = snap.selectedFrameId || 'breaker';
-      const eq = snap.equippedWeapons || { primary: 'twin_autocannon', ordnance: 'acoustic_torpedo' };
-      const pWeap = V8_PRIMARY_WEAPONS[eq.primary] || V8_PRIMARY_WEAPONS.twin_autocannon;
-      const oWeap = V8_ORDNANCE_WEAPONS[eq.ordnance] || V8_ORDNANCE_WEAPONS.acoustic_torpedo;
-      const ico = (id) => id === 'thermal_plasma_lance' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h24l8-3-8-3H2v6z"/><path d="M6 12h16"/></svg>' : id === 'rail_flechette' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h32M4 5h16M4 11h16"/><circle cx="32" cy="8" r="2"/></svg>' : id === 'acoustic_torpedo' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h20l8 3-8 3H4V5z"/><path d="M2 3l3 2M2 13l3-2"/></svg>' : id === 'depth_charge_mortar' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="10" y="3" width="16" height="10" rx="2"/><path d="M6 8h4M26 8h4M15 3v10M21 3v10"/></svg>' : id === 'emp_shock_mine' ? '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="8" r="5"/><path d="M18 1v2M18 13v2M11 8h-3M28 8h-3M13 3l2 2M21 11l2 2M13 13l2-2M21 5l2-2"/></svg>' : '<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="16" height="8"/><path d="M18 6h14M18 10h14"/></svg>';
-      const roleMap = { breaker: ['ASSAULT BREAKER', 'Balanced harpoon brawler · Dual-dart rapid cooling'], goliath: ['AEGIS GOLIATH', 'Heavy siege juggernaut · Reinforced thermal bulwark'], specter: ['SPECTER RECON', 'High-agility interceptor · Extended slingshot & lock'] };
-      const [roleTitle, roleDesc] = roleMap[frameId] || roleMap.breaker;
-      bodyEl.innerHTML = `
-        <div class="ir-v8-hangar-pane">
-          <div class="ir-v8-frame-row">
-            ${['breaker', 'goliath', 'specter'].map((fid) => `<button class="ir-v8-pill" data-frame="${fid}" data-active="${frameId === fid}" type="button">${fid.toUpperCase()}</button>`).join('')}
-          </div>
-          <div class="ir-v8-j-card">
-            <div class="ir-v8-j-sub">PRIMARY ARM</div>
-            <div class="ir-v8-weap-grid">
-              ${Object.values(V8_PRIMARY_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="primary" data-wid="${w.id}" data-equipped="${eq.primary === w.id}" type="button"><span class="ir-v8-eq-badge">EQUIPPED</span><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
-            </div>
-          </div>
-          <div class="ir-v8-j-card">
-            <div class="ir-v8-j-sub">ORDNANCE POD</div>
-            <div class="ir-v8-weap-grid">
-              ${Object.values(V8_ORDNANCE_WEAPONS).map((w) => `<button class="ir-v8-weap-card" data-slot="ordnance" data-wid="${w.id}" data-equipped="${eq.ordnance === w.id}" type="button"><span class="ir-v8-eq-badge">EQUIPPED</span><div class="ir-v8-weap-ico">${ico(w.id)}</div><strong>${w.label}</strong><small>${w.shortDesc}</small></button>`).join('')}
-            </div>
-          </div>
-          <div class="ir-v8-j-card">
-            <div class="ir-v8-j-sub">CHASSIS LIVERY</div>
-            <div class="ir-v8-livery-row">
-              ${Object.values(MECH_LIVERIES).slice(0, 6).map((lv) => `<button class="ir-v8-livery-btn" data-livery="${lv.id}" data-active="${(snap.selectedLiveryId || 'pelagic_standard') === lv.id}" type="button"><span class="ir-v8-liv-dot" style="background:linear-gradient(135deg,${lv.swatchHex || '#64748b'} 50%,${lv.accentHex || '#22d3ee'} 50%);"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${lv.label.toUpperCase()}</span></button>`).join('')}
-            </div>
-          </div>
-          ${buildSuitUpgradeCardHtml({ suitPressureTier: v8.suitPressureTier || 1, frameBonusM: (frameId === 'goliath' ? 100 : 0) + (v8.ratedDepthBonusM || 0) + ((snap.profile?.upgrades?.pressure_hull || 0) * 95), salvageBank: v8.salvage || 0 })}
-          <div class="ir-v8-j-card">
-            ${[['DAMAGE', pWeap.stats.damage], ['HEAT COOL', pWeap.stats.cooling], ['STAGGER', pWeap.stats.stagger], ['BLAST', oWeap.stats.blast]].map(([k, val]) => `<div class="ir-v8-stat-row"><span class="ir-v8-stat-lbl">${k}</span><div class="ir-v8-stat-track"><div class="ir-v8-stat-fill" style="width:${val}%"></div></div><span>${val}%</span></div>`).join('')}
-          </div>
-          <div class="ir-v8-role-card">
-            <div class="ir-v8-j-sub" style="margin-bottom:4px;">${roleTitle}</div>
-            <div style="font-size:12px;color:#E2E8F0;margin-bottom:8px;">${roleDesc}</div>
-            <div class="ir-v8-role-meta">
-              <span>SALVAGE: ${(v8.salvage || 0)} CR</span>
-              <span>POIS: ${(v8.discoveredPoiIds || ['poi_dry_dock']).length}/15</span>
-              <span>MISSIONS: ${(v8.completedMissionIds || []).length}/6</span>
-              <span>BELLS: ${(v8.unlockedDiveBellIds || ['dry_dock_hub']).length}/4</span>
-            </div>
-          </div>
-        </div>
-      `;
-      for (const b of bodyEl.querySelectorAll('[data-frame]')) {
-        b.addEventListener('click', () => { onSelectFrame(b.dataset.frame); renderBody(); });
-      }
-      for (const b of bodyEl.querySelectorAll('[data-wid]')) {
-        b.addEventListener('click', () => { onEquipWeapon(b.dataset.slot, b.dataset.wid); renderBody(); });
-      }
-      for (const b of bodyEl.querySelectorAll('[data-livery]')) b.addEventListener('click', () => { onSelectLivery(b.dataset.livery); renderBody(); });
-      bindSuitUpgradeButton(bodyEl, () => { onUpgradeSuit(); renderBody(); });
+      bodyEl.innerHTML = buildV12HangarHtml(snap);
+      bindV12HangarEvents(bodyEl, {
+        ...v12Handlers,
+        onSelectFrame, onEquipWeapon, onSelectLivery, onUpgradeSuit,
+        rerender: renderBody,
+      });
     }
   }
 
   function open(tab = 'map') {
     opened = true;
-    activeTab = tab === 'hangar' || tab === 'journal' || tab === 'ops' ? tab : 'map';
+    activeTab = ['hangar', 'journal', 'ops', 'rewards'].includes(tab) ? tab : 'map';
     el.dataset.open = 'true';
     el.dataset.tab = activeTab;
+    document.body.dataset.v8DeckOpen = 'true';
     syncTabButtons();
     renderBody();
     focusStack.push('v8_deck', el, close);
@@ -322,6 +288,7 @@ export function createV8CommandDeck({
     if (!opened) return;
     opened = false;
     el.dataset.open = 'false';
+    document.body.dataset.v8DeckOpen = 'false';
     focusStack.pop('v8_deck');
     onClose();
   }

@@ -199,7 +199,7 @@ export function createAAARenderPipeline({
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = typeof THREE.AgXToneMapping === 'number' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = preset.exposure;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -368,12 +368,14 @@ export function createAAARenderPipeline({
     scene.fog.density = p.fogDensity;
     renderer.toneMappingExposure = p.exposure;
 
-    const freshEnv = new THREE.Scene();
-    freshEnv.add(skyMesh.clone());
-    const nextRT = pmrem.fromScene(freshEnv, 0.02);
-    scene.environment = nextRT.texture;
-    envRT.dispose();
-    envRT = nextRT;
+    if (!scene.userData._v12RealHdriActive) {
+      const freshEnv = new THREE.Scene();
+      freshEnv.add(skyMesh.clone());
+      const nextRT = pmrem.fromScene(freshEnv, 0.02);
+      scene.environment = nextRT.texture;
+      envRT.dispose();
+      envRT = nextRT;
+    }
   }
 
   window.addEventListener('resize', () => {
@@ -394,7 +396,7 @@ export function createAAARenderPipeline({
     ultra: { dpr: maxNativeDpr, sao: Boolean(saoPass), bloom: true },
     high: { dpr: Math.min(maxNativeDpr, 1.75), sao: false, bloom: true },
     balanced: { dpr: Math.min(maxNativeDpr, 1.35), sao: false, bloom: true },
-    performance: { dpr: 1.0, sao: false, bloom: false },
+    performance: { dpr: 1.0, sao: false, bloom: true },
   };
   const TIER_ORDER = ['ultra', 'high', 'balanced', 'performance'];
   let qualityMode = 'auto';
@@ -412,7 +414,7 @@ export function createAAARenderPipeline({
     composer.setSize(w, h);
     finishPass.uniforms.uResolution.value.set(w * spec.dpr, h * spec.dpr);
     if (saoPass) saoPass.enabled = spec.sao;
-    bloomPass.enabled = spec.bloom;
+    bloomPass.enabled = true;
   }
 
   function setQualityTier(modeOrTier = 'auto') {
@@ -465,11 +467,11 @@ export function createAAARenderPipeline({
     },
     getPerfSnapshot(fps = Math.round(1000 / Math.max(emaFrameMs, 1)), p95FrameMs = +emaFrameMs.toFixed(2)) {
       return {
-        rendererBackend: 'WebGL2-AgX-PMREM-NaNSafe',
+        rendererBackend: 'WebGL2-ACESFilmic-HDRI-GTAO-Bloom',
         qualityTier: activeTier,
         anisotropy: renderer.capabilities.getMaxAnisotropy(),
         shadowMapEnabled: renderer.shadowMap.enabled,
-        toneMapping: 'AgX',
+        toneMapping: 'ACESFilmic',
         pixelRatio: renderer.getPixelRatio(),
         fps,
         p95FrameMs,
@@ -810,7 +812,7 @@ export function createOpenWorldTerrain(scene, renderer, {
 
          vec3 cliffSample = uCliffCol;
          if (uHasCliffTex > 0.5) {
-           vec3 bf = pow(abs(vTerrainWNrm), vec3(4.0));
+           vec3 bf = pow(max(abs(vTerrainWNrm), vec3(0.0001)), vec3(4.0));
            bf /= max(bf.x + bf.y + bf.z, 1e-4);
            vec3 cx = texture2D(uCliffTex, vTerrainWPos.zy * 0.11).rgb;
            vec3 cy = texture2D(uCliffTex, vTerrainWPos.xz * 0.11).rgb;
@@ -1918,7 +1920,7 @@ export function installInternalBrowserPlayBridge({
       b.id = id;
       b.textContent = label;
       b.style.cssText =
-        'padding:7px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:rgba(11,15,25,0.88);color:#e0f2fe;font-size:11px;font-weight:700;cursor:pointer;text-align:left;';
+        'padding:7px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:rgba(11,15,25,0.88);color:#e0f2fe;font-size:12px;font-weight:700;cursor:pointer;text-align:left;';
       b.addEventListener('click', () => { b.textContent = label + ' ...'; Promise.resolve(fn()).finally(() => { b.textContent = label + ' [OK]'; }); });
       dock.appendChild(b);
     };

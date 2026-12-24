@@ -227,10 +227,16 @@ export function updateV7ReefFish(fishState, floatingOrigin, worldSeed, elapsedSe
     const dxF = sx - focusWorldX;
     const dzF = sz - focusWorldZ;
     const distF = Math.hypot(dxF, dzF);
-    if (distF < 13.5) {
-      const push = 13.5 / Math.max(distF, 0.01);
-      sx = focusWorldX + (distF > 0.01 ? dxF * push : 13.5);
-      sz = focusWorldZ + (distF > 0.01 ? dzF * push : 0);
+    if (distF < 18.0) {
+      const tAvoid = Math.max(0, Math.min(1, (18.0 - distF) / 6.5));
+      const smoothAvoid = tAvoid * tAvoid * (3 - 2 * tAvoid);
+      const pushDist = 13.5 - distF;
+      if (pushDist > 0) {
+        const inv = 1 / Math.max(distF, 0.01);
+        const shift = pushDist * (0.45 + 0.55 * smoothAvoid);
+        sx += (distF > 0.01 ? dxF * inv : 1) * shift;
+        sz += (distF > 0.01 ? dzF * inv : 0) * shift;
+      }
     }
     const groundY = sampleSeabedHeight(sx, sz, worldSeed);
     const desiredY = Math.min(-4.5, Math.max(groundY + 3.2, sc.depthOffset + f.localY + Math.sin(elapsedSec * 1.4 + f.localAngle) * 1.2));

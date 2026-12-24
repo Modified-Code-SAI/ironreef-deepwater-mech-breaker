@@ -79,6 +79,7 @@ import {
   splitSettingsAndProfile,
 } from '../sim/v10_save_manager.mjs';
 import { computePolynomialUpgradeCost } from '../sim/v10_economy_and_endgame.mjs';
+import { normalizeCoreUpgrades, normalizeFrameMasteryXp } from '../sim/v12_mech_advancements.mjs';
 import { normalizeV8SaveState } from '../sim/v8_loadouts_and_save.mjs';
 
 const { MATCH_MODES, MECH_FRAMES, SALVAGE_UPGRADES } = SimConstants;
@@ -202,8 +203,11 @@ const DEFAULT_PROFILE = Object.freeze({
   upgrades: {
     pressure_hull: 0,
     cavitation_jets: 0,
+    weapon_core: 0,
     resonance_winch: 0,
+    sonar_optics: 0,
   },
+  frameMasteryXp: { breaker: 0, goliath: 0, specter: 0 },
   unlockedMods: {},
   equippedModByFrame: {
     breaker: null,
@@ -384,11 +388,8 @@ export function loadIronreefProfile() {
       unlockedLiveries: validLiveries,
       completedOperations,
       bestGrades,
-      upgrades: {
-        pressure_hull: Math.max(0, Math.min(4, Number(parsed?.upgrades?.pressure_hull) || 0)),
-        cavitation_jets: Math.max(0, Math.min(4, Number(parsed?.upgrades?.cavitation_jets) || 0)),
-        resonance_winch: Math.max(0, Math.min(4, Number(parsed?.upgrades?.resonance_winch) || 0)),
-      },
+      upgrades: normalizeCoreUpgrades(parsed?.upgrades),
+      frameMasteryXp: normalizeFrameMasteryXp(parsed?.frameMasteryXp),
       unlockedMods: parsedMods,
       equippedModByFrame,
       unlockedCodex: validCodex,
@@ -716,7 +717,7 @@ export function createIronreefUI({
       }
       .ir-kicker {
         font-family: 'Orbitron', sans-serif;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.24em;
         color: #22D3EE;
@@ -827,7 +828,7 @@ export function createIronreefUI({
       .ir-mech-card-lbl {
         padding: 3px 6px;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-align: center;
@@ -853,7 +854,7 @@ export function createIronreefUI({
         grid-template-columns: 62px 1fr 34px;
         align-items: center;
         gap: 8px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         color: #94A3B8;
@@ -883,7 +884,7 @@ export function createIronreefUI({
         border: 1px solid rgba(34, 211, 238, 0.20);
       }
       .ir-upgrade-name {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.06em;
         color: #E2F1F8;
@@ -910,7 +911,7 @@ export function createIronreefUI({
         border: 1px solid #22D3EE;
         color: #22D3EE;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
       }
@@ -939,7 +940,7 @@ export function createIronreefUI({
         border: 1px solid rgba(34, 211, 238, 0.22);
         color: #94A3B8;
         font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.05em;
         text-align: center;
@@ -955,10 +956,10 @@ export function createIronreefUI({
       }
       .ir-contract-bonus {
         color: #F59E0B;
-        font-size: 9px;
+        font-size: 12px;
       }
       .ir-mod-desc {
-        font-size: 10px;
+        font-size: 12px;
         color: #94A3B8;
         letter-spacing: 0.03em;
         margin-top: 1px;
@@ -980,7 +981,7 @@ export function createIronreefUI({
         justify-content: space-between;
         gap: 6px;
         font-family: 'Orbitron', sans-serif;
-        font-size: 9.5px;
+        font-size: 12px;
         font-weight: 700;
         color: #94A3B8;
       }
@@ -989,7 +990,7 @@ export function createIronreefUI({
         background: rgba(15, 23, 42, 0.88);
         border: 1px solid rgba(34, 211, 238, 0.42);
         font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.1em;
         color: #22D3EE;
@@ -1013,7 +1014,7 @@ export function createIronreefUI({
         border: 1px solid rgba(34, 211, 238, 0.32);
         color: #E2F1F8;
         font-family: 'Chakra Petch', sans-serif;
-        font-size: 11px;
+        font-size: 12px;
         outline: none;
       }
       .ir-opt-scroll {
@@ -1038,7 +1039,7 @@ export function createIronreefUI({
         align-items: center;
         justify-content: space-between;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         color: #E2F1F8;
@@ -1095,14 +1096,14 @@ export function createIronreefUI({
       }
       .ir-codex-title {
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         color: #22D3EE;
         margin-bottom: 3px;
       }
       .ir-codex-text {
-        font-size: 11px;
+        font-size: 12px;
         line-height: 1.35;
         color: #CBD5E1;
       }
@@ -1119,7 +1120,7 @@ export function createIronreefUI({
         border: 1px solid rgba(255, 255, 255, 0.18);
         color: #94A3B8;
         font-family: 'Orbitron', sans-serif;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         transform: skewX(-4deg);
@@ -1177,7 +1178,7 @@ export function createIronreefUI({
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.06em;
         padding: 3px 4px;
@@ -1198,7 +1199,7 @@ export function createIronreefUI({
       .ir-ctrl-row {
         display: flex;
         justify-content: space-between;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.06em;
       }
@@ -1242,7 +1243,7 @@ export function createIronreefUI({
         left: 50%;
         transform: translateX(-50%);
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.1em;
         color: #22D3EE;
@@ -1276,10 +1277,10 @@ export function createIronreefUI({
         text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
       }
       .ir-score-alpha { color: #22D3EE; }
-      .ir-score-bravo { color: #F59E0B; font-size: 11px; }
+      .ir-score-bravo { color: #F59E0B; font-size: 12px; }
       .ir-cargo-tag {
         color: #FBBF24;
-        font-size: 10px;
+        font-size: 12px;
         letter-spacing: 0.06em;
       }
       .ir-reinforce-pips {
@@ -1294,11 +1295,11 @@ export function createIronreefUI({
         justify-content: space-between;
         min-height: 12px;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
       }
-      .ir-net-tag { color: #94A3B8; font-size: 10px; }
+      .ir-net-tag { color: #94A3B8; font-size: 12px; }
 
       /* Slim Contextual Boss Bar (hidden unless bossHud active; anchored below compass with dark chamfered glass backing) */
       .ir-boss-bar {
@@ -1322,7 +1323,7 @@ export function createIronreefUI({
         border-left: 2px solid #EF4444;
         clip-path: polygon(0% 0%, calc(100% - 7px) 0%, 100% 7px, 100% 100%, 7px 100%, 0% calc(100% - 7px));
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 900;
         letter-spacing: 0.14em;
         color: #FCA5A5;
@@ -1388,7 +1389,7 @@ export function createIronreefUI({
         transform: translateX(-50%);
         white-space: nowrap;
         font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.08em;
         color: #E2F1F8;
@@ -1488,7 +1489,7 @@ export function createIronreefUI({
       }
       .ir-depth-val {
         font-family: 'Orbitron', sans-serif;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.05em;
         color: #22D3EE;
@@ -1530,7 +1531,7 @@ export function createIronreefUI({
         bottom: 2px;
         right: 4px;
         font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 700;
         color: #F59E0B;
       }
@@ -1634,7 +1635,7 @@ export function createIronreefUI({
         border-left: 3px solid #22D3EE;
         color: #E0F2FE;
         font-family: 'Orbitron', sans-serif;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.10em;
         transform: skewX(-4deg);
@@ -1657,7 +1658,7 @@ export function createIronreefUI({
         border: 1px solid rgba(34, 211, 238, 0.22);
         color: #94A3B8;
         font-family: 'Orbitron', sans-serif;
-        font-size: 9px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.04em;
         text-align: center;
@@ -1669,7 +1670,7 @@ export function createIronreefUI({
         color: #FFFFFF;
       }
       .ir-op-sub {
-        font-size: 10px;
+        font-size: 12px;
         color: #94A3B8;
         letter-spacing: 0.04em;
         display: flex;
@@ -1689,7 +1690,7 @@ export function createIronreefUI({
         border: 1px solid rgba(255, 255, 255, 0.16);
         color: #CBD5E1;
         font-family: 'Orbitron', sans-serif;
-        font-size: 8.5px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.04em;
         display: flex;
@@ -1715,7 +1716,7 @@ export function createIronreefUI({
         align-items: center;
         justify-content: space-between;
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.10em;
         color: #38BDF8;
@@ -1750,7 +1751,7 @@ export function createIronreefUI({
       /* Auto-fading Contextual Prompt & Handler Vane Radio Callout (shared single slot, <= 5 words) */
       .ir-ctx-prompt {
         position: fixed;
-        bottom: 106px;
+        bottom: 84px;
         left: 50%;
         transform: translateX(-50%) skewX(-4deg);
         padding: 5px 14px;
@@ -1780,7 +1781,7 @@ export function createIronreefUI({
         background: rgba(7, 11, 18, 0.78);
         border: 1px solid rgba(34, 211, 238, 0.25);
         font-family: 'Orbitron', sans-serif;
-        font-size: 10px;
+        font-size: 12px;
         font-weight: 700;
         color: #94A3B8;
       }
@@ -1860,12 +1861,14 @@ export function createIronreefUI({
           <div class="ir-hull-trail" id="ir-hull-trail"></div>
           <div class="ir-hull-fill" id="ir-hull-fill"></div>
         </div>
+        <span id="ir-hull-num" style="font-family:Orbitron,sans-serif;font-size:12px;font-weight:700;color:#E2F1F8;font-variant-numeric:tabular-nums;min-width:36px;text-align:right;">1000</span>
       </div>
       <div style="display:flex;align-items:center;gap:6px;width:100%;">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" aria-hidden="true" style="flex-shrink:0;"><polygon points="13,2 5,13 11,13 10,22 19,10 13,10"/></svg>
         <div class="ir-cap-shell" style="flex:0.86;">
           <div class="ir-cap-fill" id="ir-cap-fill"></div>
         </div>
+        <span id="ir-cap-num" style="font-family:Orbitron,sans-serif;font-size:12px;font-weight:700;color:#FDE68A;font-variant-numeric:tabular-nums;min-width:36px;text-align:right;">100%</span>
       </div>
     </div>
 
@@ -1957,7 +1960,7 @@ export function createIronreefUI({
           </div>
           <div class="ir-upgrade-list" id="ir-upgrade-list"></div>
           <div id="ir-frame-mod-row" style="display:flex;flex-direction:column;gap:4px;"></div>
-          <div class="ir-kicker" style="font-size:9px;margin-top:0;">EXPEDITION CONTRACT</div>
+          <div class="ir-kicker" style="font-size:12px;margin-top:0;">EXPEDITION CONTRACT</div>
           <div class="ir-contract-grid" id="ir-contract-grid"></div>
         </div>
         <div class="ir-codex-panel" id="ir-codex-panel"></div>
@@ -1984,7 +1987,7 @@ export function createIronreefUI({
         <span class="ir-kicker">SERVERLESS P2P LINK</span>
         <div style="display:flex;align-items:center;gap:5px;">
           <span class="ir-ice-pill" id="ir-ice-status-pill" data-state="OFFLINE">OFFLINE</span>
-          <span class="ir-kicker" id="ir-room-transport-tag" style="display:none;color:#94A3B8;font-size:9px;">OFFLINE</span>
+          <span class="ir-kicker" id="ir-room-transport-tag" style="display:none;color:#94A3B8;font-size:12px;">OFFLINE</span>
         </div>
       </div>
       <div class="ir-subtitle">ONLINE ROOM</div>
@@ -1996,7 +1999,7 @@ export function createIronreefUI({
       <button class="ir-btn" data-primary="true" id="ir-host-copy-btn"><span>HOST &amp; COPY</span><span>+</span></button>
       <div class="ir-code-badge" id="ir-room-code-badge" style="display:none;">
         <span id="ir-room-code-text">----</span>
-        <span id="ir-room-ping-badge" style="font-size:11px;letter-spacing:0.1em;color:#22D3EE;">HOST</span>
+        <span id="ir-room-ping-badge" style="font-size:12px;letter-spacing:0.1em;color:#22D3EE;">HOST</span>
       </div>
       <button class="ir-btn ir-btn-sm" id="ir-copy-invite-btn" style="display:none;"><span>COPY INVITE LINK</span><span>URL</span></button>
       <div class="ir-code-row">
@@ -2109,7 +2112,7 @@ export function createIronreefUI({
       <div class="ir-grade-row">
         <div>
           <div class="ir-title" id="ir-res-title" style="font-size:34px;margin-bottom:2px;">VICTORY</div>
-          <div class="ir-kicker" id="ir-res-op" style="color:#94A3B8;font-size:10px;">OP 01 · REEF RECLAMATION</div>
+          <div class="ir-kicker" id="ir-res-op" style="color:#94A3B8;font-size:12px;">OP 01 · REEF RECLAMATION</div>
         </div>
         <div class="ir-grade-medal" id="ir-res-grade" data-grade="A">A</div>
       </div>
@@ -3639,9 +3642,16 @@ export function createIronreefUI({
       return profile.salvageBank;
     },
 
-    applySinkPurchase(salvageBank, sinkInventory) {
+    applySinkPurchase(salvageBank, sinkInventory, v12Patch = null) {
       if (salvageBank != null && Number.isFinite(Number(salvageBank))) profile.salvageBank = Math.max(0, Math.round(Number(salvageBank)));
       if (sinkInventory && typeof sinkInventory === 'object') profile.sinkInventory = { ...sinkInventory };
+      if (v12Patch && typeof v12Patch === 'object') {
+        if (v12Patch.upgrades) profile.upgrades = normalizeCoreUpgrades(v12Patch.upgrades);
+        if (v12Patch.frameMasteryXp) profile.frameMasteryXp = normalizeFrameMasteryXp(v12Patch.frameMasteryXp);
+        if (v12Patch.unlockedMods) profile.unlockedMods = { ...v12Patch.unlockedMods };
+        if (v12Patch.equippedModByFrame) profile.equippedModByFrame = { ...v12Patch.equippedModByFrame };
+        if (Array.isArray(v12Patch.unlockedLiveries)) profile.unlockedLiveries = Array.from(new Set(v12Patch.unlockedLiveries));
+      }
       saveIronreefProfile(profile);
       renderTitleOperationPill();
       renderMechBay();
@@ -3728,7 +3738,9 @@ export function createIronreefUI({
       const c = hudEl._c || (hudEl._c = {
         hullFill: hudEl.querySelector('#ir-hull-fill'),
         hullTrail: hudEl.querySelector('#ir-hull-trail'),
+        hullNum: hudEl.querySelector('#ir-hull-num'),
         capFill: hudEl.querySelector('#ir-cap-fill'),
+        capNum: hudEl.querySelector('#ir-cap-num'),
         alphaEl: hudEl.querySelector('#ir-score-alpha'),
         bravoEl: hudEl.querySelector('#ir-score-bravo'),
         cargoEl: hudEl.querySelector('#ir-cargo-val'),
@@ -3756,8 +3768,9 @@ export function createIronreefUI({
 
       // 1. Hull Bar + 450ms white delayed lag-damage trail + Capacitor Bar
       const hpPct = Math.max(0, Math.min(100, (player.hp / Math.max(player.maxHp, 1)) * 100));
-      const { hullFill, hullTrail } = c;
+      const { hullFill, hullTrail, hullNum, capNum } = c;
       hullFill.style.width = `${hpPct.toFixed(1)}%`;
+      if (hullNum) hullNum.textContent = String(Math.max(0, Math.round(player.hp)));
       hullFill.dataset.low = String(hpPct < 28);
       if (hpPct < lastHpPct) {
         if (trailTimer) clearTimeout(trailTimer);
@@ -3772,16 +3785,21 @@ export function createIronreefUI({
       const spec = MECH_FRAMES[player.frameId] || MECH_FRAMES.breaker;
       const capPct = Math.max(0, Math.min(100, (player.capacitor / Math.max(spec.maxCapacitor, 1)) * 100));
       c.capFill.style.width = `${capPct.toFixed(1)}%`;
+      if (capNum) capNum.textContent = `${Math.round(capPct)}%`;
 
       // 2. Compact Salvage Score + Unbanked Cargo + 3 Inline SVG Reinforcement Pips
       const { alphaEl, bravoEl, cargoEl } = c;
       const targetSalvage = state.targetSalvage || MATCH_MODES[state.mode]?.targetSalvage || 2200;
       const isEndless = state.operationId === 'endless_abyss';
+      const bankCr = Math.max(0, Math.round(Number(profile?.salvageBank) || 0));
+      const carriedCr = Math.max(0, Math.round(Number(player?.carriedSalvage) || 0));
       alphaEl.textContent = isEndless
         ? `TIER ${state.threatTier || 1} · ${Math.round(state.teamScores?.alpha || 0)} CR`
         : state.mode === 'pvpve_2v2'
           ? `ALPHA ${Math.round(state.teamScores?.alpha || 0)}/${targetSalvage}`
-          : `VITALS · ${Math.round(state.teamScores?.alpha || 0)} CR`;
+          : state.v8Campaign?.active
+            ? carriedCr > 0 ? `BANK ${bankCr} · +${carriedCr} CR` : `BANK ${bankCr} CR`
+            : `VITALS · ${Math.round(state.teamScores?.alpha || 0)} CR`;
       if (state.mode === 'pvpve_2v2') {
         bravoEl.style.display = 'inline';
         bravoEl.textContent = `BRV ${Math.round(state.teamScores?.bravo || 0)}`;

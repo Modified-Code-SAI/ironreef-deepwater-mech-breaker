@@ -610,7 +610,7 @@ export function createAAANeoDarkHUD({
     .aaa-hp-fill { position:absolute; inset:0; width:100%; background:linear-gradient(90deg,#10b981,#34d399); transition:width 0.08s linear; }
     .aaa-hotbar { position:fixed; bottom:22px; right:22px; display:flex; gap:8px; }
     .aaa-slot { position:relative; width:50px; height:50px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#f8fafc; }
-    .aaa-slot-key { position:absolute; top:3px; left:6px; font-size:9px; font-weight:700; color:#fbbf24; }
+    .aaa-slot-key { position:absolute; top:3px; left:6px; font-size:12px; font-weight:700; color:#fbbf24; }
     .aaa-slot-cd { position:absolute; inset:0; background:rgba(8,11,18,0.86); display:none; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#f8fafc; }
     .aaa-left-blade { position:fixed; inset:0 auto 0 0; width:min(360px,34vw); background:linear-gradient(90deg,rgba(7,10,17,0.92) 0%,rgba(7,10,17,0.72) 82%,transparent 100%); display:flex; flex-direction:column; justify-content:center; padding:36px 32px; pointer-events:auto; z-index:40; }
     .aaa-btn { pointer-events:auto; cursor:pointer; padding:12px 24px; border:0; border-left:4px solid #fef08a; background:linear-gradient(135deg,#f59e0b,#d97706); color:#090d16; font-family:'Russo One',sans-serif; font-size:14px; letter-spacing:0.1em; text-transform:uppercase; clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%); transition:transform 0.12s ease; text-align:left; }
@@ -651,7 +651,7 @@ export function createAAANeoDarkHUD({
   const attract = document.createElement('div');
   attract.className = 'aaa-left-blade';
   attract.innerHTML = `
-    <div style="font-size:11px;letter-spacing:0.22em;color:#fbbf24;font-weight:700;margin-bottom:8px;">${subtitle}</div>
+    <div style="font-size:12px;letter-spacing:0.22em;color:#fbbf24;font-weight:700;margin-bottom:8px;">${subtitle}</div>
     <div style="font-family:'Russo One',sans-serif;font-size:38px;letter-spacing:0.05em;line-height:1.05;margin-bottom:24px;">${title}</div>
     <button class="aaa-btn" id="aaa-start-btn">PLAY</button>
   `;
@@ -663,14 +663,14 @@ export function createAAANeoDarkHUD({
   settings.style.display = 'none';
   settings.innerHTML = `
     <div style="font-family:'Russo One',sans-serif;font-size:20px;letter-spacing:0.08em;margin-bottom:18px;">PAUSED</div>
-    <label style="display:block;font-size:11px;letter-spacing:0.1em;color:#cbd5e1;margin-bottom:6px;">QUALITY</label>
+    <label style="display:block;font-size:12px;letter-spacing:0.1em;color:#cbd5e1;margin-bottom:6px;">QUALITY</label>
     <select id="aaa-qual-sel" style="width:100%;padding:9px 10px;background:#0f172a;color:#f8fafc;border:1px solid rgba(245,158,11,0.45);font-family:'Chakra Petch',sans-serif;margin-bottom:16px;">
       <option value="auto">AUTO 60 FPS</option>
       <option value="ultra">ULTRA</option>
       <option value="high">HIGH</option>
       <option value="performance">PERFORMANCE</option>
     </select>
-    <label style="display:block;font-size:11px;letter-spacing:0.1em;color:#cbd5e1;margin-bottom:6px;">AUDIO</label>
+    <label style="display:block;font-size:12px;letter-spacing:0.1em;color:#cbd5e1;margin-bottom:6px;">AUDIO</label>
     <input id="aaa-vol-rng" type="range" min="0" max="100" value="85" style="width:100%;accent-color:#f59e0b;background:#1e293b;margin-bottom:22px;" />
     <div style="display:flex;flex-direction:column;gap:10px;">
       <button class="aaa-btn" id="aaa-resume-btn">RESUME</button>
@@ -769,7 +769,7 @@ export function createFighterPortraitStrip(fighters = []) {
     valEl.textContent = f.valueText || '0%';
 
     const nameEl = document.createElement('div');
-    nameEl.style.cssText = 'font-size:11px;font-weight:800;letter-spacing:0.07em;color:#cbd5e1;text-transform:uppercase;margin-top:4px;';
+    nameEl.style.cssText = 'font-size:12px;font-weight:800;letter-spacing:0.07em;color:#cbd5e1;text-transform:uppercase;margin-top:4px;';
     nameEl.textContent = cleanName;
 
     const stocksEl = document.createElement('div');

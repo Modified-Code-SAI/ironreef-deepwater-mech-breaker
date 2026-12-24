@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_ROOT = path.resolve(__dirname, 'assets');
-const ASSET_COPY_DIRS = ['models', 'textures', 'sprites', 'vistas', 'portraits', 'audio'];
+const ASSET_COPY_DIRS = ['models', 'textures', 'sprites', 'vistas', 'portraits', 'audio', 'hdri'];
 
 const MIME_TYPES = {
   '.glb': 'model/gltf-binary',
@@ -24,6 +24,7 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.css': 'text/css',
   '.bin': 'application/octet-stream',
+  '.hdr': 'application/octet-stream',
 };
 
 function copyDirRecursive(srcDir, dstDir) {

@@ -237,7 +237,7 @@ const GLSL_UW_TRIPLANAR_HELPERS = /* glsl */ `
 
   vec3 uwTriplanarBlend(vec3 n) {
     vec3 w = max(abs(n) - 0.15, vec3(0.0001));
-    w = pow(w, vec3(4.0));
+    w = pow(max(w, vec3(0.0001)), vec3(4.0));
     return w / max(w.x + w.y + w.z, 0.0001);
   }
 
@@ -777,11 +777,56 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              if (uBiomeTexReady.z > 0.5 && obsidianWeight > 0.01) {
                worldNDelta += uwSampleTriplanarNormalDelta(tObsidianNormal, uwWrap, triW, 0.1875) * obsidianWeight * 0.68;
              }
+             // Near-field rotated dual-octave micro-ripple normal detail (adds tactile crispness up close)
+             float nearDetailFade = 1.0 - smoothstep(16.0, 68.0, length(vUwWorldPos - uCameraWorldPos));
+             if (nearDetailFade > 0.01) {
+               vec2 mpA = uwWrap.xz * 1.65;
+               vec2 mpB = vec2(mpA.x * 0.7986 - mpA.y * 0.6018, mpA.x * 0.6018 + mpA.y * 0.7986) * 2.15;
+               float e = 0.08;
+               float h0 = uwValueNoise2(mpA) * 0.6 + uwValueNoise2(mpB) * 0.4;
+               float hx = uwValueNoise2(mpA + vec2(e, 0.0)) * 0.6 + uwValueNoise2(mpB + vec2(e, 0.0)) * 0.4;
+               float hz = uwValueNoise2(mpA + vec2(0.0, e)) * 0.6 + uwValueNoise2(mpB + vec2(0.0, e)) * 0.4;
+               worldNDelta += vec3(h0 - hx, 0.0, h0 - hz) * (1.85 * nearDetailFade);
+             }
              if (dot(worldNDelta, worldNDelta) > 0.00001) {
                vec3 viewNDelta = mat3(viewMatrix) * worldNDelta;
                vec3 perturbed = normal + viewNDelta;
                normal = perturbed / max(length(perturbed), 0.0001);
              }
+           }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           {
+             vec3 uwN = vUwWorldNormal / max(length(vUwWorldNormal), 0.0001);
+             float uwDepth = max(-vUwWorldPos.y, 0.0);
+             float slope = 1.0 - abs(uwN.y);
+             float cliffMask = smoothstep(0.075, 0.38, slope);
+             float rMac = uwValueNoise2(vUwWorldPos.xz * 0.024);
+             float rMeso = uwValueNoise2(vUwWorldPos.xz * 0.11 + vec2(11.3, 4.7));
+             float rMic = uwValueNoise2(vUwWorldPos.xz * 0.62 - vec2(5.1, 9.2));
+             float rVar = (rMac - 0.5) * 0.18 + (rMeso - 0.5) * 0.12 + (rMic - 0.5) * 0.07;
+
+             float kelpW = smoothstep(28.0, 62.0, uwDepth) * (1.0 - smoothstep(125.0, 165.0, uwDepth));
+             float basaltDepthW = smoothstep(155.0, 210.0, uwDepth) * (1.0 - smoothstep(335.0, 380.0, uwDepth));
+             float basaltW = clamp(max(cliffMask, basaltDepthW), 0.0, 1.0);
+             float obsidianW = smoothstep(310.0, 375.0, uwDepth);
+
+             float rSand = clamp(0.81 + rVar * 0.72, 0.70, 0.92);
+             float rKelp = clamp(0.66 + rVar * 0.95, 0.50, 0.82);
+             float rBasalt = clamp(0.58 + rVar * 1.05, 0.40, 0.76);
+             float rObs = clamp(0.38 + rVar * 0.85, 0.22, 0.54);
+
+             float bioRough = mix(rSand, rKelp, clamp(kelpW * 0.88, 0.0, 1.0));
+             bioRough = mix(bioRough, rBasalt, clamp(basaltW * 0.94, 0.0, 1.0));
+             bioRough = mix(bioRough, rObs, clamp(obsidianW * 0.95, 0.0, 1.0));
+
+             // Toksvig geometric specular AA using world-space normal derivatives (safe before normal_fragment_begin)
+             vec3 dNdx = dFdx(vUwWorldNormal);
+             vec3 dNdy = dFdy(vUwWorldNormal);
+             float variance = min(0.18, max(dot(dNdx, dNdx), dot(dNdy, dNdy)));
+             roughnessFactor = sqrt(clamp(bioRough * bioRough + variance * 0.55, 0.0036, 1.0));
            }`
         );
     } else if (hasSandSkirt) {
@@ -809,8 +854,70 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
              float skirtH = max(uUwSandSkirtHeight, 0.0001);
              float localNorm = clamp(vUwLocalY / skirtH, 0.0, 1.0);
              float sandSkirtBlend = 1.0 - smoothstep(0.0, 1.0, localNorm);
-             roughnessFactor = max(roughnessFactor, 0.78);
-             roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.92), sandSkirtBlend * 0.86);
+             float wetMacro = uwValueNoise2(vUwWorldPos.xz * 0.14 + vec2(vUwWorldPos.y * 0.12));
+             float wetMeso = uwValueNoise2(vUwWorldPos.xz * 0.65 - vec2(vUwWorldPos.y * 0.45));
+             float wetMicro = uwValueNoise2(vUwWorldPos.xz * 2.4 + vec2(vUwWorldPos.y * 1.9));
+             float rProp = clamp(roughnessFactor + (wetMacro - 0.5) * 0.24 + (wetMeso - 0.5) * 0.14 + (wetMicro - 0.5) * 0.08, 0.44, 0.94);
+             rProp = mix(rProp, clamp(0.92 + (wetMicro - 0.5) * 0.06, 0.88, 0.96), sandSkirtBlend * 0.85);
+             vec3 dNdx = dFdx(vUwWorldNormal);
+             vec3 dNdy = dFdy(vUwWorldNormal);
+             float variance = min(0.16, max(dot(dNdx, dNdx), dot(dNdy, dNdy)));
+             roughnessFactor = sqrt(clamp(rProp * rProp + variance * 0.5, 0.0036, 1.0));
+           }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float propDetailFade = 1.0 - smoothstep(14.0, 48.0, length(vUwWorldPos - uCameraWorldPos));
+             if (propDetailFade > 0.01) {
+               vec2 pp = vUwWorldPos.xz * 1.85 + vec2(vUwWorldPos.y * 1.35, -vUwWorldPos.y * 0.95);
+               float e = 0.08;
+               float h0 = uwValueNoise2(pp);
+               float hx = uwValueNoise2(pp + vec2(e, 0.0));
+               float hz = uwValueNoise2(pp + vec2(0.0, e));
+               vec3 pDelta = vec3(h0 - hx, 0.0, h0 - hz) * (1.25 * propDetailFade);
+               vec3 perturbed = normal + mat3(viewMatrix) * pDelta;
+               normal = perturbed / max(length(perturbed), 0.0001);
+             }
+           }`
+        );
+    } else {
+      // Actors (Hero + Enemy mechs, Dry-Dock gantry): subtle 3-scale salt-wear roughness breakup,
+      // fine micro-brush normal relief, and Toksvig specular AA. Visor OpticGlass stays razor-sharp!
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           {
+             float notGlass = smoothstep(0.16, 0.28, roughnessFactor);
+             float mMac = uwValueNoise2(vUwWorldPos.xz * 0.85 + vec2(vUwWorldPos.y * 0.65));
+             float mMeso = uwValueNoise2(vUwWorldPos.xz * 3.1 - vec2(vUwWorldPos.y * 2.3));
+             float mMic = uwValueNoise2(vUwWorldPos.xy * 11.5 + vec2(vUwWorldPos.z * 9.7));
+             float wearDelta = ((mMac - 0.5) * 0.055 + (mMeso - 0.5) * 0.025 + (mMic - 0.5) * 0.015) * notGlass;
+             float rAct = clamp(roughnessFactor + wearDelta, 0.06, 0.98);
+             vec3 dNdx = dFdx(vUwWorldNormal);
+             vec3 dNdy = dFdy(vUwWorldNormal);
+             float variance = min(0.12, max(dot(dNdx, dNdx), dot(dNdy, dNdy)));
+             roughnessFactor = sqrt(clamp(rAct * rAct + variance * 0.42, 0.0036, 1.0));
+           }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+           {
+             float notGlassN = smoothstep(0.18, 0.32, roughnessFactor);
+             float actDetailFade = (1.0 - smoothstep(10.0, 32.0, length(vUwWorldPos - uCameraWorldPos))) * notGlassN;
+             if (actDetailFade > 0.01) {
+               vec2 ap = vUwWorldPos.xy * 8.4 + vec2(vUwWorldPos.z * 6.2, -vUwWorldPos.z * 4.8);
+               float e = 0.09;
+               float h0 = uwValueNoise2(ap);
+               float hx = uwValueNoise2(ap + vec2(e, 0.0));
+               float hy = uwValueNoise2(ap + vec2(0.0, e));
+               vec3 aDelta = vec3(h0 - hx, h0 - hy, 0.0) * (0.55 * actDetailFade);
+               vec3 perturbed = normal + mat3(viewMatrix) * aDelta;
+               normal = perturbed / max(length(perturbed), 0.0001);
+             }
            }`
         );
     }
@@ -848,7 +955,7 @@ export function applyUnderwaterSeabedShader(material, sharedUniforms, options = 
             vec3 cRgb = uwDualVoronoiChromatic(sunProj * uUwCausticScale, uTime);
             vec3 causticLight = cRgb * uSunColor * mix(vec3(0.62, 0.94, 1.0), blExt, 0.35);
             ${isSeabedTerrain
-              ? 'float shelfBoost = mix(1.85, 1.0, smoothstep(14.0, 56.0, uwDepth)); outgoingLight += causticLight * min(cMask * shelfBoost, 2.25) * (0.56 + 0.64 * diffuseColor.rgb);'
+              ? 'float shelfBoost = mix(1.32, 1.0, smoothstep(14.0, 56.0, uwDepth)); outgoingLight += causticLight * min(cMask * shelfBoost, 1.85) * (0.56 + 0.64 * diffuseColor.rgb);'
               : 'float shallowActorMask = (1.0 - smoothstep(20.0, 55.0, uwDepth)); outgoingLight += causticLight * min(cMask, 0.65) * mix(0.24, 0.55, float(uUwReceiveScatter > 0.5)) * (0.30 + 0.55 * diffuseColor.rgb) * (0.35 + 0.65 * shallowActorMask);'}
           }
         }

@@ -49,6 +49,7 @@ import { createV2RadioDirector } from './app/v2_radio_director.mjs';
 import { createV3Integration } from './app/v3_integration.mjs';
 import { applyV3DesktopOpticsTier } from './rendering/v3_desktop_optics.mjs';
 import { applyV5AgXOptics, probeWebGPUCapability } from './rendering/v5_agx_optics.mjs';
+import { installV12FilmicHdriGtaoOptics } from './rendering/v12_hdri_gtao_optics.mjs';
 import { createV8RuntimeBridge } from './app/v8_runtime_bridge.mjs';
 import { computePrecisionAimSolution } from './app/v11_aiming_and_reticle.mjs';
 
@@ -101,8 +102,12 @@ const pipeline = createAAARenderPipeline({
   enableSAO: false,
 });
 const { renderer, scene, camera, sunLight, hemiLight, bounceLight, bloomPass } = pipeline;
-const agxOpticsState = applyV5AgXOptics(pipeline, { exposure: 1.04 });
-window.__ironreefOptics = { agx: agxOpticsState, webgpu: null };
+if (renderer?.domElement?.parentNode === document.body) {
+  document.body.insertBefore(renderer.domElement, document.body.firstChild);
+}
+scene.userData.activeCamera = camera;
+const agxOpticsState = applyV5AgXOptics(pipeline, { exposure: 1.06 });
+window.__ironreefOptics = { agx: agxOpticsState, webgpu: null, filmic: null };
 probeWebGPUCapability().then((info) => {
   window.__ironreefOptics.webgpu = info;
 }).catch(() => {});
@@ -134,9 +139,10 @@ camera.near = 0.25;
 camera.far = 1200;
 camera.updateProjectionMatrix();
 if (bloomPass) {
-  bloomPass.threshold = 1.08;
-  bloomPass.strength = 0.28;
-  bloomPass.radius = 0.44;
+  bloomPass.enabled = true;
+  bloomPass.threshold = 1.04;
+  bloomPass.strength = 0.30;
+  bloomPass.radius = 0.45;
 }
 
 // Strip generic daylight sky sphere so underwater water-column dome owns the full background
@@ -149,6 +155,12 @@ scene.traverse((obj) => {
 for (const obj of genericSkies) scene.remove(obj);
 
 const sharedUniforms = createUnderwaterUniforms({ searchStr: window.location.search });
+const v12HdriGtao = installV12FilmicHdriGtaoOptics({ pipeline, sharedUniforms, qualityTier: 'high' });
+Object.defineProperty(window.__ironreefOptics, 'filmic', {
+  configurable: true,
+  enumerable: true,
+  get: () => v12HdriGtao.getAudit(),
+});
 const { oceanDomeUniforms, oceanDomeMesh, syncOceanDomeFromAtmosphere } = createOceanDome(scene, sharedUniforms);
 
 const DEFAULT_ENV_INTENSITY = 1.42;
@@ -594,6 +606,7 @@ function startNewMatch({
     localPlayerId: netcode.role === 'client' ? 'p1' : localPlayerId,
     localFrameId: chosenFrame,
     upgrades: profile.upgrades,
+    frameMasteryXp: profile.frameMasteryXp,
     contractId: contractId || profile.selectedContractId || 'black_box_sweep',
     wingmanMode: chosenWingman,
     equippedMods: equippedMods || ui?.getEquippedModsForFrame?.(chosenFrame) || [],
@@ -1215,8 +1228,11 @@ const ui = createIronreefUI({
       }
       ui?.setSelectedFrame?.(fid);
     },
-    onMissionReward: ({ salvage = 0, liveryId = null, codexId = null, sinkUpdated = false, salvageBank = null, sinkInventory = null } = {}) => {
-      if (sinkUpdated) ui?.applySinkPurchase?.(salvageBank, sinkInventory);
+    onMissionReward: ({ salvage = 0, liveryId = null, codexId = null, sinkUpdated = false, salvageBank = null, sinkInventory = null, upgrades = null, v12Patch = null } = {}) => {
+      if (upgrades || v12Patch) {
+        const mergedPatch = { ...(v12Patch || {}), ...(upgrades ? { upgrades } : {}) };
+        ui?.applySinkPurchase?.(salvageBank, sinkInventory, mergedPatch);
+      } else if (sinkUpdated) ui?.applySinkPurchase?.(salvageBank, sinkInventory);
       else if (salvage > 0) ui?.bankSalvage?.(salvage);
       if (liveryId) ui?.unlockLivery?.(liveryId);
       if (codexId) ui?.unlockCodex?.(codexId);
@@ -1252,6 +1268,7 @@ const ui = createIronreefUI({
     },
     onPauseForDeck: () => {
       if (!inTitleMode) isPaused = true;
+      vfx.clearTransientCombatVfx?.();
       inputCtrl.exitGameplayPointerLock?.();
     },
     onResumeFromDeck: () => {
@@ -1457,6 +1474,7 @@ function animate(nowMs) {
       alpha: simAlpha,
       pendingLookDelta: !inTitleMode && !lockSt.active ? inputCtrl.getPendingLookDelta?.() : null,
       occluderMeshes: !inTitleMode ? chunkManager.getOccluderMeshes?.() : null,
+      hangarInspect: Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar'),
     });
 
     // Keep Title / Mech Bay hero key-fill illuminating the camera-facing armor & visor crisply
@@ -1484,6 +1502,7 @@ function animate(nowMs) {
       highVisibilityMode,
       { sunLight, hemiLight, bounceLight }
     );
+    v12HdriGtao.updateForDepth(lp?.depthM ?? Math.max(0, -camWorld[1]));
     syncOceanDomeFromAtmosphere({
       fogColor: scene.fog ? scene.fog.color : sharedUniforms.uFogColor.value,
       waterColor: sharedUniforms.uWaterColor.value,
@@ -1582,6 +1601,16 @@ function animate(nowMs) {
     missionGuidanceHud?.update?.({ inTitleMode, inLookDevMode: true, isPaused, isAgentMode, pointerLocked: false, dt: rawDt });
     v2Overlays?.update?.({ player: getLocalPlayer(), state: matchState, screen: ui.getScreen(), inLookDevMode: true, dt: rawDt });
   } else {
+    const lpDeck = getLocalPlayer();
+    if (lpDeck && matchState && v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar') {
+      vfx.clearTransientCombatVfx?.();
+      visualSync.syncAllVisuals(rawDt, 1.0);
+      cameraCtrl.updateGameplayCamera(rawDt, { matchState, lp: lpDeck, elapsedSec, inTitleMode, uiScreen: ui.getScreen(), userFov, userScreenShake, hangarInspect: true });
+      heroFrontFill.position.set(camera.position.x + 8, camera.position.y + 12, camera.position.z - 6);
+      heroFrontFill.intensity = 1.95;
+      heroWarmRim.position.set(camera.position.x - 16, camera.position.y + 8, camera.position.z + 18);
+      heroWarmRim.intensity = 2.05;
+    }
     v8Bridge?.update?.(rawDt, elapsedSec, []);
   }
 
@@ -1697,7 +1726,7 @@ async function boot() {
     }
   }
   bootOverlay?.setProgress(0.92, 'CALIBRATING HYDRO-OPTICS');
-  await biolumHazardsReady;
+  await Promise.all([biolumHazardsReady, v12HdriGtao.loadPrimaryHdri()]);
 
   const runGameplayShaderPrewarm = async () => {
     const prewarmStartMs = performance.now();

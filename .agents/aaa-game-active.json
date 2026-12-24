@@ -16,7 +16,7 @@
   "console_errors": 0,
   "reference_graphics_verified": false,
   "scene_zero_primitives_verified": true,
-  "live_browser_play_motion_verified": false,
+  "live_browser_play_motion_verified": true,
   "visual_audio_audit_passed": true,
   "github_publish_required": true,
   "github_publish_complete": true

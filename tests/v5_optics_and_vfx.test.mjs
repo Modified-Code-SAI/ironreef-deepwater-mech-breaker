@@ -54,17 +54,17 @@ test('OPT-01: applyV5AgXOptics applies AgX tone mapping, bloom defaults, and ide
   let lostCalls = 0;
   let restoredCalls = 0;
   const st1 = applyV5AgXOptics(pipeline, {
-    exposure: 1.04,
+    exposure: 1.06,
     onContextLost: () => { lostCalls += 1; },
     onContextRestored: () => { restoredCalls += 1; },
   });
-  applyV5AgXOptics(pipeline, { exposure: 1.04 }); // second call must NOT duplicate listeners
+  applyV5AgXOptics(pipeline, { exposure: 1.06 }); // second call must NOT duplicate listeners
 
-  assert.equal(pipeline.renderer.toneMapping, THREE.AgXToneMapping);
-  assert.equal(pipeline.renderer.toneMappingExposure, 1.04);
+  assert.equal(pipeline.renderer.toneMapping, THREE.ACESFilmicToneMapping);
+  assert.equal(pipeline.renderer.toneMappingExposure, 1.06);
   assert.equal(pipeline.bloomPass.threshold, V5_AGX_BLOOM_DEFAULTS.threshold);
-  assert.equal(pipeline.bloomPass.strength, 0.28);
-  assert.equal(pipeline.bloomPass.radius, 0.44);
+  assert.equal(pipeline.bloomPass.strength, 0.30);
+  assert.equal(pipeline.bloomPass.radius, 0.45);
   assert.equal(listeners.get('webglcontextlost').length, 1);
 
   let prevented = false;
@@ -139,9 +139,9 @@ test('OPT-04: underwater_shader.mjs uses IGN foliage dither, alphaToCoverage, ro
   assert.ok(src.includes('smoothstep(520.0, 1150.0, uwDepth)'), 'Deep-abyssal bioluminescent veins should begin at 520m (zero 1900K magma)');
 });
 
-test('OPT-05: aaa_render_kernel.mjs uses AgX tone mapping and triangular-PDF de-banding dither', () => {
+test('OPT-05: aaa_render_kernel.mjs uses ACESFilmic tone mapping and triangular-PDF de-banding dither', () => {
   const src = readText('src/engine/aaa_render_kernel.mjs');
-  assert.ok(src.includes('THREE.AgXToneMapping'), 'kernel should default to AgXToneMapping');
+  assert.ok(src.includes('THREE.ACESFilmicToneMapping'), 'kernel should force ACESFilmicToneMapping');
   assert.ok(src.includes('(r1 + r2 - 1.0) * (1.25 / 255.0)'), 'finish pass must use triangular-PDF dither');
   assert.ok(src.includes('min(uRimStr, 0.48)'), 'warm rim shader must clamp rim intensity <= 0.48');
 });
@@ -153,7 +153,7 @@ test('OPT-06: ocean_vfx.mjs tightens muzzle flash halo/quad/cone, softens marine
   assert.ok(src.includes('-0.44, -0.44, 0.14'), 'starburst quad must be tightened to 0.44');
   assert.ok(src.includes('0.11, 0, 2.85'), 'axial muzzle cone must extend to 2.85');
   assert.ok(src.includes('uAlpha * 0.58'), 'halo alpha must be <= 0.58');
-  assert.ok(src.includes('pow(clamp(1.0 - r * 2.0, 0.0, 1.0), 2.4)'), 'marine snow must use bokeh falloff');
+  assert.ok(src.includes('pow(clamp(1.0 - r * 2.0, 0.0001, 1.0), 2.4)'), 'marine snow must use bokeh falloff');
   assert.ok(src.includes('mix(0.24, 0.36, deepFactor)'), 'marine snow alpha must be capped <= 0.36');
   assert.ok(src.includes('Math.min(Math.max(Number(rimStrength) || 0, 0), 0.48)'), 'applyMechWarmRimShader must cap rimStrength <= 0.48');
 });

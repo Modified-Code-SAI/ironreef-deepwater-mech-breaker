@@ -213,9 +213,9 @@ export function createV2BiolumHazardsRig(scene, sharedUniforms) {
   thermoInst.name = 'Ironreef_ThermoclineRibbons'; thermoInst.frustumCulled = false; thermoInst.visible = false; thermoInst.userData.isVFX = true; root.add(thermoInst);
 
   // 3. Volumetric 3200K Tungsten Shoulder Floodlight Dust Shafts (pooled pair)
-  const shaftGeo = new THREE.CylinderGeometry(0.22, 4.4, 24.0, 14, 1, true); shaftGeo.translate(0, -12.0, 0); shaftGeo.rotateX(-Math.PI * 0.5);
+  const shaftGeo = new THREE.CylinderGeometry(0.22, 4.4, 24.0, 14, 1, true); shaftGeo.translate(0, -12.0, 0); shaftGeo.rotateX(Math.PI * 0.5);
   const shaftMat = makeDustMat(uTime, '#ffda9e', 0.14), floodShaftGroup = new THREE.Group(); floodShaftGroup.name = 'Ironreef_VolumetricFloodDustShafts';
-  for (const sx of [-0.98, 0.98]) { const m = new THREE.Mesh(shaftGeo, shaftMat); m.position.set(sx, 3.2, -0.6); m.userData.isVFX = true; floodShaftGroup.add(m); }
+  for (const sx of [-0.98, 0.98]) { const m = new THREE.Mesh(shaftGeo, shaftMat); m.position.set(sx, 3.2, -0.6); m.userData.isVFX = true; m.userData.excludeFromGtao = true; floodShaftGroup.add(m); }
   floodShaftGroup.visible = false; root.add(floodShaftGroup);
 
   // 4. Pooled Parry Rings (4), Overdrive Bursts (4) & Crimson Unblockable Rings (6)

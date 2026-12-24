@@ -115,16 +115,17 @@ export function stepUnderwaterBody(
     curseMods = null,
     enableV8Locomotion = true,
     timeSec = 0,
+    v12Mods = null,
   } = {}
 ) {
   const spec = MECH_FRAMES[body.frameId] || MECH_FRAMES.breaker;
   const jetTier = upgrades?.cavitation_jets || 0;
   const hullTier = upgrades?.pressure_hull || 0;
-  const surgeUpgradeMult = (1.0 + jetTier * 0.08) * (augMods?.thrustMult || 1.0) * (overdriveEffects?.speedMult || 1.0);
-  const regenBonus = jetTier * 3.5;
-  const maxCap = spec.maxCapacitor + (augMods?.maxCapBonus || 0);
-  const targetRatedDepth = spec.ratedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
-  const ratedDepth = Number.isFinite(body._openWorldRatedDepthM) ? body._openWorldRatedDepthM + hullTier * 95 + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0) : targetRatedDepth;
+  const surgeUpgradeMult = (v12Mods ? v12Mods.thrustMult : (1.0 + jetTier * 0.08)) * (augMods?.thrustMult || 1.0) * (overdriveEffects?.speedMult || 1.0);
+  const regenBonus = v12Mods ? v12Mods.capRegenBonus : jetTier * 3.5;
+  const maxCap = spec.maxCapacitor + (v12Mods ? v12Mods.capBonus : 0) + (augMods?.maxCapBonus || 0);
+  const targetRatedDepth = spec.ratedDepthM + (v12Mods ? v12Mods.depthBonusM : hullTier * 95) + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
+  const ratedDepth = Number.isFinite(body._openWorldRatedDepthM) ? body._openWorldRatedDepthM + (v12Mods ? v12Mods.depthBonusM : hullTier * 95) + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0) : targetRatedDepth;
   body.effectiveRatedDepthM = Math.round(ratedDepth);
   const clearanceY = (worldSample?.seabedY ?? -60) + spec.radiusM * 1.15;
 
@@ -391,6 +392,19 @@ export function stepUnderwaterBody(
     body.vel[0] *= 1 - lockDamp;
     body.vel[1] *= 1 - lockDamp;
     body.vel[2] *= 1 - lockDamp;
+  } else if (
+    alive &&
+    !staggered &&
+    v12Mods &&
+    locoOut.locomotionMode === 'hydro_glide' &&
+    Math.abs(heaveIn) < 0.05 &&
+    Math.abs(body.pitch) < 0.45 &&
+    !body._hydroLaunchActive &&
+    !body.inThermocline &&
+    !inBrinePool
+  ) {
+    // Gentle buoyancy trim hover stabilization for rock-steady cruising & aiming (dt-invariant)
+    body.vel[1] *= Math.exp(-2.2 * dt);
   }
 
   // 7. Cabled Harpoon Spring-Tether Constraint (damped pendulum slingshot or target reel-in)

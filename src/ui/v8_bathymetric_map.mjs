@@ -4,8 +4,26 @@
 // and click-to-pin custom exploration waypoints (Plate 05 design).
 
 import { V8_CABLE_TRAILS, V8_DIVE_BELLS, V8_WORLD_POIS } from '../sim/v8_open_world_campaign.mjs';
+import { V12_SIDE_QUESTS, getQuestWorldPos } from '../sim/v12_wayfinding_and_quests.mjs';
 import { sampleSeabedHeight } from '../sim/world_gen.mjs';
 import { bakeHillshadedBathymetryCanvas } from './v9_hud_and_map_polish.mjs';
+import { drawV12MapOverlays } from './v12_map_enhancements.mjs';
+
+function placePill(cands, tw, th, boxes, minX, maxX, minY, maxY) {
+  const hits = (b) => boxes.some((o) => !(b.right < o.left - 3 || b.left > o.right + 3 || b.bottom < o.top - 3 || b.top > o.bottom + 3));
+  let pick = null;
+  for (const [cx, cy] of cands) {
+    const x = Math.max(minX, Math.min(maxX - tw, cx)), y = Math.max(minY, Math.min(maxY, cy));
+    const b = { left: x - 6, right: x + tw + 6, top: y - th + 5, bottom: y + 5 };
+    if (!hits(b)) { pick = { x, y, box: b }; break; }
+  }
+  if (!pick) {
+    const x = Math.max(minX, Math.min(maxX - tw, cands[0][0])), y = Math.max(minY, Math.min(maxY, cands[0][1]));
+    pick = { x, y, box: { left: x - 6, right: x + tw + 6, top: y - th + 5, bottom: y + 5 } };
+  }
+  boxes.push(pick.box);
+  return pick;
+}
 
 const MAP_BOUNDS = Object.freeze({ minX: -200, maxX: 820, minZ: -1240, maxZ: 120 });
 
@@ -89,99 +107,98 @@ export function createV8BathymetricMap({
     }
     ctx.restore();
 
-    // Biome labels positioned in clear negative space (zero diamond/trail collisions)
+    // Pre-populate keep-out collision boxes: depth scale, compass, legend, player chevron, POIs, quests & Dive-Bells
+    const placedBoxes = [
+      { left: 0, right: 112, top: 0, bottom: h },
+      { left: w - 76, right: w, top: 0, bottom: 78 },
+      { left: 108, right: 700, top: h - 42, bottom: h },
+    ];
+    const lp = lastState?.player;
+    const pp = lp?.pos ? worldToPx(lp.pos[0], lp.pos[2], w, h) : null;
+    if (pp) placedBoxes.push({ left: pp.x - 28, right: pp.x + 28, top: pp.y - 22, bottom: pp.y + 22 });
+    for (const poi of V8_WORLD_POIS) { const pt = worldToPx(poi.pos[0], poi.pos[2], w, h); placedBoxes.push({ left: pt.x - 14, right: pt.x + 14, top: pt.y - 14, bottom: pt.y + 14 }); }
+    for (const q of V12_SIDE_QUESTS) { const qp = getQuestWorldPos(q, activeSeed); const qt = worldToPx(qp[0], qp[2], w, h); placedBoxes.push({ left: qt.x - 14, right: qt.x + 14, top: qt.y - 14, bottom: qt.y + 14 }); }
+    for (const bell of Object.values(V8_DIVE_BELLS)) { const bt = worldToPx(bell.pos[0], bell.pos[2], w, h); placedBoxes.push({ left: bt.x - 16, right: bt.x + 16, top: bt.y - 16, bottom: bt.y + 16 }); }
+
+    // Biome labels placed cleanly in negative space via collision solver
     ctx.font = '700 12px Orbitron, sans-serif';
-    ctx.fillStyle = 'rgba(226,241,248,0.92)';
     const biomes = [
-      ['CORAL SHELF · -25M', -145, -8],
-      ['KELP FOREST · -110M', -160, -145],
-      ['DREADNOUGHTS · -260M', 120, -210],
-      ['MIDNIGHT CHASM · -550M', 280, -470],
-      ['ABYSSAL TRENCH · -1,050M', 340, -640],
-      ['HADAL VOID · -1,720M', 420, -820],
+      ['CORAL SHELF · -25M', 350, -95],
+      ['KELP FOREST · -110M', -115, -345],
+      ['DREADNOUGHTS · -260M', 140, -210],
+      ['MIDNIGHT CHASM · -550M', 300, -470],
+      ['ABYSSAL TRENCH · -1,050M', 355, -640],
+      ['HADAL VOID · -1,720M', 220, -900],
     ];
     for (const [label, wx, wz] of biomes) {
       const pt = worldToPx(wx, wz, w, h);
-      const tx = Math.max(92, Math.min(w - 255, pt.x));
-      const ty = Math.max(24, Math.min(h - 46, pt.y));
       const tw = ctx.measureText(label).width;
-      ctx.fillStyle = 'rgba(4,12,24,0.46)';
-      ctx.fillRect(tx - 6, ty - 13, tw + 12, 18);
-      ctx.strokeStyle = 'rgba(103,232,249,0.30)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(tx - 6, ty - 13, tw + 12, 18);
-      ctx.fillStyle = 'rgba(242,239,233,0.95)';
-      ctx.fillText(label, tx, ty);
+      const p = placePill([[pt.x, pt.y], [pt.x - tw * 0.5, pt.y - 26], [pt.x, pt.y + 28], [pt.x - tw - 12, pt.y]], tw, 18, placedBoxes, 118, w - 18, 24, h - 50);
+      ctx.fillStyle = 'rgba(4,12,24,0.58)'; ctx.fillRect(p.x - 6, p.y - 13, tw + 12, 18);
+      ctx.strokeStyle = 'rgba(103,232,249,0.34)'; ctx.lineWidth = 1; ctx.strokeRect(p.x - 6, p.y - 13, tw + 12, 18);
+      ctx.fillStyle = 'rgba(242,239,233,0.96)'; ctx.fillText(label, p.x, p.y);
     }
 
     // POIs (diamonds; undiscovered faint dashed sonar contacts)
     for (const poi of V8_WORLD_POIS) {
       const pt = worldToPx(poi.pos[0], poi.pos[2], w, h);
       const found = discovered.has(poi.id);
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(Math.PI / 4);
+      ctx.save(); ctx.translate(pt.x, pt.y); ctx.rotate(Math.PI / 4);
       ctx.fillStyle = found ? (poi.kind === 'boss_arena' ? '#F43F5E' : '#22D3EE') : 'rgba(148,163,184,0.35)';
-      ctx.strokeStyle = found ? '#F8FAFC' : 'rgba(148,163,184,0.75)';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-4.5, -4.5, 9, 9);
-      ctx.strokeRect(-4.5, -4.5, 9, 9);
-      ctx.restore();
+      ctx.strokeStyle = found ? '#F8FAFC' : 'rgba(148,163,184,0.75)'; ctx.lineWidth = 1.5;
+      ctx.fillRect(-4.5, -4.5, 9, 9); ctx.strokeRect(-4.5, -4.5, 9, 9); ctx.restore();
       if (found && poi.id !== 'poi_dry_dock') {
         ctx.font = '600 12px "Chakra Petch", sans-serif';
-        ctx.fillStyle = '#E2F1F8';
-        ctx.fillText(poi.name.toUpperCase(), pt.x + 10, pt.y + 4);
+        const lbl = poi.name.toUpperCase(), tw = ctx.measureText(lbl).width;
+        const p = placePill([[pt.x + 12, pt.y + 4], [pt.x - tw - 12, pt.y + 4], [pt.x - tw * 0.5, pt.y - 16]], tw, 16, placedBoxes, 118, w - 18, 22, h - 50);
+        ctx.fillStyle = '#E2F1F8'; ctx.fillText(lbl, p.x, p.y);
       }
     }
 
-    // Dive-Bell fast-travel nodes (translucent chamfered pills >= 12px for XAG legibility)
+    // Draw player heading cone BEFORE Dive-Bell pill labels so chevron never clips text
+    if (pp && lp?.pos) {
+      const yaw = Number(lp.yaw) || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), ang = Math.atan2(fz, fx);
+      ctx.save(); ctx.translate(pp.x, pp.y); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 34, -0.45, 0.45); ctx.closePath();
+      ctx.fillStyle = 'rgba(34,211,238,0.22)'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -5); ctx.lineTo(-3, 0); ctx.lineTo(-5, 5); ctx.closePath();
+      ctx.fillStyle = '#F8FAFC'; ctx.fill(); ctx.restore();
+    }
+
+    // Dive-Bell fast-travel nodes (collision-solved pills >= 12px)
     for (const bell of Object.values(V8_DIVE_BELLS)) {
       const pt = worldToPx(bell.pos[0], bell.pos[2], w, h);
       const open = unlockedBells.has(bell.id);
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
-      ctx.fillStyle = open ? 'rgba(245,158,11,0.28)' : 'rgba(8,18,32,0.72)';
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = open ? '#F59E0B' : '#94A3B8';
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = open ? 'rgba(245,158,11,0.28)' : 'rgba(8,18,32,0.72)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = open ? '#F59E0B' : '#94A3B8'; ctx.stroke();
       ctx.font = '700 12px Orbitron, sans-serif';
       const tw = ctx.measureText(bell.label).width;
-      const lx = Math.min(w - tw - 20, pt.x + 12);
-      const ly = Math.max(22, pt.y - 3);
-      ctx.fillStyle = 'rgba(4,12,24,0.68)';
-      ctx.fillRect(lx - 6, ly - 13, tw + 12, 19);
-      ctx.fillStyle = open ? '#FDE68A' : '#E2E8F0';
-      ctx.fillText(bell.label, lx, ly);
+      const p = placePill([[pt.x + 22, pt.y + 4], [pt.x - tw - 22, pt.y + 4], [pt.x - tw * 0.5, pt.y - 26], [pt.x + 22, pt.y - 18]], tw, 19, placedBoxes, 118, w - 18, 24, h - 50);
+      ctx.fillStyle = 'rgba(4,12,24,0.82)'; ctx.fillRect(p.x - 6, p.y - 13, tw + 12, 19);
+      ctx.fillStyle = open ? '#FDE68A' : '#E2E8F0'; ctx.fillText(bell.label, p.x, p.y);
     }
 
-    // Vertical Left-Edge Depth Scale Bar (0M..-1800M color-ramp legend)
+    // Vertical Left-Edge Depth Color Key (bottom 0M shallow -> top -1800M hadal, all >= 12px)
     ctx.save();
-    const sTop = 52;
-    const sH = Math.max(176, h - 110);
+    const sTop = 52, sH = Math.max(176, h - 110);
     const sGrad = ctx.createLinearGradient(0, sTop, 0, sTop + sH);
-    sGrad.addColorStop(0, '#38BDF8'); sGrad.addColorStop(0.35, '#0EA5E9'); sGrad.addColorStop(0.7, '#1E3A8A'); sGrad.addColorStop(1, '#312E81');
-    ctx.fillStyle = 'rgba(4,12,24,0.74)'; ctx.fillRect(8, sTop - 28, 86, sH + 42);
-    ctx.font = '700 8px Orbitron, sans-serif';
-    ctx.fillStyle = 'rgba(186,230,253,0.92)';
-    ctx.fillText('DEPTH SCALE', 13, sTop - 15);
+    sGrad.addColorStop(0, '#312E81'); sGrad.addColorStop(0.3, '#1E3A8A'); sGrad.addColorStop(0.65, '#0EA5E9'); sGrad.addColorStop(1, '#38BDF8');
+    ctx.fillStyle = 'rgba(4,12,24,0.78)'; ctx.fillRect(6, sTop - 30, 106, sH + 44);
+    ctx.font = '700 12px Orbitron, sans-serif'; ctx.fillStyle = 'rgba(186,230,253,0.95)'; ctx.fillText('DEPTH KEY', 14, sTop - 12);
     ctx.fillStyle = sGrad; ctx.fillRect(14, sTop, 6, sH);
     ctx.font = '700 12px "Chakra Petch", sans-serif';
-    ctx.fillStyle = '#E2F1F8';
-    for (let dm = 0; dm <= 1800; dm += 360) {
-      const yy = sTop + (dm / 1800) * sH;
-      ctx.fillStyle = 'rgba(226,241,248,0.65)';
-      ctx.fillRect(20, yy - 0.5, 3, 1.5);
-      ctx.fillStyle = '#E2F1F8';
-      ctx.fillText(dm === 0 ? '0M' : `-${dm}M`, 30, yy + 4);
-    }
     const ratedM = Math.max(100, Math.round(Number(lastState?.player?.effectiveRatedDepthM ?? lastState?.player?._openWorldRatedDepthM) || 350));
-    const rY = sTop + (Math.min(1800, ratedM) / 1800) * sH;
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillRect(11, rY - 1, 14, 2.5);
-    ctx.font = '800 10px Orbitron, sans-serif';
-    ctx.fillStyle = '#FDE68A';
-    ctx.fillText(`MAX -${ratedM}M`, 28, Math.min(sTop + sH + 8, rY - 4));
+    const depthToY = (dm) => sTop + sH - (Math.min(1800, dm) / 1800) * sH;
+    const rY = depthToY(ratedM);
+    for (let dm = 0; dm <= 1800; dm += 360) {
+      const yy = depthToY(dm);
+      ctx.fillStyle = 'rgba(226,241,248,0.65)'; ctx.fillRect(20, yy - 0.5, 3, 1.5);
+      if (Math.abs(yy - rY) >= 20) { ctx.fillStyle = '#E2F1F8'; ctx.fillText(dm === 0 ? '0M' : `-${dm}M`, 28, yy + 4); }
+    }
+    ctx.fillStyle = '#F59E0B'; ctx.fillRect(11, rY - 1, 14, 2.5);
+    ctx.font = '700 12px "Chakra Petch", sans-serif'; ctx.fillStyle = '#FDE68A';
+    ctx.fillText(`MAX -${ratedM}M`, 28, Math.max(sTop + 8, Math.min(sTop + sH + 4, rY + 4)));
     ctx.restore();
 
     // Compass Rose (top-right)
@@ -205,37 +222,13 @@ export function createV8BathymetricMap({
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = '#F59E0B';
-      ctx.font = '700 11px Orbitron, sans-serif';
-      ctx.fillText('CUSTOM PIN', wp.x + 12, wp.y + 3);
+      ctx.font = '700 12px Orbitron, sans-serif';
+      ctx.fillText('CUSTOM PIN', wp.x + 12, wp.y + 4);
     }
 
-    // Player heading cone
-    const lp = lastState?.player;
-    if (lp?.pos) {
-      const pp = worldToPx(lp.pos[0], lp.pos[2], w, h);
-      const yaw = Number(lp.yaw) || 0;
-      const fx = -Math.sin(yaw);
-      const fz = -Math.cos(yaw);
-      const ang = Math.atan2(fz, fx);
-      ctx.save();
-      ctx.translate(pp.x, pp.y);
-      ctx.rotate(ang);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 34, -0.45, 0.45);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(34,211,238,0.22)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-5, -5);
-      ctx.lineTo(-3, 0);
-      ctx.lineTo(-5, 5);
-      ctx.closePath();
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fill();
-      ctx.restore();
-    }
+    drawV12MapOverlays(ctx, {
+      w, h, worldToPx, lastState, activeWaypoint: lastState?.activeWaypoint || null, seed: activeSeed, placedBoxes,
+    });
   }
 
   function mount(containerEl) {
