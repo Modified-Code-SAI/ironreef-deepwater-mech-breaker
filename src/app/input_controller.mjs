@@ -294,7 +294,7 @@ export function createInputController({
       out.yawDelta = -dz(axes[2] || 0) * 1.15 * sens;
       out.pitchDelta = -dz(axes[3] || 0) * 0.95 * sens * pitchSign;
       out.heave = (pressed(3) ? 1 : 0) - (pressed(1) ? 1 : 0);
-      out.boost = edgePressed(0); // A
+      out.boost = pressed(0); // A (v16 continuous hold-to-boost)
       out.interactBeacon = pressed(2); // X
 
       const lbEdge = edgePressed(4); // LB / L1
@@ -333,11 +333,12 @@ export function createInputController({
   }
 
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
     const code = e.code;
     const isRepeat = !!e.repeat;
     const flags = getFlags();
-    const gameplayBlocked = Boolean(flags.inTitleMode || flags.isPaused || flags.deckOpen);
+    const gameplayBlocked = Boolean(flags.inTitleMode || flags.isPaused || flags.deckOpen || flags.cinematicFrozen);
     keys.add(code);
     if (!glyphOverride && !gameplayBlocked) {
       const nowG = getNowMs();
@@ -371,8 +372,11 @@ export function createInputController({
       }
     }
     if (code === keybinds.boost || code === 'ShiftLeft' || code === 'ShiftRight') {
-      oneShotBoost = true;
+      if (!isRepeat) oneShotBoost = true;
       magLockToggled = false;
+    }
+    if (code === keybinds.repairKit && !isRepeat) {
+      oneShotRepairKit = true;
     }
     if (code === keybinds.sonar) oneShotSonar = true;
     if (code === keybinds.torpedo) oneShotTorpedo = true;
@@ -447,6 +451,7 @@ export function createInputController({
     oneShotOverdrive = false;
     oneShotSteamVent = false;
     oneShotHydroLaunch = false;
+    oneShotRepairKit = false;
     interactHeldSinceMs = null;
     interactLongFired = false;
   }
@@ -714,15 +719,18 @@ export function createInputController({
       }
     }
 
-    const boostNow = oneShotBoost || pad.boost;
+    const boostHeld = keys.has(keybinds.boost) || keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.boost;
+    const boostNow = boostHeld || oneShotBoost;
     if (boostNow) magLockToggled = false;
 
-    // v3 Dive-Bell gate: suppress continuous interactBeacon spam near a bell; resolve tap vs hold instead
+    // v3/v16 Dive-Bell & Mining gate: only suppress interactBeacon when Dive-Bell is the active prompt
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const interactHeld = keys.has(keybinds.interact) || pad.interactBeacon;
+    const nearOreNode = Boolean(flags.nearOreNode);
+    const mineNow = Boolean((interactHeld && !flags.nearDiveBell) || (nearOreNode && mouseState.downRight));
     let diveBellAction = queuedDiveBellAction;
     let interactBeacon = oneShotInteract || interactHeld;
-    if (flags.nearDiveBell && !flags.inTitleMode) {
+    if (flags.nearDiveBell && !flags.inTitleMode && !nearOreNode) {
       interactBeacon = false;
       if ((oneShotInteract || interactHeld) && interactHeldSinceMs === null) {
         interactHeldSinceMs = nowMs;
@@ -776,13 +784,15 @@ export function createInputController({
       aimRayDir: rawAimRay?.dir ? [...rawAimRay.dir] : null,
       muzzleWorldHint: muzzleWorldHint || null,
       boost: boostNow,
+      boostHeld,
       firePrimary: firePrimaryNow,
-      fireHarpoon: oneShotHarpoon || pad.fireHarpoon,
-      reelIn: mouseState.downRight || pad.reelIn,
+      fireHarpoon: (oneShotHarpoon || pad.fireHarpoon) && !nearOreNode,
+      reelIn: (mouseState.downRight || pad.reelIn) && !nearOreNode,
       releaseTether: oneShotReleaseTether,
       fireTorpedo: oneShotTorpedo || pad.fireTorpedo,
       fireSonar: oneShotSonar || pad.fireSonar,
       interactBeacon,
+      mine: mineNow,
       toggleFloodlight: oneShotFloodlight,
       parry: oneShotParry || pad.parry,
       magLock: magLockToggled || keys.has(keybinds.magLock) || keys.has(keybinds.anchorBrace),
@@ -794,6 +804,7 @@ export function createInputController({
       chooseAugment: queuedAugmentPick,
       ping: queuedQuickPing,
       diveBellAction: diveBellAction || null,
+      _oneShotInteractFired: oneShotInteract,
     };
 
     oneShotBoost = false;
@@ -824,6 +835,23 @@ export function createInputController({
     requeueUnconsumedLookDelta: (yawDelta = 0, pitchDelta = 0) => {
       if (Number.isFinite(yawDelta)) mouseState.yawDirectAccum += yawDelta;
       if (Number.isFinite(pitchDelta)) mouseState.pitchDirectAccum += pitchDelta;
+    },
+    requeueUnconsumedOneShots: (ctrl) => {
+      if (!ctrl) return;
+      if (ctrl.fireSonar) oneShotSonar = true;
+      if (ctrl.fireTorpedo) oneShotTorpedo = true;
+      if (ctrl.fireHarpoon) oneShotHarpoon = true;
+      if (ctrl._oneShotInteractFired) oneShotInteract = true;
+      if (ctrl.releaseTether) oneShotReleaseTether = true;
+      if (ctrl.toggleFloodlight) oneShotFloodlight = true;
+      if (ctrl.parry) oneShotParry = true;
+      if (ctrl.overdrive) oneShotOverdrive = true;
+      if (ctrl.steamVent) oneShotSteamVent = true;
+      if (ctrl.hydroLaunch) oneShotHydroLaunch = true;
+      if (ctrl.useRepairKit) oneShotRepairKit = true;
+      if (ctrl.chooseAugment !== null && ctrl.chooseAugment !== undefined) queuedAugmentPick = ctrl.chooseAugment;
+      if (ctrl.ping) queuedQuickPing = ctrl.ping;
+      if (ctrl.diveBellAction) queuedDiveBellAction = ctrl.diveBellAction;
     },
     getPendingLookDelta: () => ({
       yaw: Math.max(-0.35, Math.min(0.35, mouseState.yawDirectAccum)),

@@ -14,7 +14,7 @@ import { createV13DopamineHud } from '../ui/v13_dopamine_hud.mjs';
 import { createV14RuntimeController } from './v14_runtime_controller.mjs';
 
 export function createV13RuntimeController({
-  scene, floatingOrigin, audioStudio = null, assetLoader = null, wayfindingHud = null,
+  scene, floatingOrigin, cameraCtrl = null, audioStudio = null, assetLoader = null, wayfindingHud = null,
   getMatchState = () => null, getLocalPlayer = () => null, getProfileSnapshot = () => null,
   getRewards = () => null, onPersistProfile = () => {}, onSaveV8Campaign = () => {},
   onShowUpgradeEffect = () => {}, triggerTrail = () => {},
@@ -22,7 +22,7 @@ export function createV13RuntimeController({
   const safezoneEl = typeof document !== 'undefined' ? (document.getElementById('hud-safezone') || document.body) : null;
   const lootVfx = scene ? createV13LootAndGroundingVfx(scene) : null;
   const v14Ctrl = createV14RuntimeController({
-    scene, floatingOrigin, audioStudio, assetLoader, wayfindingHud,
+    scene, floatingOrigin, cameraCtrl, audioStudio, assetLoader, wayfindingHud,
     getMatchState, getLocalPlayer, getProfileSnapshot, onPersistProfile, onSaveV8Campaign,
   });
 
@@ -111,12 +111,12 @@ export function createV13RuntimeController({
     onChooseDecision: (did, oid) => handlers.onResolveDecision(did, oid),
   });
 
-  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, hangarInspect = false, camera = null } = {}) {
-    v14Ctrl.update({ dt, elapsedSec, events, inTitleMode, isPaused, deckOpen, hangarInspect, camera });
+  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, hangarInspect = false, cinematicFrozen = false, camera = null } = {}) {
+    v14Ctrl.update({ dt, elapsedSec, events, inTitleMode, isPaused, deckOpen, hangarInspect, cinematicFrozen, camera });
     const st = getMatchState();
     const lp = getLocalPlayer();
     const prof = getProfileSnapshot();
-    const activePlay = Boolean(!inTitleMode && !isPaused && !deckOpen && lp);
+    const activePlay = Boolean(!inTitleMode && !isPaused && !deckOpen && !cinematicFrozen && lp);
 
     dopamineHud.setVisible(activePlay);
     lootVfx?.update({

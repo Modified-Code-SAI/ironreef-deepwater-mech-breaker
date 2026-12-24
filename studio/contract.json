@@ -1,14 +1,32 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "12.0.0",
-  "updated_at_utc": "2026-12-23T21:30:00Z",
+  "version": "16.0.0",
+  "updated_at_utc": "2026-12-24T19:52:35.518Z",
   "stage_0_contract": {
     "execution_mode": "full-studio-build",
     "license_mode": "commercial_public",
     "distribution_release_tier": "free_desktop_web_public",
-    "allowed_runtime_licenses": ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "CC0-1.0", "Unlicense", "OFL-1.1"],
-    "banned_backends": ["Hunyuan3D", "SF3D", "OpenAL Soft static", "GPL/AGPL runtime", "Shadertoy default CC BY-NC-SA", "LYGIA"],
+    "allowed_runtime_licenses": [
+      "MIT",
+      "MIT-0",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "Zlib",
+      "CC0-1.0",
+      "Unlicense",
+      "OFL-1.1"
+    ],
+    "banned_backends": [
+      "Hunyuan3D",
+      "SF3D",
+      "OpenAL Soft static",
+      "GPL/AGPL runtime",
+      "Shadertoy default CC BY-NC-SA",
+      "LYGIA"
+    ],
     "dimension_genre_hud": {
       "modality": "3d_realtime",
       "genre": "open_world_underwater_mech_action_adventure",
@@ -22,8 +40,18 @@
       "backend": "webgl2_agx_single_import",
       "bundler": "vite@8.4.4",
       "platform_scope": "desktop_web_only",
-      "removed_platforms": ["mobile_portrait_390x844", "touch_controls", "steam_deck_1280x800", "steam_pipe_native"],
-      "qa_viewports": ["1280x720", "1920x1080", "2560x1440", "5120x1440"]
+      "removed_platforms": [
+        "mobile_portrait_390x844",
+        "touch_controls",
+        "steam_deck_1280x800",
+        "steam_pipe_native"
+      ],
+      "qa_viewports": [
+        "1280x720",
+        "1920x1080",
+        "2560x1440",
+        "5120x1440"
+      ]
     },
     "texture_and_compression_profile": {
       "profile": "B",
@@ -31,7 +59,7 @@
       "albedo_emissive": "KTX2 ETC1S/UASTC",
       "geometry": "gltfpack Meshopt (-cc -kn -km -ke)",
       "jpeg_normals_allowed": false,
-      "max_total_glb_mb": 85.0,
+      "max_total_glb_mb": 85,
       "max_critical_boot_mb": 11.5
     },
     "skill_and_hardware": {
@@ -63,7 +91,11 @@
     "codename": "Abyssal Odyssey",
     "campaign_structure": "seamless_persistent_open_world_5_biomes",
     "story_arc": "3_act_6_mission_carrier_ix_project_charybdis",
-    "voice_cast": ["Handler Mara Vane (VALKYRIE-ACTUAL, af_bella)", "Dr. Mireille Sato (ARCHIVIST-09, af_sarah)", "Captain Rook Kestrel (HADAL INTERCEPT, am_michael)"],
+    "voice_cast": [
+      "Handler Mara Vane (VALKYRIE-ACTUAL, af_bella)",
+      "Dr. Mireille Sato (ARCHIVIST-09, af_sarah)",
+      "Captain Rook Kestrel (HADAL INTERCEPT, am_michael)"
+    ],
     "menu_and_hud": "command_deck_bathymetric_map_story_journal_diegetic_hud",
     "locomotion": "hybrid_tactile_seafloor_walk_and_buoyant_hydro_glide",
     "weapons": "underwater_drag_2stage_torpedo_catenary_harpoon_steam_vent_swappable_loadouts",
@@ -85,7 +117,7 @@
     "antimeshy_project_slug": "ironreef-v9",
     "commercial_safe_lock": true,
     "lookdev_parity_dir": "studio/lookdev_v8",
-    "max_total_glb_mb": 85.0,
+    "max_total_glb_mb": 85,
     "max_critical_boot_mb": 11.5,
     "pillars": [
       "antimeshy_matte_organic_reef_foundry",
@@ -101,7 +133,7 @@
     "version": "10.0.0",
     "package_json_version_lock": "7.0.0",
     "strict_no_visual_changes": true,
-    "target_min_nonvisual_pillar_score": 9.0,
+    "target_min_nonvisual_pillar_score": 9,
     "pillars": [
       "unified_atomic_crc32_saves_and_settings_separation",
       "cohesive_open_world_campaign_dive_bells_and_operations",
@@ -113,6 +145,35 @@
       "accessible_keybinds_gamepad_nav_focus_aria_xag_and_i18n",
       "zero_leak_zero_reflow_binary_netcode_and_hardened_relay",
       "honest_qa_gates_and_supply_chain_security"
+    ]
+  },
+  "v16_explorer_overhaul_locks": {
+    "codename": "Abyssal Explorer",
+    "version": "16.0.0",
+    "package_json_version_lock": "7.0.0",
+    "new_glb_assets": [
+      "fauna_twilight_whale",
+      "fauna_abyssal_siphonophore",
+      "fauna_hadal_stalker",
+      "fauna_void_seraph",
+      "prop_ore_coral_quartz",
+      "prop_ore_abyssal_cobalt",
+      "prop_ore_hadal_voidcrystal",
+      "prop_cave_arch_mouth"
+    ],
+    "total_glb_count": 35,
+    "total_glb_mb": 79.213,
+    "max_total_glb_mb": 85,
+    "commercial_safe_lock": true,
+    "pillars": [
+      "surface_footsteps_and_impact_foley_overhaul",
+      "spine02_nozzle_locked_thrusters_and_pbr_mech_attachments",
+      "unified_3d_world_colliders_and_npc_grounding",
+      "continuous_shift_boost_and_explorer_first_gated_progression",
+      "five_tab_bathysphere_ui_svg_skill_graph_and_pan_zoom_map",
+      "zero_freeze_menu_resume_and_staged_cinematics_with_prologue",
+      "depth_and_cave_darkness_directional_floodlight_and_sonar",
+      "enterable_caves_rare_mineral_mining_and_neutral_megafauna"
     ]
   }
 }

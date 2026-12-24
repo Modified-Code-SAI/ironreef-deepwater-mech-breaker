@@ -81,6 +81,8 @@ export function collectActiveHudExclusionRects(doc = typeof document !== 'undefi
     '#ir-v12-biome-card[data-open="true"]',
     '#ir-v12-toast[data-open="true"]',
     '#ir-v12-coach[data-open="true"]',
+    '#ir-v12-radar',
+    '#ir-v12-badges',
     '#ir-v15-boss-bar[data-open="true"]',
   ];
   const out = [];
@@ -135,7 +137,7 @@ export function buildCardinalCompassSvg(headingDeg = 0, bearingBlips = []) {
     if (card) {
       const isMain = d360 % 90 === 0;
       ticksSvg += `<text x="${x.toFixed(1)}" y="14" text-anchor="middle" fill="${isMain ? '#F8FAFC' : '#CBD5E1'}" font-family="Orbitron, sans-serif" font-size="12" font-weight="${isMain ? '800' : '700'}" opacity="${edgeFade.toFixed(2)}">${card}</text>`;
-      ticksSvg += `<line x1="${x.toFixed(1)}" y1="18" x2="${x.toFixed(1)}" y2="23" stroke="${isMain ? '#22D3EE' : '#64748B'}" stroke-width="1.3" opacity="${edgeFade.toFixed(2)}"/>`;
+      ticksSvg += `<line x1="${x.toFixed(1)}" y1="18" x2="${x.toFixed(1)}" y2="23" stroke="${isMain ? '#22D3EE' : '#8FA7B5'}" stroke-width="1.3" opacity="${edgeFade.toFixed(2)}"/>`;
     } else {
       ticksSvg += `<line x1="${x.toFixed(1)}" y1="19" x2="${x.toFixed(1)}" y2="22.5" stroke="#475569" stroke-width="1" opacity="${(edgeFade * 0.72).toFixed(2)}"/>`;
     }

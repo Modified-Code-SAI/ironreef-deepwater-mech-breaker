@@ -49,18 +49,20 @@ export function assignEliteMutator(enemy, mutatorIdOrSeed = null) {
 
 function collectAcousticHotspots(state) {
   const hotspots = [];
+  const openWorld = Boolean(state?.v8Campaign?.active);
+  const maxConvR = openWorld ? 140 : 360;
   const bells = state?.v3Tier?.diveBells || [];
   for (let i = 0; i < bells.length; i++) {
     const b = bells[i];
     if (b && Array.isArray(b.pos) && (b.status === 'banking' || b.status === 'voting')) {
-      hotspots.push({ id: b.id, kind: 'dive_bell', pos: [b.pos[0], b.pos[1] + 4.0, b.pos[2]], heat: b.status === 'banking' ? 2.4 : 1.5, radiusM: b.status === 'banking' ? 360 : 240, carrierId: b.ownerId || null });
+      hotspots.push({ id: b.id, kind: 'dive_bell', pos: [b.pos[0], b.pos[1] + 4.0, b.pos[2]], heat: b.status === 'banking' ? 2.4 : 1.5, radiusM: b.status === 'banking' ? maxConvR : Math.min(240, maxConvR), carrierId: b.ownerId || null });
     }
   }
   const exts = state?.extractions || [];
   for (let i = 0; i < exts.length; i++) {
     const ex = exts[i];
     if (ex && ex.status === 'active' && Array.isArray(ex.pos)) {
-      hotspots.push({ id: ex.id, kind: 'extraction', pos: [...ex.pos], heat: 1.9, radiusM: 320, carrierId: ex.ownerId || null });
+      hotspots.push({ id: ex.id, kind: 'extraction', pos: [...ex.pos], heat: 1.9, radiusM: openWorld ? 140 : 320, carrierId: ex.ownerId || null });
     }
   }
   const players = state?.players || [];
@@ -69,7 +71,7 @@ function collectAcousticHotspots(state) {
     if (!p || !p.alive || !Array.isArray(p.pos)) continue;
     const mods = computePlayerCurseModifiers(p);
     if (mods.isCursed) {
-      hotspots.push({ id: `curse_${p.id}`, kind: 'cursed_carrier', pos: [...p.pos], heat: 1.05 + mods.acousticHeatBonus * 2.2, radiusM: Math.round((85 + mods.curseStacks * 38) * mods.eliteAggroMult), carrierId: p.id });
+      hotspots.push({ id: `curse_${p.id}`, kind: 'cursed_carrier', pos: [...p.pos], heat: 1.05 + mods.acousticHeatBonus * 2.2, radiusM: Math.min(openWorld ? 140 : 360, Math.round((85 + mods.curseStacks * 38) * mods.eliteAggroMult)), carrierId: p.id });
     }
   }
   const acs = state?.acousticEvents || [];
@@ -77,7 +79,7 @@ function collectAcousticHotspots(state) {
     const ac = acs[i];
     if (!ac || (ac.ageSec || 0) > 5.5 || !Array.isArray(ac.origin)) continue;
     if (ac.type === 'dive_bell_bank' || ac.type === 'dive_bell_descend' || ac.type === 'salvage_winch' || ac.type === 'cursed_relic_beacon') {
-      hotspots.push({ id: ac.id, kind: 'acoustic_wave', pos: [...ac.origin], heat: 1.1 * (ac.strength || 1.0), radiusM: Math.min(340, ac.radiusM || 260), carrierId: ac.sourceId || null });
+      hotspots.push({ id: ac.id, kind: 'acoustic_wave', pos: [...ac.origin], heat: 1.1 * (ac.strength || 1.0), radiusM: Math.min(openWorld ? 140 : 340, ac.radiusM || 260), carrierId: ac.sourceId || null });
     }
   }
   return hotspots;

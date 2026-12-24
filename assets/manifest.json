@@ -666,6 +666,190 @@
       "double_sided": false,
       "ktx2": true,
       "pack_mode": "ktx2_uastc_etc1s_gltfpack_meshopt_1knrm_2kalb"
+    },
+    {
+      "id": "fauna_twilight_whale",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/fauna_twilight_whale.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 20000,
+      "dimensions_m": {
+        "width": 11.4735,
+        "height": 6.4778,
+        "depth": 18.5775
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/trellis_v1+marigold_iid+blender52-v16",
+      "size_mb": 1.697,
+      "triangles": 14128,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "fauna_abyssal_siphonophore",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/fauna_abyssal_siphonophore.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 20000,
+      "dimensions_m": {
+        "width": 2.3429,
+        "height": 5.7936,
+        "depth": 1.6815
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 1.973,
+      "triangles": 13153,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "fauna_hadal_stalker",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/fauna_hadal_stalker.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 20000,
+      "dimensions_m": {
+        "width": 8634,
+        "height": 13548,
+        "depth": 16383
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 2.016,
+      "triangles": 16236,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "fauna_void_seraph",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/fauna_void_seraph.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 20000,
+      "dimensions_m": {
+        "width": 5.9995,
+        "height": 8.4992,
+        "depth": 5.1543
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 2.21,
+      "triangles": 14988,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "prop_ore_coral_quartz",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_ore_coral_quartz.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 14000,
+      "dimensions_m": {
+        "width": 1.8311,
+        "height": 2.7995,
+        "depth": 1.7412
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 2.153,
+      "triangles": 9938,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "prop_ore_abyssal_cobalt",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_ore_abyssal_cobalt.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 16000,
+      "dimensions_m": {
+        "width": 2.857,
+        "height": 2.8944,
+        "depth": 2.819
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 2.24,
+      "triangles": 12066,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "prop_ore_hadal_voidcrystal",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_ore_hadal_voidcrystal.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 16000,
+      "dimensions_m": {
+        "width": 2.4528,
+        "height": 3.3963,
+        "depth": 2.2881
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "size_mb": 2.26,
+      "triangles": 13152,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
+    },
+    {
+      "id": "prop_cave_arch_mouth",
+      "category": "prop",
+      "static_prop": true,
+      "path": "assets/models/prop_cave_arch_mouth.glb",
+      "draco": false,
+      "require_embedded_textures": true,
+      "max_triangles": 16000,
+      "dimensions_m": {
+        "width": 16383,
+        "height": 9310,
+        "depth": 11986
+      },
+      "tolerance_pct": 12,
+      "meshopt": true,
+      "license": "MIT",
+      "generator": "blender52_sculpted_pbr_v16",
+      "size_mb": 1.518,
+      "triangles": 5932,
+      "double_sided": false,
+      "ktx2": true,
+      "pack_mode": "profile_b_uastc_etc1s_gltfpack_meshopt"
     }
   ],
   "image_assets": [
@@ -833,6 +1017,26 @@
       "id": "sprite_abyssal_jellyfish_albedo",
       "category": "sprite",
       "path": "assets/sprites/abyssal_jellyfish_albedo.png"
+    },
+    {
+      "id": "story_prologue_01",
+      "category": "story",
+      "path": "assets/story/prologue_01_carrier_ix.jpg"
+    },
+    {
+      "id": "story_prologue_02",
+      "category": "story",
+      "path": "assets/story/prologue_02_the_silence.jpg"
+    },
+    {
+      "id": "story_prologue_03",
+      "category": "story",
+      "path": "assets/story/prologue_03_abyssal_depths.jpg"
+    },
+    {
+      "id": "story_prologue_04",
+      "category": "story",
+      "path": "assets/story/prologue_04_call_to_dive.jpg"
     }
   ],
   "visual_references": [

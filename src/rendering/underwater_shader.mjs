@@ -57,66 +57,69 @@ const DEPTH_STOPS = Object.freeze([
     fog: new THREE.Color('#0c7288'),
     fogDensity: 0.0036,
     caustic: 1.0,
-    ambient: 0.98,
+    ambient: 0.96,
     sunFactor: 1.0,
     biolum: 0.08,
   },
   {
-    depth: 60,
+    depth: 80,
     biomeId: 'kelp_forest',
     water: new THREE.Color(BIOMES.kelp_forest.waterColorHex), // #0B6E69
     fog: new THREE.Color(BIOMES.kelp_forest.fogColorHex),     // #084D4E
     fogDensity: 0.0072,
-    caustic: 0.62,
-    ambient: 0.76,
-    sunFactor: 0.64,
-    biolum: 0.22,
+    caustic: 0.56,
+    ambient: 0.58,
+    sunFactor: 0.45,
+    biolum: 0.24,
   },
   {
-    depth: 150,
+    depth: 180,
     biomeId: 'sunken_wreck',
-    water: new THREE.Color(BIOMES.sunken_wreck.waterColorHex), // #0D3B66
-    fog: new THREE.Color(BIOMES.sunken_wreck.fogColorHex),     // #0A2948
-    fogDensity: 0.0072,
-    caustic: 0.16,
-    ambient: 0.48,
-    sunFactor: 0.30,
-    biolum: 0.52,
-  },
-  {
-    depth: 280,
-    biomeId: 'basalt_canyon',
-    water: new THREE.Color('#0a2240'),
-    fog: new THREE.Color('#071a30'),
-    fogDensity: 0.0074,
-    caustic: 0.02,
-    ambient: 0.30,
-    sunFactor: 0.10,
-    biolum: 0.95,
-  },
-  {
-    depth: 780,
-    biomeId: 'abyssal_trench',
     water: new THREE.Color('#061528'),
     fog: new THREE.Color('#040d1b'),
     fogDensity: 0.0096,
-    caustic: 0.0,
+    caustic: 0.08,
     ambient: 0.24,
-    sunFactor: 0.03,
+    sunFactor: 0.12,
+    biolum: 0.58,
+  },
+  {
+    depth: 320,
+    biomeId: 'basalt_canyon',
+    water: new THREE.Color('#030a16'),
+    fog: new THREE.Color('#02060d'),
+    fogDensity: 0.0120,
+    caustic: 0.0,
+    ambient: 0.045,
+    sunFactor: 0.01,
     biolum: 1.15,
   },
   {
-    depth: 1450,
-    biomeId: 'hadal_void',
-    water: new THREE.Color('#0a1533'),
-    fog: new THREE.Color('#08112a'),
-    fogDensity: 0.0070,
+    depth: 600,
+    biomeId: 'abyssal_trench',
+    water: new THREE.Color('#01050c'),
+    fog: new THREE.Color('#010308'),
+    fogDensity: 0.0145,
     caustic: 0.0,
-    ambient: 0.28,
-    sunFactor: 0.01,
-    biolum: 1.32,
+    ambient: 0.012,
+    sunFactor: 0.0,
+    biolum: 1.85,
+  },
+  {
+    depth: 1850,
+    biomeId: 'hadal_void',
+    water: new THREE.Color('#01040a'),
+    fog: new THREE.Color('#010308'),
+    fogDensity: 0.0145,
+    caustic: 0.0,
+    ambient: 0.012,
+    sunFactor: 0.0,
+    biolum: 1.85,
   },
 ]);
+
+const _caveBlackWater = new THREE.Color('#01040a');
+const _caveBlackFog = new THREE.Color('#010308');
 
 const _tmpWater = new THREE.Color();
 const _tmpFog = new THREE.Color();
@@ -315,6 +318,7 @@ function bindSharedUnderwaterUniforms(shader, sharedUniforms) {
   shader.uniforms.uBiolumOrigin = sharedUniforms.uBiolumOrigin || { value: new THREE.Vector3(0, -24, 0) };
   shader.uniforms.uBiolumPulseColor = sharedUniforms.uBiolumPulseColor || { value: new THREE.Color('#22D3EE') };
   shader.uniforms.uFogRelief = sharedUniforms.uFogRelief || { value: 0.0 };
+  shader.uniforms.uCaveDarkness = sharedUniforms.uCaveDarkness || { value: 0.0 };
 }
 
 /**
@@ -382,6 +386,7 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
     // Accessibility & A/B effect switches
     uHighVisibility: { value: 0.0 },
     uFogRelief: { value: 0.0 },
+    uCaveDarkness: { value: 0.0 },
     // v2.0 Reactive Bioluminescence wave state (sonar / parry / boost pulses)
     uBiolumPulse: { value: 0.0 },
     uBiolumOrigin: { value: new THREE.Vector3(0, -24, 0) },
@@ -503,6 +508,10 @@ export function createUnderwaterUniforms({ searchStr = null } = {}) {
 
   uniforms.setFogRelief = (enabled) => {
     uniforms.uFogRelief.value = enabled ? 1.0 : 0.0;
+  };
+
+  uniforms.setCaveDarkness = (val) => {
+    uniforms.uCaveDarkness.value = THREE.MathUtils.clamp(Number(val) || 0, 0, 1);
   };
 
   uniforms.triggerBiolumPulse = (originWorldPos, strength = 1.0, colorHex = '#22D3EE') => {
@@ -636,6 +645,7 @@ function _uwObjOnBeforeCompile(shader, renderer) {
        uniform vec3 uSonarColor;
        uniform float uHighVisibility;
        uniform float uFogRelief;
+       uniform float uCaveDarkness;
        uniform float uBiolumPulse;
        uniform vec3 uBiolumOrigin;
        uniform vec3 uBiolumPulseColor;
@@ -726,6 +736,20 @@ function _uwObjOnBeforeCompile(shader, renderer) {
                  diffuseColor.rgb = mix(diffuseColor.rgb, obsCol, clamp(obsidianWeight, 0.0, 1.0));
                }
              }
+           }`
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+           {
+             float visRel = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
+             float uwD = max(-vUwWorldPos.y, 0.0);
+             vec3 ambExt = exp(-clamp(uwD, 0.0, 260.0) * uAbsorptionCoeff);
+             vec3 ambFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRel);
+             vec3 ambTint = max(ambExt, ambFloor);
+             float caveMask = mix(1.0, 0.015, clamp(uCaveDarkness, 0.0, 1.0) * (1.0 - visRel));
+             reflectedLight.indirectDiffuse *= ambTint * caveMask;
+             reflectedLight.indirectSpecular *= ambTint * caveMask;
            }`
         )
         .replace(
@@ -855,6 +879,20 @@ function _uwObjOnBeforeCompile(shader, renderer) {
            }`
         )
         .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+           {
+             float visRel = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
+             float uwD = max(-vUwWorldPos.y, 0.0);
+             vec3 ambExt = exp(-clamp(uwD, 0.0, 260.0) * uAbsorptionCoeff);
+             vec3 ambFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRel);
+             vec3 ambTint = max(ambExt, ambFloor);
+             float caveMask = mix(1.0, 0.015, clamp(uCaveDarkness, 0.0, 1.0) * (1.0 - visRel));
+             reflectedLight.indirectDiffuse *= ambTint * caveMask;
+             reflectedLight.indirectSpecular *= ambTint * caveMask;
+           }`
+        )
+        .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
            {
@@ -921,9 +959,31 @@ function _uwObjOnBeforeCompile(shader, renderer) {
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
            {
+             float visRel = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
+             float uwD = max(-vUwWorldPos.y, 0.0);
+             vec3 ambExt = exp(-clamp(uwD, 0.0, 260.0) * uAbsorptionCoeff);
+             vec3 ambFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRel);
+             vec3 ambTint = max(ambExt, ambFloor);
+             float caveMask = mix(1.0, 0.015, clamp(uCaveDarkness, 0.0, 1.0) * (1.0 - visRel));
+             reflectedLight.indirectDiffuse *= ambTint * caveMask;
+             reflectedLight.indirectSpecular *= ambTint * caveMask;
              float armorMask = smoothstep(0.20, 0.38, roughnessFactor);
              reflectedLight.indirectSpecular *= mix(1.0, 0.28, armorMask);
              reflectedLight.directSpecular = min(reflectedLight.directSpecular, mix(vec3(4.0), vec3(0.32), armorMask));
+           }`
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+           {
+             float visRel = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
+             float uwD = max(-vUwWorldPos.y, 0.0);
+             vec3 ambExt = exp(-clamp(uwD, 0.0, 260.0) * uAbsorptionCoeff);
+             vec3 ambFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRel);
+             vec3 ambTint = max(ambExt, ambFloor);
+             float caveMask = mix(1.0, 0.015, clamp(uCaveDarkness, 0.0, 1.0) * (1.0 - visRel));
+             reflectedLight.indirectDiffuse *= ambTint * caveMask;
+             reflectedLight.indirectSpecular *= ambTint * caveMask;
            }`
         )
         .replace(
@@ -957,18 +1017,19 @@ function _uwObjOnBeforeCompile(shader, renderer) {
         float uwCamDist = length(camToFrag);
         vec3 camToFragDir = camToFrag / max(uwCamDist, 0.0001);
 
-        // 1. Physically based Beer-Lambert spectral RGB absorption (depth-attenuated sunlight)
-        // Close foreground actors lit by tungsten deck floods retain warm gunmetal & ochre hazard stripes!
+        // 1. Physically based Beer-Lambert spectral RGB absorption (full ambient extinction + path absorption;
+        //    near floodlight-lit surfaces stay crisp while distant abyssal geometry fades cleanly into darkness)
         float visRelief = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
-        vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
-        // Preserve deep visibility floor so floodlights, bioluminescence & high-vis stay crisp
-        vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), visRelief);
-        vec3 blTint = max(blExt, blFloor);
+        vec3 blExt = exp(-clamp(uwDepth, 0.0, 260.0) * uAbsorptionCoeff);
+        vec3 camExt = exp(-clamp(uwCamDist * 0.42, 0.0, 180.0) * uAbsorptionCoeff);
+        vec3 blFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRelief);
+        vec3 pathFloor = mix(vec3(0.08, 0.14, 0.22), vec3(0.45, 0.58, 0.68), visRelief);
+        vec3 pathTint = max(camExt, pathFloor);
         ${!isSeabedTerrain && !hasSandSkirt
-          ? 'float actorNear = 1.0 - smoothstep(4.5, 22.0, uwCamDist); blTint = mix(blTint, vec3(1.0, 0.96, 0.88), actorNear * 0.82);'
+          ? 'float actorNear = 1.0 - smoothstep(4.5, 22.0, uwCamDist); pathTint = mix(pathTint, vec3(1.0, 0.96, 0.88), actorNear * 0.82);'
           : ''}
         if (uEnableBeerLambert > 0.5) {
-          outgoingLight *= mix(vec3(1.0), blTint, 0.72);
+          outgoingLight *= pathTint;
         }
 
         // 2. Domain-warped dual-layer counter-scrolling Voronoi cellular caustics with RGB chromatic dispersion
@@ -1076,8 +1137,10 @@ function _uwObjOnBeforeCompile(shader, renderer) {
             * (1.0 - smoothstep(40.0, 195.0, uwCamDist))
             * (contourLine * 0.36 + slopeEdge * 0.16);
 
-          float totalSonar = (pulseEnergy + hiVisContours) * uUwSonarBoost;
-          outgoingLight += uSonarColor * clamp(totalSonar, 0.0, 0.44);
+          float abyssSonarBoost = 1.0 + smoothstep(140.0, 380.0, uwDepth) * 1.45 + clamp(uCaveDarkness, 0.0, 1.0) * 1.10;
+          float totalSonar = (pulseEnergy * abyssSonarBoost + hiVisContours) * uUwSonarBoost;
+          float sonarCap = mix(0.46, 1.18, clamp(smoothstep(120.0, 360.0, uwDepth) * 0.75 + clamp(uCaveDarkness, 0.0, 1.0) * 0.35, 0.0, 1.0));
+          outgoingLight += uSonarColor * clamp(totalSonar, 0.0, sonarCap);
         }
 
         // Final NaN/firefly clamp before HDR bloom
@@ -1258,6 +1321,7 @@ function _uwFolOnBeforeCompile(shader, renderer) {
          uniform vec3 uSonarColor;
          uniform float uHighVisibility;
          uniform float uFogRelief;
+         uniform float uCaveDarkness;
          uniform float uBiolumPulse;
          uniform vec3 uBiolumOrigin;
          uniform vec3 uBiolumPulseColor;
@@ -1311,13 +1375,16 @@ function _uwFolOnBeforeCompile(shader, renderer) {
           float uwCamDist = length(camToFrag);
           vec3 viewToFrag = camToFrag / max(uwCamDist, 0.0001);
 
-          // 1. Physically based Beer-Lambert spectral RGB absorption
+          // 1. Physically based Beer-Lambert spectral RGB absorption (full path + ambient extinction)
           float visRelief = clamp(max(uHighVisibility, uFogRelief), 0.0, 1.0);
-          vec3 blExt = exp(-clamp(uwDepth, 0.0, 220.0) * uAbsorptionCoeff);
-          vec3 blFloor = mix(vec3(0.11, 0.18, 0.28), vec3(0.36, 0.48, 0.58), visRelief);
-          vec3 blTint = max(blExt, blFloor);
+          vec3 blExt = exp(-clamp(uwDepth, 0.0, 260.0) * uAbsorptionCoeff);
+          vec3 camExt = exp(-clamp(uwCamDist * 0.42, 0.0, 180.0) * uAbsorptionCoeff);
+          vec3 ambFloor = mix(vec3(0.010, 0.016, 0.028), vec3(0.36, 0.48, 0.58), visRelief);
+          vec3 ambTint = max(blExt, ambFloor);
+          float caveMask = mix(1.0, 0.015, clamp(uCaveDarkness, 0.0, 1.0) * (1.0 - visRelief));
+          vec3 pathFloor = mix(vec3(0.08, 0.14, 0.22), vec3(0.45, 0.58, 0.68), visRelief);
           if (uEnableBeerLambert > 0.5) {
-            outgoingLight *= mix(vec3(1.0), blTint, 0.72);
+            outgoingLight *= max(camExt, pathFloor) * mix(vec3(1.0), ambTint, smoothstep(60.0, 320.0, uwDepth)) * caveMask;
           }
 
           // 3. Backlit Subsurface Sunlight Glow + subtle deep-water & reactive bioluminescent tip accent
@@ -1495,6 +1562,17 @@ export function updateUnderwaterAtmosphere(
   let biolumIntensity = THREE.MathUtils.lerp(lower.biolum, upper.biolum, t) * mood.biolumBoost;
 
   const hiVis = Boolean(highVisibilityMode) || Boolean(sharedUniforms?.uFogRelief?.value > 0.5);
+  const rawCaveDark = lights?.caveDarkness !== undefined ? Number(lights.caveDarkness) : Number(sharedUniforms?.uCaveDarkness?.value);
+  const caveDark = hiVis ? 0.0 : THREE.MathUtils.clamp(rawCaveDark || 0, 0, 1);
+  if (caveDark > 0.001) {
+    _tmpWater.lerp(_caveBlackWater, caveDark * 0.90);
+    _tmpFog.lerp(_caveBlackFog, caveDark * 0.92);
+    fogDensity = THREE.MathUtils.lerp(fogDensity, Math.max(fogDensity, 0.0155), caveDark);
+    ambientLevel = THREE.MathUtils.lerp(ambientLevel, 0.015, caveDark);
+    sunFactor = THREE.MathUtils.lerp(sunFactor, 0.0, caveDark);
+    causticStrength *= (1.0 - caveDark);
+    biolumIntensity = Math.max(biolumIntensity, 1.45 * caveDark);
+  }
   if (hiVis) {
     // Thalassophobia Relief / High-Visibility: lift abyssal blackness & open viewing range
     _tmpWater.lerp(new THREE.Color('#134e6f'), 0.34);
@@ -1533,7 +1611,9 @@ export function updateUnderwaterAtmosphere(
     } else {
       scene.background.copy(_tmpFog);
     }
-    scene.environmentIntensity = THREE.MathUtils.clamp(0.28 + ambientLevel * 0.78, 0.22, 1.25);
+    scene.environmentIntensity = hiVis
+      ? THREE.MathUtils.clamp(0.42 + ambientLevel * 0.65, 0.42, 1.15)
+      : THREE.MathUtils.clamp(0.018 + ambientLevel * 0.44, 0.018, 0.46);
   }
 
   if (renderer) {
@@ -1543,17 +1623,17 @@ export function updateUnderwaterAtmosphere(
   // Sync directional sun, hemisphere fill, and radiosity bounce lights if supplied
   if (lights) {
     // Beer-Lambert color-attenuated sun light at current camera depth
-    const rExt = Math.exp(-Math.min(depthM, 180) * 0.045);
-    const gExt = Math.exp(-Math.min(depthM, 180) * 0.014);
-    const bExt = Math.exp(-Math.min(depthM, 180) * 0.0055);
+    const rExt = Math.exp(-Math.min(depthM, 260) * 0.045);
+    const gExt = Math.exp(-Math.min(depthM, 260) * 0.014);
+    const bExt = Math.exp(-Math.min(depthM, 260) * 0.0055);
     _tmpSunCol.set(mood.sunColor);
-    _tmpSunCol.r *= Math.max(rExt, hiVis ? 0.35 : 0.14);
-    _tmpSunCol.g *= Math.max(gExt, hiVis ? 0.55 : 0.32);
-    _tmpSunCol.b *= Math.max(bExt, hiVis ? 0.72 : 0.48);
+    _tmpSunCol.r *= Math.max(rExt, hiVis ? 0.35 : 0.0);
+    _tmpSunCol.g *= Math.max(gExt, hiVis ? 0.55 : 0.0);
+    _tmpSunCol.b *= Math.max(bExt, hiVis ? 0.72 : 0.0);
 
     if (lights.sunLight) {
       lights.sunLight.color.copy(_tmpSunCol);
-      lights.sunLight.intensity = THREE.MathUtils.clamp(4.15 * sunFactor, hiVis ? 0.68 : 0.18, 4.9);
+      lights.sunLight.intensity = THREE.MathUtils.clamp(4.15 * sunFactor, hiVis ? 0.68 : 0.0, 4.9);
       lights.sunLight.position.copy(_tmpSunDir).multiplyScalar(115);
     }
     if (lights.hemiLight) {
@@ -1561,11 +1641,12 @@ export function updateUnderwaterAtmosphere(
       _tmpHemiGround.copy(_tmpFog).multiplyScalar(0.46);
       lights.hemiLight.color.copy(_tmpHemiSky);
       lights.hemiLight.groundColor.copy(_tmpHemiGround);
-      lights.hemiLight.intensity = THREE.MathUtils.clamp(0.88 * ambientLevel, hiVis ? 0.54 : 0.16, 1.18);
+      lights.hemiLight.intensity = THREE.MathUtils.clamp(0.88 * ambientLevel, hiVis ? 0.54 : 0.018, 1.18);
     }
     if (lights.bounceLight) {
       lights.bounceLight.color.copy(_tmpWater);
-      lights.bounceLight.intensity = THREE.MathUtils.clamp(0.50 * ambientLevel, 0.08, 0.82);
+      const bounceRaw = hiVis ? 0.50 * ambientLevel : Math.max(0, (ambientLevel - 0.04) * 0.52);
+      lights.bounceLight.intensity = THREE.MathUtils.clamp(bounceRaw, hiVis ? 0.14 : 0.0, 0.82);
     }
   }
 

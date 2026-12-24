@@ -13,6 +13,7 @@ import {
 } from '../sim/v12_rewards_and_progression.mjs';
 import { applyDifficultyToMatchState, getDifficultySpec, resolveUnifiedWaypoint } from '../sim/v12_wayfinding_and_quests.mjs';
 import { getNextSuitPressureSpec } from '../sim/v11_abyss_and_suit.mjs';
+import { checkV16SuitUpgradeGate } from '../sim/v16_explorer_economy.mjs';
 import { createV12WayfindingHud } from '../ui/v12_wayfinding_hud.mjs';
 import { createV12UnderwaterVisorFx } from '../ui/v12_underwater_visor_fx.mjs';
 import { createV12UnderwaterImmersion } from '../rendering/v12_underwater_immersion.mjs';
@@ -58,7 +59,7 @@ export function createV12RuntimeController({
   const visorFx = createV12UnderwaterVisorFx({ mountEl: overlayEl });
   const immersion3D = createV12UnderwaterImmersion(scene);
   const v13Ctrl = createV13RuntimeController({
-    scene, floatingOrigin, audioStudio, assetLoader, wayfindingHud, getMatchState, getLocalPlayer, getProfileSnapshot,
+    scene, floatingOrigin, cameraCtrl, audioStudio, assetLoader, wayfindingHud, getMatchState, getLocalPlayer, getProfileSnapshot,
     getRewards: () => rewards, onPersistProfile, onSaveV8Campaign, onShowUpgradeEffect,
     triggerTrail: (sec) => immersion3D.triggerBreadcrumbTrail(sec),
   });
@@ -203,19 +204,20 @@ export function createV12RuntimeController({
   function canAffordAnyUpgrade(prof, st) {
     if (!prof) return false;
     const bank = Number(prof.salvageBank) || 0;
-    const nextSuit = getNextSuitPressureSpec(st?.v8Campaign?.suitPressureTier || prof.suitPressureTier || 1);
-    if (nextSuit && bank >= nextSuit.cost) return true;
+    const curSuit = st?.v8Campaign?.suitPressureTier || prof.suitPressureTier || 1;
+    const nextSuit = getNextSuitPressureSpec(curSuit);
+    if (nextSuit && checkV16SuitUpgradeGate(prof, st?.v8Campaign, st?.v16Inventory, nextSuit.tier, st?.v16Caves).ok) return true;
     const up = normalizeCoreUpgrades(prof.upgrades);
-    return V12_CORE_SYSTEM_ORDER.some((id) => (up[id] || 0) < 5 && bank >= computeCoreSystemCost(id, up[id] || 0));
+    return V12_CORE_SYSTEM_ORDER.some((id) => (up[id] || 0) < 5 && bank >= computeCoreSystemCost(id, up[id] || 0) * 1.45);
   }
 
   let lastOceanX = 1e9, lastOceanZ = 1e9, cachedBiomeId = 'coral_shelf';
-  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, hangarInspect = false, showGuidance = true, highVisibility = false, camera = null } = {}) {
-    v13Ctrl.update({ dt, elapsedSec, events, inTitleMode, isPaused, deckOpen, hangarInspect, camera });
+  function update({ dt = 0.016, elapsedSec = 0, events = [], inTitleMode = true, isPaused = false, deckOpen = false, hangarInspect = false, cinematicFrozen = false, showGuidance = true, highVisibility = false, camera = null } = {}) {
+    v13Ctrl.update({ dt, elapsedSec, events, inTitleMode, isPaused, deckOpen, hangarInspect, cinematicFrozen, camera });
     const st = getMatchState();
     const lp = getLocalPlayer();
     const prof = getProfileSnapshot();
-    const activePlay = Boolean(!inTitleMode && !isPaused && !deckOpen && lp);
+    const activePlay = Boolean(!inTitleMode && !isPaused && !deckOpen && !cinematicFrozen && lp);
 
     wayfindingHud.setVisible(activePlay);
     visorFx.setVisible(activePlay);
@@ -319,6 +321,8 @@ export function createV12RuntimeController({
 
   return {
     rewards,
+    wayfindingHud,
+    syncPlayerLiveUpgrades,
     handlers: { ...handlers, ...v13Ctrl.handlers },
     update,
     getSnapshotExtras: () => {
@@ -328,6 +332,9 @@ export function createV12RuntimeController({
     onDeckOpened: (tab) => { ensureAudio(); wayfindingHud.advanceCoach('menus'); if (tab === 'rewards') saveV12Rewards(rewards); flushMastery(); },
     onSuitUpgraded: (newTier) => { ensureAudio(); onShowUpgradeEffect(getProfileSnapshot()); hydroAudio?.playUpgradeChime?.(); wayfindingHud.pushToast({ eyebrow: 'SUIT HULL UPGRADED', title: `MK ${newTier} PRESSURE SHELL`, sub: 'Deeper abyss zones unlocked!', tone: 'amber', durationSec: 3.2 }); },
     getMasteryXp: () => ({ ...masteryBox.frameMasteryXp }),
+    isCinematicActive: () => Boolean(v13Ctrl.v14Ctrl?.isCinematicActive?.()),
+    skipCinematic: () => v13Ctrl.v14Ctrl?.skipCinematic?.(),
+    spawnPopup: (opts) => v13Ctrl.v14Ctrl?.combatUi?.spawnPopup?.(opts),
     getSonarTrailState: () => immersion3D.getTrailState?.() || null,
     triggerHelpCoach: () => wayfindingHud.startCoach(),
     openUpgrades: () => openDeckTab('hangar'),

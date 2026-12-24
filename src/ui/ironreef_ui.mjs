@@ -535,11 +535,12 @@ const CONTROLS_TABLE = [
   ['COUNTER-PARRY', 'X / MB4'],
   ['SEABED MAG-LOCK', 'Z / L3'],
   ['OVERDRIVE SURGE', 'V / R3'],
-  ['INTERACT / DIVE-BELL', 'F'],
+  ['REPAIR HULL', '4'],
+  ['MINE / INTERACT', 'F'],
   ['MISSION GUIDANCE', 'H'],
   ['QUICK-PING WHEEL', 'G / MMB'],
   ['FIELD AUGMENT', '1 / 2 / 3'],
-  ['FLOODLIGHTS', 'L'],
+  ['FLOODLIGHT', 'L'],
   ['GAMEPAD', 'DUAL-STICK'],
   ['MOOD CYCLE', 'T'],
   ['FREE CURSOR / PAUSE', 'ESC'],
@@ -919,7 +920,7 @@ export function createIronreefUI({
         opacity: 0.35;
         cursor: default;
         border-color: #475569;
-        color: #64748B;
+        color: #8FA7B5;
       }
       .ir-upg-btn[data-equipped="true"] {
         border-color: #F59E0B;
@@ -2664,7 +2665,11 @@ export function createIronreefUI({
       next = 'PAUSED';
     }
     const isComposite = next === 'LOOKDEV_COMPOSITE';
-    if (screen !== next && next === 'PAUSED') previousScreen = screen;
+    if (screen !== next && (screen === 'PLAYING' || screen === 'TITLE') && (next === 'PAUSED' || next === 'ONLINE' || next === 'MECH_BAY')) {
+      previousScreen = screen;
+    } else if (next === 'TITLE' || next === 'PLAYING') {
+      previousScreen = next;
+    }
     if (next !== 'MECH_BAY') codexOpen = false;
     screen = next;
     titleBlade.style.display = next === 'TITLE' || isComposite ? 'flex' : 'none';
@@ -2678,20 +2683,21 @@ export function createIronreefUI({
     pauseBlade.dataset.modalState = next === 'PAUSED' ? 'open' : 'closing';
     resultBlade.dataset.modalState = next === 'RESULT' ? 'open' : 'closing';
     hudEl.style.display = next === 'PLAYING' ? 'block' : 'none';
+    const hudChildIds = [
+      '#ir-world-markers',
+      '#ir-boss-bar',
+      '#ir-divebell-prompt',
+      '#ir-aim-reticle',
+      '#ir-vitals',
+      '#ir-v2-radio-strip',
+      '#ir-v2-reticle-rings',
+      '#ir-v2-augment-bar',
+      '#ir-v4-obj-pill',
+      '#ir-v4-wp-layer',
+      '#ir-v4-wp',
+    ];
     if (next !== 'PLAYING') {
-      for (const hid of [
-        '#ir-world-markers',
-        '#ir-boss-bar',
-        '#ir-divebell-prompt',
-        '#ir-aim-reticle',
-        '#ir-vitals',
-        '#ir-v2-radio-strip',
-        '#ir-v2-reticle-rings',
-        '#ir-v2-augment-bar',
-        '#ir-v4-obj-pill',
-        '#ir-v4-wp-layer',
-        '#ir-v4-wp',
-      ]) {
+      for (const hid of hudChildIds) {
         const node = hudEl.querySelector(hid);
         if (node) node.style.display = 'none';
       }
@@ -2701,10 +2707,10 @@ export function createIronreefUI({
       const vigEl = hitVignetteEl;
       if (vigEl) vigEl.style.opacity = '0';
     } else {
-      const vitEl = hudEl.querySelector('#ir-vitals');
-      if (vitEl) vitEl.style.display = '';
-      const aimEl = hudEl.querySelector('#ir-aim-reticle');
-      if (aimEl) aimEl.style.display = 'block';
+      for (const hid of hudChildIds) {
+        const node = hudEl.querySelector(hid);
+        if (node) node.style.display = hid === '#ir-aim-reticle' ? 'block' : '';
+      }
     }
     if (next === 'TITLE') renderTitleOperationPill();
     if (next === 'MECH_BAY') renderMechBay();
@@ -2718,11 +2724,17 @@ export function createIronreefUI({
     }
     if (modalMap[next]) {
       modalFocus.push(`ir_${next}`, modalMap[next], () => {
-        if (next === 'PAUSED') setScreen(previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE');
-        else setScreen('TITLE');
+        if (next === 'PAUSED' || next === 'ONLINE' || next === 'MECH_BAY') {
+          const target = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+          if (target === 'PLAYING') onBeforeEnterPlay();
+          setScreen(target);
+          if (target === 'PLAYING') onResumeFromPause();
+        } else {
+          setScreen('TITLE');
+        }
       });
     }
-    onPauseChange(next === 'PAUSED');
+    onPauseChange(next === 'PAUSED' || (next === 'ONLINE' && previousScreen === 'PLAYING'));
   };
 
   const showPromptSlot = (label, durationMs = 1900, maxWords = 4, kind = 'ctx') => {
@@ -3116,7 +3128,10 @@ export function createIronreefUI({
       onLeaveRoom();
     }
     titleDock?.render?.();
-    setScreen('TITLE');
+    const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+    if (targetScreen === 'PLAYING') onBeforeEnterPlay();
+    setScreen(targetScreen);
+    if (targetScreen === 'PLAYING') onResumeFromPause();
   });
 
   // Pause / Options / Accessibility Blade
@@ -3521,7 +3536,10 @@ export function createIronreefUI({
         if (targetScreen === 'PLAYING') onResumeFromPause();
       } else if (screen === 'MECH_BAY' || screen === 'ONLINE') {
         onUiSound('back');
-        setScreen('TITLE');
+        const targetScreen = previousScreen === 'PLAYING' ? 'PLAYING' : 'TITLE';
+        if (targetScreen === 'PLAYING') onBeforeEnterPlay();
+        setScreen(targetScreen);
+        if (targetScreen === 'PLAYING') onResumeFromPause();
       }
     }
   };
@@ -3796,7 +3814,8 @@ export function createIronreefUI({
       lastHpPct = hpPct;
 
       const spec = MECH_FRAMES[player.frameId] || MECH_FRAMES.breaker;
-      const capPct = Math.max(0, Math.min(100, (player.capacitor / Math.max(spec.maxCapacitor, 1)) * 100));
+      const maxCap = Math.max(Number(player.maxCapacitor) || spec.maxCapacitor || 100, 1);
+      const capPct = Math.max(0, Math.min(100, (player.capacitor / maxCap) * 100));
       c.capFill.style.width = `${capPct.toFixed(1)}%`;
       if (capNum) capNum.textContent = `${Math.round(capPct)}%`;
 

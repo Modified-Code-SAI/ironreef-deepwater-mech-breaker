@@ -216,23 +216,21 @@ export function installV12FilmicHdriGtaoOptics({
   let hdriLoaded = false;
   let activeHdriId = 'procedural_fallback';
   let loadError = null;
+  let lastDepthM = 0;
+  let lastCaveDark = 0;
 
-  async function loadEquirectPmrem(url) {
-    const tex = await hdrLoader.loadAsync(url);
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    if (disposed) {
-      tex.dispose();
-      return null;
-    }
-    const envRT = pmrem.fromEquirectangular(tex);
-    tex.dispose(); // Free raw equirectangular texture immediately (0 GPU texture drift!)
-    return envRT;
+  function computeDepthEnvIntensity(depthM, caveDark = 0) {
+    const hiVis = Boolean(sharedUniforms?.uHighVisibility?.value > 0.5 || sharedUniforms?.uFogRelief?.value > 0.5);
+    if (hiVis) return 0.42;
+    const tDeep = THREE.MathUtils.smoothstep(Math.max(0, depthM), 55, 350);
+    const base = THREE.MathUtils.lerp(0.42, 0.025, tDeep);
+    return THREE.MathUtils.lerp(base, 0.02, THREE.MathUtils.clamp(caveDark, 0, 1));
   }
 
   function applyEnvTexture(id, envRT) {
     if (!scene || !envRT?.texture) return;
     scene.environment = envRT.texture;
-    scene.environmentIntensity = id === 'pelagic_snell_reef' ? 0.42 : 0.68;
+    scene.environmentIntensity = computeDepthEnvIntensity(lastDepthM, lastCaveDark);
     scene.userData._v12RealHdriActive = true;
     hdriLoaded = true;
     activeHdriId = id;
@@ -270,14 +268,27 @@ export function installV12FilmicHdriGtaoOptics({
       .catch(() => null);
   }
 
-  function updateForDepth(depthM = 0) {
+  async function loadEquirectPmrem(url) {
+    const tex = await hdrLoader.loadAsync(url);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    if (disposed) { tex.dispose(); return null; }
+    const envRT = pmrem.fromEquirectangular(tex);
+    tex.dispose();
+    return envRT;
+  }
+
+  function updateForDepth(depthM = 0, caveDarkness = null) {
     if (disposed || !scene) return;
     const d = Math.max(0, Number(depthM) || 0);
+    lastDepthM = d;
+    lastCaveDark = THREE.MathUtils.clamp(Number(caveDarkness ?? sharedUniforms?.uCaveDarkness?.value ?? 0) || 0, 0, 1);
     if (d >= 160) ensureAbyssalHdriLoading();
     if (d >= 235 && abyssalEnvRT && activeHdriId !== 'abyssal_trench_biolum') {
       applyEnvTexture('abyssal_trench_biolum', abyssalEnvRT);
     } else if (d <= 205 && pelagicEnvRT && activeHdriId !== 'pelagic_snell_reef') {
       applyEnvTexture('pelagic_snell_reef', pelagicEnvRT);
+    } else if (hdriLoaded || scene.environment) {
+      scene.environmentIntensity = computeDepthEnvIntensity(lastDepthM, lastCaveDark);
     }
     if (renderer && renderer.toneMapping !== THREE.ACESFilmicToneMapping) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -312,35 +323,17 @@ export function installV12FilmicHdriGtaoOptics({
       gtaoPass.gtaoMaterial?.dispose?.();
       gtaoPass.blendMaterial?.dispose?.();
       gtaoPass.dispose?.();
-      if (composer?.passes) {
-        const idx = composer.passes.indexOf(gtaoPass);
-        if (idx >= 0) composer.passes.splice(idx, 1);
-      }
+      const idx = composer?.passes ? composer.passes.indexOf(gtaoPass) : -1;
+      if (idx >= 0) composer.passes.splice(idx, 1);
       gtaoPass = null;
     }
-    if (pelagicEnvRT) {
-      pelagicEnvRT.dispose();
-      pelagicEnvRT = null;
-    }
-    if (abyssalEnvRT) {
-      abyssalEnvRT.dispose();
-      abyssalEnvRT = null;
-    }
+    if (pelagicEnvRT) { pelagicEnvRT.dispose(); pelagicEnvRT = null; }
+    if (abyssalEnvRT) { abyssalEnvRT.dispose(); abyssalEnvRT = null; }
     pmrem?.dispose?.();
     if (scene?.userData) scene.userData._v12RealHdriActive = false;
   }
 
-  const controller = {
-    loadPrimaryHdri,
-    updateForDepth,
-    applyTier,
-    getAudit,
-    dispose,
-    get gtaoPass() {
-      return gtaoPass;
-    },
-  };
-
+  const controller = { loadPrimaryHdri, updateForDepth, applyTier, getAudit, dispose, get gtaoPass() { return gtaoPass; } };
   if (pipeline) pipeline.v12HdriGtao = controller;
   return controller;
 }

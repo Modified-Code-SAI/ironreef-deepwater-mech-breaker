@@ -1,0 +1,192 @@
+{
+  "schema": "antimeshy_lineage_v1",
+  "asset_id": "8e819788-e021-4ab9-bca8-f92ebd847b38",
+  "revision_num": 1,
+  "engine": "triposg",
+  "license_id": "MIT",
+  "commercial_safe": true,
+  "seed": 42,
+  "created_at": "2026-12-24T19:48:25.044914+00:00",
+  "inputs": [
+    "C:\\Users\\austi\\AppData\\Local\\Temp\\ironreef_v16_foundry\\concepts\\prop_cave_arch_mouth_sheet.jpg"
+  ],
+  "exports_sha256": {
+    "near_profile_a.glb": "3a4fef1144ac4418709cb682f56ef4e62ff3b03bac23d76fb9d751c25ae55d36",
+    "far_profile_a.glb": "0cfefc41ae43139075731c44967148555f6a746f850b5ca8de8735c86f1ffdac",
+    "near_profile_b.glb": "7f5ef1ff092c9f3ede461550640d633f8f5cae9d0ded7795805972ca3b783864",
+    "far_profile_b.glb": "9e3cca5c8774af917dc73c2072e64ed11bf1b1556445f36ab78c36af9cc75231",
+    "near_unreal.fbx": "d363904dd48d3b2beb16de40fa690e670e9256ff2036742673efa6711133e6b6",
+    "far_unreal.fbx": "c96e3ac23b382d3c1015fd8137df9b7df92a3cdd62fcd98ffbfb7a4668479cca",
+    "near_raw.glb": "52bb2e2d871311ea5ef4f3e21aa737345c8ad4caec49fb36a348c3c339ac365a",
+    "far_raw.glb": "528b5b811c5753926b6604a3e001300ef9c32385c1a262f394f9c05c932c45c8",
+    "near.obj": "777c652d6bbb2c34e62c997753dc15ef9c88191cc68f3204a78352aec3bed1cb",
+    "near.mtl": "6366e5e16859d3e3c65bfc359507a06a1b85825ad3954ae0ece9ef95e3a56a64",
+    "near.stl": "f033fc2bbf28fa06ac47de271688d8e9ad0d2213f4f989e9c1253aeeea8272b0",
+    "textures/albedo.png": "a9499912f88fe5c96be082ace31666db432efa890b40f7da6c77c1da045f8ea4",
+    "textures/normal.png": "206bc1ed13312a7be2184f922d61c54f254c999bf080995658434a97cbe42688",
+    "textures/orm.png": "feee007576c4c369f57369a8cc46661986e529eb32b33b5ac10c6743e7735f55",
+    "textures/emissive.png": "1a5e57350822bcd0cdb03f4dc88a26b4a281ba170756106cf0e2df2b298a2cd2"
+  },
+  "qa": {
+    "status": "FAIL",
+    "fail_reasons": [
+      "Post-retopology mesh non-watertight (post_retopo_bnd_edges=0, post_retopo_nm_edges=36).",
+      "Exported mesh 'near_raw.glb' non-watertight (bnd_edges=6, nm_edges=35).",
+      "Exported mesh 'near.obj' non-watertight (bnd_edges=6, nm_edges=35).",
+      "Collapsed UV triangles exceed limit (zero_area_uv_tris=1314, zero_area_uv_3d_ratio=0.000587)."
+    ],
+    "warn_reasons": [
+      "Low UV atlas coverage (0.013 < 0.25).",
+      "Elevated AO clamping (0.2240 > 0.10)."
+    ]
+  },
+  "blender_metrics": {
+    "ok": true,
+    "mode": "generate",
+    "archetype": "prop",
+    "selected_seed": 42,
+    "selected_engine": "triposg",
+    "best_yaw_deg": 180.0,
+    "iou_scores": [
+      {
+        "seed": 42,
+        "engine": "triposg",
+        "mesh_path": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\candidates\\triposg\\triposg_seed_42_raw.glb",
+        "ok": true,
+        "score": -0.16338,
+        "mean_iou": 0.91663,
+        "best_yaw_deg": 180.0,
+        "per_view_iou": {
+          "front": 0.94653,
+          "left": 0.89147,
+          "back": 0.9408,
+          "right": 0.8877
+        },
+        "bnd_edges": 1714,
+        "nm_edges": 180,
+        "large_holes": 9,
+        "tris": 449855
+      }
+    ],
+    "mean_iou": 0.91663,
+    "bnd_edges": 0,
+    "nm_edges": 0,
+    "post_retopo_bnd_edges": 0,
+    "post_retopo_nm_edges": 36,
+    "target_height_m": 11.0,
+    "actual_height_m": 11.0,
+    "symmetry": "auto",
+    "symmetry_applied": true,
+    "bilateral_iou": 0.96427,
+    "quadriflow_fallback": false,
+    "retopo_method": "hard_surface_planar_collapse_weighted_normal",
+    "uv_method": "smart_project_42",
+    "uv_overlap_ratio": 0.00867,
+    "uv_coverage_ratio": 0.0132,
+    "uv_island_count": 6670,
+    "zero_area_uv_tris": 1314,
+    "zero_area_uv_3d_ratio": 0.000587,
+    "inner_wall_removed": 24680,
+    "bake_executed": true,
+    "bake_device": "CUDA",
+    "normal_p95_dev": 129.099,
+    "normal_p95_deg": 60.831,
+    "ao_min": 0.42,
+    "ao_max": 1.0,
+    "ao_clamped_ratio": 0.22399,
+    "near_tris": 14450,
+    "far_tris": 7316,
+    "material_slots": [
+      "Asset_HullPainted_PBR",
+      "Asset_GearHardware_PBR",
+      "Asset_MatteRubber_PBR"
+    ],
+    "export_completed_before_qa": true,
+    "files": {
+      "high_poly_glb": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\high_poly\\manifold_high_poly.glb",
+      "near_raw_glb": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\near_raw.glb",
+      "far_raw_glb": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\far_raw.glb",
+      "near_unreal_fbx": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\near_unreal.fbx",
+      "far_unreal_fbx": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\far_unreal.fbx",
+      "near_obj": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\near.obj",
+      "near_stl": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\exports\\near.stl",
+      "albedo_png": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\textures\\albedo.png",
+      "normal_png": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\textures\\normal.png",
+      "orm_png": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\textures\\orm.png",
+      "emissive_png": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\textures\\emissive.png",
+      "qa_clay_wire_4view": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\qa\\qa_clay_wire_4view.png",
+      "qa_lookdev_6panel": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\qa\\qa_lookdev_6panel.png",
+      "thumbnail": "C:\\Users\\austi\\.gemini\\antigravity\\Games\\AntiMeshy\\library\\projects\\ironreef-v16\\assets\\8e819788-e021-4ab9-bca8-f92ebd847b38\\revisions\\rev_001\\qa\\thumbnail.png"
+    },
+    "profile_a_bytes": 1651436
+  },
+  "glb_audits": {
+    "near_profile_a": {
+      "exists": true,
+      "bytes": 1651436,
+      "has_jpeg_textures": false,
+      "has_ktx2": false,
+      "has_webp": true,
+      "normal_is_lossless_webp": true,
+      "orm_is_lossless_webp": true,
+      "spurious_emissive_materials": [],
+      "bbox_finite": true,
+      "tris": 14446,
+      "material_count": 3,
+      "has_skin": false,
+      "unweighted_verts": 0,
+      "max_bone_influences": 0
+    },
+    "far_profile_a": {
+      "exists": true,
+      "bytes": 1330992,
+      "has_jpeg_textures": false,
+      "has_ktx2": false,
+      "has_webp": true,
+      "normal_is_lossless_webp": true,
+      "orm_is_lossless_webp": true,
+      "spurious_emissive_materials": [],
+      "bbox_finite": true,
+      "tris": 7308,
+      "material_count": 3,
+      "has_skin": false,
+      "unweighted_verts": 0,
+      "max_bone_influences": 0
+    },
+    "near_profile_b": {
+      "exists": true,
+      "bytes": 2099820,
+      "has_jpeg_textures": false,
+      "has_ktx2": true,
+      "has_webp": false,
+      "normal_is_lossless_webp": false,
+      "orm_is_lossless_webp": false,
+      "spurious_emissive_materials": [],
+      "bbox_finite": true,
+      "tris": 14446,
+      "material_count": 3,
+      "has_skin": false,
+      "unweighted_verts": 0,
+      "max_bone_influences": 0
+    },
+    "far_profile_b": {
+      "exists": true,
+      "bytes": 1779368,
+      "has_jpeg_textures": false,
+      "has_ktx2": true,
+      "has_webp": false,
+      "normal_is_lossless_webp": false,
+      "orm_is_lossless_webp": false,
+      "spurious_emissive_materials": [],
+      "bbox_finite": true,
+      "tris": 7308,
+      "material_count": 3,
+      "has_skin": false,
+      "unweighted_verts": 0,
+      "max_bone_influences": 0
+    }
+  },
+  "notes": [
+    "Intrinsic delighting/PBR priors generated locally via Marigold-IID (CreativeML Open RAIL++-M; commercial use permitted subject to Open RAIL++-M behavioral use restrictions alongside primary engine license)."
+  ]
+}

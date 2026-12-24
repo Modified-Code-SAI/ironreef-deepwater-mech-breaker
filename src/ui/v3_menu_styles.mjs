@@ -18,11 +18,10 @@ export const V3_MENU_CSS = `
 }
 .ir-glass-dock {
   position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 14px;
-  background-color: rgba(4, 12, 24, 0.92);
+  background-color: rgba(10, 16, 21, 0.94);
   background-image:
     repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.032) 0px, rgba(34, 211, 238, 0.032) 1px, transparent 1px, transparent 4px),
-    linear-gradient(164deg, rgba(6, 18, 34, 0.93) 0%, rgba(4, 12, 24, 0.91) 58%, rgba(3, 9, 18, 0.95) 100%);
-  backdrop-filter: blur(14px) saturate(1.16); -webkit-backdrop-filter: blur(14px) saturate(1.16);
+    linear-gradient(164deg, rgba(17, 27, 36, 0.95) 0%, rgba(10, 16, 21, 0.94) 58%, rgba(13, 10, 18, 0.96) 100%);
   border: 1px solid rgba(34, 211, 238, 0.48);
   box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.14), inset 0 1px 18px rgba(34, 211, 238, 0.10);
   clip-path: polygon(18px 0%, calc(100% - 18px) 0%, 100% 18px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0% calc(100% - 18px), 0% 18px);
@@ -44,11 +43,10 @@ export const V3_MENU_CSS = `
 /* Glass-Blade Drawers: Mech Bay (16-Entry Codex), Online Room, Options — Strict 0px Overflow at 1280x720 */
 .ir-blade-col.ir-drawer-glass {
   padding: 12px 14px 11px;
-  background-color: rgba(5, 14, 26, 0.92);
+  background-color: rgba(10, 16, 21, 0.95);
   background-image:
     repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.025) 0px, rgba(34, 211, 238, 0.025) 1px, transparent 1px, transparent 4px),
-    linear-gradient(164deg, rgba(6, 18, 34, 0.93) 0%, rgba(4, 12, 24, 0.91) 100%);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    linear-gradient(164deg, rgba(17, 27, 36, 0.95) 0%, rgba(10, 16, 21, 0.94) 100%);
   border: 1px solid rgba(34, 211, 238, 0.44);
   box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.12), 0 14px 34px rgba(2, 8, 18, 0.68);
   clip-path: polygon(14px 0%, calc(100% - 14px) 0%, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0% calc(100% - 14px), 0% 14px);
@@ -198,7 +196,7 @@ export const V3_MENU_CSS = `
   padding: 6px 5px; background: rgba(7, 18, 32, 0.91); border: 1px solid rgba(148, 163, 184, 0.36);
   color: #CBD5E1; font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
 }
-.ir-qr-dot { width: 5px; height: 5px; border-radius: 50%; background: #64748B; }
+.ir-qr-dot { width: 5px; height: 5px; border-radius: 50%; background: #8FA7B5; }
 .ir-qr-pill[data-active="true"] { border-color: #22D3EE; background: rgba(10, 44, 64, 0.93); color: #F8FAFC; }
 .ir-qr-pill[data-active="true"] .ir-qr-dot { background: #22D3EE; box-shadow: 0 0 6px #22D3EE; }
 .ir-qr-action {

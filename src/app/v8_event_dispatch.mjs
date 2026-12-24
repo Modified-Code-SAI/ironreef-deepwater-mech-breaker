@@ -97,7 +97,34 @@ export function dispatchV8SimEvents({
       }
     } else if (ev.kind === 'footstep_seabed' && ev.playerId === lp?.id) {
       siltBubbles.emitSiltBurst(toScene(ev.pos), 10, 3.4, (ev.intensity || 0.8) * 1.25);
-      layeredAudio?.playFootstep(ev.pos, ev.intensity || 0.8);
+      layeredAudio?.playFootstep(ev.pos, ev.intensity || 0.8, ev.surface || 'sand');
+    } else if (ev.kind === 'v14_dmg_number' && ev.pos) {
+      layeredAudio?.playHitImpact?.(ev.isCrit ? 'crit' : (ev.isOrganic ? 'organic' : 'heavy'), ev.pos, ev.isCrit ? 0.95 : 0.78);
+    } else if (ev.kind === 'v16_ore_mined' && ev.pos) {
+      const sp = toScene(ev.pos);
+      if (sp) {
+        weaponVfx.spawnShockwaveRing(sp, 1.35, 0x38bdf8);
+        siltBubbles.emitBubbles(sp, 14, 1.1, 4.2, 1.0);
+      }
+      layeredAudio?.playOreShatter?.(ev.pos, 0.9);
+      persistFromMatch(st);
+    } else if (ev.kind === 'v16_cave_discovered') {
+      layeredAudio?.playMapPing?.();
+      persistFromMatch(st);
+    } else if ((ev.kind === 'dive_bell_banked' || ev.kind === 'extraction_complete') && (!ev.playerId || ev.playerId === lp?.id)) {
+      const sp = toScene(ev.pos || lp?.pos);
+      if (sp) {
+        weaponVfx.spawnSteamPlume(sp, [0, 1, 0], 14);
+        siltBubbles.emitBubbles(sp, 22, 2.2, 5.4, 1.25);
+      }
+      layeredAudio?.playDiveBellAscent?.(ev.pos || lp?.pos);
+      const payout = Math.max(0, Math.round(Number(ev.bankedSalvage ?? ev.salvage ?? 0) || 0));
+      if (payout > 0) onMissionReward?.({ salvage: payout });
+      persistFromMatch(st);
+    } else if (ev.kind === 'v16_hull_repaired' && ev.playerId === lp?.id) {
+      const sp = toScene(ev.pos || lp?.pos);
+      if (sp) siltBubbles.emitBubbles(sp, 10, 1.1, 3.4, 0.9);
+      layeredAudio?.playHealChime?.(ev.pos || lp?.pos);
     } else if (ev.kind === 'hydro_launch' && ev.playerId === lp?.id) {
       siltBubbles.emitSiltBurst(toScene(ev.pos), 12, 4.8, 1.35);
       siltBubbles.emitBubbles(toScene(ev.pos), 16, 1.6, 5.2, 1.25);
@@ -140,7 +167,9 @@ export function dispatchV8SimEvents({
     } else if (ev.kind === 'sink_inventory_sync' && ev.sinkInventory) {
       onMissionReward?.({ sinkUpdated: true, salvageBank: null, sinkInventory: ev.sinkInventory });
     } else if (ev.kind === 'repair_kit_used' && ev.playerId === lp?.id) {
-      layeredAudio?.playFastTravel?.();
+      const sp = toScene(ev.pos || lp?.pos);
+      if (sp) siltBubbles.emitBubbles(sp, 12, 1.2, 3.8, 1.0);
+      layeredAudio?.playHealChime?.(ev.pos || lp?.pos);
     } else if (ev.kind === 'v8_poi_discovered' || ev.kind === 'v8_mission_complete' || ev.kind === 'v8_bell_unlocked') {
       if (ev.kind === 'v8_mission_complete') {
         onMissionReward?.({ salvage: ev.rewardSalvage || 0, liveryId: ev.unlocks?.liveryId || null });

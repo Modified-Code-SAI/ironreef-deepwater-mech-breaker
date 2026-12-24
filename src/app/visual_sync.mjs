@@ -13,6 +13,9 @@ import {
 } from '../rendering/v3_combat_vfx_polish.mjs';
 import { createV3TitleStage, ONLINE_SQUAD_PAD_OFFSETS } from '../world/v3_title_stage.mjs';
 import { createV3TrenchShelfVisuals } from '../world/v3_trench_shelves.mjs';
+import { createV16CavesAndMiningWorld } from '../world/v16_caves_and_mining_world.mjs';
+import { createV16AbyssalFaunaWorld } from '../world/v16_abyssal_fauna_world.mjs';
+import { setV7FaunaObstacles } from '../world/v7_ambient_fauna.mjs';
 import { applyV5BiomechanicalHoverPose } from '../rendering/v5_agx_optics.mjs';
 import { createV5BiomeEventsVFX } from '../rendering/v5_biome_events_vfx.mjs';
 import { getSharedChunkManager } from '../world/ocean_chunk_manager.mjs';
@@ -35,6 +38,7 @@ const _tmpRootQ = new THREE.Quaternion();
 const _tmpParentQ = new THREE.Quaternion();
 const _tmpDeltaQ = new THREE.Quaternion();
 const _tmpAxis = new THREE.Vector3();
+const _tmpCamAimDir = new THREE.Vector3(0, 0, -1);
 
 // Exact measured aim-pose glTF local-space muzzle coordinates from Blender 5.2 v6.0 rigs (+X right, +Y up, -Z forward)
 const FALLBACK_MUZZLE_LOCAL = Object.freeze({
@@ -234,6 +238,19 @@ export function createVisualSync({
       floatingOrigin,
     });
   const v5BiomeEvents = createV5BiomeEventsVFX({
+    scene: stageHostScene,
+    assetLoader,
+    sharedUniforms,
+    floatingOrigin,
+  });
+  const v16CavesMining = createV16CavesAndMiningWorld({
+    scene: stageHostScene,
+    assetLoader,
+    sharedUniforms,
+    floatingOrigin,
+    vfx,
+  });
+  const v16AbyssalFauna = createV16AbyssalFaunaWorld({
     scene: stageHostScene,
     assetLoader,
     sharedUniforms,
@@ -643,6 +660,8 @@ export function createVisualSync({
     for (let i = 0; i < eliteCrestSlots.length; i++) if (eliteCrestSlots[i]?.mesh) eliteCrestSlots[i].mesh.visible = false;
     v3TrenchShelves?.setVisible?.(false);
     v5BiomeEvents?.setVisible?.(false);
+    v16CavesMining?.setVisible?.(false);
+    v16AbyssalFauna?.setVisible?.(false);
   }
 
   function ensurePlayerVisual(p) {
@@ -706,14 +725,13 @@ export function createVisualSync({
     if (shadow?.mesh) actorsGroup.add(shadow.mesh);
 
     vfx.attachMechFloodlights(p.id, inst.root, {
-      colorHex: p.team === 'bravo' ? '#ffcf86' : '#ffe8ba',
-      range: 74,
+      colorHex: p.team === 'bravo' ? '#ffcf86' : '#ffdca8',
+      range: 135,
+      angle: Math.PI * 0.19,
       priority: isLocal ? 10 : 1,
     });
     vfx.attachMechThrusters?.(p.id, inst.root, {
-      offsetX: p.frameId === 'goliath' ? 0.80 : p.frameId === 'specter' ? 0.48 : 0.56,
-      offsetY: p.frameId === 'goliath' ? 3.38 : p.frameId === 'specter' ? 2.86 : 2.96,
-      offsetZ: p.frameId === 'goliath' ? 1.08 : p.frameId === 'specter' ? 0.86 : 1.00,
+      frameId: p.frameId,
       colorHex: teamHex,
     });
     vfx.attachOverdriveAura(p.id, inst.root, {
@@ -1072,6 +1090,25 @@ export function createVisualSync({
       inTitleMode: Boolean(inTitleMode || activeLookDevPreset),
       elapsedSec,
     });
+    setV7FaunaObstacles(matchState.v16Colliders);
+    const hideV16World = Boolean(inTitleMode || activeLookDevPreset);
+    const caveRes = v16CavesMining?.sync?.(matchState, dt, {
+      inTitleMode: hideV16World,
+      elapsedSec,
+      localPlayer: lp,
+      getMuzzleScenePos: (pid, out) => getPlayerMuzzleScenePosition(pid, 'primary', out),
+    });
+    if (sharedUniforms?.uCaveDarkness) {
+      const targetCaveDark = hideV16World
+        ? 0.0
+        : (Number.isFinite(lp?.caveDarkness) ? lp.caveDarkness : (caveRes?.caveDarkness ?? 0.0));
+      sharedUniforms.uCaveDarkness.value += (targetCaveDark - sharedUniforms.uCaveDarkness.value) * Math.min(1, Math.max(0.05, (dt || 0.016) * 5.0));
+    }
+    v16AbyssalFauna?.sync?.(matchState, dt, {
+      inTitleMode: hideV16World,
+      elapsedSec,
+      localPlayer: lp,
+    });
     cameraCtrl?.setKineticSlowMo?.((matchState.slowMoTimer || 0) > 0 && !inTitleMode);
 
     const ONLINE_SQUAD_FRAMES = ['breaker', 'goliath', 'specter'];
@@ -1297,7 +1334,14 @@ export function createVisualSync({
       const seabedSceneY = groundY - floatingOrigin.originY;
       const clearH = _tmpScenePos.y - seabedSceneY;
       const isHovering = !inShowcase && p.alive && (p.locomotionMode === 'hydro_glide' || clearH > 0.85);
+      rec.root.updateMatrixWorld(true);
       vfx.setFloodlightsEnabled(p.id, p.alive && p.floodlightOn);
+      if (p.id === localPlayerId && camera && !inShowcase) {
+        camera.getWorldDirection(_tmpCamAimDir);
+        vfx.setFloodlightAim?.(p.id, _tmpCamAimDir, dt);
+      } else {
+        vfx.setFloodlightAim?.(p.id, basis.forward, dt);
+      }
       if (rec.v12UpgradeRig) updateV12MechUpgradeRig(rec.v12UpgradeRig, p.upgrades, p.suitPressureTier || 1, elapsedSec);
       vfx.updateMechThrusters?.(
         p.id,
@@ -1424,14 +1468,17 @@ export function createVisualSync({
         _tmpScenePos.y += Math.cos(elapsedSec * 330.0 + i * 1.7) * amp * 0.65;
         _tmpScenePos.z += Math.sin(elapsedSec * 260.0 - i * 1.3) * amp;
       }
-      if (rec._lastGy === undefined || Math.abs(e.pos[0] - rec._lastGx) > 1.5 || Math.abs(e.pos[2] - rec._lastGz) > 1.5) {
+      if (rec._lastGy === undefined || Math.abs(e.pos[0] - rec._lastGx) > 0.4 || Math.abs(e.pos[2] - rec._lastGz) > 0.4) {
         rec._lastGy = sampleSeabedHeight(e.pos[0], e.pos[2], matchState.seed);
         rec._lastGx = e.pos[0]; rec._lastGz = e.pos[2];
       }
       if (e.archetype === 'dredge_walker') {
         const floorSceneY = rec._lastGy - floatingOrigin.originY;
-        if (_tmpScenePos.y > floorSceneY + 0.15 && _tmpScenePos.y < floorSceneY + 12.0) {
-          _tmpScenePos.y = floorSceneY - 0.12;
+        if (_tmpScenePos.y < floorSceneY + 12.0) {
+          _tmpScenePos.y = Math.max(_tmpScenePos.y, floorSceneY + 0.02);
+          if (_tmpScenePos.y > floorSceneY + 0.15) {
+            _tmpScenePos.y = floorSceneY + 0.02;
+          }
         }
       }
       rec.root.position.copy(_tmpScenePos);

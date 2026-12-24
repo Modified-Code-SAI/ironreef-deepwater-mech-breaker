@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_ROOT = path.resolve(__dirname, 'assets');
-const ASSET_COPY_DIRS = ['models', 'textures', 'sprites', 'vistas', 'portraits', 'audio', 'hdri'];
+const ASSET_COPY_DIRS = ['models', 'textures', 'sprites', 'vistas', 'portraits', 'audio', 'hdri', 'story'];
 
 const MIME_TYPES = {
   '.glb': 'model/gltf-binary',

@@ -4,6 +4,7 @@
 import { hashStringSeed, mulberry32 } from './prng.mjs';
 import { sampleSeabedHeight } from './world_gen.mjs';
 import { applyCombatHit } from './combat.mjs';
+import { computeSightlineSafeSpawnPos } from './v16_abyssal_fauna.mjs';
 
 export const DYNAMIC_EVENT_TYPES = Object.freeze([
   'cartel_convoy_ambush',
@@ -103,7 +104,9 @@ export function triggerDynamicOceanEvent(state, eventType = null) {
   const lx = leadPlayer?.pos?.[0] ?? 14;
   const lz = leadPlayer?.pos?.[2] ?? 0;
   const ang = nextPseudoRand(ev) * Math.PI * 2;
-  const focusPos = [Math.round(lx + Math.cos(ang) * 95), Math.min(-18, (leadPlayer?.pos?.[1] ?? -20) - 8), Math.round(lz + Math.sin(ang) * 95)];
+  const focusPos = leadPlayer
+    ? computeSightlineSafeSpawnPos(leadPlayer.pos, leadPlayer.yaw || 0, Math.abs(leadPlayer.pos[1]) > 220 ? 65 : 95, 130, ev.seed, () => nextPseudoRand(ev))
+    : [Math.round(lx + Math.cos(ang) * 95), Math.min(-18, (leadPlayer?.pos?.[1] ?? -20) - 8), Math.round(lz + Math.sin(ang) * 95)];
 
   ev.activeEvent = {
     id: `ev_${ev.eventsTriggeredCount + 1}_${chosenType}`,
@@ -260,7 +263,7 @@ export function stepDynamicOceanEvents(state, dt) {
       ev.overheadPass = null;
       ev.nextEventTimerSec = ev.opId === 'endless_abyss' ? 42 : 70;
     }
-  } else {
+  } else if (!state.v8Campaign?.active) {
     ev.nextEventTimerSec -= dt;
     if (ev.nextEventTimerSec <= 0) {
       triggerDynamicOceanEvent(state);

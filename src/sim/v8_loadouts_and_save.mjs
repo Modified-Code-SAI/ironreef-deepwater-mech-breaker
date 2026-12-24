@@ -7,6 +7,7 @@ import { normalizeV13CampaignState } from './v13_sovereign_campaign.mjs';
 import { createDefaultV13SkillAndLootState } from './v13_skill_tree_and_loot.mjs';
 import { extractV14SaveData } from './v14_events_and_rift.mjs';
 import { createDefaultV15CraftingState } from './v15_crafting_and_loadouts.mjs';
+import { normalizeV16Inventory } from './v16_caves_and_mining.mjs';
 
 function sanitizeVec3(arr) {
   if (!Array.isArray(arr) || arr.length !== 3) return null;
@@ -75,6 +76,7 @@ export function createDefaultV8SaveState() {
     v13Skills: createDefaultV13SkillAndLootState(null),
     v14Events: extractV14SaveData(null),
     v15Crafting: createDefaultV15CraftingState(null),
+    v16Inventory: normalizeV16Inventory(null),
     midDiveCheckpoint: null,
     equippedWeaponsByFrame: {
       breaker: { primary: FRAME_DEFAULT_WEAPONS.breaker.primary, ordnance: FRAME_DEFAULT_WEAPONS.breaker.ordnance },
@@ -124,6 +126,7 @@ export function normalizeV8SaveState(raw) {
     v13Skills: createDefaultV13SkillAndLootState(raw.v13Skills),
     v14Events: extractV14SaveData(raw.v14Events),
     v15Crafting: createDefaultV15CraftingState(raw.v15Crafting),
+    v16Inventory: normalizeV16Inventory(raw.v16Inventory),
     midDiveCheckpoint: normalizeCheckpoint(raw.midDiveCheckpoint),
     equippedWeaponsByFrame: equipped,
   };
@@ -169,6 +172,7 @@ export function extractV8SaveFromMatchState(state, existingSave = null) {
     v13Skills: state.v13Skills ? createDefaultV13SkillAndLootState(state.v13Skills) : createDefaultV13SkillAndLootState(existingSave?.v13Skills),
     v14Events: state.v14Events ? extractV14SaveData(state.v14Events) : extractV14SaveData(existingSave?.v14Events),
     v15Crafting: state.v15Crafting ? createDefaultV15CraftingState(state.v15Crafting) : createDefaultV15CraftingState(existingSave?.v15Crafting),
+    v16Inventory: state.v16Inventory ? normalizeV16Inventory(state.v16Inventory) : normalizeV16Inventory(existingSave?.v16Inventory),
     midDiveCheckpoint,
     equippedWeaponsByFrame: existingSave?.equippedWeaponsByFrame,
   });

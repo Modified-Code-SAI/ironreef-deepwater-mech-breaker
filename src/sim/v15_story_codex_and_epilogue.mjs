@@ -79,7 +79,8 @@ export function buildV15SagaProgressSummary(v8Campaign = {}, v13Campaign = {}) {
     const done = chs.filter((c) => doneBase.has(c.id) || doneExp.has(c.id)).length;
     return { act, done, total: chs.length };
   });
-  const endingChoice = v13Campaign?.decisions?.dec_singularity_ending || null;
+  const decs = v13Campaign?.decisionsMade || v13Campaign?.decisions || {};
+  const endingChoice = decs.dec_singularity_ending || v13Campaign?.chosenEndingId || null;
   const ending = endingChoice ? V15_EPILOGUE_ENDINGS[endingChoice] || null : null;
   const unlockedLogs = V15_EXPANSION_LOGS.filter((l) => completedCount >= Math.max(6, l.chapterNum - 1) || doneExp.size >= Math.max(1, l.chapterNum - 6));
   return { completedCount, totalChapters: V13_ALL_CHAPTERS.length, acts, ending, unlockedLogs };

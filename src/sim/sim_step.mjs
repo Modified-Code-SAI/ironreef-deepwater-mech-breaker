@@ -115,6 +115,19 @@ import { computeV13ProgressionBonuses, createDefaultV13SkillAndLootState } from 
 import { createDefaultComboState, penalizeComboOnHullHit, recordBestiaryKill, recordStyleAction, spawnWorldLootDrop, stepComboDecay, stepWorldLootPickups } from './v13_dopamine_combo_engine.mjs';
 import { createDefaultV14EventAndRiftState, stepV14EventsAndRift } from './v14_events_and_rift.mjs';
 import { computeV15InfusionBonuses, createDefaultV15CraftingState, evaluateV15MasteryMilestones } from './v15_crafting_and_loadouts.mjs';
+import { buildV16WorldColliders } from './v16_world_colliders.mjs';
+import {
+  createV16CavesAndMiningState,
+  normalizeV16Inventory,
+  sampleCaveDarkness01,
+  stepV16CavesAndMining,
+} from './v16_caves_and_mining.mjs';
+import {
+  computeSightlineSafeSpawnPos,
+  createV16AbyssalFaunaState,
+  damageV16Fauna,
+  stepV16AbyssalFauna,
+} from './v16_abyssal_fauna.mjs';
 import {
   STEAM_VENT_RADIUS_M,
   addWeaponHeat,
@@ -333,6 +346,8 @@ export function createPlayerMech({
     equippedOrdnanceId,
     weaponHeat: 0,
     overheatedTimer: 0,
+    miningBeam: { active: false, targetNodeId: null, targetPos: null, oreId: null, progress01: 0 },
+    caveDarkness01: 0,
     steamVentTimer: 0,
   };
 }
@@ -853,6 +868,12 @@ export function createMatchState({
   state.v13Combo = createDefaultComboState();
   state.v14Events = createDefaultV14EventAndRiftState(opts.savedV14Events || opts.savedV8Campaign?.v14Events || null);
   state.v15Crafting = createDefaultV15CraftingState(opts.savedV15Crafting || opts.savedV8Campaign?.v15Crafting || null);
+  const v16MiningData = createV16CavesAndMiningState(numericSeed);
+  state.v16Caves = v16MiningData.caves;
+  state.v16Mining = v16MiningData;
+  state.v16Inventory = normalizeV16Inventory(opts.savedV16Inventory || opts.savedV8Campaign?.v16Inventory || null);
+  state.v16Fauna = createV16AbyssalFaunaState(numericSeed);
+  state.v16Colliders = buildV16WorldColliders(numericSeed, state.v16Caves, state.v3Tier?.diveBells);
   state.v12Difficulty = getDifficultySpec(opts.difficulty || opts.savedV8Campaign?.difficulty || 'standard').id;
   state.frameMasteryXp = normalizeFrameMasteryXp(opts.frameMasteryXp || opts.savedV8Campaign?.frameMasteryXp || null);
   if (state.v8Campaign.active) {
@@ -966,13 +987,22 @@ function advanceContract(state, contractId, amount = 1, team = 'alpha') {
 }
 
 function spawnAmbushWave(state, centerPos, count = 2, isElite = false) {
+  const openWorld = Boolean(state.v8Campaign?.active);
+  const lp = openWorld ? (state.players || []).find((p) => p && p.alive && p.isHuman) : null;
   for (let k = 0; k < count; k++) {
-    const ang = state._rng() * Math.PI * 2;
-    const r = 46 + state._rng() * 18;
-    const ex = centerPos[0] + Math.cos(ang) * r;
-    const ez = centerPos[2] + Math.sin(ang) * r;
+    let ex, ey, ez;
+    if (lp) {
+      const minD = Math.abs(lp.pos[1]) > 220 ? 65 : 95;
+      [ex, ey, ez] = computeSightlineSafeSpawnPos(lp.pos, lp.yaw || 0, minD, minD + 30, (state.seed || 1337) + k * 53, state._rng);
+    } else {
+      const ang = state._rng() * Math.PI * 2;
+      const r = 46 + state._rng() * 18;
+      ex = centerPos[0] + Math.cos(ang) * r;
+      ez = centerPos[2] + Math.sin(ang) * r;
+      const world = sampleOceanWorld(ex, ez, state.seed);
+      ey = Math.min(-12, Math.max(world.seabedY + 8, centerPos[1] + 4));
+    }
     const world = sampleOceanWorld(ex, ez, state.seed);
-    const ey = Math.min(-12, Math.max(world.seabedY + 8, centerPos[1] + 4));
     const archetype = k % 2 === 0 ? 'manta_drone' : world.depthM > 120 ? 'siren_angler' : 'manta_drone';
     state.enemies.push(
       createEnemyEntity(`ambush_${state.nextEntityId++}`, archetype, [ex, ey, ez], state._rng, { isElite })
@@ -1378,6 +1408,14 @@ function detonateSeaMine(state, mine, triggeredBy = 'proximity', attackerTeam = 
     radiusM: mine.blastRadiusM,
     triggeredBy,
   });
+  pushEvent(state, {
+    kind: 'mine_detonated',
+    audio: false,
+    mineId: mine.id,
+    pos: [...mine.pos],
+    radiusM: mine.blastRadiusM,
+    triggeredBy,
+  });
 }
 
 function fireSpecterFlechette(state, p, basis, lockTarget, spec, dmgMult, resMult, control = null, customCfg = null) {
@@ -1430,6 +1468,15 @@ function buildActiveCollidersForMech(state, p) {
     const dx = c.pos[0] - p.pos[0];
     const dz = c.pos[2] - p.pos[2];
     if (dx * dx + dz * dz < 65 * 65) cols.push(c);
+  }
+  if (Array.isArray(state.v16Colliders)) {
+    for (let i = 0; i < state.v16Colliders.length; i++) {
+      const c = state.v16Colliders[i];
+      const maxSpan = (c.lengthM ? c.lengthM * 0.5 : 0) + (c.hz || c.outerHalfW || c.r || 12) + 65;
+      const dx = c.x - p.pos[0];
+      const dz = c.z - p.pos[2];
+      if (dx * dx + dz * dz < maxSpan * maxSpan) cols.push(c);
+    }
   }
   // Include Charybdis Leviathan & Kraken-Core as smooth sliding colliders
   for (let i = 0; i < state.enemies.length; i++) {
@@ -1732,19 +1779,22 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     // v5.0 120ms Input Buffer & Parry/Boost primary-fire recovery cancel
     const wantsParry = Boolean(control.parry || hasBufferedAction(p.inputBuffer, 'parry'));
     const wantsBoost = Boolean(control.boost || hasBufferedAction(p.inputBuffer, 'boost'));
-    if (wantsBoost && p.staggerTimer <= 0 && p.boostCooldown <= 0 && p.capacitor >= 18) {
+    if (wantsBoost && p.staggerTimer <= 0 && !p.boostExhaustedLock && p.capacitor > 0) {
+      const isFreshBoost = !p.isBoosting;
       applyRecoveryCancel(p, p.inputBuffer, 'boost');
       control.boost = true;
       consumeBufferedAction(p.inputBuffer, 'boost');
-      // Slot-C Module: breaker_sonic_ram damages nearby foes when launching a quick-boost
-      const ramMod = applySlotCModuleEffectsOnAction(p, 'boost');
-      if (ramMod) {
-        for (let ei = 0; ei < state.enemies.length; ei++) {
-          const en = state.enemies[ei];
-          if (!en || !en.alive) continue;
-          const d = Math.hypot(en.pos[0] - p.pos[0], en.pos[1] - p.pos[1], en.pos[2] - p.pos[2]);
-          if (d <= ramMod.radiusM + (en.radiusM || 2.0)) {
-            applyCombatHit(en, { rawDamage: ramMod.damage, resonanceImpact: ramMod.resonance, attackerTeam: p.team, attackerId: p.id, isTorpedo: false });
+      if (isFreshBoost) {
+        // Slot-C Module: breaker_sonic_ram damages nearby foes when launching a quick-boost
+        const ramMod = applySlotCModuleEffectsOnAction(p, 'boost');
+        if (ramMod) {
+          for (let ei = 0; ei < state.enemies.length; ei++) {
+            const en = state.enemies[ei];
+            if (!en || !en.alive) continue;
+            const d = Math.hypot(en.pos[0] - p.pos[0], en.pos[1] - p.pos[1], en.pos[2] - p.pos[2]);
+            if (d <= ramMod.radiusM + (en.radiusM || 2.0)) {
+              applyCombatHit(en, { rawDamage: ramMod.damage, resonanceImpact: ramMod.resonance, attackerTeam: p.team, attackerId: p.id, isTorpedo: false });
+            }
           }
         }
       }
@@ -1974,6 +2024,16 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
 
     if (p.depthM > state.stats.maxDepthReachedM) {
       state.stats.maxDepthReachedM = p.depthM;
+    }
+    p.caveDarkness01 = sampleCaveDarkness01(p.pos, state.v16Caves);
+
+    if (state.v8Campaign?.active && p.isHuman && p.alive && Math.hypot(p.pos[0] - 14, p.pos[2]) < 90 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + 28.0 * dt);
+      p._dryDockHealEmitCd = Math.max(0, (p._dryDockHealEmitCd || 0) - dt);
+      if (p._dryDockHealEmitCd <= 0) {
+        p._dryDockHealEmitCd = 1.25;
+        pushEvent(state, { kind: 'v16_hull_repaired', audio: true, playerId: p.id, source: 'dry_dock', pos: [...p.pos] });
+      }
     }
 
     if (physOut.hullScraped) {
@@ -2881,6 +2941,15 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
               cargoValue: cargoShare,
               pos: [...vault.pos],
             });
+            pushEvent(state, {
+              kind: 'vault_claimed',
+              audio: false,
+              playerId: p.id,
+              team: p.team,
+              salvage: vaultVal,
+              value: vault.salvageValue,
+              pos: [...vault.pos],
+            });
           }
         }
       }
@@ -3143,6 +3212,10 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
   // 1b2. v3.0 Physical Dive-Bell Extraction Gates (Bank 28s holdout vs Descend escalation)
   stepDiveBellGates(state, dt);
 
+  // 1b2b. v16 Caves & Mineral Mining + Abyssal Megafauna
+  stepV16CavesAndMining(state, dt, resolvedControls);
+  stepV16AbyssalFauna(state, dt, state.v16Colliders || state.landmarkColliders);
+
   // 1b3. v4.0 Multi-Stage Expedition Campaign progression (ONLY in legacy Operations mode, never split-brain in Open World)
   if (!state.v8Campaign?.active) {
     stepExpeditionCampaign(state, dt, resolvedControls);
@@ -3302,6 +3375,14 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
     state.enemies[i].shieldTenderId = null;
   }
   stepAcousticPackCoordinator(state, dt);
+  if (!state._enemyColScratch) state._enemyColScratch = [];
+  const enemyCols = state._enemyColScratch;
+  enemyCols.length = 0;
+  for (let ci = 0; ci < state.landmarkColliders.length; ci++) enemyCols.push(state.landmarkColliders[ci]);
+  if (Array.isArray(state.v16Colliders)) {
+    for (let ci = 0; ci < state.v16Colliders.length; ci++) enemyCols.push(state.v16Colliders[ci]);
+  }
+  const isOpenWorld = Boolean(state.v8Campaign?.active);
   const pendingBossEvents = [];
   for (let i = 0; i < state.enemies.length; i++) {
     const e = state.enemies[i];
@@ -3343,7 +3424,8 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         windupTelegraphs: true,
         tokenPool: state.tokenPool,
         siltClouds: state.v5Events?.siltClouds,
-        colliders: state.landmarkColliders,
+        colliders: enemyCols,
+        openWorldExplorer: isOpenWorld,
         seed: state.seed,
         rng: state._rng,
         dryDockSafeZone: state.v8Campaign?.active ? { x: 14, z: 0, radiusM: 90 } : null,
@@ -3791,6 +3873,23 @@ export function stepMatchSimulation(state, inputMap = {}, dt = FIXED_DT) {
         hitEntity = target;
         hitSegIndex = 0;
         break;
+      }
+    }
+
+    if (!hitEntity && !isWildProj && Array.isArray(state.v16Fauna)) {
+      let hitFauna = null;
+      for (let fi = 0; fi < state.v16Fauna.length; fi++) {
+        const fa = state.v16Fauna[fi];
+        if (!fa || !fa.alive) continue;
+        if (segmentSphereHit(pr.prevPos, pr.pos, fa.pos, (fa.radiusM || 3.0) + pr.radius) >= 0) {
+          hitFauna = fa;
+          break;
+        }
+      }
+      if (hitFauna) {
+        damageV16Fauna(state, hitFauna, pr.damage, pr.ownerId);
+        pushEvent(state, { kind: 'impact', audio: true, type: pr.type, pos: [...pr.pos], targetId: hitFauna.id, attackerId: pr.ownerId, damage: pr.damage });
+        continue;
       }
     }
 

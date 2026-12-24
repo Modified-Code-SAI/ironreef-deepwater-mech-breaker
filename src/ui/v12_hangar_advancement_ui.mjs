@@ -8,11 +8,11 @@ import {
   V12_CORE_SYSTEMS,
   V12_CORE_SYSTEM_ORDER,
   V12_WEAPON_CRAFT_COSTS,
-  computeCoreSystemCost,
   computeFrameMasteryRank,
   computeMechAdvancementModifiers,
   normalizeCoreUpgrades,
 } from '../sim/v12_mech_advancements.mjs';
+import { V16_CORE_ORE_REQUIREMENTS, checkV16CoreUpgradeGate, computeV16CoreCost } from '../sim/v16_explorer_economy.mjs';
 import { bindSuitUpgradeButton, buildSuitUpgradeCardHtml } from './v11_suit_upgrade_panel.mjs';
 
 const ROLE_INFO = Object.freeze({
@@ -46,12 +46,17 @@ export function buildV12HangarHtml(snap = {}) {
   const unlockedWeaps = new Set(v8.unlockedWeaponIds || ['twin_autocannon', 'acoustic_torpedo']);
   const [roleTitle, roleDesc] = ROLE_INFO[frameId] || ROLE_INFO.breaker;
 
+  const v16Ores = snap.v16Ores || v8.v16Inventory || {};
+  const ORE_SHORT = { coral_quartz: 'Q', scrap_titanium: 'T', abyssal_cobalt: 'C', hadal_voidcrystal: 'V' };
   const coreRowsHtml = V12_CORE_SYSTEM_ORDER.map((sysId) => {
     const spec = V12_CORE_SYSTEMS[sysId];
     const tier = upgrades[sysId] || 0;
     const isMax = tier >= spec.maxTier;
-    const cost = computeCoreSystemCost(sysId, tier);
-    const canBuy = !isMax && bank >= cost;
+    const cost = computeV16CoreCost(sysId, tier);
+    const oreReqs = V16_CORE_ORE_REQUIREMENTS[tier + 1] || {};
+    const oreTag = Object.entries(oreReqs).map(([k, v]) => `+${v}${ORE_SHORT[k] || k[0].toUpperCase()}`).join(' ');
+    const gate = !isMax ? checkV16CoreUpgradeGate({ salvageBank: bank, upgrades }, sysId, v16Ores) : null;
+    const canBuy = Boolean(gate?.ok);
     const pips = Array.from({ length: spec.maxTier }, (_, i) =>
       `<span style="display:inline-block;width:14px;height:6px;background:${i < tier ? '#F59E0B' : 'rgba(148,163,184,0.22)'};border:1px solid rgba(255,255,255,0.18);"></span>`
     ).join('');
@@ -65,7 +70,7 @@ export function buildV12HangarHtml(snap = {}) {
       </div>
       ${isMax
         ? '<span style="font-family:Orbitron,sans-serif;font-size:12px;color:#5EEAD4;font-weight:700;">MAX</span>'
-        : `<button class="ir-v8-bell-btn" data-core-up="${sysId}" ${canBuy ? '' : 'disabled'} type="button" style="flex-shrink:0;padding:4px 9px;">UP ${cost} CR</button>`}
+        : `<button class="ir-v8-bell-btn" data-core-up="${sysId}" ${canBuy ? '' : 'disabled'} type="button" style="flex-shrink:0;padding:4px 9px;">UP ${cost} CR${oreTag ? ` ${oreTag}` : ''}</button>`}
     </div>`;
   }).join('');
 
@@ -73,7 +78,7 @@ export function buildV12HangarHtml(snap = {}) {
     const unlocked = mastery.rank >= ev.rank;
     return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:12px;border-bottom:1px solid rgba(148,163,184,0.12);">
       <span style="color:${unlocked ? '#5EEAD4' : '#94A3B8'};font-weight:700;">R${ev.rank} · ${ev.label}</span>
-      <span style="color:${unlocked ? '#E2E8F0' : '#64748B'};text-align:right;">${ev.desc}</span>
+      <span style="color:${unlocked ? '#E2E8F0' : '#8FA7B5'};text-align:right;">${ev.desc}</span>
     </div>`;
   }).join('');
 
@@ -133,6 +138,8 @@ export function buildV12HangarHtml(snap = {}) {
       suitPressureTier: suitTier,
       frameBonusM: (Number(MECH_FRAMES[frameId]?.hullDepthBonusM) || 0) + (v8.ratedDepthBonusM || 0) + mods.depthBonusM,
       salvageBank: bank,
+      v16Ores,
+      v8Campaign: v8,
     })}
     <div class="ir-v8-j-card">
       <div class="ir-v8-j-sub">CORE MECH UPGRADES (PLAY TO EARN CREDITS)</div>
@@ -157,7 +164,7 @@ export function buildV12HangarHtml(snap = {}) {
     <div class="ir-v8-j-card">
       <div class="ir-v8-j-sub">CHASSIS LIVERY</div>
       <div class="ir-v8-livery-row">
-        ${Object.values(MECH_LIVERIES).slice(0, 6).map((lv) => `<button class="ir-v8-livery-btn" data-livery="${lv.id}" data-active="${(snap.selectedLiveryId || 'pelagic_standard') === lv.id}" type="button"><span class="ir-v8-liv-dot" style="background:linear-gradient(135deg,${lv.swatchHex || '#64748b'} 50%,${lv.accentHex || '#22d3ee'} 50%);"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${lv.label.toUpperCase()}</span></button>`).join('')}
+        ${Object.values(MECH_LIVERIES).slice(0, 6).map((lv) => `<button class="ir-v8-livery-btn" data-livery="${lv.id}" data-active="${(snap.selectedLiveryId || 'pelagic_standard') === lv.id}" type="button"><span class="ir-v8-liv-dot" style="background:linear-gradient(135deg,${lv.swatchHex || '#8FA7B5'} 50%,${lv.accentHex || '#22d3ee'} 50%);"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${lv.label.toUpperCase()}</span></button>`).join('')}
       </div>
     </div>
   </div>`;

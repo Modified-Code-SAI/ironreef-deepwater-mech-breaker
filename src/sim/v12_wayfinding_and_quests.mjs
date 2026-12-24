@@ -8,6 +8,7 @@ import { assignEliteMutator } from './v3_pack_ai.mjs';
 import { V8_STORY_MISSIONS, V8_WORLD_POIS, findPoiById, getPoiWorldPos } from './v8_open_world_campaign.mjs';
 import { resolveV13ActiveWaypoint } from './v13_sovereign_campaign.mjs';
 import { clamp } from './prng.mjs';
+import { computeSightlineSafeSpawnPos } from './v16_abyssal_fauna.mjs';
 
 export const V12_DIFFICULTY_PRESETS = Object.freeze({
   explorer: Object.freeze({ id: 'explorer', label: 'EXPLORER', desc: 'Forgiving hull damage & wider parry timing. Full story & upgrades.', enemyDmgMult: 0.75, enemyHpMult: 0.90, parryGraceBonusSec: 0.08, rewardMult: 1.0 }),
@@ -162,8 +163,9 @@ export function stepV12SideQuests(state, frameEvents = []) {
         qs.spawnedPoiPatrols.push(poiId);
         const count = diff.id === 'veteran' ? baseCount + 1 : baseCount;
         for (let k = 0; k < count; k++) {
-          const ang = (k / Math.max(1, count)) * Math.PI * 2;
-          const e = createEnemyEntity(`v12_patrol_${poiId}_${k}`, arch, [wp[0] + Math.cos(ang) * 14, wp[1] + 2.5, wp[2] + Math.sin(ang) * 14], state._rng, { isElite: diff.id === 'veteran' && k === 0 });
+          const minD = Math.abs(hp.pos[1]) > 220 ? 65 : 95;
+          const sp = computeSightlineSafeSpawnPos(hp.pos, hp.yaw || 0, minD, minD + 26, seed + k * 37, state._rng);
+          const e = createEnemyEntity(`v12_patrol_${poiId}_${k}`, arch, sp, state._rng, { isElite: diff.id === 'veteran' && k === 0 });
           e._v12BaseMaxHp = e.maxHp;
           e._v12BaseDmgMult = e.damageMult || 1;
           e._v12BaseSalvageMult = e.salvageMult || 1;

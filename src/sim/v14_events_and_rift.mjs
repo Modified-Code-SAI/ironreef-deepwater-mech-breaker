@@ -6,6 +6,7 @@ import { sampleSeabedHeight } from './world_gen.mjs';
 import { createEnemyEntity } from './enemies.mjs';
 import { assignEliteMutator } from './v3_pack_ai.mjs';
 import { spawnWorldLootDrop } from './v13_dopamine_combo_engine.mjs';
+import { computeSightlineSafeSpawnPos } from './v16_abyssal_fauna.mjs';
 
 export const V14_WORLD_EVENTS = Object.freeze([
   Object.freeze({
@@ -93,13 +94,8 @@ export function triggerV14WorldEvent(state, eventId = null) {
     : V14_WORLD_EVENTS[Math.floor(rng() * V14_WORLD_EVENTS.length)];
 
   v14.eventSeq += 1;
-  const angle = rng() * Math.PI * 2;
-  const dist = 42 + rng() * 18;
-  const ex = lp.pos[0] + Math.cos(angle) * dist;
-  const ez = lp.pos[2] + Math.sin(angle) * dist;
-  const gy = sampleSeabedHeight(ex, ez, state.seed || 1337);
-  const ey = Math.min(-14, Math.max(gy + 6.5, lp.pos[1]));
-  const anchorPos = [Math.round(ex * 10) / 10, Math.round(ey * 10) / 10, Math.round(ez * 10) / 10];
+  const minDist = Math.abs(lp.pos[1]) > 220 ? 65 : 95;
+  const anchorPos = computeSightlineSafeSpawnPos(lp.pos, lp.yaw || 0, minDist, minDist + 32, state.seed || 1337, rng);
   const spawnIds = [];
 
   if (meta.id === 'evt_convoy_raid') {
@@ -246,7 +242,7 @@ export function stepV14EventsAndRift(state, dt, events = [], { isHumanPlay = tru
       events.push({ kind: 'v14_event_expired', id: ae.id, title: ae.title });
       v14.activeEvent = null;
     }
-  } else if (isHumanPlay && !v14.riftActive) {
+  } else if (isHumanPlay && !v14.riftActive && !state.v8Campaign?.active) {
     v14.cooldownSec = Math.max(0, v14.cooldownSec - dt);
     if (v14.cooldownSec <= 0 && (state.timeSec || 0) > 65) {
       const res = triggerV14WorldEvent(state);

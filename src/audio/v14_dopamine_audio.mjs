@@ -82,7 +82,9 @@ export function createV14DopamineAudio(audioStudio = null) {
     if (!ctx) return;
     try {
       const dest = getDest(ctx);
-      playNote(ctx, dest, { freq: isBreach ? 740 : 620, delay: 0, dur: 0.11, gain: 0.08, type: 'triangle', bend: isBreach ? 1.45 : 1.25 });
+      // Warm damped sub-thump + low-harmonic tactile click (zero upward Pong chirp)
+      playNote(ctx, dest, { freq: isBreach ? 148 : 132, delay: 0, dur: 0.065, gain: isBreach ? 0.10 : 0.075, type: 'sine', bend: 0.38 });
+      playNote(ctx, dest, { freq: isBreach ? 420 : 340, delay: 0, dur: 0.032, gain: isBreach ? 0.055 : 0.042, type: 'sine', bend: 0.72 });
     } catch (_) {}
   }
 

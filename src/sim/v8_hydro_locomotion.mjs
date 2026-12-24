@@ -42,6 +42,7 @@ export function evaluateV8HydroLocomotion(body, control, worldSample, clearanceY
   staggered = false,
   timeSec = 0,
   forwardSpeed = 0,
+  surface = 'sand',
 } = {}) {
   ensureFields(body);
   const safeDt = Math.max(0, Math.min(0.05, Number(dt) || 1 / 60));
@@ -124,6 +125,7 @@ export function evaluateV8HydroLocomotion(body, control, worldSample, clearanceY
           side: halfCycle % 2 === 0 ? 'left' : 'right',
           pos: [body.pos[0], clearanceY - 1.1, body.pos[2]],
           intensity: clamp(horizSpd / 14.0, 0.35, 1.0),
+          surface: surface || 'sand',
         };
       }
     }

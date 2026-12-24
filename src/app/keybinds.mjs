@@ -27,6 +27,7 @@ export const DEFAULT_KEYBINDS = Object.freeze({
   openMap: 'KeyM',
   openJournal: 'KeyJ',
   commandDeck: 'Backquote',
+  repairKit: 'Digit4',
 });
 
 const STORAGE_KEY = 'ironreef_keybinds_v5';

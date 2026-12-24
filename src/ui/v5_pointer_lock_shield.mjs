@@ -38,9 +38,7 @@ const SHIELD_CSS = `
   z-index: 55;
   align-items: center;
   justify-content: center;
-  background: rgba(4, 10, 20, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(10, 16, 21, 0.72);
   pointer-events: auto;
   cursor: pointer;
   user-select: none;

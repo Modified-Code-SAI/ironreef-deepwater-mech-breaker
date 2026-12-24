@@ -160,16 +160,19 @@ export function checkLineOfSight3D(fromPos, toPos, seed = 1337, colliders = null
   if (Array.isArray(colliders)) {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
-      if (!c || !c.pos || (c.radiusM || 0) < MIN_OCCLUDING_RADIUS_M) continue;
-      const fx = fromPos[0] - c.pos[0];
-      const fy = fromPos[1] - c.pos[1];
-      const fz = fromPos[2] - c.pos[2];
+      if (!c || c.kind === 'hollow_tunnel') continue;
+      const cx0 = c.x ?? c.pos?.[0], cy0 = c.y ?? (c.y0 != null ? (c.y0 + c.y1) * 0.5 : c.pos?.[1]), cz0 = c.z ?? c.pos?.[2];
+      const rad0 = c.r ?? c.radiusM ?? c.hx ?? 0;
+      if (cx0 == null || cy0 == null || cz0 == null || rad0 < MIN_OCCLUDING_RADIUS_M) continue;
+      const fx = fromPos[0] - cx0;
+      const fy = fromPos[1] - cy0;
+      const fz = fromPos[2] - cz0;
       const b = 2 * (fx * dx + fy * dy + fz * dz);
       const t = clamp(-b / (2 * distSq), 0.08, 0.92);
       const cx = fx + dx * t;
       const cy = fy + dy * t;
       const cz = fz + dz * t;
-      const r = c.radiusM * 0.82;
+      const r = rad0 * 0.82;
       if (cx * cx + cy * cy + cz * cz < r * r) return false;
     }
   }
@@ -206,11 +209,13 @@ export function applyBoidsSeparationAndAvoidance(enemy, allEnemies, colliders, d
   if (Array.isArray(colliders)) {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
-      if (!c || !c.pos) continue;
-      const minD = (c.radiusM || 4.0) + er + 1.2;
-      const dx = enemy.pos[0] - c.pos[0];
-      const dy = enemy.pos[1] - c.pos[1];
-      const dz = enemy.pos[2] - c.pos[2];
+      if (!c || c.kind === 'hollow_tunnel' || c.kind === 'obb') continue;
+      const cx = c.x ?? c.pos?.[0], cy = c.y ?? (c.y0 != null ? clamp(enemy.pos[1], c.y0, c.y1) : c.pos?.[1]), cz = c.z ?? c.pos?.[2];
+      if (cx == null || cy == null || cz == null) continue;
+      const minD = (c.r ?? c.radiusM ?? 4.0) + er + 1.2;
+      const dx = enemy.pos[0] - cx;
+      const dy = enemy.pos[1] - cy;
+      const dz = enemy.pos[2] - cz;
       const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq > 0.001 && dSq < minD * minD) {
         const d = Math.sqrt(dSq);

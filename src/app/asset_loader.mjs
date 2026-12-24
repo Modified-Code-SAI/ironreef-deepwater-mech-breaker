@@ -49,6 +49,14 @@ export const MODEL_PATHS = Object.freeze({
   prop_dive_bell: './assets/models/prop_dive_bell.glb',
   prop_destructible_coral_pillar: './assets/models/prop_destructible_coral_pillar.glb',
   prop_unstable_reactor_core: './assets/models/prop_unstable_reactor_core.glb',
+  prop_cave_arch_mouth: './assets/models/prop_cave_arch_mouth.glb',
+  prop_ore_coral_quartz: './assets/models/prop_ore_coral_quartz.glb',
+  prop_ore_abyssal_cobalt: './assets/models/prop_ore_abyssal_cobalt.glb',
+  prop_ore_hadal_voidcrystal: './assets/models/prop_ore_hadal_voidcrystal.glb',
+  fauna_twilight_whale: './assets/models/fauna_twilight_whale.glb',
+  fauna_abyssal_siphonophore: './assets/models/fauna_abyssal_siphonophore.glb',
+  fauna_hadal_stalker: './assets/models/fauna_hadal_stalker.glb',
+  fauna_void_seraph: './assets/models/fauna_void_seraph.glb',
 });
 
 // Strict <11.5 MB critical boot manifest (~9.70 MB total with selected hero mech + shallow props + shallow textures)
@@ -140,6 +148,11 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'kraken_core',
       'prop_basalt_arch',
       'prop_scatter_basalt_slab',
+      'prop_cave_arch_mouth',
+      'prop_ore_coral_quartz',
+      'prop_ore_abyssal_cobalt',
+      'fauna_twilight_whale',
+      'fauna_abyssal_siphonophore',
     ],
   },
   3: {
@@ -157,6 +170,9 @@ const BIOME_STREAM_TIERS = Object.freeze({
       'prop_hydrothermal_vent',
       'charybdis_leviathan',
       'kraken_core',
+      'prop_ore_hadal_voidcrystal',
+      'fauna_hadal_stalker',
+      'fauna_void_seraph',
     ],
   },
 });

@@ -16,6 +16,7 @@ import { EXPEDITION_OPERATIONS, MECH_FRAMES } from './sim/constants.mjs';
 import { createMatchState, stepMatchSimulation } from './sim/sim_step.mjs';
 import { sampleOceanWorld, sampleSeabedHeight } from './sim/world_gen.mjs';
 import { getActiveGuidanceTarget } from './sim/v4_expedition_campaign.mjs';
+import { MINING_RANGE_M, sampleCaveDarkness01 } from './sim/v16_caves_and_mining.mjs';
 
 import { createAAARenderPipeline } from './engine/aaa_render_kernel.mjs';
 import { CameraTraumaRig, FixedTimestepEngine } from './engine/aaa_gameplay_physics_audio.mjs';
@@ -249,6 +250,8 @@ let lastIcePollSec = 0;
 let dprFrameCounter = 0;
 let dprFastWindows = 0;
 let shadowFrameCounter = 0;
+let opaqueDeckFrameCounter = 0;
+let lastHudHiddenForCinema = false;
 let v8Bridge = null;
 
 // Zero-allocation scratch vectors for camera-crosshair aim-point convergence raycast & spotlight focus
@@ -412,13 +415,30 @@ const inputCtrl = createInputController({
     inTitleMode,
     isPaused,
     deckOpen: Boolean(v8Bridge?.isCommandDeckOpen?.()),
+    cinematicFrozen: Boolean(v8Bridge?.isCinematicFreezeActive?.()),
     userFov,
     userPointerLock,
     userScreenShake,
     userMouseSensitivity,
     userInvertPitch,
     pingWheelOpen: !!v2Overlays?.isPingWheelOpen?.(),
-    nearDiveBell: getLocalPlayer()?.contextualPrompt === 'DIVE_BELL' || !!getLocalPlayer()?.nearDiveBell,
+    nearOreNode: (() => {
+      const lpO = getLocalPlayer();
+      const nodes = matchState?.v16Mining?.nodes;
+      if (!lpO || !Array.isArray(nodes)) return false;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n?.alive) continue;
+        if (Math.hypot(n.pos[0] - lpO.pos[0], n.pos[1] - lpO.pos[1], n.pos[2] - lpO.pos[2]) <= MINING_RANGE_M) return true;
+      }
+      return false;
+    })(),
+    nearDiveBell: getLocalPlayer()?.contextualPrompt === 'DIVE_BELL' || Boolean(
+      getLocalPlayer()?.nearDiveBell &&
+      getLocalPlayer()?.contextualPrompt !== 'ORE_NODE' &&
+      getLocalPlayer()?.contextualPrompt !== 'BEACON' &&
+      getLocalPlayer()?.contextualPrompt !== 'VAULT'
+    ),
     canMagLock: !!getLocalPlayer()?.canMagLock,
     isGroundedNearSeabed: !!getLocalPlayer()?.isGroundedNearSeabed,
     seabedClearanceM: (() => {
@@ -1193,6 +1213,8 @@ const ui = createIronreefUI({
       inTitleMode = false;
       isPaused = false;
       lockShieldBypassed = false;
+      // v16 Explorer-First starting kit: 0 CR + 2 starter Repair Kits
+      ui?.applySinkPurchase?.(0, { repairKits: 2, relicInsurance: 0, rerollTokens: 0, overclockTier: 0, prestigeRank: 0 });
       startNewMatch({
         mode: 'coop_pve',
         operationId: 'op_1_sunlit_shelf',
@@ -1215,7 +1237,14 @@ const ui = createIronreefUI({
       }
       v8Bridge?.applySaveWeaponsToPlayer?.(getLocalPlayer());
       v8Bridge?.triggerAcousticGuide?.();
-      if (!isAgentMode) cameraCtrl?.triggerDivePodIntro?.();
+      if (!isAgentMode) {
+        v8Bridge?.playPrologue?.(() => {
+          cameraCtrl?.triggerDivePodIntro?.();
+          cameraCtrl?.resetGameplaySnap?.();
+          lockShieldBypassed = true;
+          syncPointerLockShield();
+        });
+      }
       cameraCtrl?.resetGameplaySnap?.();
       syncPointerLockShield();
     },
@@ -1274,11 +1303,22 @@ const ui = createIronreefUI({
     },
     onPauseForDeck: () => {
       if (!inTitleMode) isPaused = true;
+      inputCtrl.clearHeldInputs?.();
       vfx.clearTransientCombatVfx?.();
       inputCtrl.exitGameplayPointerLock?.();
     },
     onResumeFromDeck: () => {
-      if (!inTitleMode && ui.getScreen() === 'PLAYING') isPaused = false;
+      if (!inTitleMode) {
+        if (ui.getScreen() !== 'PLAYING') ui.setScreen('PLAYING');
+        isPaused = false;
+        inputCtrl.clearHeldInputs?.();
+        cameraCtrl.resetGameplaySnap?.();
+        lockShieldMode = 'default';
+        // Never trap the player in the pointer-lock freeze shield after closing a menu (ESC triggers browser PL cooldown)
+        lockShieldBypassed = true;
+        inputCtrl.requestGameplayPointerLock?.();
+        syncPointerLockShield();
+      }
     },
   });
   {
@@ -1356,14 +1396,22 @@ function animate(nowMs) {
   if (demoAction.timer > 0) demoAction.timer = Math.max(0, demoAction.timer - rawDt);
 
   const activePreset = lookdevStage.getActivePreset();
-  const lockSt = syncPointerLockShield();
+  const cinematicFrozen = Boolean(!inTitleMode && v8Bridge?.isCinematicFreezeActive?.());
+  const lockSt = cinematicFrozen ? { active: false, freezeSim: false, onlineLive: false } : syncPointerLockShield();
+  if (cinematicFrozen) pointerLockShield?.sync?.({ active: false, onlineLive: false, mode: 'default' });
+  const hudRootEl = ui?.getHudElement?.();
+  if (hudRootEl && lastHudHiddenForCinema !== cinematicFrozen) {
+    lastHudHiddenForCinema = cinematicFrozen;
+    hudRootEl.style.visibility = cinematicFrozen ? 'hidden' : '';
+    hudRootEl.style.opacity = cinematicFrozen ? '0' : '';
+  }
 
   const frameEvents = [];
   let simAlpha = 1.0;
   if (matchState && !isPaused && !lockSt.freezeSim && !activePreset) {
     const lp = getLocalPlayer();
 
-    if (!inTitleMode) {
+    if (!inTitleMode && !cinematicFrozen) {
       const localCtrl = lockSt.active
         ? createNeutralControlInput()
         : inputCtrl.readLocalControlInput(ui, elapsedSec, demoAction);
@@ -1386,7 +1434,7 @@ function animate(nowMs) {
           const lc = allInputs[localPlayerId];
           lc.yawDirectDelta = 0;
           lc.pitchDirectDelta = 0;
-          lc.boost = false;
+          if (!lc.boostHeld) lc.boost = false;
           lc.fireHarpoon = false;
           lc.fireTorpedo = false;
           lc.fireSonar = false;
@@ -1397,6 +1445,7 @@ function animate(nowMs) {
           lc.steamVent = false;
           lc.hydroLaunch = false;
           lc.releaseTether = false;
+          lc.useRepairKit = false;
           lc.chooseAugment = null;
           lc.ping = null;
           lc.diveBellAction = null;
@@ -1437,8 +1486,11 @@ function animate(nowMs) {
       if (typeof stepRes === 'number') simAlpha = stepRes;
       else if (stepRes && typeof stepRes.alpha === 'number') simAlpha = stepRes.alpha;
 
-      if (simStepsThisFrame === 0 && !lockSt.active && (frameYawDirect !== 0 || framePitchDirect !== 0)) {
-        inputCtrl.requeueUnconsumedLookDelta?.(frameYawDirect, framePitchDirect);
+      if (simStepsThisFrame === 0 && !lockSt.active) {
+        if (frameYawDirect !== 0 || framePitchDirect !== 0) {
+          inputCtrl.requeueUnconsumedLookDelta?.(frameYawDirect, framePitchDirect);
+        }
+        inputCtrl.requeueUnconsumedOneShots?.(localCtrl);
       } else if (simStepsThisFrame > 0 && sendSnapshot) {
         netcode.sendClientInput(sendSnapshot, ++inputSeq, nowMs);
         v3Integration.routeLocalControl(sendSnapshot);
@@ -1452,7 +1504,7 @@ function animate(nowMs) {
         lastIcePollSec = elapsedSec;
         netcode.pollIceTransportStatus?.().catch(() => {});
       }
-    } else if (lp) {
+    } else if (lp && inTitleMode) {
       lp.animPhase += rawDt * 1.4;
       lp.animState = 'idle';
     }
@@ -1470,6 +1522,7 @@ function animate(nowMs) {
       chunkManager.syncHeroLandmarks?.(matchState, rawDt);
     }
 
+    v8Bridge?.syncPreVisualKinematics?.(rawDt);
     visualSync.syncAllVisuals(rawDt, simAlpha);
     cameraCtrl.updateGameplayCamera(rawDt, {
       matchState,
@@ -1480,25 +1533,38 @@ function animate(nowMs) {
       userFov,
       userScreenShake,
       alpha: simAlpha,
-      pendingLookDelta: !inTitleMode && !lockSt.active ? inputCtrl.getPendingLookDelta?.() : null,
+      pendingLookDelta: !inTitleMode && !lockSt.active && !cinematicFrozen ? inputCtrl.getPendingLookDelta?.() : null,
       occluderMeshes: !inTitleMode ? chunkManager.getOccluderMeshes?.() : null,
-      hangarInspect: Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar'),
+      hangarInspect: Boolean(v8Bridge?.isHangarPreviewOpen?.()),
     });
 
-    // Cinematographic 3400K-3800K raking warm key vs 11000K crisp aquatic cyan rim (Plates 01/04/06; zero chest hotspot!)
+    // v16 Depth & Cave Darkness attenuation: shallow reef uses raking warm key + cyan rim,
+    // while deep abyss (> 280m) and caves drop ambient/fill lights to zero so floodlight + sonar own visibility!
+    const camWorld = floatingOrigin.sceneToWorldVec(camera.position, _camWorldBuf);
+    const liveDepthM = Math.max(0, -(lp?.pos?.[1] ?? camWorld[1]));
+    const caveDarkness = !inTitleMode && lp
+      ? Math.max(0, Math.min(1, sampleCaveDarkness01(lp.pos, matchState?.v16Caves) || Number(lp.caveDarkness) || 0))
+      : 0;
+    if (sharedUniforms.uCaveDarkness) sharedUniforms.uCaveDarkness.value = caveDarkness;
+    const isHangarView = Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.isHangarPreviewOpen?.());
     if (inTitleMode) {
       heroFrontFill.position.set(camera.position.x - 16, camera.position.y + 14, camera.position.z - 2);
       heroFrontFill.intensity = 0.36;
       heroWarmRim.position.set(camera.position.x + 15, camera.position.y + 9, camera.position.z + 16);
       heroWarmRim.intensity = 0.96;
     } else {
+      const depthFade = liveDepthM <= 80
+        ? 1.0
+        : liveDepthM <= 220
+          ? 1.0 - ((liveDepthM - 80) / 140) * 0.78
+          : Math.max(0.0, 0.22 * (1.0 - (liveDepthM - 220) / 130));
+      const heroLightMult = isHangarView ? 1.0 : depthFade * (1.0 - caveDarkness * 0.97);
       heroFrontFill.position.set(22, 26, 20);
-      heroFrontFill.intensity = 0.86;
+      heroFrontFill.intensity = 0.86 * heroLightMult;
       heroWarmRim.position.set(-26, 16, -24);
-      heroWarmRim.intensity = 1.15;
+      heroWarmRim.intensity = 1.15 * heroLightMult * 0.90;
     }
 
-    const camWorld = floatingOrigin.sceneToWorldVec(camera.position, _camWorldBuf);
     sharedUniforms.stepSonarPulse(rawDt);
     updateUnderwaterAtmosphere(
       scene,
@@ -1508,10 +1574,9 @@ function animate(nowMs) {
       elapsedSec,
       moodPresetIndex,
       highVisibilityMode,
-      { sunLight, hemiLight, bounceLight }
+      { sunLight, hemiLight, bounceLight, caveDarkness: isHangarView ? 0 : caveDarkness }
     );
-    const isHangarView = Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar');
-    v12HdriGtao.updateForDepth(isHangarView ? 20 : Math.max(0, -camWorld[1]));
+    v12HdriGtao.updateForDepth(isHangarView ? 20 : Math.max(0, -camWorld[1]), isHangarView ? 0 : caveDarkness);
     syncOceanDomeFromAtmosphere({
       fogColor: scene.fog ? scene.fog.color : sharedUniforms.uFogColor.value,
       waterColor: sharedUniforms.uWaterColor.value,
@@ -1615,7 +1680,8 @@ function animate(nowMs) {
     v2Overlays?.update?.({ player: getLocalPlayer(), state: matchState, screen: ui.getScreen(), inLookDevMode: true, dt: rawDt });
   } else {
     const lpDeck = getLocalPlayer();
-    if (lpDeck && matchState && v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.getCommandDeckTab?.() === 'hangar') {
+    const isHangarTab = Boolean(v8Bridge?.isCommandDeckOpen?.() && v8Bridge?.isHangarPreviewOpen?.());
+    if (lpDeck && matchState && isHangarTab) {
       vfx.clearTransientCombatVfx?.();
       visualSync.syncAllVisuals(rawDt, 1.0);
       cameraCtrl.updateGameplayCamera(rawDt, { matchState, lp: lpDeck, elapsedSec, inTitleMode, uiScreen: ui.getScreen(), userFov, userScreenShake, hangarInspect: true });
@@ -1627,12 +1693,17 @@ function animate(nowMs) {
     v8Bridge?.update?.(rawDt, elapsedSec, []);
   }
 
+  const deckOpenNow = Boolean(v8Bridge?.isCommandDeckOpen?.());
+  const hangarOpenNow = Boolean(deckOpenNow && v8Bridge?.isHangarPreviewOpen?.());
+  const isOpaqueDeck = Boolean(deckOpenNow && !hangarOpenNow && !inTitleMode && !activePreset);
   if (renderer.shadowMap) {
     renderer.shadowMap.autoUpdate = false;
-    const forceShadow = inTitleMode || Boolean(activePreset) || Boolean(v8Bridge?.isCommandDeckOpen?.());
-    renderer.shadowMap.needsUpdate = forceShadow || ((++shadowFrameCounter & 1) === 0);
+    const forceShadow = inTitleMode || Boolean(activePreset) || hangarOpenNow;
+    renderer.shadowMap.needsUpdate = isOpaqueDeck ? false : (forceShadow || ((++shadowFrameCounter & 1) === 0));
   }
-  pipeline.renderFrame(elapsedSec, rawDt);
+  if (!isOpaqueDeck || (++opaqueDeckFrameCounter % 4) === 0) {
+    pipeline.renderFrame(elapsedSec, rawDt);
+  }
 
   const frameWorkMs = performance.now() - workStartMs;
   if (!activePreset) {

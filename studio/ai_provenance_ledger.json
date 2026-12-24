@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "project": "Ironreef: Deepwater Mech-Breaker",
-  "version": "12.0.0",
-  "updated_at_utc": "2026-12-24T00:35:00.000Z",
+  "version": "16.0.0",
+  "updated_at_utc": "2026-12-24T19:52:35.517Z",
   "license_mode": "commercial_public",
   "zero_hunyuan3d": true,
   "zero_blend_files": true,
@@ -355,6 +355,12 @@
       "generator": "tools/forge_v8_audio_suite.py (116 BPM D minor 16-bar seamless loop)",
       "count": 1,
       "size_bytes": 113776
+    },
+    "voiceover_v16": {
+      "path": "assets/audio/vo_v16/*.ogg",
+      "generator": "Kokoro-82M (Apache-2.0, CPU synthesis) — prologue_01..04 + 6 biome intros",
+      "count": 10,
+      "loudness_lufs": -16
     }
   },
   "portraits_v8": [
@@ -377,8 +383,8 @@
       "size": "256x256"
     }
   ],
-  "total_glb_mb": 63.146,
-  "total_glb_count": 27,
+  "total_glb_mb": 79.213,
+  "total_glb_count": 35,
   "v9_rebuilt_reef_assets": [
     {
       "id": "prop_scatter_reef_boulder",
@@ -500,6 +506,154 @@
       "mean_luminance": 0.327,
       "peak_luminance": 10.503,
       "commercial_safe": true
+    }
+  ],
+  "v16_explorer_assets": [
+    {
+      "id": "fauna_twilight_whale",
+      "generator": "antimeshy/trellis_v1+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "4edf559b-227b-44c9-8169-1274431e2278",
+      "seed": 42,
+      "sha256": "152F881641DBEB1DBA036531E5AD756DCF284A2BBD0A4D28C444415F069580FE",
+      "size_mb": 1.697,
+      "triangles": 14128,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "fauna_abyssal_siphonophore",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "b99238c0-ba38-46b5-b7c0-c431f60274fc",
+      "seed": 42,
+      "sha256": "82099EF2B40C502DE636E6C7FC55AE33F024CC73A85CA74B1543BF6AD998DB4D",
+      "size_mb": 1.973,
+      "triangles": 13153,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "fauna_hadal_stalker",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "57a9516a-9ecf-4755-be3b-2194c2b0ac4a",
+      "seed": 42,
+      "sha256": "F3A1E8EEAF85A935431B4A68C04A805B10F12B6AD518560F1453CFA292F8C1A2",
+      "size_mb": 2.016,
+      "triangles": 16236,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "fauna_void_seraph",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "d1059773-0039-4de1-ba6c-9be4ff46a4da",
+      "seed": 42,
+      "sha256": "1291FB100B1FB1F289F59EDFE17385E47528457DEEF78C7162EAF9A19B0C9717",
+      "size_mb": 2.21,
+      "triangles": 14988,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "prop_ore_coral_quartz",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "5bc09b86-8ef5-4618-9a40-2da27b971e3b",
+      "seed": 42,
+      "sha256": "99D3A9F6692A6B51143928287E83E752CB1F6F505FC37989F0B45C199F895387",
+      "size_mb": 2.153,
+      "triangles": 9938,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "prop_ore_abyssal_cobalt",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "f16ab3c6-562f-4e53-aba6-c43175fbf277",
+      "seed": 42,
+      "sha256": "9DCCB5149CE0FC4F7064899C3765EA16F97ABE685110A6DA2F8DDFF0789121DE",
+      "size_mb": 2.24,
+      "triangles": 12066,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "prop_ore_hadal_voidcrystal",
+      "generator": "antimeshy/triposg+marigold_iid+blender52-v16",
+      "license": "MIT (geometry) + Open RAIL++-M (Marigold-IID offline delighting)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "b6a727f0-e47e-4823-b530-62b9c7e09dc3",
+      "seed": 42,
+      "sha256": "C61D2DA5166539ED0E916549B7F30C77528CA465261FB9DDB3965B7E26D6DB00",
+      "size_mb": 2.26,
+      "triangles": 13152,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    },
+    {
+      "id": "prop_cave_arch_mouth",
+      "generator": "blender52_sculpted_pbr_v16",
+      "license": "Ironreef original (Blender 5.2 offline sculpt/bake)",
+      "commercial_safe": true,
+      "antimeshy_asset_id": "8e819788-e021-4ab9-bca8-f92ebd847b38",
+      "seed": 42,
+      "sha256": "7B5AD50CF59B5695034C8FF8285DCE7DCC638470A91D3F9E6CE8D0A688F9F23F",
+      "size_mb": 1.518,
+      "triangles": 5932,
+      "ktx2": true,
+      "meshopt": true,
+      "double_sided": false,
+      "stage": "v16_explorer_certified"
+    }
+  ],
+  "story_plates_v16": [
+    {
+      "id": "story_prologue_01",
+      "category": "story",
+      "path": "assets/story/prologue_01_carrier_ix.jpg",
+      "generator": "Nano Banana offline 16:9 illustration"
+    },
+    {
+      "id": "story_prologue_02",
+      "category": "story",
+      "path": "assets/story/prologue_02_the_silence.jpg",
+      "generator": "Nano Banana offline 16:9 illustration"
+    },
+    {
+      "id": "story_prologue_03",
+      "category": "story",
+      "path": "assets/story/prologue_03_abyssal_depths.jpg",
+      "generator": "Nano Banana offline 16:9 illustration"
+    },
+    {
+      "id": "story_prologue_04",
+      "category": "story",
+      "path": "assets/story/prologue_04_call_to_dive.jpg",
+      "generator": "Nano Banana offline 16:9 illustration"
     }
   ]
 }

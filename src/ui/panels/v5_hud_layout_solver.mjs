@@ -85,7 +85,7 @@ export const V5_HUD_POLISH_CSS = `
 .ir-rebind-btn[data-listening="true"] {
   border-color: #F59E0B;
   background: rgba(245, 158, 11, 0.24);
-  color: #FFFFFF;
+  color: #F2EFE9;
 }
 
 /* Steam Deck 1280x800 & Desktop Readability Floor (>= 12px) */

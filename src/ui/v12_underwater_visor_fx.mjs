@@ -62,7 +62,18 @@ export function createV12UnderwaterVisorFx({ mountEl = null } = {}) {
   let flashRem = 0;
 
   return {
-    setVisible(vis) { root.dataset.visible = String(Boolean(vis)); },
+    setVisible(vis) {
+      const show = Boolean(vis);
+      root.dataset.visible = String(show);
+      if (!show) {
+        biomeCardRem = 0;
+        if (cardEl) cardEl.dataset.open = 'false';
+        if (typeof document !== 'undefined' && document.body?.dataset) {
+          document.body.dataset.v12BiomeOpen = 'false';
+        }
+        invalidateHudExclusionCache();
+      }
+    },
     triggerWaterSplash(intensity = 0.7) {
       flashRem = 0.28;
       if (flashEl) flashEl.style.opacity = String(Math.min(0.85, Math.max(0.2, intensity)));

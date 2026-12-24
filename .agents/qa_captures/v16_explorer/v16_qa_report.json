@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "multiHz": {
+    "drift30": 0,
+    "drift120": 0,
+    "nanCount": 0,
+    "pass": true
+  },
+  "bot100": {
+    "seeds": 100,
+    "nanErrors": 0,
+    "avgMasherDmg": 731.1,
+    "avgSkilledDmg": 1383.2,
+    "avgMasherHp": 801.8,
+    "avgSkilledHp": 942.9,
+    "pass": true
+  },
+  "checks": {
+    "prologueOpen": true,
+    "prologueFreezesSim": true,
+    "prologueSkippedCleanly": true,
+    "mapZoomText": "3.3X",
+    "skillSvgNodes": 30,
+    "truncatedSkillLabels": [],
+    "craftTabActive": true,
+    "menuResumeClean": true,
+    "resumeState": {
+      "deckOpen": false,
+      "paused": false,
+      "hudVisible": true,
+      "screen": "PLAYING",
+      "fov": 62
+    },
+    "visiblePopups": [
+      "+35 HP",
+      "248 CRIT!",
+      "92",
+      "+2 CORAL QUARTZ"
+    ],
+    "waypointClearsRadar": true
+  },
+  "errors": [],
+  "runtimeErrors": [],
+  "capturesDir": "C:\\Users\\austi\\.gemini\\antigravity\\worktrees\\Ironreef\\astral_vortex_orbits_12h09\\.agents\\qa_captures\\v16_explorer"
+}

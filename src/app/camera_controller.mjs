@@ -40,6 +40,15 @@ export function createCameraController({
   let wasHangarInspect = false;
   const smoothedMenuLookAt = new THREE.Vector3();
   const smoothedGameplayLookAt = new THREE.Vector3();
+  const smoothedCinematicLookAt = new THREE.Vector3();
+  const cinematicFocus = {
+    active: false,
+    camWorldPos: [0, -18, 0],
+    lookAtWorldPos: [0, -18, -20],
+    fov: 50,
+    blendRate: 4.5,
+    snapped: false,
+  };
   let gameplayLookSnapped = false;
   let fovBase = 62;
   let shakeScale = 1.0;
@@ -132,6 +141,28 @@ export function createCameraController({
       return;
     }
     wasHangarInspect = false;
+
+    if (cinematicFocus.active) {
+      if (ditherTracker.hasActiveFades()) ditherTracker.clearAll();
+      floatingOrigin.worldToSceneVec(cinematicFocus.camWorldPos, _tmpCamDesired);
+      floatingOrigin.worldToSceneVec(cinematicFocus.lookAtWorldPos, _tmpCamLook);
+      const cinGround = sampleSeabedHeight(cinematicFocus.camWorldPos[0], cinematicFocus.camWorldPos[2], matchState.seed) - floatingOrigin.originY + 1.5;
+      _tmpCamDesired.y = Math.max(cinGround, Math.min(-1.4 - floatingOrigin.originY, _tmpCamDesired.y));
+      const cAlpha = cinematicFocus.snapped ? Math.min(1, dt * cinematicFocus.blendRate) : 1.0;
+      camera.fov += (cinematicFocus.fov - camera.fov) * cAlpha;
+      camera.updateProjectionMatrix();
+      if (!cinematicFocus.snapped) {
+        camera.position.copy(_tmpCamDesired);
+        smoothedCinematicLookAt.copy(_tmpCamLook);
+        cinematicFocus.snapped = true;
+      } else {
+        camera.position.lerp(_tmpCamDesired, cAlpha);
+        smoothedCinematicLookAt.lerp(_tmpCamLook, cAlpha);
+      }
+      camera.lookAt(smoothedCinematicLookAt);
+      gameplayLookSnapped = false;
+      return;
+    }
 
     if (inTitleMode) {
       gameplayLookSnapped = false;
@@ -278,9 +309,55 @@ export function createCameraController({
     ditherTracker.update(dt, _tmpScenePos, occluderMeshes);
   }
 
+  function resetGameplaySnap() {
+    gameplayLookSnapped = false;
+    smoothedStrafeLead = 0;
+    smoothedFovDelta = 0;
+    fovPunchDeg = 0;
+    recoilPitchKick = 0;
+    recoilYawKick = 0;
+    divePodTimer = 0;
+    wasHangarInspect = false;
+    cinematicFocus.active = false;
+    cinematicFocus.snapped = false;
+    effectiveTrailDist = 9.2;
+    if (camera) {
+      camera.fov = fovBase;
+      camera.updateProjectionMatrix();
+    }
+    ditherTracker.clearAll();
+  }
+
+  function setCinematicFocus({ active = true, camWorldPos = null, lookAtWorldPos = null, fov = 50, snap = false, blendRate = 4.5 } = {}) {
+    if (!active) {
+      cinematicFocus.active = false;
+      cinematicFocus.snapped = false;
+      resetGameplaySnap();
+      return;
+    }
+    if (Array.isArray(camWorldPos) && camWorldPos.length >= 3) {
+      cinematicFocus.camWorldPos[0] = camWorldPos[0];
+      cinematicFocus.camWorldPos[1] = camWorldPos[1];
+      cinematicFocus.camWorldPos[2] = camWorldPos[2];
+    }
+    if (Array.isArray(lookAtWorldPos) && lookAtWorldPos.length >= 3) {
+      cinematicFocus.lookAtWorldPos[0] = lookAtWorldPos[0];
+      cinematicFocus.lookAtWorldPos[1] = lookAtWorldPos[1];
+      cinematicFocus.lookAtWorldPos[2] = lookAtWorldPos[2];
+    }
+    cinematicFocus.fov = THREE.MathUtils.clamp(Number(fov) || 50, 38, 78);
+    cinematicFocus.blendRate = Math.max(1.5, Math.min(14.0, Number(blendRate) || 4.5));
+    if (snap || !cinematicFocus.active) cinematicFocus.snapped = false;
+    cinematicFocus.active = true;
+  }
+
   return {
+    camera,
     resetTitleSnap,
-    resetGameplaySnap() { gameplayLookSnapped = false; smoothedStrafeLead = 0; },
+    resetGameplaySnap,
+    setCinematicFocus,
+    clearCinematicFocus: () => setCinematicFocus({ active: false }),
+    isCinematicFocusActive: () => cinematicFocus.active,
     updateGameplayCamera, setFovBase, setShakeScale,
     triggerDivePodIntro() { divePodTimer = DIVE_POD_INTRO_SEC; },
     skipDivePodIntro() { divePodTimer = 0; },

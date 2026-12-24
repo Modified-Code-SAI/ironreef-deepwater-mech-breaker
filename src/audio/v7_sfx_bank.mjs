@@ -41,16 +41,10 @@ export function createV7SfxBank(audioCtx, wetBus, dryBus, { baseUrl = './assets/
   let loading = false;
   let loaded = false;
 
-  // Reuse parent IronreefAudioStudio ConvolverNode when provided (eliminates duplicate 1.4s IR convolution!)
+  // Avoid double reverb send: when parent IronreefAudioStudio passes sharedReverb,
+  // wetBus already routes through wetLowpass -> _abyssReverb, so an extra send would double-wet every hit.
   let reverbSend = null;
-  if (audioCtx && wetBus && sharedReverb) {
-    try {
-      const sendGain = audioCtx.createGain();
-      sendGain.gain.value = 0.22;
-      sendGain.connect(sharedReverb);
-      reverbSend = sendGain;
-    } catch (_) { reverbSend = null; }
-  } else if (audioCtx && wetBus && typeof audioCtx.createConvolver === 'function') {
+  if (!sharedReverb && audioCtx && wetBus && typeof audioCtx.createConvolver === 'function') {
     try {
       const len = Math.floor(audioCtx.sampleRate * 1.4);
       const ir = audioCtx.createBuffer(2, len, audioCtx.sampleRate);

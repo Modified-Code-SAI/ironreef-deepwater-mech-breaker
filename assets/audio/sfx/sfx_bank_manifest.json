@@ -87,9 +87,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 5300
+      "size_bytes": 5757
     },
     {
       "id": "sfx_footstep_mech_1",
@@ -98,9 +98,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 5318
+      "size_bytes": 5690
     },
     {
       "id": "sfx_harpoon_fire",
@@ -142,9 +142,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 5516
+      "size_bytes": 5606
     },
     {
       "id": "sfx_hit_armor_1",
@@ -153,9 +153,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 5639
+      "size_bytes": 5642
     },
     {
       "id": "sfx_hit_armor_2",
@@ -164,9 +164,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 5550
+      "size_bytes": 5626
     },
     {
       "id": "sfx_hit_crit",
@@ -175,9 +175,9 @@
       "codec": "vorbis",
       "sample_rate": 48000,
       "channels": 1,
-      "generator": "ironreef_clean_room_dsp_v7",
+      "generator": "ironreef_clean_room_dsp_v16",
       "license": "proprietary_original",
-      "size_bytes": 6045
+      "size_bytes": 5755
     },
     {
       "id": "sfx_hull_crush_groan",

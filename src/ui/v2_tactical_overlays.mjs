@@ -107,7 +107,7 @@ const OVERLAY_CSS = `
 .ir-v2-aug-timer-fill { height: 100%; width: 100%; background: var(--ir-accent,#F59E0B); transition: width 90ms linear; }
 .ir-v2-ping-wheel { display: none; position: fixed; left: 50%; top: 50%; width: 184px; height: 184px; transform: translate(-50%,-50%); pointer-events: auto; z-index: 48; }
 .ir-v2-ping-btn { position: absolute; cursor: pointer; width: 76px; height: 34px; background: rgba(7,11,18,0.90); border: 1px solid var(--ping-col,#22D3EE); color: #F8FAFC; font-family: 'Orbitron',sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; display: flex; align-items: center; justify-content: center; gap: 4px; clip-path: polygon(0% 0%, calc(100% - 7px) 0%, 100% 7px, 100% 100%, 7px 100%, 0% calc(100% - 7px)); }
-.ir-v2-ping-btn:hover { background: rgba(34,211,238,0.28); color: #FFF; }
+.ir-v2-ping-btn:hover { background: rgba(34,211,238,0.28); color: #F2EFE9; }
 .ir-v2-ping-btn[data-pos="n"] { top: 4px; left: 54px; } .ir-v2-ping-btn[data-pos="e"] { top: 75px; right: 2px; }
 .ir-v2-ping-btn[data-pos="s"] { bottom: 4px; left: 54px; } .ir-v2-ping-btn[data-pos="w"] { top: 75px; left: 2px; }
 .ir-v2-radio-strip { display: none; position: fixed; top: 50px; left: 16px; width: min(312px, 44vw); padding: 6px 10px 7px; background: rgba(7,11,18,0.84); border: 1px solid rgba(34,211,238,0.32); border-left: 3px solid var(--ir-primary,#22D3EE); clip-path: polygon(0% 0%, calc(100% - 10px) 0%, 100% 10px, 100% 100%, 0% 100%); pointer-events: none; z-index: 42; }

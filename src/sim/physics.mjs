@@ -15,6 +15,7 @@ import { clamp } from './prng.mjs';
 import { computeHydrostaticPressure } from './world_gen.mjs';
 import { evaluateDepthEnvelope } from './v11_abyss_and_suit.mjs';
 import { evaluateV8HydroLocomotion } from './v8_hydro_locomotion.mjs';
+import { sampleSurfaceMaterialAt } from './v16_world_colliders.mjs';
 import {
   MAX_PITCH_RAD,
   buildBasisFromEuler,
@@ -63,8 +64,8 @@ export function stepUnderwaterBody(
   const jetTier = upgrades?.cavitation_jets || 0;
   const hullTier = upgrades?.pressure_hull || 0;
   const surgeUpgradeMult = (v12Mods ? v12Mods.thrustMult : (1.0 + jetTier * 0.08)) * (augMods?.thrustMult || 1.0) * (overdriveEffects?.speedMult || 1.0);
-  const regenBonus = v12Mods ? v12Mods.capRegenBonus : jetTier * 3.5;
-  const maxCap = spec.maxCapacitor + (v12Mods ? v12Mods.capBonus : 0) + (augMods?.maxCapBonus || 0);
+  const regenBonus = (v12Mods ? v12Mods.capRegenBonus : jetTier * 3.5) + jetTier * 2.5;
+  const maxCap = spec.maxCapacitor + (v12Mods ? v12Mods.capBonus + jetTier * 12 : jetTier * 22) + (augMods?.maxCapBonus || 0);
   const targetRatedDepth = spec.ratedDepthM + (v12Mods ? v12Mods.depthBonusM : hullTier * 95) + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0);
   const ratedDepth = Number.isFinite(body._openWorldRatedDepthM)
     ? body._openWorldRatedDepthM + (v12Mods ? v12Mods.depthBonusM : hullTier * 95) + (hasAegisBulwarkMod ? 120 : 0) + (augMods?.crushDepthBonus || 0)
@@ -82,8 +83,13 @@ export function stepUnderwaterBody(
   if (!nearAnchorSurface && Array.isArray(colliders)) {
     for (let i = 0; i < colliders.length; i++) {
       const col = colliders[i];
-      if (!col || !col.pos) continue;
-      const surfDist = Math.hypot(body.pos[0] - col.pos[0], body.pos[1] - col.pos[1], body.pos[2] - col.pos[2]) - ((col.radiusM || 0) + spec.radiusM);
+      if (!col) continue;
+      const cx = col.x ?? col.pos?.[0];
+      const cy = col.y ?? (col.y0 != null ? clamp(body.pos[1], col.y0, col.y1) : col.pos?.[1]);
+      const cz = col.z ?? col.pos?.[2];
+      if (cx == null || cy == null || cz == null) continue;
+      const cr = col.r ?? col.radiusM ?? col.outerHalfW ?? col.hx ?? 0;
+      const surfDist = Math.hypot(body.pos[0] - cx, body.pos[1] - cy, body.pos[2] - cz) - (cr + spec.radiusM);
       if (surfDist <= magRange) { nearAnchorSurface = true; break; }
     }
   }
@@ -156,7 +162,7 @@ export function stepUnderwaterBody(
   // 4. Hydro-Jet Boost & Capacitor Regen
   const boostTriggered = stepBoostAndCapacitor(body, spec, control, basis, dt, {
     alive, staggered, strafeIn, heaveIn, surgeIn, surgeUpgradeMult,
-    hasPhaseCloakMod, overdriveEffects, ventHeated, augMods, regenBonus, curseMods, maxCap,
+    hasPhaseCloakMod, overdriveEffects, ventHeated, augMods, regenBonus, curseMods, maxCap, jetTier,
   });
 
   // 5-6. Anisotropic quadratic drag + added-mass acceleration + v8 locomotion
@@ -168,8 +174,9 @@ export function stepUnderwaterBody(
   const accLocalY = forceLocalY / (spec.massKg * spec.addedMass[1]);
   const accLocalF = forceLocalF / (spec.massKg * spec.addedMass[2]);
 
+  const groundSurface = sampleSurfaceMaterialAt(body.pos, colliders, Math.max(0, -(worldSample?.seabedY ?? -25)));
   const locoOut = enableV8Locomotion
-    ? evaluateV8HydroLocomotion(body, control, worldSample, clearanceY, dt, { alive, staggered, timeSec, forwardSpeed: vLocalF })
+    ? evaluateV8HydroLocomotion(body, control, worldSample, clearanceY, dt, { alive, staggered, timeSec, forwardSpeed: vLocalF, surface: groundSurface })
     : {
         locomotionMode: body.locomotionMode || 'hydro_glide',
         stridePhase: body.stridePhase || 0, walkBlend: body.walkBlend || 0,

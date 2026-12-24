@@ -19,6 +19,7 @@ import {
   stepPerceptionState,
   tryAcquireAttackToken,
 } from './v10_ai_director.mjs';
+import { resolveWorldCollisions3D } from './v16_world_colliders.mjs';
 
 export function createEnemyEntity(id, archetypeId, spawnPos, rng, { isElite = false, mutatorId = null } = {}) {
   const spec = ENEMY_ARCHETYPES[archetypeId] || ENEMY_ARCHETYPES.manta_drone;
@@ -166,7 +167,9 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
         : 140
       : enemy.archetype === 'charybdis_leviathan'
         ? 210
-        : 175;
+        : extraCtx.openWorldExplorer
+          ? 78
+          : 175;
   let bestDist = baseAggro;
 
   if (
@@ -245,19 +248,23 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
   enemy.animPhase += dt * (enemy.staggerTimer > 0 ? 0.6 : 2.6);
 
   if (enemy.staggerTimer > 0) {
-    // Staggered enemies drift slowly with exposed cores
+    // Staggered enemies drift slowly with exposed cores (still resolve world collisions & seabed!)
     enemy.vel[0] *= Math.max(0, 1 - dt * 3.5);
     enemy.vel[1] *= Math.max(0, 1 - dt * 3.5);
     enemy.vel[2] *= Math.max(0, 1 - dt * 3.5);
     enemy.pos[0] += enemy.vel[0] * dt;
     enemy.pos[1] += enemy.vel[1] * dt;
     enemy.pos[2] += enemy.vel[2] * dt;
+    const stagSeabedY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed);
+    resolveWorldCollisions3D(enemy.pos, enemy.vel, spec.radiusM, extraCtx.colliders, { seabedY: null, isNpc: true });
+    enemy.pos[1] = clamp(enemy.pos[1], stagSeabedY + spec.radiusM * 0.9, MECH_CEILING_Y - 4.0);
     enemy.telegraphType = null;
     enemy.animState = 'stagger';
     return;
   }
 
   const world = { seabedY: sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed) };
+  const v2Ctx = extraCtx.seed ? extraCtx : { ...extraCtx, seed: worldSeed };
 
   // Dispatch v2.0 enemy archetypes & AEGIS KRAKEN-CORE boss
   if (enemy.archetype === 'leech_swarmer') {
@@ -265,17 +272,17 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
     if (!leechTarget && enemy.packOrder?.type === 'converge_heat' && enemy.packOrder.carrierId) {
       leechTarget = players.find((p) => p && p.alive && p.id === enemy.packOrder.carrierId) || null;
     }
-    stepLeechSwarmer(enemy, leechTarget, world, dt, extraCtx);
+    stepLeechSwarmer(enemy, leechTarget, world, dt, v2Ctx);
     enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
     return;
   }
   if (enemy.archetype === 'shield_tender') {
-    stepShieldTender(enemy, extraCtx.allEnemies, target, world, dt, spawnProjectileFn);
+    stepShieldTender(enemy, extraCtx.allEnemies, target, world, dt, spawnProjectileFn, v2Ctx);
     enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
     return;
   }
   if (enemy.archetype === 'kraken_core') {
-    stepKrakenCore(enemy, target, world, dt, spawnProjectileFn, emitAcousticFn, extraCtx);
+    stepKrakenCore(enemy, target, world, dt, spawnProjectileFn, emitAcousticFn, v2Ctx);
     enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
     return;
   }
@@ -571,11 +578,13 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
   enemy.pos[1] += enemy.vel[1] * dt;
   enemy.pos[2] += enemy.vel[2] * dt;
 
-  // Keep submerged and above seabed
-  enemy.pos[1] = clamp(enemy.pos[1], world.seabedY + spec.radiusM * 0.9, MECH_CEILING_Y - 4.0);
+  // Resolve real-world 3D collisions & re-sample seabed at NEW (x, z) AFTER position integration
+  const postSeabedY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed);
+  resolveWorldCollisions3D(enemy.pos, enemy.vel, spec.radiusM, extraCtx.colliders, { seabedY: null, isNpc: true });
+  enemy.pos[1] = clamp(enemy.pos[1], sampleSeabedHeight(enemy.pos[0], enemy.pos[2], worldSeed) + spec.radiusM * 0.9, MECH_CEILING_Y - 4.0);
   enemy.forwardVec = [-Math.sin(enemy.yaw), Math.sin(enemy.pitch), -Math.cos(enemy.yaw)];
 
-  // Multi-segment sinusoidal spine solver for CHARYBDIS Trench Leviathan
+  // Multi-segment sinusoidal spine solver for CHARYBDIS Trench Leviathan (every segment grounded above seabed)
   if (enemy.segments && enemy.segments.length > 0) {
     enemy.segments[0][0] = enemy.pos[0];
     enemy.segments[0][1] = enemy.pos[1];
@@ -595,6 +604,9 @@ export function stepEnemyAI(enemy, players, worldSeed, dt, spawnProjectileFn, em
       cur[0] = prev[0] + nx * segSpacing - nz * swayOffset;
       cur[1] = prev[1] + ny * segSpacing;
       cur[2] = prev[2] + nz * segSpacing + nx * swayOffset;
+      const segRadius = Math.max(2.0, (spec.radiusM || 5.2) * (1.0 - i * 0.06));
+      const segSeabedY = sampleSeabedHeight(cur[0], cur[2], worldSeed);
+      cur[1] = clamp(cur[1], segSeabedY + segRadius, MECH_CEILING_Y - 4.0);
     }
   }
 }

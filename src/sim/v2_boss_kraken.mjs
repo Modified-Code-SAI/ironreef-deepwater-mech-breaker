@@ -5,6 +5,8 @@
 // Zero DOM / Zero Three.js dependencies.
 
 import { clamp } from './prng.mjs';
+import { sampleSeabedHeight } from './world_gen.mjs';
+import { resolveWorldCollisions3D } from './v16_world_colliders.mjs';
 
 export const V2_ENEMY_SPECS = Object.freeze({
   leech_swarmer: {
@@ -81,6 +83,9 @@ export function stepLeechSwarmer(enemy, target, worldSample, dt, extraCtx = {}) 
     enemy.vel[2] = Math.sin(enemy.patrolAngle) * 10;
     enemy.pos[0] += enemy.vel[0] * dt;
     enemy.pos[2] += enemy.vel[2] * dt;
+    const postY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], extraCtx.seed || 1337);
+    resolveWorldCollisions3D(enemy.pos, enemy.vel, enemy.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postY + 0.5, isNpc: true });
+    enemy.pos[1] = clamp(enemy.pos[1], postY + 1.5, -5.0);
     enemy.animState = 'patrol';
     return;
   }
@@ -109,14 +114,17 @@ export function stepLeechSwarmer(enemy, target, worldSample, dt, extraCtx = {}) 
   enemy.vel[1] += (dy * invD * spec.cruiseSpeedMps * 0.85 - enemy.vel[1]) * blend;
   enemy.vel[2] += ((dz * invD + dx * invD * zig) * spec.cruiseSpeedMps - enemy.vel[2]) * blend;
   enemy.pos[0] += enemy.vel[0] * dt;
-  enemy.pos[1] = clamp(enemy.pos[1] + enemy.vel[1] * dt, (worldSample?.seabedY ?? -200) + 1.5, -5.0);
+  enemy.pos[1] += enemy.vel[1] * dt;
   enemy.pos[2] += enemy.vel[2] * dt;
+  const postLeechY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], extraCtx.seed || 1337);
+  resolveWorldCollisions3D(enemy.pos, enemy.vel, enemy.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postLeechY + 0.5, isNpc: true });
+  enemy.pos[1] = clamp(enemy.pos[1], postLeechY + 1.5, -5.0);
   enemy.yaw = Math.atan2(-enemy.vel[0], -enemy.vel[2]);
   enemy.telegraphType = dist < 14 ? 'parryable' : null;
   enemy.animState = 'swarm_rush';
 }
 
-export function stepShieldTender(enemy, allEnemies, target, worldSample, dt, spawnProjectileFn) {
+export function stepShieldTender(enemy, allEnemies, target, worldSample, dt, spawnProjectileFn, extraCtx = {}) {
   const spec = V2_ENEMY_SPECS.shield_tender;
   enemy.tetherTargetId = null;
   enemy.telegraphType = null;
@@ -160,8 +168,11 @@ export function stepShieldTender(enemy, allEnemies, target, worldSample, dt, spa
   enemy.vel[1] += ((dy / dist) * spd - enemy.vel[1]) * blend;
   enemy.vel[2] += ((dz / dist) * spd - enemy.vel[2]) * blend;
   enemy.pos[0] += enemy.vel[0] * dt;
-  enemy.pos[1] = clamp(enemy.pos[1] + enemy.vel[1] * dt, (worldSample?.seabedY ?? -220) + 3.0, -6.0);
+  enemy.pos[1] += enemy.vel[1] * dt;
   enemy.pos[2] += enemy.vel[2] * dt;
+  const postTenderY = sampleSeabedHeight(enemy.pos[0], enemy.pos[2], extraCtx.seed || 1337);
+  resolveWorldCollisions3D(enemy.pos, enemy.vel, enemy.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postTenderY + 1.0, isNpc: true });
+  enemy.pos[1] = clamp(enemy.pos[1], postTenderY + 3.0, -6.0);
 
   if (target && target.alive) {
     const tdx = target.pos[0] - enemy.pos[0], tdy = target.pos[1] - enemy.pos[1], tdz = target.pos[2] - enemy.pos[2];
@@ -218,6 +229,9 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
     const homeY = Math.min(-95.0, boss.homePos[1]);
     boss.pos[1] = Math.min(-95.0, boss.pos[1] + (homeY - boss.pos[1]) * clamp(dt * 1.5, 0, 1));
     boss.pos[2] = boss.homePos[2] + Math.sin(boss.patrolAngle) * 28;
+    const postBossPatrolY = sampleSeabedHeight(boss.pos[0], boss.pos[2], extraCtx.seed || 1337);
+    resolveWorldCollisions3D(boss.pos, boss.vel, boss.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postBossPatrolY + 3.0, isNpc: true });
+    boss.pos[1] = clamp(boss.pos[1], postBossPatrolY + 10.0, -95.0);
     boss.animState = 'patrol';
     return;
   }
@@ -236,8 +250,11 @@ export function stepKrakenCore(boss, target, worldSample, dt, spawnProjectileFn,
   boss.vel[1] += (clamp(target.pos[1] + 4 - boss.pos[1], -6, 6) * 0.75 - boss.vel[1]) * blend;
   boss.vel[2] += ((dirZ * radialSign + dirX * Math.sin(boss.patrolAngle) * 0.65) * spd - boss.vel[2]) * blend;
   boss.pos[0] += boss.vel[0] * dt;
-  boss.pos[1] = clamp(boss.pos[1] + boss.vel[1] * dt, (worldSample?.seabedY ?? -260) + 10.0, -95.0);
+  boss.pos[1] += boss.vel[1] * dt;
   boss.pos[2] += boss.vel[2] * dt;
+  const postBossY = sampleSeabedHeight(boss.pos[0], boss.pos[2], extraCtx.seed || 1337);
+  resolveWorldCollisions3D(boss.pos, boss.vel, boss.radiusM || spec.radiusM, extraCtx.colliders, { seabedY: postBossY + 3.0, isNpc: true });
+  boss.pos[1] = clamp(boss.pos[1], postBossY + 10.0, -95.0);
 
   // Phase 2+: Rotating Crimson Unblockable Containment Laser Grid + Radial Magnetic Sea-Mine Volley
   if (boss.phase >= 2 && !(boss.jammedTimer > 0)) {

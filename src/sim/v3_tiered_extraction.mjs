@@ -52,7 +52,7 @@ export function createDiveBellState(seed = 1337, operationId = null) {
     radiusM: DIVE_BELL_RADIUS_M, interactRadiusM: DIVE_BELL_RADIUS_M + 2,
     bankMultiplier: tpl.bankMultiplier, bankBonusMult: tpl.bankMultiplier,
     status: 'idle', action: null, ownerTeam: null, ownerId: null,
-    progressSec: 0, durationSec: DIVE_BELL_HOLD_SEC, cooldownSec: 0, voteTimer: 0,
+    progressSec: 0, durationSec: DIVE_BELL_HOLD_SEC, cooldownSec: 0, voteTimer: 0, abandonTimer: 0, ascentAnimTimer: 0,
     votes: {}, ambushWavesSpawned: 0, lastPingStep: 0, descentTriggeredCount: 0,
   }));
 
@@ -186,9 +186,7 @@ function commitDiveBellAction(state, bell, action, initiator) {
   if (state.stats) state.stats.diveBellDescentsCount = (state.stats.diveBellDescentsCount || 0) + 1;
 
     bell.status = 'cooldown'; bell.action = 'descend'; bell.cooldownSec = 22.0; bell.descentTriggeredCount++;
-    if (bell.v8BellId && state.v8Campaign && !state.v8Campaign.unlockedDiveBellIds.includes(bell.v8BellId)) {
-      state.v8Campaign.unlockedDiveBellIds.push(bell.v8BellId);
-    }
+    if (bell.v8BellId && state.v8Campaign && !state.v8Campaign.unlockedDiveBellIds.includes(bell.v8BellId)) state.v8Campaign.unlockedDiveBellIds.push(bell.v8BellId);
   emitBellAcoustic(state, { type: 'dive_bell_descend', origin: bell.pos, radiusM: 760, sourceTeam: team, sourceId: initiator?.id || bell.id, strength: 2.0 });
   pushBellEvent(state, {
     kind: 'dive_bell_descend', type: 'dive_bell_descend', audio: true, bellId: bell.id, team,
@@ -204,12 +202,10 @@ export function interactDiveBellGate(state, playerId, mode = 'auto') {
   if (!state?.v3Tier) return { ok: false, reason: 'no_v3_tier' };
   const player = (state.players || []).find((p) => p.id === playerId && p.alive);
   if (!player) return { ok: false, reason: 'player_not_found' };
-
   const nearest = getNearestDiveBell(state, player.pos);
   if (!nearest || !nearest.inRange) return { ok: false, reason: 'out_of_range' };
   const bell = nearest.bell;
   if (bell.status === 'cooldown' || bell.status === 'banking') return { ok: false, reason: `bell_${bell.status}`, bellId: bell.id };
-
   let resolved = mode === 'bank' || mode === 'descend' ? mode : null;
   if (!resolved) {
     if (bell.status === 'voting') resolved = state.v3Tier.voteSummary?.pendingAction || 'bank';
@@ -218,20 +214,12 @@ export function interactDiveBellGate(state, playerId, mode = 'auto') {
       resolved = teamCargo > 0 ? 'bank' : 'descend';
     }
   }
-
-  bell.ownerTeam = bell.ownerTeam || player.team;
-  bell.ownerId = bell.ownerId || player.id;
-  bell.votes[player.id] = resolved;
-  bell.status = 'voting';
-  state.v3Tier.activeBellId = bell.id;
-
+  bell.ownerTeam = bell.ownerTeam || player.team; bell.ownerId = bell.ownerId || player.id;
+  bell.votes[player.id] = resolved; bell.status = 'voting'; state.v3Tier.activeBellId = bell.id;
   const reqVotes = getSquadVoteRequirement(state, bell.ownerTeam);
   const tally = Object.values(bell.votes).filter((v) => v === resolved).length;
   refreshVoteSummary(state);
-  pushBellEvent(state, {
-    kind: 'dive_bell_vote', type: 'dive_bell_vote', audio: true, bellId: bell.id, playerId: player.id,
-    action: resolved, votes: tally, requiredVotes: reqVotes, pos: [...bell.pos],
-  });
+  pushBellEvent(state, { kind: 'dive_bell_vote', type: 'dive_bell_vote', audio: true, bellId: bell.id, playerId: player.id, action: resolved, votes: tally, requiredVotes: reqVotes, pos: [...bell.pos] });
   if (tally >= reqVotes) return commitDiveBellAction(state, bell, resolved, player);
   return { ok: true, committed: false, voting: true, action: resolved, bellId: bell.id, votes: tally, requiredVotes: reqVotes };
 }
@@ -250,9 +238,10 @@ export function stepDiveBellGates(state, dt = 1 / 60) {
   let activeBellId = null;
   for (let i = 0; i < tier.diveBells.length; i++) {
     const bell = tier.diveBells[i];
+    if (bell.ascentAnimTimer > 0) bell.ascentAnimTimer = Math.max(0, bell.ascentAnimTimer - dt);
     if (bell.status === 'cooldown') {
       bell.cooldownSec = Math.max(0, (bell.cooldownSec || 0) - dt);
-      if (bell.cooldownSec <= 0) { bell.status = 'idle'; bell.action = null; bell.ownerTeam = null; bell.ownerId = null; bell.progressSec = 0; }
+      if (bell.cooldownSec <= 0) { bell.status = 'idle'; bell.action = null; bell.ownerTeam = null; bell.ownerId = null; bell.progressSec = 0; bell.abandonTimer = 0; }
       continue;
     }
     if (bell.status === 'voting') {
@@ -270,10 +259,12 @@ export function stepDiveBellGates(state, dt = 1 / 60) {
     activeBellId = bell.id;
     const defenders = players.filter((p) => p.alive && p.team === bell.ownerTeam && Math.hypot(p.pos[0] - bell.pos[0], p.pos[1] - (bell.pos[1] + 4.0), p.pos[2] - bell.pos[2]) <= (bell.radiusM || DIVE_BELL_RADIUS_M) + 12.0);
     if (defenders.length === 0) {
+      bell.abandonTimer = (bell.abandonTimer || 0) + dt;
       bell.progressSec = Math.max(0, bell.progressSec - dt * 0.45);
-      if (bell.progressSec <= 0) { bell.status = 'idle'; bell.action = null; bell.ownerTeam = null; bell.ownerId = null; }
+      if (bell.abandonTimer >= 2.5 || bell.progressSec <= 0) { bell.status = 'idle'; bell.action = null; bell.ownerTeam = null; bell.ownerId = null; bell.progressSec = 0; bell.abandonTimer = 0; }
       continue;
     }
+    bell.abandonTimer = 0;
 
     bell.progressSec += dt;
     const ratio = bell.progressSec / (bell.durationSec || DIVE_BELL_HOLD_SEC);
@@ -290,6 +281,9 @@ export function stepDiveBellGates(state, dt = 1 / 60) {
       for (const def of defenders) {
         totalCargo += def.carriedSalvage || 0;
         def.carriedSalvage = 0;
+        def.hp = def.maxHp;
+        const fSpec = MECH_FRAMES[def.frameId] || MECH_FRAMES.breaker;
+        if (typeof def.capacitor === 'number') def.capacitor = Math.max(def.capacitor, fSpec.maxCapacitor + (def._v12Mods?.capBonus || 0));
         purifiedRelics += clearPlayerCursedRelics(def).clearedCount;
         const dMods = computePlayerAugmentModifiers(def);
         if (dMods.extractionMultBonus > maxAugBonus) maxAugBonus = dMods.extractionMultBonus;
@@ -304,11 +298,13 @@ export function stepDiveBellGates(state, dt = 1 / 60) {
         state.stats.diveBellsBankedCount = (state.stats.diveBellsBankedCount || 0) + 1;
         state.stats.cursedRelicsExtractedCount = (state.stats.cursedRelicsExtractedCount || 0) + purifiedRelics;
       }
-      bell.status = 'cooldown'; bell.cooldownSec = 20.0; bell.progressSec = 0; bell.ownerTeam = null; bell.ownerId = null; activeBellId = null;
+      bell.status = 'cooldown'; bell.action = null; bell.ascentAnimTimer = 8.0; bell.cooldownSec = 20.0; bell.progressSec = 0; bell.abandonTimer = 0; bell.ownerTeam = null; bell.ownerId = null; activeBellId = null;
+      const unlockedBellId = bell.v8BellId || bell.id;
       if (bell.v8BellId && state.v8Campaign && !state.v8Campaign.unlockedDiveBellIds.includes(bell.v8BellId)) {
         state.v8Campaign.unlockedDiveBellIds.push(bell.v8BellId);
       }
-      pushBellEvent(state, { kind: 'dive_bell_banked', type: 'dive_bell_banked', audio: true, bellId: bell.id, team, bankedSalvage: banked, multiplier: finalMult, purifiedRelics, pos: [...bell.pos] });
+      pushBellEvent(state, { kind: 'v16_hull_repaired', audio: true, bellId: bell.id, source: 'dive_bell', pos: [...bell.pos] });
+      pushBellEvent(state, { kind: 'dive_bell_banked', type: 'dive_bell_banked', audio: true, bellId: bell.id, unlockedBellId, allowSurfaceReturn: true, team, bankedSalvage: banked, multiplier: finalMult, purifiedRelics, pos: [...bell.pos] });
       pushBellEvent(state, { kind: 'extraction_complete', audio: false, zoneId: bell.id, team, bankedSalvage: banked, pos: [...bell.pos] });
     }
   }

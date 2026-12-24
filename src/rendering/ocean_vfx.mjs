@@ -24,6 +24,7 @@ import { createConstantSpotLightPool } from './v4_shader_freeze_guard.mjs';
 import {
   attachV7MechThrusters,
   detachV7MechThrusters,
+  getNozzleWorldPositions,
   updateV7MechThrusters,
 } from './vfx/v7_thruster_plumes.mjs';
 
@@ -36,6 +37,7 @@ const _vF = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
 const _vDown = new THREE.Vector3(0, -1, 0);
 const _vFwdZ = new THREE.Vector3(0, 0, 1);
+const _vNegZ = new THREE.Vector3(0, 0, -1);
 const _quat = new THREE.Quaternion();
 const _quatB = new THREE.Quaternion();
 const _mat4 = new THREE.Matrix4();
@@ -1265,10 +1267,11 @@ export class OceanVFXSystem {
     shoulderOffsetX = 0.92,
     shoulderOffsetY = 3.25,
     shoulderOffsetZ = -0.55,
-    beamLength = 30.0,
-    beamRadius = 5.4,
+    beamLength = 34.0,
+    beamRadius = 4.6,
     colorHex = '#ffdfa3',
-    range = 95,
+    range = 135,
+    angle = Math.PI * 0.19,
     priority = null,
     enabled = true,
   } = {}) {
@@ -1313,8 +1316,8 @@ export class OceanVFXSystem {
     const leftPoolId = `${mechId}:L`;
     const rightPoolId = `${mechId}:R`;
     if (useSpotLights && this._spotLightPool) {
-      this._spotLightPool.assign(leftPoolId, { color: colorHex, distance: range, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
-      this._spotLightPool.assign(rightPoolId, { color: colorHex, distance: range, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
+      this._spotLightPool.assign(leftPoolId, { color: colorHex, distance: range, angle, penumbra: 0.58, decay: 1.15, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
+      this._spotLightPool.assign(rightPoolId, { color: colorHex, distance: range, angle, penumbra: 0.58, decay: 1.15, priority: lightPriority, enabled: Boolean(enabled), intensity: 0 });
     }
 
     const rec = {
@@ -1328,16 +1331,39 @@ export class OceanVFXSystem {
       rightPoolId,
       leftOriginLocal: new THREE.Vector3(-shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ),
       rightOriginLocal: new THREE.Vector3(shoulderOffsetX, shoulderOffsetY, shoulderOffsetZ),
-      leftTargetLocal: new THREE.Vector3(-shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 26),
-      rightTargetLocal: new THREE.Vector3(shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 26),
+      leftTargetLocal: new THREE.Vector3(-shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 34),
+      rightTargetLocal: new THREE.Vector3(shoulderOffsetX * 0.35, shoulderOffsetY - 1.4, shoulderOffsetZ - 34),
+      aimDirLocal: new THREE.Vector3(0, -0.04, -1).normalize(),
       colorHex,
-      range: Number(range) || 95,
+      range: Number(range) || 135,
+      angle: Number(angle) || Math.PI * 0.19,
       priority: lightPriority,
       enabled: Boolean(enabled),
       hasSpotLights: Boolean(useSpotLights),
     };
     this._floodlights.set(mechId, rec);
     return rec;
+  }
+
+  setFloodlightAim(mechId, worldAimDir, dt = 0.016) {
+    const rec = this._floodlights.get(mechId);
+    if (!rec || !rec.mechRoot || !worldAimDir) return;
+    if (Array.isArray(worldAimDir)) {
+      _vE.set(worldAimDir[0] ?? 0, worldAimDir[1] ?? 0, worldAimDir[2] ?? -1);
+    } else {
+      _vE.set(worldAimDir.x ?? 0, worldAimDir.y ?? 0, worldAimDir.z ?? -1);
+    }
+    if (_vE.lengthSq() < 1e-5) return;
+    _vE.normalize();
+    rec.mechRoot.getWorldQuaternion(_quat).invert();
+    _vE.applyQuaternion(_quat).normalize();
+    const blend = Math.min(1, Math.max(0.05, (Number(dt) || 0.016) * 14.0));
+    rec.aimDirLocal.lerp(_vE, blend).normalize();
+    _quatB.setFromUnitVectors(_vNegZ, rec.aimDirLocal);
+    if (rec.leftCone) rec.leftCone.quaternion.copy(_quatB);
+    if (rec.rightCone) rec.rightCone.quaternion.copy(_quatB);
+    rec.leftTargetLocal.copy(rec.leftOriginLocal).addScaledVector(rec.aimDirLocal, 36.0);
+    rec.rightTargetLocal.copy(rec.rightOriginLocal).addScaledVector(rec.aimDirLocal, 36.0);
   }
 
   detachMechFloodlights(mechId) {
@@ -1377,6 +1403,10 @@ export class OceanVFXSystem {
    */
   attachMechThrusters(mechId, mechRoot, opts = {}) {
     return attachV7MechThrusters(this._thrusters, mechId, mechRoot, createVolumetricBeamMaterial, opts);
+  }
+
+  getMechNozzleWorldPositions(mechId, outL, outR, outDir = null) {
+    return getNozzleWorldPositions(this._thrusters, mechId, outL, outR, outDir);
   }
 
   updateMechThrusters(mechId, speedMps = 0, boostActive = false, colorHex = '#38bdf8', dt = 0.016, scenePos = null, hovering = false) {
@@ -1442,38 +1472,54 @@ export class OceanVFXSystem {
     const px = Array.isArray(scenePos) ? scenePos[0] : scenePos.x;
     const py = Array.isArray(scenePos) ? scenePos[1] : scenePos.y;
     const pz = Array.isArray(scenePos) ? scenePos[2] : scenePos.z;
+    const hasNozzles = getNozzleWorldPositions(this._thrusters, mechId, _vE, _vF, _vC);
     if (Number.isFinite(pair.lastX) && Math.hypot(px - pair.lastX, py - pair.lastY, pz - pair.lastZ) > 10.0) {
-      _vA.set(px, py, pz); _vB.set(px, py, pz);
-      for (let k = 0; k < 18; k++) { pair.left.pushSample(_vA, _vB, false); pair.right.pushSample(_vA, _vB, false); }
+      if (hasNozzles) {
+        for (let k = 0; k < 18; k++) { pair.left.pushSample(_vE, _vE, false); pair.right.pushSample(_vF, _vF, false); }
+      } else {
+        _vA.set(px, py, pz); _vB.set(px, py, pz);
+        for (let k = 0; k < 18; k++) { pair.left.pushSample(_vA, _vB, false); pair.right.pushSample(_vA, _vB, false); }
+      }
     }
     pair.lastX = px; pair.lastY = py; pair.lastZ = pz;
 
     const active = speedMps > 5.2 || isBoosting;
     if (!active) {
-      pair.left.pushSample(_vA, _vB, false);
-      pair.right.pushSample(_vA, _vB, false);
+      _vA.copy(hasNozzles ? _vE : _vA.set(px, py, pz));
+      _vB.copy(hasNozzles ? _vF : _vB.set(px, py, pz));
+      pair.left.pushSample(_vA, _vA, false);
+      pair.right.pushSample(_vB, _vB, false);
       return;
     }
-    const fx = Array.isArray(forwardDir) ? forwardDir[0] : forwardDir.x;
-    const fy = Array.isArray(forwardDir) ? forwardDir[1] : forwardDir.y;
-    const fz = Array.isArray(forwardDir) ? forwardDir[2] : forwardDir.z;
     const rx = Array.isArray(rightDir) ? rightDir[0] : rightDir.x;
     const ry = Array.isArray(rightDir) ? rightDir[1] : rightDir.y;
     const rz = Array.isArray(rightDir) ? rightDir[2] : rightDir.z;
-
     const width = isBoosting ? 0.34 : THREE.MathUtils.clamp(speedMps * 0.018, 0.14, 0.28);
-    const backDist = 1.15;
-    const jetHeight = 2.94;
 
-    // Left thruster nozzle wake
-    _vA.set(px - fx * backDist - rx * 0.56, py + jetHeight, pz - fz * backDist - rz * 0.56);
-    _vB.set(_vA.x - rx * width, _vA.y - width * 0.25, _vA.z - rz * width);
-    pair.left.pushSample(_vA, _vB, true);
+    if (hasNozzles) {
+      // Exact welded world-space nozzle positions + aft thrust vector from spine_02!
+      _vA.copy(_vE).addScaledVector(_vC, 0.26);
+      _vB.set(_vA.x - rx * width, _vA.y - ry * width - width * 0.20, _vA.z - rz * width);
+      pair.left.pushSample(_vA, _vB, true);
 
-    // Right thruster nozzle wake
-    _vA.set(px - fx * backDist + rx * 0.56, py + jetHeight, pz - fz * backDist + rz * 0.56);
-    _vB.set(_vA.x + rx * width, _vA.y - width * 0.25, _vA.z + rz * width);
-    pair.right.pushSample(_vA, _vB, true);
+      _vA.copy(_vF).addScaledVector(_vC, 0.26);
+      _vB.set(_vA.x + rx * width, _vA.y + ry * width - width * 0.20, _vA.z + rz * width);
+      pair.right.pushSample(_vA, _vB, true);
+    } else {
+      const fx = Array.isArray(forwardDir) ? forwardDir[0] : forwardDir.x;
+      const fy = Array.isArray(forwardDir) ? forwardDir[1] : forwardDir.y;
+      const fz = Array.isArray(forwardDir) ? forwardDir[2] : forwardDir.z;
+      const backDist = 1.15;
+      const jetHeight = 2.68;
+
+      _vA.set(px - fx * backDist - rx * 0.48, py + jetHeight - fy * backDist, pz - fz * backDist - rz * 0.48);
+      _vB.set(_vA.x - rx * width, _vA.y - width * 0.25, _vA.z - rz * width);
+      pair.left.pushSample(_vA, _vB, true);
+
+      _vA.set(px - fx * backDist + rx * 0.48, py + jetHeight - fy * backDist, pz - fz * backDist + rz * 0.48);
+      _vB.set(_vA.x + rx * width, _vA.y - width * 0.25, _vA.z + rz * width);
+      pair.right.pushSample(_vA, _vB, true);
+    }
   }
 
   /**
@@ -3574,10 +3620,11 @@ export class OceanVFXSystem {
 
     // 4. Soften shoulder floodlight cones in sunlit shallows & ramp intensity smoothly into deep water
     //    via the constant pre-allocated SpotLight pool (zero scene light add/remove!)
-    const depthDarkness = THREE.MathUtils.smoothstep(worldDepthM, 34.0, 240.0);
-    const spotPower = (highVisibilityMode ? 48.0 : 32.0) * (0.36 + depthDarkness * 1.48);
+    const caveDark = THREE.MathUtils.clamp(Number(this.sharedUniforms?.uCaveDarkness?.value) || 0, 0, 1);
+    const depthDarkness = Math.max(THREE.MathUtils.smoothstep(worldDepthM, 34.0, 320.0), caveDark);
+    const spotPower = (highVisibilityMode ? 62.0 : 42.0) * (0.35 + depthDarkness * 2.15);
     const baseConeOp = highVisibilityMode ? 0.022 : 0.012;
-    const deepConeAdd = highVisibilityMode ? 0.048 : 0.030;
+    const deepConeAdd = highVisibilityMode ? 0.056 : 0.044;
     const beamOpacity = (baseConeOp + depthDarkness * deepConeAdd) * this._floodDustOpticsMult;
 
     // Keep LookDev dioramas free of frozen combat bioluminescence sweeps
@@ -3607,6 +3654,9 @@ export class OceanVFXSystem {
             color: rec.colorHex,
             intensity: spotPower,
             distance: rec.range,
+            angle: rec.angle,
+            penumbra: 0.58,
+            decay: 1.15,
             priority: rec.priority,
           });
           _vA.copy(rec.rightOriginLocal).applyMatrix4(rec.group.matrixWorld);
@@ -3618,6 +3668,9 @@ export class OceanVFXSystem {
             color: rec.colorHex,
             intensity: spotPower,
             distance: rec.range,
+            angle: rec.angle,
+            penumbra: 0.58,
+            decay: 1.15,
             priority: rec.priority,
           });
         } else {

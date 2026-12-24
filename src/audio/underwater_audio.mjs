@@ -643,32 +643,62 @@ export class IronreefAudioStudio {
   }
 
   /**
-   * Crisp dry-cockpit hitmarker tick (differentiates standard hit, 2.2x Direct-Core crit, and kill confirm).
+   * Tactical AAA dry-cockpit hitmarker: super-tight (22-38 ms) muffled percussive
+   * micro-thump + crisp high-passed ~2800 Hz tactile click (-14 dBFS), never arcade Pong.
+   * Supports both (isCrit, isKill) and ({ crit, kill, combo }).
    */
-  playHitmarker(isCrit = false, isKill = false) {
+  playHitmarker(isCritOrOpts = false, isKillArg = false) {
     if (!this.unlocked || !this.ctx || !this.submix) return;
+    const isObj = isCritOrOpts && typeof isCritOrOpts === 'object';
+    const isCrit = isObj ? Boolean(isCritOrOpts.crit ?? isCritOrOpts.isCrit) : Boolean(isCritOrOpts);
+    const isKill = isObj ? Boolean(isCritOrOpts.kill ?? isCritOrOpts.isKill) : Boolean(isKillArg);
+    const combo = isObj ? clamp(Number(isCritOrOpts.combo) || 0, 0, 12) : 0;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = isCrit ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(isKill ? 1850 : isCrit ? 2280 : 1420, now);
-    osc.frequency.exponentialRampToValueAtTime(isKill ? 920 : isCrit ? 1560 : 980, now + 0.048);
-    const g = ctxGainEnv(ctx, now, isCrit || isKill ? 0.20 : 0.12, isKill ? 0.095 : 0.052);
-    osc.connect(g);
-    g.connect(this.submix.dryCockpit);
-    osc.start(now);
-    osc.stop(now + 0.105);
 
+    // 1. Muffled percussive micro-thump (115 -> 44 Hz over 26-38 ms)
+    const thumpDur = isKill ? 0.038 : isCrit ? 0.030 : 0.024;
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(isCrit ? 142 : 118, now);
+    sub.frequency.exponentialRampToValueAtTime(44, now + thumpDur);
+    const subG = ctxGainEnv(ctx, now, (isCrit ? 0.16 : 0.11) + combo * 0.004, thumpDur);
+    sub.connect(subG);
+    subG.connect(this.submix.dryCockpit);
+    sub.start(now);
+    sub.stop(now + thumpDur + 0.012);
+
+    // 2. Crisp ~2800 Hz filtered-noise tactile click (-14 dBFS nominal)
+    const noiseBuf = this.base?._noiseBuf;
+    if (noiseBuf) {
+      const clickDur = isCrit ? 0.028 : 0.022;
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = noiseBuf;
+      nSrc.playbackRate.value = isCrit ? 1.12 : 0.96;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = isCrit ? 3050 : 2750;
+      bp.Q.value = 1.15;
+      const nG = ctxGainEnv(ctx, now, isCrit ? 0.19 : 0.14, clickDur);
+      nSrc.connect(bp);
+      bp.connect(nG);
+      nG.connect(this.submix.dryCockpit);
+      nSrc.start(now);
+      nSrc.stop(now + clickDur + 0.01);
+    }
+
+    // 3. Kill confirm: weighty low chest follow-through thump (zero arcade chime)
     if (isKill) {
-      const confirm = ctx.createOscillator();
-      confirm.type = 'triangle';
-      confirm.frequency.setValueAtTime(1174.66, now + 0.05);
-      confirm.frequency.setValueAtTime(1760.0, now + 0.10);
-      const cg = ctxGainEnv(ctx, now + 0.05, 0.18, 0.14);
-      confirm.connect(cg);
-      cg.connect(this.submix.dryCockpit);
-      confirm.start(now + 0.05);
-      confirm.stop(now + 0.21);
+      const t1 = now + 0.032;
+      const kSub = ctx.createOscillator();
+      kSub.type = 'sine';
+      kSub.frequency.setValueAtTime(98, t1);
+      kSub.frequency.exponentialRampToValueAtTime(36, t1 + 0.048);
+      const kG = ctxGainEnv(ctx, t1, 0.18, 0.052);
+      kSub.connect(kG);
+      kG.connect(this.submix.dryCockpit);
+      kSub.start(t1);
+      kSub.stop(t1 + 0.062);
     }
   }
 
@@ -1210,17 +1240,15 @@ export class IronreefAudioStudio {
   // -------------------------------------------------------------------------
 
   /**
-   * 3-layer metallic underwater impact:
-   *  Layer 1: Sub-water pressure thump
-   *  Layer 2: Randomized-EQ metallic hull clang (Lyra anti-fatigue +/- 5 dB Peaking EQ)
-   *  Layer 3: Cavitation bubble & debris hiss tail
+   * 3-layer weighty underwater impact (broadband hydro-snap + damped sub-punch + cavitation collapse).
+   * Used as procedural fallback when OGG banks aren't loaded or for non-OGG heavy impacts.
    */
   playUnderwaterImpact(archetype = 'metallic_hit', worldPos = null, intensity = 1.0) {
     if (!this.unlocked || !this.ctx || !this.submix) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const amp = clamp(intensity, 0.2, 1.5);
-    const jitter = 0.90 + Math.random() * 0.20;
+    const jitter = 0.92 + Math.random() * 0.16;
     const isPriority =
       archetype === 'breach_rip' ||
       archetype === 'torpedo' ||
@@ -1234,72 +1262,65 @@ export class IronreefAudioStudio {
     const bus = isPriority ? this.submix.priorityImpact : this.submix.wetExterior;
     const out = this._makeSpatialPanner(worldPos, bus, isPriority ? 360 : 200);
 
-    // Randomized peaking EQ (+/- 5 dB) to prevent repetitive ear fatigue
+    // Subtle randomized low-Q EQ (+/- 3.5 dB) to prevent repetitive ear fatigue
     const randEq = ctx.createBiquadFilter();
     randEq.type = 'peaking';
-    randEq.frequency.value = 480 + Math.random() * 1900;
-    randEq.Q.value = 1.5;
-    randEq.gain.value = (Math.random() - 0.5) * 10.0;
+    randEq.frequency.value = 380 + Math.random() * 950;
+    randEq.Q.value = 1.0;
+    randEq.gain.value = (Math.random() - 0.5) * 7.0;
     randEq.connect(out);
 
-    // Layer 1: Sub-water pressure thump
+    // Layer 2 Body: chest-thumping damped sub-water pressure punch (no ringing tonal oscillators)
     const subOsc = ctx.createOscillator();
     subOsc.type = 'sine';
-    const subStart = archetype === 'breach_rip' ? 145 : isPriority ? 118 : 102;
-    const subDur = isPriority ? 0.55 : 0.22;
+    const subStart = archetype === 'breach_rip' ? 142 : isPriority ? 124 : 112;
+    const subDur = isPriority ? 0.32 : 0.16;
     subOsc.frequency.setValueAtTime(subStart * jitter, now);
-    subOsc.frequency.exponentialRampToValueAtTime(26, now + subDur);
+    subOsc.frequency.exponentialRampToValueAtTime(34, now + subDur);
     const subEnv = ctx.createGain();
     subEnv.gain.setValueAtTime(0.001, now);
-    subEnv.gain.linearRampToValueAtTime(0.68 * amp, now + 0.008);
-    subEnv.gain.exponentialRampToValueAtTime(0.001, now + subDur + 0.04);
+    subEnv.gain.linearRampToValueAtTime(0.72 * amp, now + 0.006);
+    subEnv.gain.exponentialRampToValueAtTime(0.001, now + subDur + 0.02);
     subOsc.connect(subEnv);
     subEnv.connect(randEq);
     subOsc.start(now);
-    subOsc.stop(now + subDur + 0.06);
+    subOsc.stop(now + subDur + 0.04);
 
-    // Layer 2: Metallic hull modal clang (dual inharmonic ratios)
-    const clangA = ctx.createOscillator();
-    const clangB = ctx.createOscillator();
-    clangA.type = 'triangle';
-    clangB.type = 'square';
-    const baseMetal = archetype === 'breach_rip' ? 520 : archetype === 'stagger_break' ? 680 : 390;
-    clangA.frequency.setValueAtTime(baseMetal * jitter, now);
-    clangA.frequency.exponentialRampToValueAtTime(baseMetal * 0.55 * jitter, now + 0.24);
-    clangB.frequency.setValueAtTime(baseMetal * 1.414 * jitter, now);
-    clangB.frequency.exponentialRampToValueAtTime(baseMetal * 0.82 * jitter, now + 0.20);
-    const clangBp = ctx.createBiquadFilter();
-    clangBp.type = 'bandpass';
-    clangBp.frequency.value = baseMetal * 1.6;
-    clangBp.Q.value = 3.6;
-    const clangEnv = ctx.createGain();
-    clangEnv.gain.setValueAtTime(0.32 * amp, now);
-    clangEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-    clangA.connect(clangBp);
-    clangB.connect(clangBp);
-    clangBp.connect(clangEnv);
-    clangEnv.connect(randEq);
-    clangA.start(now);
-    clangB.start(now);
-    clangA.stop(now + 0.30);
-    clangB.stop(now + 0.30);
+    if (this.base?._noiseBuf) {
+      // Layer 1 Transient (0-28 ms): punchy broadband impact crack + damped hydro-snap
+      const crackSrc = ctx.createBufferSource();
+      crackSrc.buffer = this.base._noiseBuf;
+      crackSrc.playbackRate.value = jitter;
+      const crackBp = ctx.createBiquadFilter();
+      crackBp.type = 'bandpass';
+      crackBp.frequency.value = (isPriority ? 1450 : 1200) * jitter;
+      crackBp.Q.value = 0.85;
+      const crackEnv = ctx.createGain();
+      crackEnv.gain.setValueAtTime(0.46 * amp, now);
+      crackEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+      crackSrc.connect(crackBp);
+      crackBp.connect(crackEnv);
+      crackEnv.connect(randEq);
+      crackSrc.start(now);
+      crackSrc.stop(now + 0.036);
 
-    // Layer 3: Cavitation bubble burst & underwater shock hiss
-    const nSrc = ctx.createBufferSource();
-    nSrc.buffer = this.base._noiseBuf;
-    nSrc.playbackRate.value = 0.85 + Math.random() * 0.3;
-    const nLp = ctx.createBiquadFilter();
-    nLp.type = 'lowpass';
-    nLp.frequency.setValueAtTime(isPriority ? 2100 : 1250, now);
-    nLp.frequency.exponentialRampToValueAtTime(190, now + (isPriority ? 0.65 : 0.25));
-    const nEnv = ctx.createGain();
-    nEnv.gain.setValueAtTime(0.45 * amp, now);
-    nEnv.gain.exponentialRampToValueAtTime(0.001, now + (isPriority ? 0.68 : 0.28));
-    nSrc.connect(nLp);
-    nLp.connect(nEnv);
-    nEnv.connect(randEq);
-    nSrc.start(now);
-    nSrc.stop(now + (isPriority ? 0.72 : 0.32));
+      // Layer 3 Tail: turbulent cavitation bubble collapse & muffled hull thud
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = this.base._noiseBuf;
+      nSrc.playbackRate.value = 0.78 + Math.random() * 0.24;
+      const nLp = ctx.createBiquadFilter();
+      nLp.type = 'lowpass';
+      nLp.frequency.setValueAtTime(isPriority ? 1650 : 980, now);
+      nLp.frequency.exponentialRampToValueAtTime(160, now + (isPriority ? 0.45 : 0.22));
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.42 * amp, now);
+      nEnv.gain.exponentialRampToValueAtTime(0.001, now + (isPriority ? 0.48 : 0.24));
+      nSrc.connect(nLp);
+      nLp.connect(nEnv);
+      nEnv.connect(randEq);
+      nSrc.start(now);
+      nSrc.stop(now + (isPriority ? 0.52 : 0.26));
+    }
   }
 
   /**
@@ -2370,12 +2391,34 @@ export class IronreefAudioStudio {
           break;
         case 'impact': {
           const isHeavy = evt.type === 'torpedo' || evt.type === 'emp_torpedo' || evt.type === 'depth_mortar' || evt.type === 'enemy_mortar';
-          if (evt.staggeredNow) this.v7Sfx?.play?.('stagger_break', { gain: 0.88, worldPos: evt.pos });
-          else if (evt.killed) this.v7Sfx?.play?.('enemy_shatter', { gain: 0.78, worldPos: evt.pos });
-          else if (evt.directCore) this.v7Sfx?.play?.('hit_crit', { gain: 0.74, worldPos: evt.pos });
-          else this.v7Sfx?.play?.('hit_armor', { gain: isHeavy ? 0.68 : 0.48, worldPos: evt.pos });
-          const arch = evt.staggeredNow ? 'stagger_break' : isHeavy ? 'torpedo' : 'metallic_hit';
-          this.playUnderwaterImpact(arch, evt.pos, evt.directCore || evt.killed ? 1.25 : 0.85);
+          let played = false;
+          if (evt.staggeredNow) {
+            played = Boolean(this.v7Sfx?.play?.('stagger_break', { gain: 0.88, worldPos: evt.pos }));
+          } else if (evt.killed) {
+            played = Boolean(this.v7Sfx?.play?.('enemy_shatter', { gain: 0.78, worldPos: evt.pos }));
+          } else if (evt.directCore) {
+            played = Boolean(
+              (isHeavy && this.v8Layered?.playHitImpact?.('crit', evt.pos, 0.95))
+              || this.v7Sfx?.play?.('hit_crit', { gain: 0.76, worldPos: evt.pos })
+            );
+          } else if (evt.organic) {
+            played = Boolean(
+              this.v8Layered?.playHitImpact?.('organic', evt.pos, 0.85)
+              || this.v7Sfx?.play?.('hit_armor', { gain: 0.56, worldPos: evt.pos })
+            );
+          } else if (isHeavy) {
+            played = Boolean(
+              this.v8Layered?.playHitImpact?.('heavy', evt.pos, 0.90)
+              || this.v7Sfx?.play?.('hit_armor', { gain: 0.68, worldPos: evt.pos })
+            );
+          } else {
+            played = Boolean(this.v7Sfx?.play?.('hit_armor', { gain: 0.54, worldPos: evt.pos }));
+          }
+          // Only invoke procedural fallback when OGG banks did not play (never stack!)
+          if (!played) {
+            const arch = evt.staggeredNow ? 'stagger_break' : isHeavy ? 'torpedo' : 'metallic_hit';
+            this.playUnderwaterImpact(arch, evt.pos, evt.directCore || evt.killed ? 1.15 : 0.85);
+          }
           break;
         }
         case 'projectile_fire': {
